@@ -235,7 +235,11 @@ describe("ashlr__pipe · handler error isolation", () => {
       });
       expect(multiFilePipe.error).toBeUndefined();
       expect(multiFilePipe.result.isError).not.toBe(true);
-      expect(multiFilePipe.result.content).toEqual([{ type: "text", text: JSON.stringify(multiFileText) }]);
+      expect(multiFilePipe.result.content).toHaveLength(1);
+      expect(multiFilePipe.result.content[0].type).toBe("text");
+      // Traversal order may differ between the two grep runs, so compare as sorted lines.
+      const pipedText: string = JSON.parse(multiFilePipe.result.content[0].text);
+      expect(pipedText.split("\n").sort()).toEqual(multiFileText.split("\n").sort());
     } finally {
       proc.kill();
       await proc.exited;
