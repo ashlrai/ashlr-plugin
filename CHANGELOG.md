@@ -8,6 +8,11 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+
+- README's "Part of the Ashlr ecosystem" section is a short paragraph that links the [AshlrAI open-source ecosystem](https://github.com/ashlrai#the-open-source-ecosystem) and [Phantom](https://phm.dev) instead of a repo table; the FAQ points there too. ([#1340](https://github.com/ashlrai/ashlr-plugin/pull/1340))
+- CI: the GitHub Actions group is bumped across 13 actions. ([#1312](https://github.com/ashlrai/ashlr-plugin/pull/1312))
+
 ### Fixed
 
 - The docs site builds on Node.js 26 (`site/package.json` `engines.node` is `26.x`), and `site/README.md` now names Node.js 26 instead of Node 20. ([#1332](https://github.com/ashlrai/ashlr-plugin/pull/1332))
