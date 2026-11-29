@@ -75,7 +75,7 @@ if (child.status !== 0) {
   console.error(child.stderr ?? "");
   process.exit(child.status ?? 1);
 }
-let parsed: { schema?: string; count?: unknown };
+let parsed: { schema?: string; count?: unknown; tools?: unknown };
 try {
   parsed = JSON.parse(stdout);
 } catch {
@@ -83,7 +83,11 @@ try {
   console.error("ashlr-plugin tools --json did not print JSON");
   process.exit(1);
 }
-if (parsed.schema !== "ashlr-plugin.tools.v1" || typeof parsed.count !== "number") {
+// The schema tag landed after the last published release, so a published release may
+// not print one yet. This checkout must print it; a release may omit it but never
+// print a different one.
+const schemaOk = mode === "commit" ? parsed.schema === "ashlr-plugin.tools.v1" : parsed.schema === undefined || parsed.schema === "ashlr-plugin.tools.v1";
+if (!schemaOk || typeof parsed.count !== "number" || !Array.isArray(parsed.tools)) {
   console.error(stdout);
   console.error("ashlr-plugin tools --json did not match the documented schema");
   process.exit(1);
