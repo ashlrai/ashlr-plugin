@@ -48,7 +48,7 @@ function releaseSmoke(platform: string, failure = "") {
         assert.deepEqual(args, ["tools", "--json"]);
         assert.equal(command, platform === "win32" ? "ashlr-plugin.cmd" : "ashlr-plugin");
         return { ...ok, stdout: JSON.stringify({
-          ...(failure === "schema" ? {} : { schema: "ashlr-plugin.tools.v1" }), count: 54,
+          schema: failure === "schema" ? "ashlr-plugin.tools.v0" : "ashlr-plugin.tools.v1", count: 54, tools: [],
         }) };
       };
       syncBuiltinESMExports();
@@ -91,7 +91,7 @@ test("release smoke propagates installation failure", () => {
   expect(result.stdout).not.toContain("install smoke release: exit 0");
 });
 
-test("release smoke still rejects a published CLI without the documented schema", () => {
+test("release smoke still rejects a published CLI with a different schema tag", () => {
   const result = releaseSmoke("win32", "schema");
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("did not match the documented schema");
