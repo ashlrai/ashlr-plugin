@@ -1169,6 +1169,21 @@ describe("ashlr__pipe · ctx.bash gating", () => {
 });
 
 describe("ashlr__pipe · no-match grep", () => {
+  test("ctx.grep returns a single matching line without an empty entry", async () => {
+    const line = "file.ts:1:needle";
+    registerTool({
+      name: "ashlr__grep",
+      description: "stub",
+      inputSchema: {},
+      handler: async () => ({ content: [{ type: "text", text: line }] }),
+    });
+
+    const result = await ashlrPipe({
+      expr: `const out = await ctx.grep({ pattern: "needle" }); return out.split("\\n");`,
+    }, makeCtx(home));
+    expect(JSON.parse(result.text)).toEqual([line]);
+  });
+
   test("ctx.grep never invents matching lines when the grep tool reports no matches", async () => {
     // A line counts as a match only when it has the `path:line:text` shape.
     const expr =
