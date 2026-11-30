@@ -79,4 +79,46 @@ describe("read summary THREAD-UNSAFE marker instruction", () => {
       rmSync(testHome, { recursive: true, force: true });
     }
   });
+
+  test("retains an ordinary prose line containing THREAD-UNSAFE", async () => {
+    const originalHome = process.env.HOME;
+    const testHome = mkdtempSync(join(tmpdir(), "summarize-marker-prose-"));
+    process.env.HOME = testHome;
+    const source = [
+      "The cache stores recently loaded records.",
+      "Access to this cache is THREAD-UNSAFE when writers run concurrently.",
+      "Readers can look up records by key.",
+    ].join("\n");
+    let receivedSource = "";
+    const fetchStub = spyOn(globalThis, "fetch").mockImplementation((async (_url, init) => {
+      const { messages } = JSON.parse(String(init?.body)) as { messages: Array<{ content: string }> };
+      receivedSource = messages[1]!.content;
+      const lines = receivedSource.split("\n");
+      const retained = threadUnsafeContract.test(messages[0]!.content)
+        ? lines.flatMap((line, index) => line.includes("THREAD-UNSAFE") ? [`${index + 1}: ${line}`] : [])
+        : [];
+      return Response.json({ choices: [{ message: { content: ["Caches records.", ...retained].join("\n") } }] });
+    }) as typeof fetch);
+
+    try {
+      const result = await summarizeIfLarge(source, {
+        toolName: "ashlr__read",
+        systemPrompt: PROMPTS.read,
+        thresholdBytes: 1,
+        endpointOverride: "http://127.0.0.1:1234/v1",
+      });
+      expect(receivedSource).toBe(source);
+      expect(result.summarized).toBe(true);
+      expect(result.wasCached).toBe(false);
+      expect(result.fellBack).toBe(false);
+      expect(result.text).toStartWith(
+        "Caches records.\n2: Access to this cache is THREAD-UNSAFE when writers run concurrently.\n[ashlr summary ·",
+      );
+    } finally {
+      fetchStub.mockRestore();
+      if (originalHome === undefined) delete process.env.HOME;
+      else process.env.HOME = originalHome;
+      rmSync(testHome, { recursive: true, force: true });
+    }
+  });
 });
