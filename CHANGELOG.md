@@ -8,9 +8,17 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+
+- README's "Part of the Ashlr ecosystem" section is a short paragraph that links the [AshlrAI open-source ecosystem](https://github.com/ashlrai#the-open-source-ecosystem) and [Phantom](https://phm.dev) instead of a repo table; the FAQ points there too. ([#1340](https://github.com/ashlrai/ashlr-plugin/pull/1340))
+- CI: the GitHub Actions group is bumped across 13 actions. ([#1312](https://github.com/ashlrai/ashlr-plugin/pull/1312))
+
 ### Fixed
 
+- The docs site builds on Node.js 26 (`site/package.json` `engines.node` is `26.x`), and `site/README.md` now names Node.js 26 instead of Node 20. ([#1332](https://github.com/ashlrai/ashlr-plugin/pull/1332))
+- CI: the fork-cache regression test accepts matching full commit pins after action updates, and the Windows install smoke launches the published-version lookup through the npm command shim.
 - Documentation: Windows setup prerequisites, savings accounting and ledger paths, the README's `--quiet` guidance, and contributor CI job selection and failure artifacts now match the source. No runtime behavior changes.
+- Documentation: sample versions in the doctor page, `/ashlr-status` and the handshake doc now show 1.38.8, and CONTRIBUTING no longer uses an em dash.
 
 ## [1.38.8] - 2026-11-24
 

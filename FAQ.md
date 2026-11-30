@@ -41,7 +41,7 @@ The local plugin, including the MCP tools and the CLI. Pro and Team add hosted f
 
 ### How does it fit the Ashlr ecosystem?
 
-It is the efficiency layer. [Phantom](https://github.com/ashlrai/phantom) and its sibling repos (Phantom Secrets, Locus, Lexicon, Ashlr Stack, Ashlr MD) form an autonomous, code-first, agent-native software factory: agents do the engineering and maintain each repo, the human sits as a passive board member, and the goal is open source RSI (recursive self-improvement). `ashlr-plugin --ashlr-handshake` lets Phantom and other agents discover the plugin as JSON. The repo table is in [README.md](README.md#part-of-the-ashlr-ecosystem).
+It is the efficiency layer. [Phantom](https://github.com/ashlrai/phantom) and its sibling repos (Phantom Secrets, Locus, Lexicon, Ashlr Stack, Ashlr MD) form an autonomous, code-first, agent-native software factory: agents do the engineering and maintain each repo, the human sits as a passive board member, and the goal is open source RSI (recursive self-improvement). `ashlr-plugin --ashlr-handshake` lets Phantom and other agents discover the plugin as JSON. The ecosystem overview is in [README.md](README.md#part-of-the-ashlr-ecosystem) and at [github.com/ashlrai](https://github.com/ashlrai#the-open-source-ecosystem).
 
 ### How do I contribute with an agent?
 
