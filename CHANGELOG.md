@@ -1,23 +1,32 @@
 # Changelog
 
 <!-- fresh:begin release-summary -->
-Latest documented release: [1.38.8] (2026-11-24). Package version: 1.38.9.
+Latest documented release: [1.38.9] (2026-11-30). Package version: 1.38.9.
 <!-- fresh:end -->
 
 All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.38.9] - 2026-11-30
+
+Docs and CI upkeep: Node.js 26 for the docs site, the Windows install smoke fix, and benchmark and hero pull requests that start `CI Gate`.
+
 ### Changed
 
 - README's "Part of the Ashlr ecosystem" section is a short paragraph that links the [AshlrAI open-source ecosystem](https://github.com/ashlrai#the-open-source-ecosystem) and [Phantom](https://phm.dev) instead of a repo table; the FAQ points there too. ([#1340](https://github.com/ashlrai/ashlr-plugin/pull/1340))
 - CI: the GitHub Actions group is bumped across 13 actions. ([#1312](https://github.com/ashlrai/ashlr-plugin/pull/1312))
+- CI: the weekly benchmark refresh and the hero render open their pull requests with the `ashlr-release` app token, because pull requests opened with `GITHUB_TOKEN` never start `CI Gate`. The hero job mints that token only on `main`. The hero video, poster and share image were refreshed. ([#1348](https://github.com/ashlrai/ashlr-plugin/pull/1348), [#1331](https://github.com/ashlrai/ashlr-plugin/pull/1331), [#1349](https://github.com/ashlrai/ashlr-plugin/pull/1349))
+- CI: the site deploy retries `vercel deploy` up to three times, 180 seconds each, when the CLI hangs after the upload finishes; any other exit code fails at once. The CI and deploy jobs run on Node.js 26.
+- `docs/benchmarks-self.json` holds the first scheduled self-benchmark result. ([#1190](https://github.com/ashlrai/ashlr-plugin/pull/1190))
 
 ### Fixed
 
 - The docs site builds on Node.js 26 (`site/package.json` `engines.node` is `26.x`), and `site/README.md` now names Node.js 26 instead of Node 20. ([#1332](https://github.com/ashlrai/ashlr-plugin/pull/1332))
 - CI: the fork-cache regression test accepts matching full commit pins after action updates, and the Windows install smoke launches the published-version lookup through the npm command shim.
+- `scripts/install-smoke.ts` checks that `tools --json` carries a `tools` array. A checkout must print the `ashlr-plugin.tools.v1` schema; an already published release may omit it but never print a different one.
 - Documentation: Windows setup prerequisites, savings accounting and ledger paths, the README's `--quiet` guidance, and contributor CI job selection and failure artifacts now match the source. No runtime behavior changes.
+- Documentation: `docs/install-windows.md` and `site/content/docs/concepts/savings-math.mdx` were rewritten against the source, each pinned by a test (`__tests__/windows-install-docs.test.ts`, `__tests__/savings-math-docs.test.ts`).
 - Documentation: sample versions in the doctor page, `/ashlr-status` and the handshake doc now show 1.38.8, and CONTRIBUTING no longer uses an em dash.
 
 ## [1.38.8] - 2026-11-24
