@@ -267,6 +267,27 @@ describe("summarizeIfLarge", () => {
     expect(result.text).toContain("// FIXME: this entire file is a placeholder and needs to be rewritten");
   });
 
+  test("read summary retains an ordinary code line with an inline FIXME", async () => {
+    const markedLine = "  return input.trim(); // FIXME: Preserve whitespace inside quoted values.";
+    const source = `function normalize(input: string) {\n${markedLine}\n}\n`;
+    const stub = startStubLLM({ reply: `2: ${markedLine}` });
+    const result = await summarizeIfLarge(source, {
+      toolName: "ashlr__read",
+      systemPrompt: PROMPTS.read,
+      thresholdBytes: 1,
+      endpointOverride: stub.url,
+    });
+
+    expect(result.summarized).toBe(true);
+    expect(result.fellBack).toBe(false);
+    const messages = stub.lastBody().messages;
+    expect(messages[1].content).toBe(source);
+    expect(messages[0].content).toMatch(
+      /Preserve VERBATIM with line numbers:\s*(?:[^;]*;\s*)?every (?:[A-Z-]+\|)*FIXME(?:\|[A-Z-]+)* marker;/,
+    );
+    expect(result.text).toContain(`2: ${markedLine}`);
+  });
+
   test("cache hit: second call returns cached without calling LLM", async () => {
     const stub = startStubLLM({ reply: "first call summary" });
     const big = "y".repeat(DEFAULT_THRESHOLD_BYTES + 100);
