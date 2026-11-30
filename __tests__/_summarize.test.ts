@@ -103,6 +103,25 @@ describe("summarizeIfLarge", () => {
     expect(r.text).not.toMatch(/\b(?:TODO|FIXME|XXX|HACK|WARNING|THREAD-UNSAFE|DEPRECATED|NOTE|SAFETY)\b/);
   });
 
+  test("read summary fallback does not add markers to ordinary comments", async () => {
+    const firstLine = "// Load the saved preferences.";
+    const lastLine = "// Return the preferences to the caller.";
+    const source = [firstLine, "// Read another entry from disk.\n".repeat(100), lastLine].join("\n");
+
+    const result = await summarizeIfLarge(source, {
+      toolName: "ashlr__read",
+      systemPrompt: PROMPTS.read,
+      thresholdBytes: 1,
+      providerOverride: "off",
+    });
+
+    expect(result.fellBack).toBe(true);
+    expect(result.text).toContain("bytes elided");
+    expect(result.text.split("\n")).toContain(firstLine);
+    expect(result.text.split("\n")).toContain(lastLine);
+    expect(result.text).not.toMatch(/\b(?:TODO|FIXME|XXX|HACK|WARNING|THREAD-UNSAFE|DEPRECATED|NOTE|SAFETY)\b/);
+  });
+
   test("read summary fallback retains the final marked line without a trailing newline", async () => {
     const markedLine = "  // TODO: Make the retry limit configurable.";
     const source = "// Retry configuration.\n".repeat(100) + markedLine;
