@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writ
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import inventory from "../.claude-plugin/install-manifest.json";
-import { buildDoctorReport, formatDoctorReport } from "../scripts/lib/install-doctor.ts";
+import { buildDoctorReport, formatDoctorReport, type DoctorReport } from "../scripts/lib/install-doctor.ts";
 import { buildInstallManifest } from "../scripts/lib/install-manifest.ts";
 
 const repo = resolve(import.meta.dir, "..");
@@ -19,7 +19,7 @@ test("shipped inventory covers every skill, command and hook and stays current (
   expect(Object.keys(buildInstallManifest(repo).files).filter(k => k.includes("\\"))).toEqual([]);
   expect(buildInstallManifest(repo)).toEqual(inventory);
 });
-const byName = (r: { checks: { name: string }[] }, name: string) => r.checks.find((c) => c.name === name)!;
+const byName = (r: DoctorReport, name: string) => r.checks.find((c) => c.name === name)!;
 
 /** A tiny stdio server that answers one JSON-RPC initialize, so the fixture needs no real router. */
 function writeFixture(dir: string, servers: Record<string, unknown>) {
