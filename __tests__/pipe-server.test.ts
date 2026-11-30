@@ -9,7 +9,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { timingBudgetMs } from "../scripts/timing-budget.ts";
@@ -190,6 +190,56 @@ describe("ashlr__pipe · handler error isolation", () => {
       const multiValue = JSON.parse(multi.result.content[0].text);
       expect(typeof multiValue).toBe("string");
       expect(multiValue).toBe(directText);
+
+      const twoMatchFixture = join(home, "grep-two-matches.txt");
+      await writeFile(twoMatchFixture, "unrelated prefix\nneedle zebra\nunrelated middle\nneedle alpha\nunrelated suffix\n");
+      const twoMatches = await request(15, "tools/call", {
+        name: "ashlr__pipe",
+        arguments: {
+          expr: `const out = await ctx.grep(${JSON.stringify({ pattern: "needle", cwd: twoMatchFixture, bypassSummary: true })}); return out.split('\\n').filter(line => line.includes('needle'));`,
+        },
+      });
+      expect(twoMatches.error).toBeUndefined();
+      expect(twoMatches.result.isError).not.toBe(true);
+      expect(twoMatches.result.content).toHaveLength(1);
+      expect(twoMatches.result.content[0].type).toBe("text");
+      expect(JSON.parse(twoMatches.result.content[0].text)).toEqual([
+        "2:needle zebra",
+        "4:needle alpha",
+      ]);
+
+      const multiFileFixture = await realpath(await mkdtemp(join(home, "grep-two-files-")));
+      const firstFile = join(multiFileFixture, "first.txt");
+      const secondFile = join(multiFileFixture, "second.txt");
+      await writeFile(firstFile, "unrelated prefix\nneedle first file: complete text\n");
+      await writeFile(secondFile, "needle second file: complete text\nunrelated suffix\n");
+      await writeFile(join(multiFileFixture, "unmatched.txt"), "unrelated text only\n");
+      const multiFileArgs = { pattern: "needle", cwd: multiFileFixture, bypassSummary: true };
+      const multiFileDirect = await request(16, "tools/call", {
+        name: "ashlr__grep",
+        arguments: multiFileArgs,
+      });
+      expect(multiFileDirect.error).toBeUndefined();
+      expect(multiFileDirect.result.isError).not.toBe(true);
+      const multiFileText: string = multiFileDirect.result.content[0].text;
+      // Filesystem traversal order is unspecified; each path must retain its own match.
+      expect(multiFileText.split("\n").filter(line => line.includes("needle")).sort()).toEqual([
+        `${firstFile.replaceAll("\\", "/")}:2:needle first file: complete text`,
+        `${secondFile.replaceAll("\\", "/")}:1:needle second file: complete text`,
+      ].sort());
+      expect(multiFileText).not.toContain("unmatched.txt");
+
+      const multiFilePipe = await request(17, "tools/call", {
+        name: "ashlr__pipe",
+        arguments: { expr: `return await ctx.grep(${JSON.stringify(multiFileArgs)});` },
+      });
+      expect(multiFilePipe.error).toBeUndefined();
+      expect(multiFilePipe.result.isError).not.toBe(true);
+      expect(multiFilePipe.result.content).toHaveLength(1);
+      expect(multiFilePipe.result.content[0].type).toBe("text");
+      // Traversal order may differ between the two grep runs, so compare as sorted lines.
+      const pipedText: string = JSON.parse(multiFilePipe.result.content[0].text);
+      expect(pipedText.split("\n").sort()).toEqual(multiFileText.split("\n").sort());
     } finally {
       proc.kill();
       await proc.exited;
@@ -227,7 +277,9 @@ let home: string;
 let snap: ReturnType<typeof __snapshotRegistryForTests>;
 
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), "ashlr-pipe-test-"));
+  // Canonicalize before allow-listing: Windows temp paths may use RUNNER~1,
+  // while realpath() on the nested grep fixture expands it to runneradmin.
+  home = await realpath(await mkdtemp(join(tmpdir(), "ashlr-pipe-test-")));
   snap = __snapshotRegistryForTests();
 });
 

@@ -49,13 +49,22 @@ ashlr-plugin stats --json
 
 ## Work in this repository
 
+From a checkout, `node scripts/setup.mjs` installs dependencies and runs `bun run smoke:tools` on macOS, Windows, and Linux. It is safe to run again and asks no questions. `bash scripts/setup.sh` and `powershell -File scripts/setup.ps1` call that same file. A Dev Container runs the bash entry on create (`.devcontainer/devcontainer.json`). Host hooks are Node (`scripts/hook-bootstrap.mjs`), not bash.
+
+`onnxruntime-node` is not part of that setup, and it is not part of `npm install -g ashlr-plugin`. Offline ONNX summarization is optional. npm 11 does not run that package's install script unless the project `package.json` contains `"allowScripts": { "onnxruntime-node": true }`. A global install with no project file uses `npm install -g onnxruntime-node --allow-scripts=onnxruntime-node`. The rest of the steps are in [docs/llm-providers.md](docs/llm-providers.md).
+
 Public docs that agents should trust are `README.md`, `llms.txt`, `llms-full.txt`, and `site/content/docs/`. Files under `docs/` are contributor notes unless a public page links to them.
 
 ```bash
 bun install
 bunx tsc --noEmit
 bun test __tests__/readme-links.test.ts __tests__/readme-commands-samples.test.ts __tests__/agent-front-door.test.ts
+bun test __tests__/contributing-check-failures.test.ts __tests__/contributing-fork-path.test.ts __tests__/contributing-merge-rules.test.ts __tests__/contributing-pr-checklist.test.ts __tests__/contributing-scope-parity.test.ts __tests__/pr-template-commands.test.ts __tests__/hot-file-rule.test.ts
 ```
+
+Those doc tests are the docs-only set. A docs-only diff selects no tests in the pre-merge check, and the PR run of CI skips them, so run both lines yourself. The second line guards the contributor docs (`CONTRIBUTING.md`, this file, the PR template and `site/content/docs/contributing/`) against the scripts, CI rules and paths they describe. For any change, commit first, run `git fetch origin` (`git fetch upstream` in a fork) so the base matches the `main` CI compares against, then run `bun scripts/premerge-local.ts origin/main` (`upstream/main` in a fork). It runs `bun run typecheck` plus the tests your committed diff affects within a 60-second budget (`--budget-ms <n>` raises it) and prints one JSON verdict. It exits 0 only on `"status":"pass"`. It is a local check and replaces no CI gate.
+
+Working in a git worktree, as most agents do? Run `bun install` in each new worktree. Without it, `bun run smoke:tools` and the tests can fail on module errors before any test runs.
 
 `bun run fresh:check` fails if a version badge or the pinned install command drifted. Do not invent benchmark numbers. Cite `docs/benchmarks.md`.
 
@@ -66,7 +75,7 @@ git diff origin/main...HEAD | perl .github/tests/secret-shape/scrub.pl --check -
 gh pr merge --auto
 ```
 
-`CI Gate` is the single required check (`fast checks` plus `Secret-shape scan`). The PR lands through the merge queue once it is green. A maintainer arms auto-merge for fork PRs.
+`CI Gate` is the single required check (`fast checks` plus `Secret-shape scan`). The PR lands through the merge queue once it is green. A maintainer arms auto-merge for fork PRs. An agent working from a fork follows [Contribute from a fork with your own agent](CONTRIBUTING.md#contribute-from-a-fork-with-your-own-agent): push to the fork, then `gh pr create --repo ashlrai/ashlr-plugin --base main`.
 
 ## Hot files
 

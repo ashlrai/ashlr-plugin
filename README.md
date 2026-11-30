@@ -12,7 +12,7 @@ Requires Node.js and Bun 1.3 or newer on PATH. No account required.
 
 <!-- fresh:begin install -->
 ```bash
-npm install -g ashlr-plugin@1.38.7
+npm install -g ashlr-plugin@1.38.8
 ```
 <!-- fresh:end -->
 
@@ -27,21 +27,21 @@ The local plugin is MIT licensed. No account required. Telemetry is off unless y
 Agent index: [llms.txt](llms.txt). Runnable reference: [llms-full.txt](llms-full.txt). Rendered docs: [llms.txt](https://plugin.ashlr.ai/llms.txt) and [llms-full.txt](https://plugin.ashlr.ai/llms-full.txt).
 
 <!-- fresh:begin version-badge -->
-[![Version](https://img.shields.io/badge/version-1.38.7-blue)](https://www.npmjs.com/package/ashlr-plugin/v/1.38.7)
+[![Version](https://img.shields.io/badge/version-1.38.8-blue)](https://www.npmjs.com/package/ashlr-plugin/v/1.38.8)
 <!-- fresh:end -->
 [![CI (Linux · macOS · Windows)](https://github.com/ashlrai/ashlr-plugin/actions/workflows/ci.yml/badge.svg?branch=main&event=schedule)](https://github.com/ashlrai/ashlr-plugin/actions/workflows/ci.yml?query=branch%3Amain+event%3Aschedule)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/ashlrai/ashlr-plugin?style=social)](https://github.com/ashlrai/ashlr-plugin)
+[![npm downloads](https://img.shields.io/npm/dm/ashlr-plugin?logo=npm&label=npm%20downloads)](https://www.npmjs.com/package/ashlr-plugin)
+[![Discord](https://img.shields.io/badge/Discord-The%20Dev%20Shack-5865F2?logo=discord&logoColor=white)](https://discord.gg/jBQrSU6XeD)
 
 ![Illustration of a file read condensed to a head, a snip, and a tail](docs/assets/readme-hero.svg)
 
 This illustrates one read mode. By default, large supported JavaScript and TypeScript files can instead return an AST skeleton; other reads may return compacted or summarized content. `mode: "snip"` selects head-and-tail compaction. See the [tool catalog](site/content/docs/tools/index.mdx).
 
-`ashlr__orient` gathers file snippets for repository questions and keeps non-BMP characters intact when truncating a snippet at its per-file limit.
-
 ## Install
 
-The npm install above provides the CLI and MCP server. Use the plugin options below for host-specific commands, skills, hooks, and the status line.
+The version-free install command is `npm install -g ashlr-plugin`. [Get started](#get-started) pins the same package at the current release so the badge and the command stay in step. Hooks the host runs are `node scripts/hook-bootstrap.mjs`, on macOS, Windows, and Linux. The `.sh` files are not that path.
 
 Something not working? Run the doctor. It checks the install (version, skills, commands, hooks), the configuration (plugin settings, MCP server entries), and whether each MCP server answers within 5 seconds. Every check prints one plain next step.
 
@@ -52,15 +52,49 @@ ashlr-plugin doctor --json   # for agents: {"schema":"ashlr-plugin.doctor.v1","s
 
 Exit code is 0 when every check is `ok` or `warn`, and 1 when any check is `fail`.
 
-To diagnose a prospective recut using local Git refs, run `ashlr-plugin recut-plan --base origin/main` from the repository. It prints a JSON plan with the resolved commits, merge base, status, conflicting paths, and a suggested next step. The head defaults to `HEAD`; add `--head <ref>` to compare another ref, and fetch missing refs separately before retrying. A clean or conflicting diagnosis exits 0, while unavailable refs or a missing common ancestor exit 2. The command does not change branches or the working tree.
+### macOS
 
-`codex-doctor` reports invalid JSON separately from missing configuration files; its JSON report includes parse errors. `ashlr-plugin version` prints the version as text. `ashlr-plugin mcp` starts the stdio router. From a checkout of this repo, the same commands are `bun run scripts/cli.ts <subcommand>`.
+Version-free install. Node.js and Bun 1.3 or newer must be on PATH. The second command only fills the Claude Code plugin cache.
 
-Claude Code plugin (slash commands, redirects, and the status line). This clones the plugin into the Claude marketplace cache. It does not install the global npm bin:
+```bash
+npm install -g ashlr-plugin
+```
 
 ```bash
 curl -fsSL https://plugin.ashlr.ai/install.sh | bash
 ```
+
+### Linux
+
+Same version-free package. The curl line is the Claude Code cache, not the npm CLI.
+
+```bash
+npm install -g ashlr-plugin
+```
+
+```bash
+curl -fsSL https://plugin.ashlr.ai/install.sh | bash
+```
+
+### Windows
+
+Same version-free package, in PowerShell or cmd. Run the `irm` line in PowerShell; it clones the Claude Code cache and installs Bun if it is missing. It does not ask. Host hooks are `node`, not bash. The savings ledger is `%USERPROFILE%\.ashlr\stats.json`, not a file under APPDATA. See the [Windows setup guide](docs/install-windows.md) for prerequisites, shell behavior and troubleshooting.
+
+```powershell
+npm install -g ashlr-plugin
+```
+
+```powershell
+irm https://raw.githubusercontent.com/ashlrai/ashlr-plugin/main/docs/install.ps1 | iex
+```
+
+npm 11 does not run `onnxruntime-node`'s install script unless you allow it. That package is not part of `npm install -g ashlr-plugin`. Install it only if you want offline ONNX summarization:
+
+```powershell
+npm install -g onnxruntime-node --allow-scripts=onnxruntime-node
+```
+
+See [docs/llm-providers.md](docs/llm-providers.md).
 
 Then, inside Claude Code:
 
@@ -76,12 +110,6 @@ Codex plugin:
 codex plugin marketplace add ashlrai/ashlr-plugin
 codex plugin add ashlr@ashlr-marketplace
 ashlr-plugin codex-doctor --json
-```
-
-Windows (PowerShell):
-
-```powershell
-irm https://raw.githubusercontent.com/ashlrai/ashlr-plugin/main/docs/install.ps1 | iex
 ```
 
 ### Machine output
@@ -145,7 +173,7 @@ Goose and other hosts: [ports/README.md](ports/README.md) and [docs/multi-host-m
 3. The tool performs its operation and returns a compact result. File and search tools operate within the allowed project roots; `ashlr__grep` requires ripgrep (`rg`) on PATH.
 4. Recorded savings are written to `~/.ashlr/stats.json`. Read them with `ashlr-plugin stats --json` or `ashlr__savings`.
 
-On Claude Code the PreToolUse hooks redirect built-in tools by default; set `ASHLR_HOOK_MODE=nudge` for suggestions only or `off` to disable them. Codex nudges and does not force a redirect. Cursor calls the MCP tools directly.
+On Claude Code the Read, Grep, and Edit PreToolUse hooks redirect eligible built-in calls by default; set `ASHLR_HOOK_MODE=nudge` for suggestions only or `off` to disable them. The Bash hook only suggests `ashlr__bash` for supported verbose commands, including in redirect mode. Codex nudges and does not force a redirect. Cursor calls the MCP tools directly.
 
 ## Tool calls
 
@@ -213,10 +241,22 @@ Read the ledger:
 | Shell output | `ashlr__bash` |
 | Long-running shell commands | `ashlr__bash_start`, `ashlr__bash_tail`, `ashlr__bash_stop`, `ashlr__bash_list` |
 | Repo map | `ashlr__tree` or `ashlr__orient` |
-| Tests and diffs | `ashlr__test` or `ashlr__diff_semantic` |
+| Tests and diffs | `ashlr__test`, `ashlr__diff` (line-level), or `ashlr__diff_semantic` (refactors) |
 | Edit a notebook cell | `ashlr__notebook_edit` |
 | GitHub PRs and issues | `ashlr__pr` or `ashlr__issue` |
 | Savings | `ashlr__savings` or `ashlr-plugin stats --json` |
+
+### Also registered
+
+| Group | Tools |
+|---|---|
+| Files | `ashlr__glob` (file globs), `ashlr__ls` (directory listing), `ashlr__write` (write without echo), `ashlr__multi_edit` (atomic edits across files), `ashlr__edit_structural` (AST rename/extract), `ashlr__rename_file` (move and fix imports), `ashlr__search_replace_regex` (bulk regex replace), `ashlr__flush` (write queued edits now) |
+| Web and data | `ashlr__webfetch`, `ashlr__websearch`, `ashlr__http`, `ashlr__logs`, `ashlr__sql` |
+| Questions | `ashlr__ask` (routes a plain question to the right tool) |
+| GitHub | `ashlr__pr_comment`, `ashlr__pr_approve`, `ashlr__issue_create`, `ashlr__issue_close` |
+| Genome | `ashlr__genome_propose`, `ashlr__genome_consolidate`, `ashlr__genome_status` |
+| Tasks | `ashlr__task_list`, `ashlr__task_get` |
+| Fleet | `ashlr__fleet_state`, `ashlr__fleet_events`, `ashlr__fleet_intent`, `ashlr__fleet_session`, `ashlr__fleet_act`, `ashlr__fleet_snapshot`, `ashlr__fleet_direction`, `ashlr__fleet_lanes`, `ashlr__fleet_proposals`, `ashlr__fleet_propose`, `ashlr__fleet_browser`, `ashlr__fleet_resources`, `ashlr__fleet_ghosts`, `ashlr__fleet_dirty_triage` |
 
 54 MCP tools are registered by default. One experimental tool, `ashlr__pipe`, stays off until `ASHLR_PIPE_ENABLE=1`.
 
@@ -228,7 +268,7 @@ No account required. `npm install -g` and the MCP snippet are enough for local t
 
 ### Where do file contents go?
 
-The MCP server runs on the machine that started it. Tool results go back to the host, the same way a built-in read would. Telemetry is off unless `ASHLR_TELEMETRY=on`. The contract is [docs/telemetry.md](docs/telemetry.md).
+The MCP server runs on the machine that started it. Tool results go back to the host, the same way a built-in read would. Output large enough to summarize goes to the first available LLM provider, which is Anthropic when `ANTHROPIC_API_KEY` is set or `~/.claude/.credentials.json` holds a Claude Code login, unless a reachable `ASHLR_LLM_URL` is set; `ASHLR_LLM_PROVIDER=local` or `off` keeps it on the machine ([docs/llm-providers.md](docs/llm-providers.md#where-file-contents-go)). Telemetry is off unless `ASHLR_TELEMETRY=on`. The contract is [docs/telemetry.md](docs/telemetry.md).
 
 ### What does a savings number mean?
 
@@ -245,25 +285,6 @@ The local plugin is the free product. Pro ($12/month or $120/year) adds cloud su
 ## Star
 
 If this saved context on a real task, star the repo so other people and agents can find it: [github.com/ashlrai/ashlr-plugin](https://github.com/ashlrai/ashlr-plugin).
-
-## Releasing
-
-### Automatic releases
-
-Merge a version bump (`package.json`) to `main` on green. `auto-tag.yml` waits for every required check on that exact commit and creates a missing `v<version>` tag with the ashlr-release App token. `release.yml` then reuses or dispatches canonical full CI for that exact tag before publishing. Qualification requires successful Linux, macOS, and Windows jobs, complete test inventories, and completion receipts from the same run attempt. The fast gate alone does not qualify a release.
-
-Manual, one command each:
-
-```bash
-gh workflow run auto-tag.yml -R ashlrai/ashlr-plugin --ref main
-gh workflow run release.yml -R ashlrai/ashlr-plugin --ref main -f version=X.Y.Z
-```
-
-The first tags the current `main` version if its tag is missing and checks are green. The second qualifies and publishes an existing `vX.Y.Z` tag; `-f tag=vX.Y.Z` is also accepted when `version` is omitted. Dispatch release workflows from `main`. Tags are immutable candidates: if qualification fails and a source fix is needed, create a new version through the sanctioned workflow.
-
-## Release notes
-
-Version history lives in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -407,11 +428,11 @@ ashlr-plugin version
 
 Run `ashlr-plugin doctor` to check installed skills, commands and hooks against the CLI's shipped file manifest. Missing or changed files come with a reinstall step. Use `--root <plugin-folder>` to check a host's cached plugin. It only reads files, works offline, and exits 0 when clean or 1 when repairs are needed. `--json` returns `{ schemaVersion: 1, ok, root, checked, issues: [{ path, status, fix }] }`; `status` is `missing`, `stale` (changed contents), or `unreadable`. `codex-doctor` remains the separate Codex configuration check. Contributors run `bun run doctor:sync` after changing skills, commands or hooks; tests verify the manifest stays current.
 
-`--version` and `-v` alias `version`; `help`, `--help`, and `-h` show usage. `ashlr-plugin --ashlr-handshake` returns launcher capabilities as JSON, even without Bun.
+`version` prints the version as text, and `--version` and `-v` alias it; `help`, `--help`, and `-h` show usage. `mcp` starts the stdio router. From a checkout of this repo, the same commands are `bun run scripts/cli.ts <subcommand>`. `ashlr-plugin --ashlr-handshake` returns launcher capabilities as JSON, even without Bun.
 
 Run `ashlr-plugin manifest` to list every shipped skill and slash command. Add `--json` for `schemaVersion: 1`, the plugin name and version, and `commands` and `skills` arrays with `name`, `description`, and package-relative `path`. Discovery only reads installed files; skills and slash commands run through your host agent.
 
-`stats` filters the savings ledger by session, date, or tool. `codex-start`, `codex-resume`, and `codex-end` print session guidance; `codex-doctor` checks the installation, and `codex-install --dry-run` previews configuration changes. `genome-refresh` refreshes changed files; `--full` rebuilds affected genomes, `--dry-run` previews, `--quiet` suppresses output, and `--debounce` sets the delay in milliseconds. `selftest` checks command entry points; `--only` selects checks, `--keep-tmp` retains fixtures, and `--timeout-ms` sets the timeout in milliseconds. `recut-plan` compares local Git refs without changing the working tree.
+`stats` filters the savings ledger by session, date, or tool. `codex-start`, `codex-resume`, and `codex-end` print session guidance; `codex-doctor` checks the installation and reports a configuration file that does not parse as invalid JSON, separately from a missing one; its JSON report includes the parse error. `codex-install --dry-run` previews configuration changes. `genome-refresh` refreshes changed files; `--full` rebuilds affected genomes, `--dry-run` previews, `--quiet` silences worker messages but keeps the CLI summary, and `--debounce` sets the delay in milliseconds. `selftest` checks command entry points; `--only` selects checks, `--keep-tmp` retains fixtures, and `--timeout-ms` sets the timeout in milliseconds. `recut-plan --base origin/main` diagnoses a prospective recut from local Git refs. It always prints JSON with the resolved commits, merge base, status, conflicting paths, and a suggested next step. `--head` defaults to `HEAD`; fetch missing refs separately before retrying. A clean or conflicting diagnosis exits 0, while unavailable refs or a missing common ancestor exit 2. It never changes branches or the working tree.
 
 See the [complete command reference](docs/commands.md) for every shipped slash command, terminal command, aliases, and source links. Claude Code slash commands are not terminal subcommands. The CLI executable is `ashlr-plugin`; `ashlr` belongs to Ashlr Hub.
 
@@ -508,31 +529,63 @@ Run `/ashlr-upgrade` to upgrade, or see [plugin.ashlr.ai/docs/pro/pricing](https
 
 See [plugin.ashlr.ai/docs/contributing/architecture](https://plugin.ashlr.ai/docs/contributing/architecture) for how the tools, hooks, and genome scribe loop fit together. Internal notes: [`docs/architecture.md`](./docs/architecture.md).
 
-## Changelog
-
-See [CHANGELOG.md](./CHANGELOG.md) for version history.
-
 ## Part of the Ashlr ecosystem
 
-The Ashlr plugin is one of the open-source tools from [Ashlr](https://ashlr.ai), a forward-deployed engineering company. [Phantom](https://github.com/ashlrai/phantom) and its ecosystem form an autonomous, code-first, agent-native software factory: agents do the engineering, the human sits as a passive board member, and the goal is open source RSI (recursive self-improvement). Each repo is a tool the agents use, and agents maintain each repo.
-
-| Repo | Role |
-|---|---|
-| [Phantom](https://github.com/ashlrai/phantom) | The engineering agent workbench: one CLI (`phm`), a JSON interface and an MCP gateway that run the agent fleet. |
-| [Phantom Secrets](https://github.com/ashlrai/phantom-secrets) | Agents use API keys without seeing them: `phm_` placeholders are swapped back at a local proxy. See [Plugs into Phantom Secrets](#plugs-into-phantom-secrets). |
-| **ashlr-plugin** (this repo) | The efficiency layer: shorter tool output for Claude Code, Codex, Cursor and other MCP hosts, with a local savings ledger. |
-| [Locus](https://github.com/ashlrai/locus) | Identity pinning: CLI commands, MCP tools and agent sessions are sealed to one pinned account. |
-| [Lexicon](https://github.com/ashlrai/lexicon) | A personal voice lexicon that fixes the names speech-to-text gets wrong before they reach the agent. |
-| [Ashlr Stack](https://github.com/ashlrai/ashlr-stack) | Configures supported services from the terminal or an agent and records credentials in Phantom Secrets. |
-| [Ashlr MD](https://github.com/ashlrai/ashlr-md) | An open-source desktop Markdown app with on-device AI. |
+Ashlr Plugin is the tool-output efficiency layer in the [AshlrAI open-source ecosystem](https://github.com/ashlrai#the-open-source-ecosystem). [Phantom](https://phm.dev) coordinates work across agents and worker machines. The plugin also works on its own. See [Plugs into Phantom Secrets](#plugs-into-phantom-secrets) for its credential integration.
 
 The plugin, Ashlr Stack and Locus share the [companion handshake](docs/ashlr-handshake.md): `ashlr-plugin --ashlr-handshake` prints capabilities and health as JSON, so Phantom and other agents can discover the plugin without parsing `--help`.
 
 Agents work on this repo directly: they branch, commit, open pull requests and merge on green under the rules in [AGENTS.md](AGENTS.md). People are welcome too; see [Contributing](#contributing).
 
+## Join the mission
+
+AshlrAI is an engineering firm. We build tools like ashlr-plugin to make our own work faster and more AI-native, then open-source them so every engineer can do the same. If you build with coding agents, build this with us.
+
+- **Start here:** read [CONTRIBUTING.md](CONTRIBUTING.md). Your coding agent can follow [AGENTS.md](AGENTS.md) and [llms.txt](llms.txt).
+- **Pick an issue:** [`good first issue`](https://github.com/ashlrai/ashlr-plugin/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or [`help wanted`](https://github.com/ashlrai/ashlr-plugin/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
+- **See the whole lineup:** [AshlrAI open-source ecosystem](https://github.com/ashlrai#the-open-source-ecosystem).
+- **Talk with us:** [The Dev Shack](https://discord.gg/jBQrSU6XeD) on Discord.
+
+### Star history
+
+<a href="https://star-history.com/#ashlrai/ashlr-plugin&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=ashlrai/ashlr-plugin&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=ashlrai/ashlr-plugin&type=Date" />
+    <img alt="ashlr-plugin star history" src="https://api.star-history.com/svg?repos=ashlrai/ashlr-plugin&type=Date" width="600" />
+  </picture>
+</a>
+
+### Contributors
+
+<a href="https://github.com/ashlrai/ashlr-plugin/graphs/contributors">
+  <img alt="ashlr-plugin contributors" src="https://contrib.rocks/image?repo=ashlrai/ashlr-plugin" />
+</a>
+
 ## Contributing
 
-Issues and PRs are welcome. Look for [`good first issue`](https://github.com/ashlrai/ashlr-plugin/labels/good%20first%20issue) to get started, and read [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately per [SECURITY.md](SECURITY.md).
+Issues and PRs are welcome. Look for [`good first issue`](https://github.com/ashlrai/ashlr-plugin/labels/good%20first%20issue) to get started, and read [CONTRIBUTING.md](CONTRIBUTING.md). No write access? [Contribute from a fork with your own agent](CONTRIBUTING.md#contribute-from-a-fork-with-your-own-agent): fork, hand the issue to Claude Code or Codex, and open a PR. A maintainer arms auto-merge. Community expectations are in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Report security problems privately per [SECURITY.md](SECURITY.md).
+
+## Release notes
+
+Version history lives in [CHANGELOG.md](CHANGELOG.md).
+
+## Releasing
+
+This section is for maintainers and the agents that ship releases.
+
+### Automatic releases
+
+Merge a version bump (`package.json`) to `main` on green. `auto-tag.yml` waits for every required check on that exact commit and creates a missing `v<version>` tag with the ashlr-release App token. `release.yml` then reuses or dispatches canonical full CI for that exact tag before publishing. Qualification requires successful Linux, macOS, and Windows jobs, complete test inventories, and completion receipts from the same run attempt. The fast gate alone does not qualify a release.
+
+Manual, one command each:
+
+```bash
+gh workflow run auto-tag.yml -R ashlrai/ashlr-plugin --ref main
+gh workflow run release.yml -R ashlrai/ashlr-plugin --ref main -f version=X.Y.Z
+```
+
+The first tags the current `main` version if its tag is missing and checks are green. The second qualifies and publishes an existing `vX.Y.Z` tag; `-f tag=vX.Y.Z` is also accepted when `version` is omitted. Dispatch release workflows from `main`. Tags are immutable candidates: if qualification fails and a source fix is needed, create a new version through the sanctioned workflow. Full detail: [docs/release-qualification.md](docs/release-qualification.md).
 
 ## License
 

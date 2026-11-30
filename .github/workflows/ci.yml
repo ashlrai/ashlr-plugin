@@ -31,8 +31,9 @@ concurrency:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # fast: the only pre-merge build job. Classify, version sync, and (for code
-  # changes) root install plus typecheck. Everything else runs daily.
+  # fast: classify, version sync, and (for code changes) root install plus
+  # typecheck. OS-sensitive pull requests also run the Windows and macOS
+  # legs below. Those legs are not CI Gate needs. The full suites stay daily.
   # ---------------------------------------------------------------------------
   fast:
     name: fast checks
@@ -40,6 +41,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       code: ${{ steps.classify.outputs.code }}
+      os: ${{ steps.classify.outputs.os }}
     steps:
       - name: Validate closed validation scope
         env:
@@ -61,17 +63,29 @@ jobs:
         name: Classify changes
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" != "pull_request" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          files="$(git diff --name-only "$BASE...$HEAD")"
-          printf '%s\n' "$files"
-          if printf '%s\n' "$files" | grep -Ev '^(docs/|site/|video/|[^/]*\.md$|LICENSE$|\.github/ISSUE_TEMPLATE/)' | grep -q .; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
+          files=""
+          if [ "$EVENT" = "pull_request" ] || [ "$EVENT" = "merge_group" ]; then
+            files="$(git diff --name-only "$BASE...$HEAD")"
+            printf '%s\n' "$files"
+          fi
+          # Docs-only skip is pull_request only. Every other event, merge_group
+          # included, still runs the full fast checks.
+          if [ "$EVENT" != "pull_request" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; else
+            if printf '%s\n' "$files" | grep -Ev '^(docs/|site/|video/|[^/]*\.md$|LICENSE$|\.github/ISSUE_TEMPLATE/)' | grep -q .; then
+              echo "code=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "code=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+          if [ "$EVENT" = "pull_request" ] || [ "$EVENT" = "merge_group" ]; then
+            os="$(printf '%s\n' "$files" | node scripts/os-path-gate.mjs)"
+            echo "os=$os" >> "$GITHUB_OUTPUT"
           else
-            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "os=true" >> "$GITHUB_OUTPUT"
           fi
       # setup-bun resolves `latest` over the network; a transient "fetch failed"
       # failed main push runs 41900907448 and 42568245722 (retry failed too).
@@ -89,15 +103,25 @@ jobs:
           bun-version: 1.4.4
       - name: Version sync check
         run: bun run version:check
-      - name: Cache node_modules
+      # Restore and save are separate so a fork pull_request, whose token cannot
+      # write the cache, never fails this job on the post-save step. A miss still
+      # installs from the lockfile. Same-repo PRs, merge_group and push save.
+      - name: Restore node_modules cache
+        id: cache
         if: steps.classify.outputs.code == 'true'
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
           key: bun-fast-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - name: Install root deps
         if: steps.classify.outputs.code == 'true'
         run: bun install --frozen-lockfile
+      - name: Save node_modules cache
+        if: success() && steps.classify.outputs.code == 'true' && steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: bun-fast-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - name: Typecheck
         if: steps.classify.outputs.code == 'true'
         run: bun run typecheck
@@ -143,7 +167,7 @@ jobs:
         run: bun run version:check
       - name: Cache node_modules
         if: steps.classify.outputs.code == 'true'
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             node_modules
@@ -173,6 +197,13 @@ jobs:
       - name: Unit tests
         if: ${{ !cancelled() && steps.classify.outputs.code == 'true' }}
         run: bun run test
+      - name: Upload unit test failure log
+        if: ${{ failure() && steps.classify.outputs.code == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-failure-${{ runner.os }}
+          path: test-results/unit-failure.log
+          if-no-files-found: ignore
       - name: Real-time counters smoke test
         if: ${{ !cancelled() && steps.classify.outputs.code == 'true' }}
         run: bun run scripts/smoke-realtime.ts
@@ -226,7 +257,7 @@ jobs:
         with:
           bun-version: 1.4.4
       - name: Cache node_modules
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
           # Include OS in cache key so Windows/mac don't share native modules.
@@ -247,6 +278,13 @@ jobs:
       - name: Unit tests
         if: ${{ !cancelled() }}
         run: bun run test
+      - name: Upload unit test failure log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-failure-${{ runner.os }}
+          path: test-results/unit-failure.log
+          if-no-files-found: ignore
       - name: Assert registered MCP tool count
         if: ${{ !cancelled() }}
         run: bun run smoke:tools
@@ -269,8 +307,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -280,7 +317,7 @@ jobs:
         with:
           bun-version: 1.4.4
       - name: Cache node_modules
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
@@ -292,20 +329,55 @@ jobs:
       - name: Upload benchmark data
         # Always keep the numbers, even when the repo setting below forbids the
         # PR step: download this artifact and commit docs/benchmarks-self.json.
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: benchmarks-self
           path: docs/benchmarks-self.json
           if-no-files-found: error
+      - name: Mint ashlr-release App token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.ASHLR_RELEASE_APP_ID }}
+          private-key: ${{ secrets.ASHLR_RELEASE_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Probe App token pull request access
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::App token was not minted"
+            exit 1
+          fi
+          tmp="$(mktemp)"
+          set +e
+          gh api --include "repos/${REPO}/pulls?per_page=1" >"$tmp"
+          set -e
+          status="$(awk 'BEGIN { code = "" } /^HTTP\// { code = $2 } END { print code }' "$tmp")"
+          rm -f "$tmp"
+          printf 'http_status=%s\n' "$status"
+          if [ "$status" = "403" ]; then
+            echo "::error::App installation lacks pull_requests write"
+            exit 1
+          fi
+          if [ "$status" != "200" ]; then
+            echo "::error::App token pull request probe returned HTTP ${status}"
+            exit 1
+          fi
       - name: Open PR with updated benchmark data
         id: open_pr
         # "GitHub Actions is not permitted to create or approve pull requests"
         # (run 39195707592) is a repository setting, not a benchmark failure.
         # Do not fail main for it; the next step says what to do instead.
         continue-on-error: true
-        uses: peter-evans/create-pull-request@c5a7806660adbe173f04e3e038b0ccdcd758773c # v6
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ steps.app.outputs.token }}
           commit-message: "chore: weekly benchmark refresh"
           branch: chore/weekly-benchmark-refresh
           title: "chore: weekly benchmark refresh"
@@ -347,7 +419,7 @@ jobs:
         with:
           bun-version: 1.4.4
       - name: Cache node_modules
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
@@ -417,7 +489,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # A fork pull_request head is advertised as refs/pull/N/head on this
+          # repository. A raw head SHA is not always advertised to a read-only
+          # token, and a failed fetch would fail the scan before it judged the diff.
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || github.sha }}
           persist-credentials: false
       - name: Scan candidate diff (fail closed)
         env:
@@ -507,9 +582,215 @@ jobs:
           echo "fixup_lines=$(wc -l < fixup-queue.txt)"
           cat fixup-queue.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Upload fixup queue
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ashlr-plugin-fixup-queue
           path: fixup-queue.txt
           if-no-files-found: error
           retention-days: 7
+
+  # Pull-request and merge-queue Windows and macOS legs. The daily
+  # checks (matrix.os) and integration-windows jobs stay on the schedule,
+  # so CI Gate's needs are unchanged and those runners do not sit in front
+  # of CI Gate. These jobs call the same root test runner.
+  os-fast-windows:
+    name: affected checks (windows-latest)
+    needs: [fast]
+    if: ${{ always() && !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.fast.result == 'success' && needs.fast.outputs.os == 'true' }}
+    runs-on: windows-latest
+    # Same budget as checks (windows-latest). Green Unit tests p95 was 210s
+    # on runs 45272910123, 45049531204, 44151639075, 43736685430, 43068692726, 42863882254.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Install ripgrep
+        shell: pwsh
+        run: choco install ripgrep -y --no-progress
+      - name: Restore node_modules cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - run: bun install --frozen-lockfile
+      - name: Save node_modules cache
+        if: success() && steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Affected tests
+        if: success()
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: bun scripts/os-affected-tests.ts "$BASE_SHA"
+      - name: Upload unit test failure log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-failure-${{ runner.os }}
+          path: test-results/unit-failure.log
+          if-no-files-found: ignore
+
+  os-fast-macos:
+    name: affected checks (macos-latest)
+    needs: [fast]
+    if: ${{ always() && !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.fast.result == 'success' && needs.fast.outputs.os == 'true' }}
+    runs-on: macos-latest
+    # Green macOS Unit tests p95 was 116s on the same six daily runs. 20 minutes matches the existing macOS job.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Install ripgrep
+        run: brew install ripgrep
+      - name: Restore node_modules cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - run: bun install --frozen-lockfile
+      - name: Save node_modules cache
+        if: success() && steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Affected tests
+        if: success()
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: bun scripts/os-affected-tests.ts "$BASE_SHA"
+      - name: Upload unit test failure log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-failure-${{ runner.os }}
+          path: test-results/unit-failure.log
+          if-no-files-found: ignore
+
+  install-smoke-linux:
+    name: install smoke (linux)
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    # Same 10 minute budget as integration-windows. A cold npm install is smaller than that job's ripgrep plus smoke.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Install this commit
+        run: bun scripts/install-smoke.ts commit
+      - name: Install published release
+        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: bun scripts/install-smoke.ts release
+
+  install-smoke-windows:
+    name: install smoke (windows)
+    needs: [fast]
+    if: ${{ always() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.fast.result == 'success' && needs.fast.outputs.os == 'true')) }}
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Install this commit
+        run: bun scripts/install-smoke.ts commit
+      - name: Install published release
+        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: bun scripts/install-smoke.ts release
+
+  install-smoke-macos:
+    name: install smoke (macos)
+    needs: [fast]
+    if: ${{ always() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.fast.result == 'success' && needs.fast.outputs.os == 'true')) }}
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Install this commit
+        run: bun scripts/install-smoke.ts commit
+      - name: Install published release
+        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: bun scripts/install-smoke.ts release
+
+  gate-linux:
+    name: Gate (linux)
+    if: always()
+    needs: [fast, linux, install-smoke-linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/os-gate.mjs
+          sparse-checkout-cone-mode: false
+      - name: Require linux jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/os-gate.mjs
+
+  gate-windows:
+    name: Gate (windows)
+    if: always()
+    needs: [os-fast-windows, integration-windows, install-smoke-windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/os-gate.mjs
+          sparse-checkout-cone-mode: false
+      - name: Require windows jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/os-gate.mjs
+
+  gate-macos:
+    name: Gate (macos)
+    if: always()
+    needs: [os-fast-macos, install-smoke-macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/os-gate.mjs
+          sparse-checkout-cone-mode: false
+      - name: Require macOS jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/os-gate.mjs

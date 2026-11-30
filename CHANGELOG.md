@@ -1,28 +1,60 @@
 # Changelog
 
 <!-- fresh:begin release-summary -->
-Latest documented release: [1.38.7] (2026-11-10). Package version: 1.38.7.
+Latest documented release: [1.38.8] (2026-11-24). Package version: 1.38.8.
 <!-- fresh:end -->
 
 All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-Changes since v1.38.7 (2026-11-10). The two commits after that tag only add bridge notes; the changes below are everything that differs from the tag's tree.
+### Changed
+
+- README's "Part of the Ashlr ecosystem" section is a short paragraph that links the [AshlrAI open-source ecosystem](https://github.com/ashlrai#the-open-source-ecosystem) and [Phantom](https://phm.dev) instead of a repo table; the FAQ points there too. ([#1340](https://github.com/ashlrai/ashlr-plugin/pull/1340))
+- CI: the GitHub Actions group is bumped across 13 actions. ([#1312](https://github.com/ashlrai/ashlr-plugin/pull/1312))
+
+### Fixed
+
+- The docs site builds on Node.js 26 (`site/package.json` `engines.node` is `26.x`), and `site/README.md` now names Node.js 26 instead of Node 20. ([#1332](https://github.com/ashlrai/ashlr-plugin/pull/1332))
+- CI: the fork-cache regression test accepts matching full commit pins after action updates, and the Windows install smoke launches the published-version lookup through the npm command shim.
+- Documentation: Windows setup prerequisites, savings accounting and ledger paths, the README's `--quiet` guidance, and contributor CI job selection and failure artifacts now match the source. No runtime behavior changes.
+- Documentation: sample versions in the doctor page, `/ashlr-status` and the handshake doc now show 1.38.8, and CONTRIBUTING no longer uses an em dash.
+
+## [1.38.8] - 2026-11-24
+
+Contributor onboarding, new `manifest` and `doctor` commands, install fixes for macOS and Windows, and docs that match the shipped commands, skills and hooks.
 
 ### Added
 
+- Agent instruction pointers for Claude, Gemini, Copilot and Cursor defer to `AGENTS.md`; the PR template includes an optional "Agent used" field. ([#1305](https://github.com/ashlrai/ashlr-plugin/pull/1305))
+- README links [The Dev Shack](https://discord.gg/jBQrSU6XeD) on Discord, in the header and in Join the mission.
+- `CODE_OF_CONDUCT.md` is Contributor Covenant 2.1. Reports go to a GitHub issue or through `SECURITY.md`.
+- `node scripts/setup.mjs` installs dependencies with `bun install --frozen-lockfile --ignore-scripts` and runs `bun run smoke:tools` on macOS, Windows, and Linux. `scripts/setup.sh` and `scripts/setup.ps1` call it. `.devcontainer/devcontainer.json` runs the bash entry on create.
+- README and CONTRIBUTING list the version-free install `npm install -g ashlr-plugin` under macOS, Windows, and Linux headings. A hosted macOS and Windows install smoke is saved as `docs/handoff/install-smoke.patch` and is not committed under `.github`.
+- `docs/install.sh` prunes old cache versions without `mapfile` or `sort -V`, so macOS `/bin/bash` 3.2 can run it. `docs/install.ps1` installs Bun without a prompt.
+- `ashlr-plugin manifest [--json]` lists shipped slash commands and skills with names, descriptions, and package-relative source paths. Discovery is read-only. ([#1201](https://github.com/ashlrai/ashlr-plugin/pull/1201))
+- `ashlr-plugin doctor [--json] [--root <plugin-folder>]` checks installed skills, commands, and hooks against the shipped file manifest and suggests repairs. Contributors refresh the manifest with `bun run doctor:sync`. ([#1203](https://github.com/ashlrai/ashlr-plugin/pull/1203))
 - Docs site pages for the `/goal` and `/loop` slash commands.
 - `ashlr-plugin help` lists `recut-plan --base <ref> [--head <ref>]`, and `/ashlr-help` lists `/ashlr-fleet`, `/ashlr-leaderboard` and `/ashlr-legend`. Tests require every dispatched subcommand and every file in `commands/` to appear.
 - `scripts/prepare-root-test-docs.ts` can run as a command, so coverage runs rebuild the test docs first.
-- README: a five-step "Get started" section with expected output, a Claude Code slash command catalog (every file in `commands/`), a Skills catalog, and a Hooks table per host. `__tests__/readme-surface-drift.test.ts` pins each against `commands/`, `skills/`, `scripts/cli.ts`, `hooks/hooks.json` and `hooks/codex-hooks.json`.
+- README: a four-step "Get started" section with expected output, a Claude Code slash command catalog (every file in `commands/`), a Skills catalog, and a Hooks table per host. `__tests__/readme-surface-drift.test.ts` pins each against `commands/`, `skills/`, `scripts/cli.ts`, `hooks/hooks.json` and `hooks/codex-hooks.json`.
 - `docs/commands.md` links the skill catalog and hook table.
 - `.agents/plugins/marketplace.json`, the Codex marketplace manifest (`ashlr-marketplace`, plugin `ashlr`), so `codex plugin marketplace add ashlrai/ashlr-plugin` and `codex plugin add ashlr@ashlr-marketplace` resolve.
 - CONTRIBUTING gains "Agents work here too" and "From branch to main" (branch or fork, local checks, secret scan, PR template, `gh pr merge --auto`, the `CI Gate` required checks), plus the worktree `bun install` note and `bun run check` prerequisites. The PR template links it and lists the docs-only test command, the secret scan and the hot-file rule.
+- CONTRIBUTING's out-of-scope list and the docs site's Contributing page both include the privacy-commitments rule (no telemetry that carries paths, source or query content). `__tests__/contributing-scope-parity.test.ts` keeps the two lists identical.
+- Fork contribution steps in `llms.txt`, `llms-full.txt`, README and AGENTS.md: fork, push, open the PR.
 - CONTRIBUTING and the docs site's Contributing page list the commands that reproduce `CI Gate` locally (`version:check`, typecheck, the site release-facts check and the secret scan) and how to fix stale release facts.
 
 ### Changed
 
+- `.gitattributes` sets `* text=auto eol=lf`, so a Windows checkout stays LF without `core.autocrlf=false`.
+- `section()` accepts CRLF headings, so a Windows checkout can read README sections without `core.autocrlf=false`.
+- Pull requests and merge-queue entries run a Linux install smoke; OS-sensitive diffs also run affected checks and install smoke on Windows and macOS. Daily and dispatch runs check both the checkout and published npm release on all three platforms. `Gate (linux)`, `Gate (windows)` and `Gate (macos)` report those jobs outside `CI Gate`. ([#1311](https://github.com/ashlrai/ashlr-plugin/pull/1311))
+- The root test runner stops after the first failure on CI and reports the failing test's location, name and up to 20 assertion lines. Full failure output is uploaded as a `unit-test-failure-<OS>` artifact; local runs omit `--bail=1`. ([#1308](https://github.com/ashlrai/ashlr-plugin/pull/1308), [#1309](https://github.com/ashlrai/ashlr-plugin/pull/1309))
+- `onnxruntime-node` is no longer an optional dependency of this package. A normal `npm install` does not need its install script. Offline ONNX summarization still loads it when you install it yourself. npm 11 needs `"allowScripts": { "onnxruntime-node": true }` for that separate install. See `docs/llm-providers.md`.
+- CLI JSON results carry a first-key `schema` named `ashlr-plugin.<command>.v1`. Missing stats slices are wrapped as `{ "schema": "ashlr-plugin.stats.v1", "value": null }`. The launcher's `--ashlr-handshake` keeps its separate `kind: "ashlr.handshake"` contract. ([#1208](https://github.com/ashlrai/ashlr-plugin/pull/1208))
+- README status-line documentation covers conditional fields, UTC-day sparklines, measured versus estimated lifetime savings, and narrow-terminal behavior. Provider docs explain the default auto-selection order and where summarized file contents go. ([#1271](https://github.com/ashlrai/ashlr-plugin/pull/1271), [#1267](https://github.com/ashlrai/ashlr-plugin/pull/1267))
+- Contributor docs distinguish the pre-merge check's committed-diff test selection from CI's docs-only classification, explain the isolated root test runner, and document exact-tag full CI for releases. ([#1281](https://github.com/ashlrai/ashlr-plugin/pull/1281), [#1282](https://github.com/ashlrai/ashlr-plugin/pull/1282), [#1284](https://github.com/ashlrai/ashlr-plugin/pull/1284))
 - The coverage, CodeQL and benchmark workflows also run on push to `main` (still not required checks, still not on `pull_request` or `merge_group`). A burst of pushes to one ref cancels the older run; schedule and dispatch runs keep a per-run group. The benchmark workflow writes `docs/benchmarks-self.json` instead of `docs/benchmarks-v2.json`, so the weekly refresh no longer overwrites the committed result.
 - CONTRIBUTING commands use `bun run typecheck` and `bun run bench -- --repo . --dry-run`, and the scope line names the MCP tools in `servers/` and both hosts instead of three tools.
 - The slash command count is 39 everywhere (every Markdown file in `commands/`, matching `.claude-plugin/plugin.json`). The marketplace manifest, pricing, billing, press kit, launch and comparison docs, and the site said 37 because the counter skipped `/goal` and `/loop`. A test pins every "N slash commands" claim.
@@ -34,13 +66,21 @@ Changes since v1.38.7 (2026-11-10). The two commits after that tag only add brid
 
 ### Fixed
 
+- Fork pull requests restore dependency caches without attempting cache writes, and the secret scan checks out the advertised `refs/pull/<number>/head` ref. The pinned scanner is unchanged. ([#1304](https://github.com/ashlrai/ashlr-plugin/pull/1304))
+- README feature tables include the registered `ashlr__diff` tool; a catalog comparison checks coverage of default tools and keeps experimental tools outside the default tables. Read illustrations identify snip mode and allow for other compact outputs. The share-card SVG uses the npm install command and removes its stale version and benchmark claims.
+- The terminal command reference describes missing stats slices with their JSON schema envelope instead of bare `null`.
 - The README no longer claims the npm package ships `mods/` (it is not in `package.json` `files`); the Phantom fleet mod is git-plugin only. A test now pins this against `package.json`.
 - `docs/architecture.md` describes the current launcher (`node scripts/hook-bootstrap.mjs`, `node scripts/bootstrap.mjs`), the `.ts` hooks, the Claude and Codex genome propose and consolidate paths, and what `ASHLR_ROUTER_DISABLE=1` does. `docs/pro-backend-architecture.md` no longer points at the nonexistent `/ashlr-genome-conflicts`.
 - `ashlr__orient` no longer splits a surrogate pair when it truncates file and genome snippets.
 - Docs and messages no longer point to slash commands that do not exist (`/ashlr-genome-conflicts`, `/ashlr-genome-status`, `/ashlr-usage`, `/ashlr-badge`). They name the real endpoints and `/ashlr-dashboard --by-tool` instead.
 - The router migration guide no longer says a hook detects legacy multi-MCP configs or that `/ashlr-allow` migrates them; the hooks page no longer says ashlr installs only two hooks; stale paths in `docs/architecture.md` and `docs/deploy.md` point at real files; CONTRIBUTING covers the full tool catalog and both hosts.
 - The coverage workflow rebuilds the test docs corpus before `bun test --coverage`, so it no longer fails on a stale committed copy.
+- `server/README.md` no longer tells you to copy a `.env.example` that does not exist. Setup now says to run `bun install` in `server/`, set `ASHLR_MASTER_KEY_DEV=1` for local development, and lists the real scripts (`check`, `cap-check`, `email:preview`). The environment table lists `ASHLR_MASTER_KEY` and `XAI_API_KEY` (the key behind `/llm/summarize`) instead of `ANTHROPIC_API_KEY`, and links point at `docs/operations.md`, `docs/deploy.md` and the `deploy-server.yml` workflow.
 - Tests only (no user-visible change): corrupt `streaks.json` handling, genome LLM stream parsing, read-summary warning markers, `ashlr__search_replace_regex` dry run and CRLF/astral replacement, and the plugin metadata command count.
+
+### Security
+
+- Remaining workflow action references are pinned to commit SHAs, workflow defaults use read-only contents permissions, and site deploys use an exact Vercel CLI version. Dependabot groups action updates in one weekly PR. ([#1310](https://github.com/ashlrai/ashlr-plugin/pull/1310))
 
 ## [1.38.7] - 2026-11-10
 

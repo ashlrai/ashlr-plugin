@@ -3,13 +3,27 @@
 <!-- fresh:begin version-table -->
 | Source | Version |
 | --- | --- |
-| package.json | 1.38.7 |
-| Latest released changelog (2026-11-10) | 1.38.7 |
+| package.json | 1.38.8 |
+| Latest released changelog (2026-11-24) | 1.38.8 |
 
 Validate manifests with `bun run version:check`; regenerate the tool catalog with `bun run gen:tool-catalog`.
 <!-- fresh:end -->
 
 This directory contains internal architecture notes, runbooks, and operational docs for contributors and maintainers. It is not the public documentation site.
+
+## Start here to contribute
+
+ashlr-plugin is the efficiency layer of the [Ashlr ecosystem](../README.md#part-of-the-ashlr-ecosystem), where agents do the engineering, the human sits as a passive board member, and the goal is open source RSI (recursive self-improvement). People and agents take the same path to `main`. The notes in this directory are background for that path, not the path itself.
+
+| Read | For |
+|---|---|
+| [`AGENTS.md`](../AGENTS.md) | What agents may do, the kept limits, the docs-only test set, and the [hot files](../AGENTS.md#hot-files) to keep out of a diff |
+| [`CONTRIBUTING.md`](../CONTRIBUTING.md#from-branch-to-main) | Branch, `bun scripts/premerge-local.ts`, the secret scan, the PR template, `CI Gate` and auto-merge through the merge queue |
+| [Contribute from a fork](../CONTRIBUTING.md#contribute-from-a-fork-with-your-own-agent) | No write access: fork, hand the issue to your own agent, and open a PR against `ashlrai/ashlr-plugin` `main` |
+| [When a check fails](../CONTRIBUTING.md#when-a-check-fails) | The local command behind each step `CI Gate` requires |
+| [Contributing: Architecture](https://plugin.ashlr.ai/docs/contributing/architecture), [Testing](https://plugin.ashlr.ai/docs/contributing/testing), [Releases](https://plugin.ashlr.ai/docs/contributing/releases) | The public contributor pages (source: `site/content/docs/contributing/`) |
+
+A file here is a contributor note unless a public page links to it. When a note disagrees with a public page or the code, the public page and the code win; fix the note in the same PR.
 
 ## Experimental pipe tool
 
@@ -22,6 +36,7 @@ The pipe provides `ctx.grep`, `ctx.read`, `ctx.ls`, and `ctx.glob`. Shell access
 | File | Purpose |
 |---|---|
 | [`commands.md`](commands.md) | Current terminal and slash commands, with skill and hook catalog links |
+| [`command-examples.md`](command-examples.md) | Excerpts of real terminal and slash-command output, linked from the README command table |
 | [`ashlr-command-examples.md`](ashlr-command-examples.md) | Illustrative slash-command invocations and output |
 | [`command-output-q8.md`](command-output-q8.md) | Representative command output from synthetic fixtures |
 | [`parallelize-command-locations.md`](parallelize-command-locations.md) | Where the parallelize command is documented and the shared example |
@@ -45,17 +60,11 @@ The pipe provides `ctx.grep`, `ctx.read`, `ctx.ls`, and `ctx.glob`. Shell access
 | [`pipe-example-data-flow.md`](pipe-example-data-flow.md) | Data flow of the working-directory pipe grep example |
 | [`pipe-grep-example-output.md`](pipe-grep-example-output.md) | Text output shape of the advertised pipe grep example |
 | [`pipe-server-grep-example.md`](pipe-server-grep-example.md) | The pipe handler's advertised direct grep example |
-| [`summarize-marker-literals.md`](summarize-marker-literals.md) | Marker literals requested by the source-file summarizer |
-| [`summary-marker-maintenance.md`](summary-marker-maintenance.md) | Review changes to the source summary marker instruction |
-| [`summarize-marker-examples.md`](summarize-marker-examples.md) | Examples of the markers the read prompt preserves verbatim |
-| [`summarize-marker-purpose.md`](summarize-marker-purpose.md) | Why the read prompt instructs the summarizer to preserve markers |
-| [`summarize-marker-review.md`](summarize-marker-review.md) | Review checklist for the preserved-marker list |
-| [`summarize-marker-source-map.md`](summarize-marker-source-map.md) | Source map of the marker list inside `PROMPTS` |
-| [`summary-marker-reference.md`](summary-marker-reference.md) | Reference list of every preserved source summary marker |
-| [`read-fidelity-marker-assertions.md`](read-fidelity-marker-assertions.md) | What the read-fidelity test asserts about marker preservation |
+| [`summary-markers.md`](summary-markers.md) | The markers the source-file summary prompt preserves, what that does not promise, how to change the list, and the tests that guard it |
 | [`regex-replacement-example.md`](regex-replacement-example.md) | Tested whole-match replacement example for TODO markers |
-| `architecture.md` | Full system architecture reference for contributors |
-| `benchmarks.md` | Benchmark methodology and raw data |
+| [`architecture.md`](architecture.md) | Full system architecture reference for contributors |
+| [`release-qualification.md`](release-qualification.md) | The full CI run a release tag needs before it can publish |
+| [`benchmarks.md`](benchmarks.md) | Benchmark methodology and raw data |
 | [`benchmark-result-locations.md`](benchmark-result-locations.md) | Saved v2 result locations and their recorded methodologies |
 | [`benchmark-v2-read-measurement.md`](benchmark-v2-read-measurement.md) | Read measurement, units, and scope of the saved v2 snapshot |
 | [`benchmark-methodology-location.md`](benchmark-methodology-location.md) | Where each v2 snapshot stores its methodology and how it reaches readers |
@@ -82,24 +91,21 @@ The pipe provides `ctx.grep`, `ctx.read`, `ctx.ls`, and `ctx.glob`. Shell access
 | [`orchestrate-benchmark-scope.md`](orchestrate-benchmark-scope.md) | What the orchestrator benchmark measures and its stated real-LLM limitation |
 | [`orchestrate-real-llm-benchmark-status.md`](orchestrate-real-llm-benchmark-status.md) | Real-LLM benchmark TODO and latency caveat |
 | [`orchestrate-real-llm-benchmark-note.md`](orchestrate-real-llm-benchmark-note.md) | Real-LLM mode flag and the bench script's timing caveat |
-| [`orchestrate-quota-current-behavior.md`](orchestrate-quota-current-behavior.md) | Current Team quota boundary and future central enforcement |
-| [`orchestrate-quota-follow-up.md`](orchestrate-quota-follow-up.md) | Team-tier central-quota TODO in the executor and the behavior it states today |
-| [`orchestrate-quota-note.md`](orchestrate-quota-note.md) | Team-tier quota behavior in the executor and the central-quota follow-up |
-| [`orchestrate-quota-notes.md`](orchestrate-quota-notes.md) | Pointer notes for the orchestration quota docs |
-| [`orchestrate-quota-open-questions.md`](orchestrate-quota-open-questions.md) | Decision list for central Team quota enforcement |
-| [`orchestrate-quota-questions.md`](orchestrate-quota-questions.md) | Team quota integration questions |
-| [`orchestrate-team-quota-boundary.md`](orchestrate-team-quota-boundary.md) | Team quota boundary pointers |
-| [`orchestrate-team-quota-followup.md`](orchestrate-team-quota-followup.md) | Team quota follow-up pointers |
-| `benchmarks.json` | Single-repo benchmark snapshot (ashlr-plugin source) |
-| `benchmarks-v2.json` | Cross-language benchmark (TS + Python + Rust) |
-| `telemetry.md` | Telemetry privacy contract : what is and isn't sent |
-| `pricing.md` | Internal pricing model and tier definitions |
-| `cloud-genome.md` | Cloud genome sync deep-dive |
-| `multi-host-mcp.md` | Multi-host MCP setup (Cline, Claude Desktop, Codex CLI) |
+| [`orchestrate-quota-note.md`](orchestrate-quota-note.md) | Orchestration runner and executor limits, accounting, the central Team quota TODO, and the decisions needed before enforcement |
+| [`benchmarks.json`](benchmarks.json) | Single-repo benchmark snapshot (ashlr-plugin source) |
+| [`benchmarks-v2.json`](benchmarks-v2.json) | Cross-language benchmark (TS + Python + Rust) |
+| [`telemetry.md`](telemetry.md) | Telemetry privacy contract: what is and isn't sent |
+| [`pricing.md`](pricing.md) | Internal pricing model and tier definitions |
+| [`genome.md`](genome.md) | Genome auto-refresh: refresh cycle, stale detection, manual refresh, kill switch |
+| [`cloud-genome.md`](cloud-genome.md) | Cloud genome sync deep-dive |
+| [`multi-host-mcp.md`](multi-host-mcp.md) | Multi-host MCP setup (Claude Code, Cursor, Codex CLI, Claude Desktop, Cline, Goose) |
 | [`codex-quickstart.md`](codex-quickstart.md) | One-page Codex CLI quickstart: plugin install, verification, MCP-only setup |
-| `operations.md` | Operations runbook |
-| `deploy.md` | Deployment guide |
-| `platform-support.md` | Windows / macOS / Linux platform matrix |
+| [`operations.md`](operations.md) | Operations runbook for the Pro backend |
+| [`operations/deployment.md`](operations/deployment.md) | Pro backend environment variables, deployment checklist, migrations |
+| [`operations/error-monitoring.md`](operations/error-monitoring.md) | Optional Sentry error monitoring for the Pro backend |
+| [`operations/weekly-digest.md`](operations/weekly-digest.md) | Weekly digest workflow schedule and operations |
+| [`deploy.md`](deploy.md) | Deployment guide for the site and API server |
+| [`platform-support.md`](platform-support.md) | Windows / macOS / Linux platform matrix |
 | [`self-tuning.md`](self-tuning.md) | Self-tuning compression: misses, bounds, stored state, `ASHLR_TUNING=off` |
 | [`PHANTOM-USAGE.md`](PHANTOM-USAGE.md) | Running under `phantom exec`: `phm_` placeholders, proxy base URLs, LiteLLM notes |
 | [`phantom-preflight.md`](phantom-preflight.md) | Opt-in `phantom agent doctor` preflight line via `ASHLR_PHANTOM_PREFLIGHT` |
