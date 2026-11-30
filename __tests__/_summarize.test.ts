@@ -345,17 +345,26 @@ describe("summarizeIfLarge", () => {
   });
 
   test("read summary retains a DEPRECATED annotation at end of file", async () => {
-    const originalFetch = globalThis.fetch;
+    const annotation = "  // DEPRECATED: Use parseV2 instead.";
+    const source = `export function parse() {}\n\n${annotation}`;
+    const sources = [source, `${source}\n`];
+    const contract = /Preserve VERBATIM with line numbers:\s*(?:[^;]*;\s*)?every (?:[A-Z-]+\|)*DEPRECATED(?:\|[A-Z-]+)* marker;/;
+    const fetchStub = spyOn(globalThis, "fetch").mockImplementation((async (_input, init) => {
+      const { messages } = JSON.parse(String(init?.body)) as { messages: Array<{ content: string }> };
+      const lines = messages[1].content.replace(/\n$/, "").split("\n");
+      const lastLine = lines.at(-1);
+      const summary = ["Legacy parser."];
+
+      if (contract.test(messages[0].content) && lastLine?.includes("DEPRECATED:")) {
+        summary.push(`${lines.length}: ${lastLine}`);
+      }
+
+      return Response.json({ choices: [{ message: { content: summary.join("\n") } }] });
+    }) as typeof fetch);
+
     try {
-      for (const trailingNewline of ["", "\n"]) {
-        const annotation = "// DEPRECATED: Use parseV2 instead.";
-        const source = `export function parse() {}\n${annotation}${trailingNewline}`;
-        let messages: Array<{ role: string; content: string }> = [];
-        globalThis.fetch = (async (_input, init) => {
-          messages = JSON.parse(init!.body as string).messages;
-          return Response.json({ choices: [{ message: { content: `2: ${annotation}` } }] });
-        }) as typeof fetch;
-        const result = await summarizeIfLarge(source, {
+      for (const input of sources) {
+        const result = await summarizeIfLarge(input, {
           toolName: "ashlr__read",
           systemPrompt: PROMPTS.read,
           thresholdBytes: 1,
@@ -364,14 +373,14 @@ describe("summarizeIfLarge", () => {
 
         expect(result.summarized).toBe(true);
         expect(result.fellBack).toBe(false);
-        expect(messages[1].content).toBe(source);
-        expect(messages[0].content).toMatch(
-          /Preserve VERBATIM with line numbers:\s*(?:[^;]*;\s*)?every (?:[A-Z-]+\|)*DEPRECATED(?:\|[A-Z-]+)* marker;/,
-        );
-        expect(result.text).toContain(`2: ${annotation}`);
+        expect(result.wasCached).toBe(false);
+        expect(result.text.split("\n").slice(0, 2)).toEqual(["Legacy parser.", `3: ${annotation}`]);
       }
+      expect(fetchStub).toHaveBeenCalledTimes(2);
+      const sentSources = fetchStub.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).messages[1].content);
+      expect(sentSources).toEqual(sources);
     } finally {
-      globalThis.fetch = originalFetch;
+      fetchStub.mockRestore();
     }
   });
 
