@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -229,6 +229,55 @@ describe("summarizeIfLarge", () => {
       expect(markers).toContain("FIXME");
     } finally {
       globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("read summary keeps repeated and mixed markers on distinct numbered lines", async () => {
+    const source = [
+      "export function refresh() {",
+      "  // TODO: Validate the source snapshot.",
+      "  loadSnapshot();",
+      "  // TODO: Validate the stored snapshot.",
+      "  // FIXME: Handle an empty snapshot.",
+      "  saveSnapshot(); // WARNING: This replaces the stored snapshot.",
+      "}",
+    ].join("\n");
+    const markedLines = [
+      "2:   // TODO: Validate the source snapshot.",
+      "4:   // TODO: Validate the stored snapshot.",
+      "5:   // FIXME: Handle an empty snapshot.",
+      "6:   saveSnapshot(); // WARNING: This replaces the stored snapshot.",
+    ];
+    const summary = ["Refreshes the stored snapshot.", ...markedLines].join("\n");
+    const fetchStub = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      Response.json({ choices: [{ message: { content: summary } }] }),
+    );
+
+    try {
+      const result = await summarizeIfLarge(source, {
+        toolName: "ashlr__read",
+        systemPrompt: PROMPTS.read,
+        thresholdBytes: 1,
+        endpointOverride: "http://127.0.0.1:1/v1",
+      });
+
+      expect(fetchStub).toHaveBeenCalledTimes(1);
+      const { messages } = JSON.parse(String(fetchStub.mock.calls[0]?.[1]?.body)) as {
+        messages: Array<{ role: string; content: string }>;
+      };
+      expect(messages).toEqual([
+        { role: "system", content: PROMPTS.read },
+        { role: "user", content: source },
+      ]);
+      const markers = messages[0]!.content.match(
+        /Preserve VERBATIM with line numbers:\s*(?:[^;]*;\s*)*every ([A-Z-]+(?:\|[A-Z-]+)*) marker;/,
+      )?.[1].split("|");
+      expect(markers).toEqual(expect.arrayContaining(["TODO", "FIXME", "WARNING"]));
+      expect(result.summarized).toBe(true);
+      expect(result.fellBack).toBe(false);
+      expect(result.text.split("\n").filter((line) => /^\d+:/.test(line))).toEqual(markedLines);
+    } finally {
+      fetchStub.mockRestore();
     }
   });
 
