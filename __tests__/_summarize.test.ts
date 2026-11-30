@@ -103,6 +103,43 @@ describe("summarizeIfLarge", () => {
     expect(r.text).not.toMatch(/\b(?:TODO|FIXME|XXX|HACK|WARNING|THREAD-UNSAFE|DEPRECATED|NOTE|SAFETY)\b/);
   });
 
+  test("a read summary retains the full source line with an inline WARNING marker", async () => {
+    const ordinaryLine = "  updateCache(primary);";
+    const markedLine = "  updateCache(replica); // WARNING caller must hold the replica lock";
+    const source = ["export function refresh() {", ordinaryLine, markedLine, "}"].join("\n");
+    const originalFetch = globalThis.fetch;
+
+    try {
+      globalThis.fetch = (async (_input, init) => {
+        const { messages: [system, user] } = JSON.parse(String(init?.body)) as {
+          messages: [{ content: string }, { content: string }];
+        };
+        const markers = system.content.match(
+          /Preserve VERBATIM with line numbers:\s*(?:[^;]*;\s*)?every ([A-Z|\-]+) marker;/,
+        )?.[1].split("|");
+        const retained = markers?.includes("WARNING")
+          ? user.content.split("\n").flatMap((line, index) => /\bWARNING\b/.test(line) ? [`${index + 1}: ${line}`] : [])
+          : [];
+        const summary = ["Refreshes both caches.", ...retained].join("\n");
+        return Response.json({ choices: [{ message: { content: summary } }] });
+      }) as typeof fetch;
+
+      const result = await summarizeIfLarge(source, {
+        toolName: "ashlr__read",
+        systemPrompt: PROMPTS.read,
+        thresholdBytes: 1,
+        endpointOverride: "http://127.0.0.1:1/v1",
+      });
+
+      expect(result.summarized).toBe(true);
+      expect(result.fellBack).toBe(false);
+      expect(result.text.split("\n")).toContain(`3: ${markedLine}`);
+      expect(result.text).not.toContain(ordinaryLine);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   test("read prompt requests verbatim SAFETY markers with line numbers", async () => {
     const source = "// SAFETY: The caller holds the lock.\nexport function update() {}\n";
     const stub = startStubLLM();
