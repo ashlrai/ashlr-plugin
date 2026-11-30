@@ -7,8 +7,18 @@ const { summarizeIfLarge } = (await import(IMPL_SPEC)) as typeof import(
   "../servers/_llm-providers/index.ts"
 );
 
-test("read summaries retain a DEPRECATED source line with its line number", async () => {
-  const source = "export function loadV1() {\n  // DEPRECATED: use loadV2\n  return loadV2();\n}";
+test.each([
+  {
+    position: "in a standalone comment",
+    source: "export function loadV1() {\n  // DEPRECATED: use loadV2\n  return loadV2();\n}",
+    retainedLine: "2:   // DEPRECATED: use loadV2",
+  },
+  {
+    position: "after an ordinary return statement",
+    source: "export function readLabel() {\n  return 'legacy'; // DEPRECATED: use displayLabel\n}",
+    retainedLine: "2:   return 'legacy'; // DEPRECATED: use displayLabel",
+  },
+])("read summaries retain a DEPRECATED marker $position with its full numbered line", async ({ source, retainedLine }) => {
   const fetchStub = spyOn(globalThis, "fetch").mockImplementation((async (_url, init) => {
     const { messages } = JSON.parse(String(init?.body)) as { messages: Array<{ content: string }> };
     const preservesDeprecated = /Preserve VERBATIM with line numbers:[\s\S]*?every (?:[A-Z-]+\|)*DEPRECATED(?:\|[A-Z-]+)* marker;/.test(messages[0]!.content);
@@ -30,7 +40,7 @@ test("read summaries retain a DEPRECATED source line with its line number", asyn
 
     expect(result.summarized).toBe(true);
     expect(result.fellBack).toBe(false);
-    expect(result.text).toContain("2:   // DEPRECATED: use loadV2\n");
+    expect(result.text).toStartWith(`Loads data.\n${retainedLine}\n`);
   } finally {
     fetchStub.mockRestore();
   }
