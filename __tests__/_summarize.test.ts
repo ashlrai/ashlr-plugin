@@ -103,6 +103,22 @@ describe("summarizeIfLarge", () => {
     expect(r.text).not.toMatch(/\b(?:TODO|FIXME|XXX|HACK|WARNING|THREAD-UNSAFE|DEPRECATED|NOTE|SAFETY)\b/);
   });
 
+  test("read summary fallback retains the final marked line without a trailing newline", async () => {
+    const markedLine = "  // TODO: Make the retry limit configurable.";
+    const source = "// Retry configuration.\n".repeat(100) + markedLine;
+
+    const result = await summarizeIfLarge(source, {
+      toolName: "ashlr__read",
+      systemPrompt: PROMPTS.read,
+      thresholdBytes: 1,
+      providerOverride: "off",
+    });
+
+    expect(result.fellBack).toBe(true);
+    expect(result.text).toContain("bytes elided");
+    expect(result.text.split("\n")).toContain(markedLine);
+  });
+
   test("a read summary retains the full source line with an inline WARNING marker", async () => {
     const ordinaryLine = "  updateCache(primary);";
     const markedLine = "  updateCache(replica); // WARNING caller must hold the replica lock";
