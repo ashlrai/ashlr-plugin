@@ -4,7 +4,7 @@
 | Source | Version |
 | --- | --- |
 | package.json | 1.38.9 |
-| Latest released changelog (2026-11-24) | 1.38.8 |
+| Latest released changelog (2026-11-30) | 1.38.9 |
 
 Validate manifests with `bun run version:check`; regenerate the tool catalog with `bun run gen:tool-catalog`.
 <!-- fresh:end -->
