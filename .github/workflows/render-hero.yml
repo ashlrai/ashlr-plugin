@@ -2,6 +2,7 @@ name: Render hero video
 
 on:
   push:
+    branches: [main]
     paths:
       - "video/**"
       - "servers/_status-line-cells.ts"
