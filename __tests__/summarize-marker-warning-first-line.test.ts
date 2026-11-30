@@ -137,6 +137,7 @@ describe("first-line WARNING marker through summarizeIfLarge", () => {
         expect(result.wasCached).toBe(false);
         // The line-1 warning survives verbatim, tagged with its original number.
         expect(result.text).toContain(`1: ${WARNING_LINE}`);
+        expect(result.text).not.toMatch(/^0\s*:/m);
         // The facade prepends nothing and appends only the hint footer.
         expect(result.text).toStartWith(
           `Deletes all rows on demand.\n1: ${WARNING_LINE}\n[ashlr summary ·`,
@@ -147,6 +148,7 @@ describe("first-line WARNING marker through summarizeIfLarge", () => {
         const cached = await summarizeIfLarge(smallSource, opts);
         expect(cached.wasCached).toBe(true);
         expect(cached.text).toContain(`1: ${WARNING_LINE}`);
+        expect(cached.text).not.toMatch(/^0\s*:/m);
       } finally {
         server.stop();
       }
