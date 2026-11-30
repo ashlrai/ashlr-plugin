@@ -307,8 +307,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -335,6 +334,41 @@ jobs:
           name: benchmarks-self
           path: docs/benchmarks-self.json
           if-no-files-found: error
+      - name: Mint ashlr-release App token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.ASHLR_RELEASE_APP_ID }}
+          private-key: ${{ secrets.ASHLR_RELEASE_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Probe App token pull request access
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::App token was not minted"
+            exit 1
+          fi
+          tmp="$(mktemp)"
+          set +e
+          gh api --include "repos/${REPO}/pulls?per_page=1" >"$tmp"
+          set -e
+          status="$(awk 'BEGIN { code = "" } /^HTTP\// { code = $2 } END { print code }' "$tmp")"
+          rm -f "$tmp"
+          printf 'http_status=%s\n' "$status"
+          if [ "$status" = "403" ]; then
+            echo "::error::App installation lacks pull_requests write"
+            exit 1
+          fi
+          if [ "$status" != "200" ]; then
+            echo "::error::App token pull request probe returned HTTP ${status}"
+            exit 1
+          fi
       - name: Open PR with updated benchmark data
         id: open_pr
         # "GitHub Actions is not permitted to create or approve pull requests"
@@ -343,7 +377,7 @@ jobs:
         continue-on-error: true
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ steps.app.outputs.token }}
           commit-message: "chore: weekly benchmark refresh"
           branch: chore/weekly-benchmark-refresh
           title: "chore: weekly benchmark refresh"
