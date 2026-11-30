@@ -223,6 +223,22 @@ describe("summarizeIfLarge", () => {
     expect(markers).toContain("SAFETY");
   });
 
+  test("read summary fallback retains the first FIXME line verbatim", async () => {
+    const markedLine = "// FIXME: Handle empty input.";
+    const source = `${markedLine}\n${"export function parse() {}\n".repeat(100)}`;
+
+    const result = await summarizeIfLarge(source, {
+      toolName: "ashlr__read",
+      systemPrompt: PROMPTS.read,
+      thresholdBytes: 1,
+      providerOverride: "off",
+    });
+
+    expect(result.fellBack).toBe(true);
+    expect(result.text).toContain("bytes elided");
+    expect(result.text.split("\n")[0]).toBe(markedLine);
+  });
+
   test("read summary guidance preserves FIXME markers with line numbers", async () => {
     const source = "// FIXME: Handle empty input.\nexport function parse() {}\n";
     const stub = startStubLLM({ reply: "1: // FIXME: Handle empty input." });
