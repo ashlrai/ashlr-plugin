@@ -368,6 +368,34 @@ describe("summarizeIfLarge", () => {
     expect(r2.fellBack).toBe(false);
   });
 
+  test("cached read summary retains the verbatim numbered SAFETY line", async () => {
+    const markedLine = "  writeSnapshot(); // SAFETY: the caller holds the write lock.";
+    const source = ["function save() {", markedLine, "}"].join("\n");
+    const numberedLine = `2: ${markedLine}`;
+    const fetchStub = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      Response.json({ choices: [{ message: { content: `Saves a snapshot.\n${numberedLine}` } }] }),
+    );
+    const options = {
+      toolName: "ashlr__read",
+      systemPrompt: PROMPTS.read,
+      thresholdBytes: 1,
+      endpointOverride: "http://127.0.0.1:1/v1",
+    };
+
+    try {
+      const fresh = await summarizeIfLarge(source, options);
+      const cached = await summarizeIfLarge(source, options);
+
+      expect(fresh).toMatchObject({ summarized: true, wasCached: false, fellBack: false });
+      expect(cached).toMatchObject({ summarized: true, wasCached: true, fellBack: false });
+      expect(fetchStub).toHaveBeenCalledTimes(1);
+      expect(cached.text.split("\n")).toContain(numberedLine);
+      expect(cached.text).toBe(fresh.text);
+    } finally {
+      fetchStub.mockRestore();
+    }
+  });
+
   test("LLM unreachable: graceful fallback to snipCompact + note", async () => {
     const big = "z".repeat(DEFAULT_THRESHOLD_BYTES + 100);
     const r = await summarizeIfLarge(big, {
