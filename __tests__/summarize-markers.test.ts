@@ -34,6 +34,48 @@ describe("read prompt marker instructions", () => {
 });
 
 describe("read summaries and markers", () => {
+  test("retains each of several distinct marked lines exactly once", async () => {
+    const markedLines = [
+      "  // TODO: validate input",
+      "  // WARNING: writes can be retried",
+      "  // SAFETY: caller holds the lock",
+    ];
+    const source = ["export function save() {", markedLines[0], "  prepare();", markedLines[1], markedLines[2], "}"].join("\n");
+    const summaryLines = ["Saves data.", `2: ${markedLines[0]}`, `4: ${markedLines[1]}`, `5: ${markedLines[2]}`];
+    let messages: Array<{ role: string; content: string }> | undefined;
+    const server = Bun.serve({
+      port: 0,
+      async fetch(req) {
+        const body = await req.json() as { messages: Array<{ role: string; content: string }> };
+        messages = body.messages;
+        return Response.json({ choices: [{ message: { content: summaryLines.join("\n") } }] });
+      },
+    });
+
+    try {
+      const result = await summarizeIfLarge(source, {
+        toolName: "ashlr__read",
+        systemPrompt: PROMPTS.read,
+        thresholdBytes: 1,
+        endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+      });
+      expect(messages).toEqual([
+        { role: "system", content: PROMPTS.read },
+        { role: "user", content: source },
+      ]);
+      expect(PROMPTS.read).toContain("Preserve VERBATIM with line numbers");
+      expect(PROMPTS.read).toContain("TODO|FIXME|XXX|HACK|WARNING|THREAD-UNSAFE|DEPRECATED|NOTE|SAFETY marker");
+      expect(result.summarized).toBe(true);
+      expect(result.fellBack).toBe(false);
+      const resultLines = result.text.split("\n");
+      for (const line of summaryLines.slice(1)) {
+        expect(resultLines.filter((actual) => actual === line)).toHaveLength(1);
+      }
+    } finally {
+      server.stop();
+    }
+  });
+
   test.each([
     {
       name: "TODO",
