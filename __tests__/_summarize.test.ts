@@ -138,6 +138,34 @@ describe("summarizeIfLarge", () => {
     expect(result.text.split("\n")).toContain(markedLine);
   });
 
+  test("provider-backed read summary retains a final TODO without a trailing newline", async () => {
+    const markedLine = "// TODO: Handle an empty configuration.";
+    const source = ["export const retries = 3;", markedLine].join("\n");
+    const numberedLine = `2: ${markedLine}`;
+    const fetchStub = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      Response.json({ choices: [{ message: { content: `Configures retries.\n${numberedLine}` } }] }),
+    );
+
+    try {
+      const result = await summarizeIfLarge(source, {
+        toolName: "ashlr__read",
+        systemPrompt: PROMPTS.read,
+        thresholdBytes: 1,
+        endpointOverride: "http://127.0.0.1:1/v1",
+      });
+
+      expect(fetchStub).toHaveBeenCalledTimes(1);
+      const { messages } = JSON.parse(String(fetchStub.mock.calls[0]?.[1]?.body)) as {
+        messages: Array<{ content: string }>;
+      };
+      expect(messages[1]?.content).toBe(source);
+      expect(result).toMatchObject({ summarized: true, fellBack: false, wasCached: false });
+      expect(result.text.split("\n")).toContain(numberedLine);
+    } finally {
+      fetchStub.mockRestore();
+    }
+  });
+
   test("a read summary retains the full source line with an inline WARNING marker", async () => {
     const ordinaryLine = "  updateCache(primary);";
     const markedLine = "  updateCache(replica); // WARNING caller must hold the replica lock";
