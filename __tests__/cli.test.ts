@@ -89,7 +89,10 @@ describe("ashlr-plugin CLI", () => {
     const codexDoctor = await runCli(["codex-doctor", "--json"]);
     expect(doctor.code).toBe(codexDoctor.code);
     expect(doctor.stderr).not.toContain("unknown subcommand");
-    expect(JSON.parse(doctor.stdout)).toMatchObject({ schemaVersion: 1, ok: true, issues: [] });
+    const report = JSON.parse(doctor.stdout) as { checks: Array<{ name: string; status: string }> };
+    expect(report).toMatchObject({ schema: "ashlr-plugin.doctor.v1", schemaVersion: 1, ok: true });
+    expect(report.checks.length).toBeGreaterThan(0);
+    expect(report.checks.filter((c) => c.status !== "ok")).toEqual([]);
     expect(JSON.parse(codexDoctor.stdout)).toHaveProperty("pluginManifest");
   });
 
