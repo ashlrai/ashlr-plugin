@@ -212,6 +212,25 @@ describe("PROMPTS.read — marker set completeness", () => {
 });
 
 describe("marker completeness through summarizeIfLarge", () => {
+  test("echo stub does not treat a marker embedded in a longer word as a marker", async () => {
+    const embedded = "// AUTOTODO: ordinary identifier, not an annotation";
+    const marked = "// TODO: validate the identifier";
+    const source = [embedded, marked].join("\n");
+    const stub = startEchoStub();
+
+    const result = await summarizeIfLarge(source, {
+      toolName: "ashlr__read",
+      systemPrompt: PROMPTS.read,
+      thresholdBytes: 1,
+      endpointOverride: stub.url,
+    });
+
+    expect(stub.lastBody().messages[1].content).toBe(source);
+    expect(result).toMatchObject({ summarized: true, fellBack: false });
+    expect(result.text.split("\n")).toContain(marked);
+    expect(result.text).not.toContain(embedded);
+  });
+
   test("LLM path: every named marker reaches the wire and the output", async () => {
     const stub = startEchoStub();
     const source = markerSource();
