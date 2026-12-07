@@ -8,6 +8,10 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+
+- Release qualification builds its CI job inventory from `ci.yml`, including matrix expansion, and requires each job to finish on the qualified attempt with the conclusion that workflow selects for a manual full run.
+
 ## [1.38.10] - 2026-12-07
 
 CI action updates, a weekly self-benchmark refresh, and extra tests. No runtime behavior changes.
