@@ -1,12 +1,25 @@
 # Changelog
 
 <!-- fresh:begin release-summary -->
-Latest documented release: [1.38.9] (2026-11-30). Package version: 1.38.9.
+Latest documented release: [1.38.10] (2026-12-07). Package version: 1.38.10.
 <!-- fresh:end -->
 
 All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+## [1.38.10] - 2026-12-07
+
+CI action updates, a weekly self-benchmark refresh, and extra tests. No runtime behavior changes.
+
+### Changed
+
+- CI: the CodeQL init, analyze and upload-sarif actions are bumped. ([#1363](https://github.com/ashlrai/ashlr-plugin/pull/1363))
+- `docs/benchmarks-self.json` is refreshed from the weekly self-benchmark. ([#1374](https://github.com/ashlrai/ashlr-plugin/pull/1374), [#1384](https://github.com/ashlrai/ashlr-plugin/pull/1384))
+
+### Fixed
+
+- Tests only (no user-visible change): summarize marker edge cases and one pipe server case.
 
 ## [1.38.9] - 2026-11-30
 
