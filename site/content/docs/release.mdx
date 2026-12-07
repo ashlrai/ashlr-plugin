@@ -1,16 +1,18 @@
 ---
 title: "Latest release"
-description: "Latest released version 1.38.11, dated 2026-12-07."
+description: "Latest released version 1.38.12, dated 2026-12-07."
 ---
 
 {/* Generated from package.json and the latest dated CHANGELOG.md section, excluding Unreleased. */}
 
-Current package version: **1.38.11**.
+Current package version: **1.38.12**.
 
-## Released 1.38.11 (2026-12-07)
+## Released 1.38.12 (2026-12-07)
 
-1.38.10 was tagged but never published, because that tag still used the previous release gate. 1.38.11 supersedes it.
+1.38.11 was tagged but never published, because release qualification refused a glued completion receipt. 1.38.12 carries [#1386](https://github.com/ashlrai/ashlr-plugin/pull/1386), [#1388](https://github.com/ashlrai/ashlr-plugin/pull/1388) and [#1389](https://github.com/ashlrai/ashlr-plugin/pull/1389).
 
 ### Fixed
 
 - Release qualification builds its CI job inventory from `ci.yml`, including matrix expansion, and requires each job to finish on the qualified attempt with the conclusion that workflow selects for a manual full run. ([#1386](https://github.com/ashlrai/ashlr-plugin/pull/1386))
+- Release qualification keeps Daily fixup queue, the three install smoke jobs, and the three per-OS Gate jobs in the required full-CI set. A step output is used only when its run block is `set -euo pipefail` and one bare echo, and string comparisons in job `if` expressions are case-insensitive. ([#1388](https://github.com/ashlrai/ashlr-plugin/pull/1388))
+- The root test completion receipt is written on its own line after the child test output finishes flushing, so release qualification can read it when Bun's reporter does not end with a newline. ([#1389](https://github.com/ashlrai/ashlr-plugin/pull/1389))

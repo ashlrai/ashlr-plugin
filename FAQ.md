@@ -2,7 +2,7 @@
 
 <!-- fresh:begin install -->
 ```bash
-npm install -g ashlr-plugin@1.38.11
+npm install -g ashlr-plugin@1.38.12
 ```
 <!-- fresh:end -->
 
