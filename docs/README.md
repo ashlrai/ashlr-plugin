@@ -3,8 +3,8 @@
 <!-- fresh:begin version-table -->
 | Source | Version |
 | --- | --- |
-| package.json | 1.38.9 |
-| Latest released changelog (2026-11-30) | 1.38.9 |
+| package.json | 1.38.10 |
+| Latest released changelog (2026-12-07) | 1.38.10 |
 
 Validate manifests with `bun run version:check`; regenerate the tool catalog with `bun run gen:tool-catalog`.
 <!-- fresh:end -->
