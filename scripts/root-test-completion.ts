@@ -239,3 +239,25 @@ export function readPartitionedRootTestCompletion(
   const digest = createHash("sha256").update("ashlr.root-test-partitions.v1\n" + reports.join("\n") + "\n").digest("hex");
   return verifyRootTestTree(combined, expectedFiles, root, digest);
 }
+
+export type ChunkWrite = (chunk: string, callback: (error?: Error | null) => void) => void;
+
+/** Resolves when this chunk has finished flushing, not when write() merely queued it. */
+export function finishStdoutWrite(write: ChunkWrite, chunk: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    try {
+      write(chunk, error => error ? reject(error) : resolve());
+    } catch (error) {
+      reject(error instanceof Error ? error : new Error("stdout write failed"));
+    }
+  });
+}
+
+/**
+ * Bun's reporter can end mid-line, and a large replay can still be flushing.
+ * A leading newline keeps the receipt on its own line for the release gate.
+ */
+export async function emitRootTestCompletion(write: ChunkWrite, receipt: unknown): Promise<void> {
+  await finishStdoutWrite(write, "\n");
+  await finishStdoutWrite(write, `ROOT_TEST_COMPLETION ${JSON.stringify(receipt)}\n`);
+}
