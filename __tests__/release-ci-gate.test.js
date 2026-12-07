@@ -2,7 +2,8 @@ import { afterEach, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { completionReceipt, jobLog, POLICY_FILES, releaseEnvironment, runGate,
-  sourceInventory, validateJobs, validateLatest, validatePolicy, validateRun } from '../scripts/release-ci-gate.mjs';
+  sourceInventory, validateJobs, validateLatest, validatePolicy, validateRun,
+  workflowJobInventory } from '../scripts/release-ci-gate.mjs';
 
 const C = 'a'.repeat(40), P = 'b'.repeat(40), MAIN = 'c'.repeat(40);
 const TAG = 'v1.38.3', RUN = 101, ATTEMPT = 2;
@@ -17,13 +18,14 @@ function run() { return { id: RUN, run_attempt: ATTEMPT, repository: { id: 12110
   head_repository: { id: 1211085901, full_name: 'ashlrai/ashlr-plugin' }, workflow_id: 261059117,
   path: '.github/workflows/ci.yml', event: 'workflow_dispatch', head_sha: C, head_branch: TAG, display_title: 'ci/full',
   status: 'completed', conclusion: 'success' }; }
-function jobs() {
-  const names = ['fast checks', 'Secret-shape scan', 'linux checks', 'checks (macos-latest)',
-    'checks (windows-latest)', 'integration-windows', 'CI Gate', 'benchmark', 'Daily fixup queue'];
-  return { total_count: names.length, jobs: names.map((name, i) => ({ id: 201 + i, run_id: RUN,
-    run_attempt: ATTEMPT, name, status: 'completed', conclusion: name === 'benchmark' ? 'skipped' : 'success',
+const CI_TEXT = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+const OS_PLATFORM = { 'linux checks': 'linux', 'checks (macos-latest)': 'darwin', 'checks (windows-latest)': 'win32' };
+function jobs(workflowText = CI_TEXT) {
+  const expected = workflowJobInventory(workflowText);
+  return { total_count: expected.length, jobs: expected.map((row, i) => ({ id: 201 + i, run_id: RUN,
+    run_attempt: ATTEMPT, name: row.name, status: 'completed', conclusion: row.conclusion,
     steps: [{ name: 'Unit tests', status: 'completed', conclusion: 'success' },
-      ...(name === 'fast checks' ? [{ name: 'Full qualification scope', status: 'completed', conclusion: 'success' }] : [])] })) };
+      ...(row.name === 'fast checks' ? [{ name: 'Full qualification scope', status: 'completed', conclusion: 'success' }] : [])] })) };
 }
 function receipt(platform) { return { schema: 'ashlr.root-test-completion.v1', ...inventory, platform,
   tests: 2, assertions: 2, skipped: 0, failures: 0, errors: 0, bunVersion: '1.4.4', reportSha256: 'd'.repeat(64) }; }
@@ -63,15 +65,32 @@ test('exact manual workflow, canonical repository, tag, source and current attem
   }
 });
 
-test('all seven real full jobs plus the known manual-event inventory must complete on one attempt', () => {
-  expect(validateJobs(jobs(), RUN, ATTEMPT)).toHaveLength(9);
-  for (const change of [j => { j.jobs.pop(); j.total_count--; }, j => { j.jobs[0] = j.jobs[1]; },
-    j => { j.jobs[2].conclusion = 'skipped'; }, j => { j.jobs[4].run_attempt++; },
-    j => { j.jobs[5].conclusion = 'failure'; }, j => { j.jobs[7].conclusion = 'success'; },
-    j => { j.jobs[2].steps[0].conclusion = 'skipped'; },
-    j => { j.jobs[0].steps.pop(); }, j => { j.jobs[0].steps[1].conclusion = 'skipped'; }]) {
-    const doc = jobs(); change(doc); expect(() => validateJobs(doc, RUN, ATTEMPT)).toThrow();
+test('full dispatch inventory is the expanded ci.yml job set on one attempt', () => {
+  const doc = jobs();
+  expect(validateJobs(doc, RUN, ATTEMPT)).toHaveLength(17);
+  const byName = name => doc.jobs.find(job => job.name === name);
+  expect(byName('benchmark').conclusion).toBe('skipped');
+  expect(byName('affected checks (macos-latest)').conclusion).toBe('skipped');
+  expect(byName('affected checks (windows-latest)').conclusion).toBe('skipped');
+  for (const name of ['fast checks', 'Secret-shape scan', 'linux checks', 'checks (macos-latest)', 'checks (windows-latest)',
+    'integration-windows', 'CI Gate', 'Daily fixup queue', 'install smoke (linux)', 'install smoke (macos)',
+    'install smoke (windows)', 'Gate (linux)', 'Gate (windows)', 'Gate (macos)']) {
+    expect(byName(name).conclusion).toBe('success');
   }
+  const mutate = change => { const next = jobs(); change(next); expect(() => validateJobs(next, RUN, ATTEMPT)).toThrow(); };
+  mutate(j => { j.jobs.pop(); j.total_count--; });
+  mutate(j => { j.jobs[0] = j.jobs[1]; });
+  mutate(j => { by(j, 'linux checks').conclusion = 'skipped'; });
+  mutate(j => { by(j, 'checks (windows-latest)').run_attempt++; });
+  mutate(j => { by(j, 'integration-windows').conclusion = 'failure'; });
+  mutate(j => { by(j, 'benchmark').conclusion = 'success'; });
+  mutate(j => { by(j, 'affected checks (macos-latest)').conclusion = 'success'; });
+  mutate(j => { by(j, 'install smoke (linux)').conclusion = 'skipped'; });
+  mutate(j => { by(j, 'linux checks').steps[0].conclusion = 'skipped'; });
+  mutate(j => { by(j, 'fast checks').steps.pop(); });
+  mutate(j => { by(j, 'fast checks').steps[1].conclusion = 'skipped'; });
+  mutate(j => { j.jobs.push({ ...j.jobs[0], id: 999, name: 'extra job' }); j.total_count++; });
+  function by(doc, name) { return doc.jobs.find(job => job.name === name); }
 });
 
 test('parent receipts bind the source inventory and OS; nested failure output is harmless', () => {
@@ -137,7 +156,7 @@ function harness(options = {}) {
     if (path === `git/trees/${C}?recursive=1`) return { truncated: false, tree: [{ path: '__tests__/only.test.ts', type: 'blob', mode: '100644' }] };
     throw new Error(`Unexpected synthetic API path: ${path}`);
   };
-  const logs = async id => logged(receipt({ 203: 'linux', 204: 'darwin', 205: 'win32' }[id]));
+  const logs = async id => logged(receipt(OS_PLATFORM[jobs().jobs.find(job => job.id === id)?.name]));
   return { deps: { api, logs, hashes, now: () => time, sleep: async ms => { time += ms; } },
     counts: () => ({ dispatched, listed, read, time }) };
 }
@@ -265,6 +284,133 @@ test('a diagnostic-only history still dispatches full exactly once', async () =>
   const h = harness({ available: false, diagnosticOnly: true });
   expect((await runGate('qualify', env, h.deps)).runId).toBe(RUN);
   expect(h.counts().dispatched).toBe(1);
+});
+
+test('matrix expansion follows exclude then include, and a full dispatch selects by if', () => {
+  const text = `jobs:
+  build:
+    name: build (\${{ matrix.os }}, \${{ matrix.node }})
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: ["18", "20"]
+        exclude:
+          - os: macos-latest
+            node: "18"
+        include:
+          - os: ubuntu-latest
+            node: "22"
+          - os: windows-latest
+            node: "20"
+  schedule-only:
+    name: schedule only
+    if: github.event_name == 'schedule'
+  pull-only:
+    name: pull only
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+  always-run:
+    name: always run
+`;
+  expect(workflowJobInventory(text).map(row => [row.name, row.conclusion])).toEqual([
+    ['build (ubuntu-latest, 18)', 'success'],
+    ['build (ubuntu-latest, 20)', 'success'],
+    ['build (macos-latest, 20)', 'success'],
+    ['build (ubuntu-latest, 22)', 'success'],
+    ['build (windows-latest, 20)', 'success'],
+    ['schedule only', 'skipped'],
+    ['pull only', 'skipped'],
+    ['always run', 'success'],
+  ]);
+  const includeOnly = `jobs:
+  pair:
+    name: pair (\${{ matrix.os }})
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+          - os: windows-latest
+`;
+  expect(workflowJobInventory(includeOnly).map(row => row.name)).toEqual(['pair (ubuntu-latest)', 'pair (windows-latest)']);
+  const addedBack = `jobs:
+  os:
+    name: os (\${{ matrix.os }})
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        exclude:
+          - os: windows-latest
+        include:
+          - os: windows-latest
+`;
+  expect(workflowJobInventory(addedBack).map(row => row.name)).toEqual(['os (ubuntu-latest)', 'os (windows-latest)']);
+});
+
+test('an if that does not reduce, or duplicate names, is refused', () => {
+  expect(() => workflowJobInventory('jobs:\n  a:\n    name: A\n    if: vars.MISSING == \'x\'\n')).toThrow('ci-job-inventory-unresolved');
+  expect(() => workflowJobInventory('jobs:\n  a:\n    name: Same\n  b:\n    name: Same\n')).toThrow('ci-job-inventory-unreadable');
+  const blocked = `jobs:
+  linux:
+    name: linux checks
+    outputs:
+      code: \${{ steps.classify.outputs.code }}
+    steps:
+      - id: classify
+        run: |
+          if true; then echo "code=true" >> "$GITHUB_OUTPUT"; fi
+  other:
+    name: checks (macos-latest)
+    needs: linux
+    if: needs.linux.outputs.code == 'true'
+`;
+  expect(() => workflowJobInventory(blocked)).toThrow('ci-job-inventory-unresolved');
+});
+
+test('linux code output selects the full OS jobs, and benchmark skip comes from its if', () => {
+  const quiet = CI_TEXT.replace(
+    '          set -euo pipefail\n          echo "code=true" >> "$GITHUB_OUTPUT"\n',
+    '          set -euo pipefail\n          echo "code=false" >> "$GITHUB_OUTPUT"\n',
+  );
+  expect(quiet).not.toBe(CI_TEXT);
+  const quietJobs = workflowJobInventory(quiet);
+  expect(quietJobs.find(row => row.name === 'checks (macos-latest)').conclusion).toBe('skipped');
+  expect(quietJobs.find(row => row.name === 'checks (windows-latest)').conclusion).toBe('skipped');
+  expect(quietJobs.find(row => row.name === 'integration-windows').conclusion).toBe('skipped');
+  expect(quietJobs.find(row => row.name === 'linux checks').conclusion).toBe('success');
+  const forced = CI_TEXT.replace(
+    "  benchmark:\n    if: github.event_name == 'schedule'\n",
+    "  benchmark:\n    if: github.event_name == 'workflow_dispatch'\n",
+  );
+  expect(workflowJobInventory(forced).find(row => row.name === 'benchmark').conclusion).toBe('success');
+  expect(() => validateJobs(jobs(), RUN, ATTEMPT, forced)).toThrow('ci-job-incomplete-failed-or-mixed-attempt');
+  const accepted = jobs(forced);
+  expect(validateJobs(accepted, RUN, ATTEMPT, forced).find(job => job.name === 'benchmark').conclusion).toBe('success');
+  expect(() => validateJobs(
+    { total_count: 1, jobs: [{ id: 1, run_id: RUN, run_attempt: ATTEMPT, name: 'benchmark', status: 'completed', conclusion: 'skipped', steps: [] }] },
+    RUN, ATTEMPT, "jobs:\n  benchmark:\n    if: github.event_name == 'schedule'\n",
+  )).toThrow('ci-required-job-not-selected');
+});
+
+test('ci/full run 47732772146 matches the derived inventory', () => {
+  const observed = [
+    ['fast checks', 'success'], ['Secret-shape scan', 'success'], ['linux checks', 'success'],
+    ['install smoke (linux)', 'success'], ['benchmark', 'skipped'], ['install smoke (macos)', 'success'],
+    ['install smoke (windows)', 'success'], ['affected checks (macos-latest)', 'skipped'],
+    ['affected checks (windows-latest)', 'skipped'], ['checks (windows-latest)', 'success'],
+    ['Gate (linux)', 'success'], ['integration-windows', 'success'], ['checks (macos-latest)', 'success'],
+    ['Gate (windows)', 'success'], ['Gate (macos)', 'success'], ['CI Gate', 'success'],
+    ['Daily fixup queue', 'success'],
+  ];
+  const expected = workflowJobInventory(CI_TEXT).map(row => [row.name, row.conclusion]);
+  expect([...observed].sort()).toEqual([...expected].sort());
+  const doc = {
+    total_count: observed.length,
+    jobs: observed.map(([name, conclusion], index) => ({
+      id: 146345724457 + index, run_id: 47732772146, run_attempt: 1, name, status: 'completed', conclusion,
+      steps: [{ name: 'Unit tests', status: 'completed', conclusion: 'success' },
+        ...(name === 'fast checks' ? [{ name: 'Full qualification scope', status: 'completed', conclusion: 'success' }] : [])],
+    })),
+  };
+  expect(validateJobs(doc, 47732772146, 1)).toHaveLength(17);
 });
 
 test('native diagnostic acquisition is finite, fixed-input and has no full receipt or publication authority', () => {
