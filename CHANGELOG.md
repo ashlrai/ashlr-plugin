@@ -1,16 +1,20 @@
 # Changelog
 
 <!-- fresh:begin release-summary -->
-Latest documented release: [1.38.10] (2026-12-07). Package version: 1.38.10.
+Latest documented release: [1.38.11] (2026-12-07). Package version: 1.38.11.
 <!-- fresh:end -->
 
 All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.38.11] - 2026-12-07
+
+1.38.10 was tagged but never published, because that tag still used the previous release gate. 1.38.11 supersedes it.
+
 ### Fixed
 
-- Release qualification builds its CI job inventory from `ci.yml`, including matrix expansion, and requires each job to finish on the qualified attempt with the conclusion that workflow selects for a manual full run.
+- Release qualification builds its CI job inventory from `ci.yml`, including matrix expansion, and requires each job to finish on the qualified attempt with the conclusion that workflow selects for a manual full run. ([#1386](https://github.com/ashlrai/ashlr-plugin/pull/1386))
 
 ## [1.38.10] - 2026-12-07
 
