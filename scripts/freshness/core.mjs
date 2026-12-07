@@ -28,9 +28,9 @@ export function sources(root) {
 export function render(name, { version, released, date }) {
   switch (name) {
     case 'version-badge':
-      return `[![Version](https://img.shields.io/badge/version-${encodeURIComponent(version).replaceAll('-', '%2D')}-blue)](https://www.npmjs.com/package/ashlr-plugin/v/${version})`;
+      return `[![npm version](https://img.shields.io/npm/v/ashlr-plugin)](https://www.npmjs.com/package/ashlr-plugin)`;
     case 'install':
-      return `\`\`\`bash\nnpm install -g ashlr-plugin@${version}\n\`\`\``;
+      return '```bash\nnpm install -g ashlr-plugin\n```';
     case 'version-table':
       return `| Source | Version |\n| --- | --- |\n| package.json | ${version} |\n| Latest released changelog (${date}) | ${released} |\n\nValidate manifests with \`bun run version:check\`; regenerate the tool catalog with \`bun run gen:tool-catalog\`.`;
     case 'example-pin':
