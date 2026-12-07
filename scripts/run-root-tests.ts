@@ -5,7 +5,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { prepareRootTestDocs } from "./prepare-root-test-docs.ts";
-import { discoverRootTests, readPartitionedRootTestCompletion, readRootTestCompletion } from "./root-test-completion.ts";
+import { discoverRootTests, emitRootTestCompletion, finishStdoutWrite, readPartitionedRootTestCompletion, readRootTestCompletion, type ChunkWrite } from "./root-test-completion.ts";
 import { timingBudgetMs } from "./timing-budget.ts";
 import { publishUnitFailure } from "./unit-test-failure-report.ts";
 
@@ -45,6 +45,9 @@ const partitions = process.platform === "win32" ? [
 ] : [{ files: inventory, filters: ["__tests__"] }];
 let exitCode = 0;
 const reports: { path: string; expectedFiles: string[]; startedMs: number }[] = [];
+const writeStdout: ChunkWrite = (chunk, callback) => {
+  process.stdout.write(chunk, callback);
+};
 try {
   for (const [index, partition] of partitions.entries()) {
     if (!partition.files.length) throw new Error("Root partition is empty");
@@ -72,7 +75,9 @@ try {
       if (onCi) publishUnitFailure(captured, root);
       break;
     }
-    if (onCi && captured) process.stdout.write(captured.endsWith("\n") ? captured : `${captured}\n`);
+    if (onCi && captured) {
+      await finishStdoutWrite(writeStdout, captured.endsWith("\n") ? captured : `${captured}\n`);
+    }
     reports.push({ path, expectedFiles: partition.files, startedMs });
     // Reject exit-zero/incomplete children before launching the next partition.
     readRootTestCompletion(path, partition.files, root);
@@ -81,7 +86,9 @@ try {
     const receipt = process.platform === "win32"
       ? readPartitionedRootTestCompletion(reports, inventory, root)
       : readRootTestCompletion(reports[0]!.path, inventory, root);
-    console.log(`ROOT_TEST_COMPLETION ${JSON.stringify(receipt)}`);
+    // Finish the child replay first. Its last line may not end with a newline,
+    // and a still-flushing write would splice this receipt into that line.
+    await emitRootTestCompletion(writeStdout, receipt);
   }
 } catch (error) {
   // Static validator messages are safe; filesystem errors may carry paths.
