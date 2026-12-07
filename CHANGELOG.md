@@ -8,6 +8,10 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+
+- Release qualification keeps Daily fixup queue, the three install smoke jobs, and the three per-OS Gate jobs in the required full-CI set. A step output is used only when its run block is `set -euo pipefail` and one bare echo, and string comparisons in job `if` expressions are case-insensitive.
+
 ## [1.38.11] - 2026-12-07
 
 1.38.10 was tagged but never published, because that tag still used the previous release gate. 1.38.11 supersedes it.

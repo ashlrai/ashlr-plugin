@@ -14,7 +14,9 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const POLICY_FILES = ['.github/workflows/release.yml', '.github/workflows/ci.yml',
   'scripts/release-ci-gate.mjs', 'scripts/run-root-tests.ts', 'scripts/root-test-completion.ts'];
 export const REQUIRED_JOBS = ['fast checks', 'Secret-shape scan', 'linux checks',
-  'checks (macos-latest)', 'checks (windows-latest)', 'integration-windows', 'CI Gate'];
+  'checks (macos-latest)', 'checks (windows-latest)', 'integration-windows', 'CI Gate',
+  'Daily fixup queue', 'install smoke (linux)', 'install smoke (macos)', 'install smoke (windows)',
+  'Gate (linux)', 'Gate (windows)', 'Gate (macos)'];
 const OS_JOBS = { 'linux checks': 'linux', 'checks (macos-latest)': 'darwin', 'checks (windows-latest)': 'win32' };
 const UNKNOWN = Symbol('unknown');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -328,9 +330,11 @@ function stepOutput(lines, stepId, key) {
     run = found[0].slice(runHeader + 1).filter(line => /^ {10}/.test(line) || line.trim() === '').map(line => line.startsWith('          ') ? line.slice(10) : '').join('\n');
   }
   if (/\bif\b/.test(run)) return UNKNOWN;
-  const echoes = [...run.matchAll(/echo\s+"([A-Za-z0-9_-]+)=([^"\n]*)"\s*>>\s*"\$GITHUB_OUTPUT"/g)].filter(match => match[1] === key);
-  if (echoes.length !== 1 || /[\\$`()]/.test(echoes[0][2])) return UNKNOWN;
-  return echoes[0][2];
+  const statements = run.split('\n').map(line => line.trim()).filter(line => line !== '');
+  if (statements.length !== 2 || statements[0] !== 'set -euo pipefail') return UNKNOWN;
+  const echo = /^echo\s+"([A-Za-z0-9_-]+)=([^"\n]*)"\s*>>\s*"\$GITHUB_OUTPUT"$/.exec(statements[1]);
+  if (!echo || echo[1] !== key || /[\\$`()]/.test(echo[2])) return UNKNOWN;
+  return echo[2];
 }
 function literalOutput(job, key) {
   const raw = job.outputs[key];
@@ -482,7 +486,9 @@ function evaluateExpr(expr, ctx) {
 }
 function compare(left, right, negate) {
   if (left === UNKNOWN || right === UNKNOWN) return UNKNOWN;
-  const same = typeof left === typeof right && left === right;
+  const same = typeof left === 'string' && typeof right === 'string'
+    ? left.toLowerCase() === right.toLowerCase()
+    : typeof left === typeof right && left === right;
   return negate ? !same : same;
 }
 function classify(jobs, scope) {

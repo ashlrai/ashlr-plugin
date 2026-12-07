@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { completionReceipt, jobLog, POLICY_FILES, releaseEnvironment, runGate,
+import { completionReceipt, jobLog, POLICY_FILES, releaseEnvironment, REQUIRED_JOBS, runGate,
   sourceInventory, validateJobs, validateLatest, validatePolicy, validateRun,
   workflowJobInventory } from '../scripts/release-ci-gate.mjs';
 
@@ -388,6 +388,69 @@ test('linux code output selects the full OS jobs, and benchmark skip comes from 
     { total_count: 1, jobs: [{ id: 1, run_id: RUN, run_attempt: ATTEMPT, name: 'benchmark', status: 'completed', conclusion: 'skipped', steps: [] }] },
     RUN, ATTEMPT, "jobs:\n  benchmark:\n    if: github.event_name == 'schedule'\n",
   )).toThrow('ci-required-job-not-selected');
+});
+
+test('fixup, install smoke and per-OS gate jobs cannot be dropped or skipped', () => {
+  const pinned = ['Daily fixup queue', 'install smoke (linux)', 'install smoke (macos)', 'install smoke (windows)',
+    'Gate (linux)', 'Gate (windows)', 'Gate (macos)'];
+  for (const name of pinned) expect(REQUIRED_JOBS).toContain(name);
+  for (const name of pinned) {
+    const dropped = CI_TEXT.replace(`    name: ${name}\n`, '    name: dropped required job\n');
+    expect(dropped).not.toBe(CI_TEXT);
+    expect(() => validateJobs(jobs(dropped), RUN, ATTEMPT, dropped)).toThrow('ci-required-job-not-selected');
+  }
+  const skipped = CI_TEXT.replace(
+    '    name: Gate (linux)\n    if: always()\n',
+    "    name: Gate (linux)\n    if: github.event_name == 'schedule'\n",
+  );
+  expect(skipped).not.toBe(CI_TEXT);
+  expect(workflowJobInventory(skipped).find(row => row.name === 'Gate (linux)').conclusion).toBe('skipped');
+  expect(() => validateJobs(jobs(skipped), RUN, ATTEMPT, skipped)).toThrow('ci-required-job-not-selected');
+});
+
+function outputWorkflow(body) {
+  return `jobs:
+  linux:
+    name: linux checks
+    outputs:
+      code: \${{ steps.classify.outputs.code }}
+    steps:
+      - id: classify
+        run: |
+${body}
+  other:
+    name: checks (macos-latest)
+    needs: linux
+    if: needs.linux.outputs.code == 'true'
+`;
+}
+
+test('a step output counts only when the run is set -euo pipefail and one bare echo', () => {
+  const bare = outputWorkflow('          set -euo pipefail\n          echo "code=true" >> "$GITHUB_OUTPUT"');
+  expect(workflowJobInventory(bare).find(row => row.name === 'checks (macos-latest)').conclusion).toBe('success');
+  const andEcho = outputWorkflow('          true && echo "code=true" >> "$GITHUB_OUTPUT"');
+  expect(() => workflowJobInventory(andEcho)).toThrow('ci-job-inventory-unresolved');
+  const earlyExit = outputWorkflow('          set -euo pipefail\n          exit 0\n          echo "code=true" >> "$GITHUB_OUTPUT"');
+  expect(() => workflowJobInventory(earlyExit)).toThrow('ci-job-inventory-unresolved');
+});
+
+test('string compares follow GitHub case-insensitive equality', () => {
+  const text = `jobs:
+  dispatch:
+    name: dispatch job
+    if: github.event_name == 'WORKFLOW_DISPATCH'
+  other:
+    name: not dispatch
+    if: github.event_name != 'Workflow_Dispatch'
+  types:
+    name: exact types
+    if: true == 'TRUE'
+`;
+  expect(workflowJobInventory(text).map(row => [row.name, row.conclusion])).toEqual([
+    ['dispatch job', 'success'],
+    ['not dispatch', 'skipped'],
+    ['exact types', 'skipped'],
+  ]);
 });
 
 test('ci/full run 47732772146 matches the derived inventory', () => {
