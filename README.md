@@ -12,7 +12,7 @@ Requires Node.js and Bun 1.3 or newer on PATH. No account required.
 
 <!-- fresh:begin install -->
 ```bash
-npm install -g ashlr-plugin@1.38.12
+npm install -g ashlr-plugin
 ```
 <!-- fresh:end -->
 
@@ -27,7 +27,7 @@ The local plugin is MIT licensed. No account required. Telemetry is off unless y
 Agent index: [llms.txt](llms.txt). Runnable reference: [llms-full.txt](llms-full.txt). Rendered docs: [llms.txt](https://plugin.ashlr.ai/llms.txt) and [llms-full.txt](https://plugin.ashlr.ai/llms-full.txt).
 
 <!-- fresh:begin version-badge -->
-[![Version](https://img.shields.io/badge/version-1.38.12-blue)](https://www.npmjs.com/package/ashlr-plugin/v/1.38.12)
+[![npm version](https://img.shields.io/npm/v/ashlr-plugin)](https://www.npmjs.com/package/ashlr-plugin)
 <!-- fresh:end -->
 [![CI (Linux · macOS · Windows)](https://github.com/ashlrai/ashlr-plugin/actions/workflows/ci.yml/badge.svg?branch=main&event=schedule)](https://github.com/ashlrai/ashlr-plugin/actions/workflows/ci.yml?query=branch%3Amain+event%3Aschedule)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
@@ -41,7 +41,7 @@ This illustrates one read mode. By default, large supported JavaScript and TypeS
 
 ## Install
 
-The version-free install command is `npm install -g ashlr-plugin`. [Get started](#get-started) pins the same package at the current release so the badge and the command stay in step. Hooks the host runs are `node scripts/hook-bootstrap.mjs`, on macOS, Windows, and Linux. The `.sh` files are not that path.
+The Get started command and the version badge both follow the package published on npm (`npm install -g ashlr-plugin`). The badge is the live npm version, so it stays accurate when this checkout is ahead of the registry. Hooks the host runs are `node scripts/hook-bootstrap.mjs`, on macOS, Windows, and Linux. The `.sh` files are not that path.
 
 Something not working? Run the doctor. It checks the install (version, skills, commands, hooks), the configuration (plugin settings, MCP server entries), and whether each MCP server answers within 5 seconds. Every check prints one plain next step.
 

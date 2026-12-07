@@ -10,8 +10,8 @@ import { plan, render, sources } from './core.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const data = { version: '2.0.0', released: '1.9.0', date: '2026-10-25' };
 for (const [name, expected] of [
-  ['version-badge', 'version-2.0.0-blue'],
-  ['install', 'npm install -g ashlr-plugin@2.0.0'],
+  ['version-badge', 'https://img.shields.io/npm/v/ashlr-plugin'],
+  ['install', 'npm install -g ashlr-plugin\n'],
   ['version-table', '| Latest released changelog (2026-10-25) | 1.9.0 |'],
   ['example-pin', '"ashlr-plugin": "2.0.0"'],
   ['release-summary', 'Latest documented release: [1.9.0] (2026-10-25). Package version: 2.0.0.'],
@@ -44,15 +44,20 @@ test('CLI rejects seeded drift, sync repairs it, and repeated sync is idempotent
   writeFileSync(path, JSON.stringify(pkg));
   const stale = cli(dir, 'check');
   assert.equal(stale.status, 1, stale.stderr);
-  assert.match(stale.stdout, /Stale: README.md/);
-  const before = readFileSync(join(dir, 'README.md'), 'utf8');
+  assert.match(stale.stdout, /Stale: CHANGELOG.md/);
+  assert.doesNotMatch(stale.stdout, /Stale: README\.md/);
+  const before = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8');
   assert.equal(cli(dir, 'check').status, 1);
-  assert.equal(readFileSync(join(dir, 'README.md'), 'utf8'), before);
+  assert.equal(readFileSync(join(dir, 'CHANGELOG.md'), 'utf8'), before);
   assert.equal(cli(dir, 'sync').status, 0);
   assert.equal(cli(dir, 'check').status, 0);
   assert.equal(cli(dir, 'sync').stdout, '');
-  assert.ok(readFileSync(join(dir, 'README.md'), 'utf8').includes('ashlr-plugin@9.8.7'));
-  assert.ok(readFileSync(join(dir, 'README.md'), 'utf8').includes('## Release notes'));
+  const readme = readFileSync(join(dir, 'README.md'), 'utf8');
+  assert.ok(readme.includes('npm install -g ashlr-plugin'));
+  assert.ok(!readme.includes('ashlr-plugin@9.8.7'));
+  assert.ok(readme.includes('https://img.shields.io/npm/v/ashlr-plugin'));
+  assert.ok(readme.includes('## Release notes'));
+  assert.ok(readFileSync(join(dir, 'CHANGELOG.md'), 'utf8').includes('Package version: 9.8.7'));
 });
 
 for (const [label, block] of [
