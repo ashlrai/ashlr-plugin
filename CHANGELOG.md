@@ -1,17 +1,22 @@
 # Changelog
 
 <!-- fresh:begin release-summary -->
-Latest documented release: [1.38.11] (2026-12-07). Package version: 1.38.11.
+Latest documented release: [1.38.12] (2026-12-07). Package version: 1.38.12.
 <!-- fresh:end -->
 
 All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.38.12] - 2026-12-07
+
+1.38.11 was tagged but never published, because release qualification refused a glued completion receipt. 1.38.12 carries [#1386](https://github.com/ashlrai/ashlr-plugin/pull/1386), [#1388](https://github.com/ashlrai/ashlr-plugin/pull/1388) and [#1389](https://github.com/ashlrai/ashlr-plugin/pull/1389).
+
 ### Fixed
 
-- Release qualification keeps Daily fixup queue, the three install smoke jobs, and the three per-OS Gate jobs in the required full-CI set. A step output is used only when its run block is `set -euo pipefail` and one bare echo, and string comparisons in job `if` expressions are case-insensitive.
-- The root test completion receipt is written on its own line after the child test output finishes flushing, so release qualification can read it when Bun's reporter does not end with a newline.
+- Release qualification builds its CI job inventory from `ci.yml`, including matrix expansion, and requires each job to finish on the qualified attempt with the conclusion that workflow selects for a manual full run. ([#1386](https://github.com/ashlrai/ashlr-plugin/pull/1386))
+- Release qualification keeps Daily fixup queue, the three install smoke jobs, and the three per-OS Gate jobs in the required full-CI set. A step output is used only when its run block is `set -euo pipefail` and one bare echo, and string comparisons in job `if` expressions are case-insensitive. ([#1388](https://github.com/ashlrai/ashlr-plugin/pull/1388))
+- The root test completion receipt is written on its own line after the child test output finishes flushing, so release qualification can read it when Bun's reporter does not end with a newline. ([#1389](https://github.com/ashlrai/ashlr-plugin/pull/1389))
 
 ## [1.38.11] - 2026-12-07
 
