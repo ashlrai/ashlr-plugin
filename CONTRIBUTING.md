@@ -24,7 +24,7 @@ The optional Pro backend lives in `server/`, with its own dependencies and its o
 
 ## Finding something to work on
 
-New here? Start with the [good first issue](https://github.com/ashlrai/ashlr-plugin/labels/good%20first%20issue) label. Issues also labeled [help wanted](https://github.com/ashlrai/ashlr-plugin/labels/help%20wanted) are ones we would especially like a PR for. Questions also belong in [The Dev Shack](https://discord.gg/jBQrSU6XeD) on Discord.
+New here? Start with the [good first issue](https://github.com/ashlrai/ashlr-plugin/labels/good%20first%20issue) label. Questions, bug reports, and security reports go through [SUPPORT.md](./SUPPORT.md). Issues also labeled [help wanted](https://github.com/ashlrai/ashlr-plugin/labels/help%20wanted) are ones we would especially like a PR for. Questions also belong in [The Dev Shack](https://discord.gg/jBQrSU6XeD) on Discord.
 
 The path from that issue to a merged PR is [From branch to main](#from-branch-to-main): fork if you need to, branch, open the PR, get a green `CI Gate`, and land through the merge queue. Tests for a checkout are in [Dev loop](#dev-loop). This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
 
