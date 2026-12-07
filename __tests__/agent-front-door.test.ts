@@ -34,10 +34,11 @@ describe("agent front door", () => {
     }
   });
 
-  test("pinned install matches package.json", () => {
-    const version = JSON.parse(read("package.json")).version as string;
+  test("npm install examples use the published registry version", () => {
     for (const path of ["README.md", "FAQ.md"]) {
-      expect(read(path)).toContain(`npm install -g ashlr-plugin@${version}`);
+      const text = read(path);
+      expect(text, path).toMatch(/^npm install -g ashlr-plugin$/m);
+      expect(text, path).not.toContain("npm install -g ashlr-plugin@");
     }
   });
 });
