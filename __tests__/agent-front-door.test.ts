@@ -34,10 +34,27 @@ describe("agent front door", () => {
     }
   });
 
-  test("pinned install matches package.json", () => {
-    const version = JSON.parse(read("package.json")).version as string;
+  test("install command is version-free and the badge tracks published npm", () => {
+    const install = [
+      "<!-- fresh:begin install -->",
+      "```bash",
+      "npm install -g ashlr-plugin",
+      "```",
+      "<!-- fresh:end -->",
+    ].join("\n");
+    const badge = [
+      "<!-- fresh:begin version-badge -->",
+      "[![npm version](https://img.shields.io/npm/v/ashlr-plugin)](https://www.npmjs.com/package/ashlr-plugin)",
+      "<!-- fresh:end -->",
+    ].join("\n");
     for (const path of ["README.md", "FAQ.md"]) {
-      expect(read(path)).toContain(`npm install -g ashlr-plugin@${version}`);
+      const text = read(path);
+      expect(text, path).toContain(install);
+      expect(text, path).not.toContain("npm install -g ashlr-plugin@");
     }
+    const readme = read("README.md");
+    expect(readme).toContain(badge);
+    expect(readme).not.toContain("img.shields.io/badge/version-");
+    expect(readme).not.toContain("/package/ashlr-plugin/v/");
   });
 });
