@@ -28,7 +28,12 @@ describe("contributor docs describe current CI diagnostics", () => {
     expect(needs).toBeDefined();
     for (const id of ["os-fast-windows", "os-fast-macos", "install-smoke-linux", "install-smoke-windows", "install-smoke-macos"]) {
       expect(needs).not.toContain(id);
-      expect(job(id)).toContain("github.event_name == 'pull_request'");
+    }
+    expect(job("install-smoke-linux")).toContain("github.event_name == 'pull_request'");
+    for (const id of ["os-fast-windows", "os-fast-macos", "install-smoke-windows", "install-smoke-macos"]) {
+      const condition = job(id).match(/^    if: (.+)$/m)?.[1] ?? "";
+      expect(condition, id).not.toContain("pull_request");
+      expect(condition, id).not.toContain("merge_group");
     }
     for (const path of ["CONTRIBUTING.md", "site/content/docs/contributing/index.mdx", "site/content/docs/contributing/testing.mdx"]) {
       const text = read(path);
