@@ -25,7 +25,10 @@ jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
     name: Build + Deploy (Vercel)
-    timeout-minutes: 20
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      checks: read
     env:
       # Boolean only; the token itself is scoped to the deploy steps below so
       # PR install/build steps never see it.
@@ -75,6 +78,30 @@ jobs:
       # Run from repo root, NOT from site/. The Vercel project's Root Directory
       # is set to "site"; if the CLI also runs in site/, it resolves the root
       # to site/site and fails with "path does not exist".
+      - name: Require CI Gate success on this exact SHA before production deploy (fail closed)
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          GATE: CI Gate
+          MAX_POLLS: "36"
+        run: |
+          set -euo pipefail
+          # Fail closed: the full gate check run must be completed + success on this exact SHA.
+          # Bounded wait for a gate that has not finished; any non-success stops at once.
+          url="repos/${REPO}/commits/${SHA}/check-runs?filter=latest&app_id=15368&per_page=100"
+          for attempt in $(seq 0 "${MAX_POLLS}"); do
+            summary="$(gh api --paginate "$url" | jq -s -r --arg n "$GATE" '[.[].check_runs[] | select(.name == $n and .app.id == 15368)] | "\(length) \([.[] | select(.status != "completed")] | length) \([.[] | select(.status == "completed" and .conclusion != "success")] | length)"')" || { echo "::error::check-run lookup failed; refusing to proceed"; exit 1; }
+            read -r total pending bad <<<"$summary"
+            if [ "$bad" != 0 ]; then echo "::error::${GATE} is not green on ${SHA}"; exit 1; fi
+            if [ "$total" != 0 ] && [ "$pending" = 0 ]; then echo "${GATE} green on ${SHA}"; exit 0; fi
+            echo "${GATE} not finished on ${SHA} (runs=${total} pending=${pending}); waiting"
+            if [ "$attempt" -lt "${MAX_POLLS}" ]; then sleep 30; fi
+          done
+          echo "::error::${GATE} did not report success on ${SHA} in time; refusing to proceed"
+          exit 1
+
       - name: Validate Vercel secrets
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && env.HAS_VERCEL == 'true'
         env:
