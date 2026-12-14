@@ -14,6 +14,8 @@ An open source efficiency layer for coding agents. It exposes shorter file, sear
 
 ### How does an agent install it?
 
+`npm install -g ashlr-plugin` installs the version published on npm. This checkout may be ahead of the registry.
+
 ```bash
 npm install -g ashlr-plugin
 ashlr-plugin --ashlr-handshake
