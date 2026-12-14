@@ -50,6 +50,7 @@ describe("agent front door", () => {
     for (const path of ["README.md", "FAQ.md"]) {
       const text = read(path);
       expect(text, path).toContain(install);
+      expect(text, path).toMatch(/^npm install -g ashlr-plugin$/m);
       expect(text, path).not.toContain("npm install -g ashlr-plugin@");
     }
     const readme = read("README.md");
