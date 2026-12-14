@@ -12,7 +12,7 @@ on:
     branches: [main]
   schedule:
     # Daily full suite at 06:00 ET (10:00 UTC): linux, macOS, Windows, bench.
-    - cron: "17 * * * *"
+    - cron: "0 10 * * *"
   workflow_dispatch:
     inputs:
       validation_scope:
