@@ -13,8 +13,8 @@ while preparing a release. Historical prose and release sections stay handwritte
 Generated regions use an opening `<!-- fresh:begin NAME -->` marker on its own
 line and a closing `<!-- fresh:end -->` marker. Supported names:
 
-- `version-badge`: linked package version badge.
-- `install`: pinned global npm installation.
+- `version-badge`: live npm version badge. It does not embed `package.json`, so a checkout ahead of the registry stays accurate.
+- `install`: version-free global npm install (`npm install -g ashlr-plugin`).
 - `version-table`: package and released versions, plus existing maintenance commands.
 - `example-pin`: exact package dependency pin for examples.
 - `release-summary`: latest documented release and package version.

@@ -8,6 +8,10 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+
+- Tests only, plus the agent reference and contributor notes: the Get started install stays version-free (`npm install -g ashlr-plugin`) and the README badge stays the live npm version. Those checks had still required a `package.json` pin after that contract changed.
+
 ## [1.38.12] - 2026-12-07
 
 1.38.11 was tagged but never published, because release qualification refused a glued completion receipt. 1.38.12 carries [#1386](https://github.com/ashlrai/ashlr-plugin/pull/1386), [#1388](https://github.com/ashlrai/ashlr-plugin/pull/1388) and [#1389](https://github.com/ashlrai/ashlr-plugin/pull/1389).
