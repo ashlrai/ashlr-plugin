@@ -7,8 +7,8 @@ Quick-reference for journalists and analysts.
 | Field | Value |
 |---|---|
 | **Product name** | ashlr-plugin |
-| **Current version** | 1.38.8 |
-| **Release date** | November 2026 |
+| **Current version** | 1.38.13 |
+| **Release date** | December 14, 2026 |
 | **Repository** | github.com/ashlrai/ashlr-plugin |
 | **License** | MIT |
 | **Website** | plugin.ashlr.ai |
