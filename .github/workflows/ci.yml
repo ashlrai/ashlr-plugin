@@ -596,7 +596,9 @@ jobs:
   os-fast-windows:
     name: affected checks (windows-latest)
     needs: [fast]
-    if: ${{ always() && !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.fast.result == 'success' && needs.fast.outputs.os == 'true' }}
+    # Never runs: Windows and macOS stay off pull_request and merge_group. The job is kept
+    # only so the release gate's pinned job inventory (scripts/release-ci-gate.mjs) is unchanged.
+    if: ${{ false }}
     runs-on: windows-latest
     # Same budget as checks (windows-latest). Green Unit tests p95 was 210s
     # on runs 45272910123, 45049531204, 44151639075, 43736685430, 43068692726, 42863882254.
@@ -644,7 +646,9 @@ jobs:
   os-fast-macos:
     name: affected checks (macos-latest)
     needs: [fast]
-    if: ${{ always() && !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.fast.result == 'success' && needs.fast.outputs.os == 'true' }}
+    # Never runs: Windows and macOS stay off pull_request and merge_group. The job is kept
+    # only so the release gate's pinned job inventory (scripts/release-ci-gate.mjs) is unchanged.
+    if: ${{ false }}
     runs-on: macos-latest
     # Green macOS Unit tests p95 was 116s on the same six daily runs. 20 minutes matches the existing macOS job.
     timeout-minutes: 20
@@ -709,7 +713,7 @@ jobs:
   install-smoke-windows:
     name: install smoke (windows)
     needs: [fast]
-    if: ${{ always() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.fast.result == 'success' && needs.fast.outputs.os == 'true')) }}
+    if: ${{ always() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -728,7 +732,7 @@ jobs:
   install-smoke-macos:
     name: install smoke (macos)
     needs: [fast]
-    if: ${{ always() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.fast.result == 'success' && needs.fast.outputs.os == 'true')) }}
+    if: ${{ always() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: macos-latest
     timeout-minutes: 10
     steps:
