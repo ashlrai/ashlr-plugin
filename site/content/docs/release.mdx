@@ -1,18 +1,19 @@
 ---
 title: "Latest release"
-description: "Latest released version 1.38.12, dated 2026-12-07."
+description: "Latest released version 1.38.13, dated 2026-12-14."
 ---
 
 {/* Generated from package.json and the latest dated CHANGELOG.md section, excluding Unreleased. */}
 
-Current package version: **1.38.12**.
+Current package version: **1.38.13**.
 
-## Released 1.38.12 (2026-12-07)
+## Released 1.38.13 (2026-12-14)
 
-1.38.11 was tagged but never published, because release qualification refused a glued completion receipt. 1.38.12 carries [#1386](https://github.com/ashlrai/ashlr-plugin/pull/1386), [#1388](https://github.com/ashlrai/ashlr-plugin/pull/1388) and [#1389](https://github.com/ashlrai/ashlr-plugin/pull/1389).
+### Changed
+
+- The README badge shows the published npm version, SUPPORT.md says where to get help, and the docs explain how npm picks the install version and how many MCP tools load by default. ([#1391](https://github.com/ashlrai/ashlr-plugin/pull/1391), [#1392](https://github.com/ashlrai/ashlr-plugin/pull/1392), [#1398](https://github.com/ashlrai/ashlr-plugin/pull/1398), [#1399](https://github.com/ashlrai/ashlr-plugin/pull/1399))
+- Weekly benchmark refresh. ([#1400](https://github.com/ashlrai/ashlr-plugin/pull/1400), [#1401](https://github.com/ashlrai/ashlr-plugin/pull/1401))
 
 ### Fixed
 
-- Release qualification builds its CI job inventory from `ci.yml`, including matrix expansion, and requires each job to finish on the qualified attempt with the conclusion that workflow selects for a manual full run. ([#1386](https://github.com/ashlrai/ashlr-plugin/pull/1386))
-- Release qualification keeps Daily fixup queue, the three install smoke jobs, and the three per-OS Gate jobs in the required full-CI set. A step output is used only when its run block is `set -euo pipefail` and one bare echo, and string comparisons in job `if` expressions are case-insensitive. ([#1388](https://github.com/ashlrai/ashlr-plugin/pull/1388))
-- The root test completion receipt is written on its own line after the child test output finishes flushing, so release qualification can read it when Bun's reporter does not end with a newline. ([#1389](https://github.com/ashlrai/ashlr-plugin/pull/1389))
+- Tests only, plus the agent reference and contributor notes: the Get started install stays version-free (`npm install -g ashlr-plugin`) and the README badge stays the live npm version. Those checks had still required a `package.json` pin after that contract changed.

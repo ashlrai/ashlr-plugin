@@ -1,12 +1,19 @@
 # Changelog
 
 <!-- fresh:begin release-summary -->
-Latest documented release: [1.38.12] (2026-12-07). Package version: 1.38.12.
+Latest documented release: [1.38.13] (2026-12-14). Package version: 1.38.13.
 <!-- fresh:end -->
 
 All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+## [1.38.13] - 2026-12-14
+
+### Changed
+
+- The README badge shows the published npm version, SUPPORT.md says where to get help, and the docs explain how npm picks the install version and how many MCP tools load by default. ([#1391](https://github.com/ashlrai/ashlr-plugin/pull/1391), [#1392](https://github.com/ashlrai/ashlr-plugin/pull/1392), [#1398](https://github.com/ashlrai/ashlr-plugin/pull/1398), [#1399](https://github.com/ashlrai/ashlr-plugin/pull/1399))
+- Weekly benchmark refresh. ([#1400](https://github.com/ashlrai/ashlr-plugin/pull/1400), [#1401](https://github.com/ashlrai/ashlr-plugin/pull/1401))
 
 ### Fixed
 
