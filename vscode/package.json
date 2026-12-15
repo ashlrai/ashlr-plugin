@@ -85,7 +85,7 @@
     "check": "bun run typecheck && bun run build",
     "typecheck": "bunx tsc --noEmit",
     "watch": "bun run esbuild.config.ts --watch",
-    "package": "vsce package"
+    "package": "bun run build && vsce package"
   },
   "devDependencies": {
     "@types/node": "^25.6.2",

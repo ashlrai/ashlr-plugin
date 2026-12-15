@@ -11,6 +11,8 @@ is in CONTRIBUTING.md ("From branch to main"). Keep the PR to one concern.
 
 ## How I tested it
 
+<!-- Include the OS and host for platform-specific behavior. Paste a short, redacted failure if a check is blocked. -->
+
 - [ ] `bun scripts/premerge-local.ts origin/main` (`upstream/main` from a fork) reports `"status":"pass"` (typecheck plus the tests this diff affects)
 - [ ] `bun run typecheck`
 - [ ] `bun run test` (or the specific `__tests__/…` files touched)
