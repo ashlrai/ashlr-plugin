@@ -66,7 +66,7 @@ Those doc tests are the docs-only set. A docs-only diff selects no tests in the 
 
 Working in a git worktree, as most agents do? Run `bun install` in each new worktree. Without it, `bun run smoke:tools` and the tests can fail on module errors before any test runs.
 
-`bun run fresh:check` fails if a version badge or the pinned install command drifted. Do not invent benchmark numbers. Cite `docs/benchmarks.md`.
+`bun run fresh:check` fails if a version badge or the install command drifted. Do not invent benchmark numbers. Cite `docs/benchmarks.md`.
 
 To ship a change, follow "From branch to main" in [CONTRIBUTING.md](CONTRIBUTING.md#from-branch-to-main). In short: branch from `main` (fork first without write access), run the checks above, scan the diff for secrets, open a PR with the template, and arm auto-merge:
 

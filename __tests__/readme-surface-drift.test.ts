@@ -73,7 +73,7 @@ test("README starts with at most five get-started steps and expected output", ()
   const steps = names(start, /^(\d+)\. /gm);
   expect(steps.length).toBeGreaterThan(0);
   expect(steps.length).toBeLessThanOrEqual(5);
-  expect(start).toContain("npm install -g ashlr-plugin@");
+  expect(start).toContain("npm install -g ashlr-plugin\n");
   expect(start).toContain("ashlr-plugin tools --json");
   expect(start).toContain("You should see a JSON object");
 });
