@@ -52,7 +52,6 @@ const WINDOW_DAYS = 7;
  * + insufficient_data: true instead so the dashboard renders a "—".
  */
 export const LEAD_INDICATOR_MIN_ROWS = 10;
-export const FIRST_SAVINGS_WINDOW_MS = 30 * 60 * 1000;
 
 export interface WadDLeadIndicators {
   /** Distinct identities seen at all in the 7-day window. */
@@ -74,7 +73,7 @@ export interface WadDLeadIndicators {
   status_line_opt_in_rate: number | null;
   /**
    * % of reporting identities whose first_savings_at fell within
-   * FIRST_SAVINGS_WINDOW_MS of their earliest received_at across all rows.
+   * 30 minutes of their earliest received_at across all rows.
    * Bootstrap: until we track a true first-seen timestamp on the server, we
    * approximate "within 30 minutes of install" as "first_savings_at is
    * non-null AND occurred on or before that identity's earliest active_date".

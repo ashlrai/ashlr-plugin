@@ -139,13 +139,6 @@ export async function fetchCrossMachineTimeline(
   return apiFetch(`/stats/cross-machine?window=${windowHours}`, token);
 }
 
-export async function fetchTeamAggregates(
-  token: string,
-  orgId: string,
-): Promise<TeamAggregates> {
-  return apiFetch(`/team/${encodeURIComponent(orgId)}/aggregates`, token);
-}
-
 // Stage 3: Genome Insights (Pro)
 export interface GenomeInsightSection {
   name: string;

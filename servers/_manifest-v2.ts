@@ -323,9 +323,6 @@ export async function readDiscoverySectionFile(
 /** Subdirectory under .ashlrcode/genome/sections/ where PR sections live. */
 export const PRS_SUBDIR = "prs";
 
-/** Hard cap on PR sections kept on disk. Older ones are pruned by mtime. */
-export const PR_RETENTION_LIMIT = 100;
-
 /**
  * PR section payload — stored at `.ashlrcode/genome/sections/prs/<number>.json`.
  * Populated from `pr_merged` deltas via genome-cloud-sync. The manifest carries
@@ -395,9 +392,6 @@ export async function readPrSectionFile(
 
 /** Subdirectory under .ashlrcode/genome/sections/ where Issue sections live. */
 export const ISSUES_SUBDIR = "issues";
-
-/** Hard cap on Issue sections kept on disk. Older ones are pruned by mtime. */
-export const ISSUE_RETENTION_LIMIT = 100;
 
 /**
  * Issue section payload — stored at

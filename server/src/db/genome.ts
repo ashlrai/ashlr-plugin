@@ -605,21 +605,6 @@ export function hasProcessedDelivery(deliveryId: string): boolean {
   return row !== null;
 }
 
-/**
- * Returns true if this (genomeId, commitSha) pair has already been processed
- * successfully. Used as a secondary dedup for cases where the delivery id
- * changed (e.g. manual re-delivery with a new id).
- */
-export function hasProcessedCommit(genomeId: string, commitSha: string): boolean {
-  const row = getDb()
-    .query<{ id: string }, [string, string]>(
-      `SELECT id FROM webhook_events
-       WHERE genome_id = ? AND commit_sha = ? AND status = 'processed' LIMIT 1`,
-    )
-    .get(genomeId, commitSha);
-  return row !== null;
-}
-
 export function updateWebhookEventStatus(
   id: string,
   status: "received" | "processed" | "skipped" | "failed",

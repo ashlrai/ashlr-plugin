@@ -22,10 +22,6 @@ interface SkillConfig {
   enabled?: boolean;
 }
 
-interface BriefConfig {
-  level?: string;
-}
-
 interface HookOutput {
   hookSpecificOutput: {
     hookEventName: "SessionStart";

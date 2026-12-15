@@ -25,7 +25,6 @@ import {
   storePendingAuthToken,
   storePendingAuthTokenBySid,
   consumePendingAuthTokenBySid,
-  getVerifiedTokenForEmail,
   consumeVerifiedTokenForEmail,
   getUserByToken,
 } from "../db.js";

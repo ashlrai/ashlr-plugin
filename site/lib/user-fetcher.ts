@@ -14,16 +14,9 @@ import {
   fetchCostHistogram as _fetchCostHistogram,
   fetchGenomeGrowth as _fetchGenomeGrowth,
   fetchCrossMachineTimeline as _fetchCrossMachineTimeline,
-  fetchTeamAggregates as _fetchTeamAggregates,
   fetchGenomeInsights as _fetchGenomeInsights,
   type AggregateStats,
   type BillingStatus,
-  type CostHistogramBucket,
-  type GenomeGrowthPoint,
-  type CrossMachinePoint,
-  type TeamAggregates,
-  type GenomeInsights,
-  type GenomeInsightSection,
 } from "@/lib/api";
 
 const TOKEN_KEY = "ashlrToken";
@@ -70,10 +63,6 @@ export async function fetchGenomeGrowth() {
 
 export async function fetchCrossMachineTimeline(windowHours = 720) {
   return _fetchCrossMachineTimeline(getToken(), windowHours);
-}
-
-export async function fetchTeamAggregates(orgId: string) {
-  return _fetchTeamAggregates(getToken(), orgId);
 }
 
 export async function fetchGenomeInsights(windowDays = 7) {

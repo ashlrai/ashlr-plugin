@@ -10,7 +10,6 @@
  */
 
 import { readFile, writeFile } from "fs/promises";
-import { createHash } from "crypto";
 import { recordSaving } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
 
@@ -65,11 +64,6 @@ function previewSource(source: string | string[]): string {
   const flat = Array.isArray(source) ? source.join("") : source;
   if (flat.length <= PREVIEW_MAX) return flat;
   return flat.slice(0, PREVIEW_MAX) + `… (${flat.length - PREVIEW_MAX} more chars)`;
-}
-
-/** Normalize cell source to string. Jupyter stores source as string or string[]. */
-function flattenSource(source: string | string[]): string {
-  return Array.isArray(source) ? source.join("") : source;
 }
 
 /**

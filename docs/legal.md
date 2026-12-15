@@ -73,6 +73,5 @@ If you sign enterprise customers, you will need countersigned DPAs with each sub
 | Privacy Policy | /privacy | site/app/privacy/page.tsx |
 | Terms of Service | /terms | site/app/terms/page.tsx |
 | Data Processing Addendum | /dpa | site/app/dpa/page.tsx |
-| Cookie banner component | (component) | site/components/cookie-banner.tsx |
 | Footer (updated) | (component) | site/components/footer.tsx |
 | Sitemap | /sitemap.xml | site/app/sitemap.ts |

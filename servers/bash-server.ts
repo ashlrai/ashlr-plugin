@@ -132,12 +132,6 @@ function refusalReason(cmd: string): string | null {
 // Command-specific summarizers
 // ---------------------------------------------------------------------------
 
-interface Summarized {
-  text: string;
-  rawBytes: number;
-  compactBytes: number;
-}
-
 function tryCatRefusal(cmd: string): string | null {
   // Detect a leading `cat <file>` (single-file, not a pipe / heredoc / multi-arg).
   const t = cmd.trim();

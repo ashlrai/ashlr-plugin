@@ -376,10 +376,6 @@ function boxLine(content: string, width: number): string {
   return tc(RGB.slate, "│") + padded + tc(RGB.slate, "│");
 }
 
-function boxEmpty(width: number): string {
-  return tc(RGB.slate, "│") + " ".repeat(width - 2) + tc(RGB.slate, "│");
-}
-
 // ---------------------------------------------------------------------------
 // "At a glance" tile strip
 // 3 tiles side by side, total width ≤ 78
