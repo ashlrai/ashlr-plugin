@@ -12,6 +12,8 @@ Current package version: **1.38.13**.
 ### Changed
 
 - The README badge shows the published npm version, SUPPORT.md says where to get help, and the docs explain how npm picks the install version and how many MCP tools load by default. ([#1391](https://github.com/ashlrai/ashlr-plugin/pull/1391), [#1392](https://github.com/ashlrai/ashlr-plugin/pull/1392), [#1398](https://github.com/ashlrai/ashlr-plugin/pull/1398), [#1399](https://github.com/ashlrai/ashlr-plugin/pull/1399))
+- CI: the production site and server deploy workflows require the full CI check run to be completed and successful on the exact commit SHA before they deploy or publish. They wait a bounded time and fail closed. Signing, attestation, the updater, tags and secrets are unchanged. ([#1403](https://github.com/ashlrai/ashlr-plugin/pull/1403))
+- The scheduled full CI ran hourly for a short drain window ([#1404](https://github.com/ashlrai/ashlr-plugin/pull/1404)) and is back on its daily cron. ([#1405](https://github.com/ashlrai/ashlr-plugin/pull/1405))
 - Weekly benchmark refresh. ([#1400](https://github.com/ashlrai/ashlr-plugin/pull/1400), [#1401](https://github.com/ashlrai/ashlr-plugin/pull/1401))
 
 ### Fixed
