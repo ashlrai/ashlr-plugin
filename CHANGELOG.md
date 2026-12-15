@@ -8,11 +8,23 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+
+- CI: the `install smoke (windows)` and `install smoke (macos)` jobs run on schedule and `workflow_dispatch` only, so they no longer hold the merge queue. `affected checks (windows-latest)` and `affected checks (macos-latest)` are set to `if: false` and kept only so the release gate's pinned job inventory stays at 17 jobs. `CI Gate` is unchanged. ([#1408](https://github.com/ashlrai/ashlr-plugin/pull/1408))
+- CI: the GitHub Actions group is bumped (CodeQL init, analyze and upload-sarif, 4.39.5 to 4.39.6). ([#1409](https://github.com/ashlrai/ashlr-plugin/pull/1409))
+- Docs: `server.json` and the fact sheet point at 1.38.13. ([#1407](https://github.com/ashlrai/ashlr-plugin/pull/1407))
+
+### Fixed
+
+- The `Secret-shape scan` scans diffs that git treats as binary (a NUL byte, or `-diff` or `binary` in `.gitattributes`) with `git diff --text --no-textconv`. Before, such a path printed "Binary files differ", the scanner saw nothing and the job passed. ([#1410](https://github.com/ashlrai/ashlr-plugin/pull/1410))
+
 ## [1.38.13] - 2026-12-14
 
 ### Changed
 
 - The README badge shows the published npm version, SUPPORT.md says where to get help, and the docs explain how npm picks the install version and how many MCP tools load by default. ([#1391](https://github.com/ashlrai/ashlr-plugin/pull/1391), [#1392](https://github.com/ashlrai/ashlr-plugin/pull/1392), [#1398](https://github.com/ashlrai/ashlr-plugin/pull/1398), [#1399](https://github.com/ashlrai/ashlr-plugin/pull/1399))
+- CI: the production site and server deploy workflows require the full CI check run to be completed and successful on the exact commit SHA before they deploy or publish. They wait a bounded time and fail closed. Signing, attestation, the updater, tags and secrets are unchanged. ([#1403](https://github.com/ashlrai/ashlr-plugin/pull/1403))
+- The scheduled full CI ran hourly for a short drain window ([#1404](https://github.com/ashlrai/ashlr-plugin/pull/1404)) and is back on its daily cron. ([#1405](https://github.com/ashlrai/ashlr-plugin/pull/1405))
 - Weekly benchmark refresh. ([#1400](https://github.com/ashlrai/ashlr-plugin/pull/1400), [#1401](https://github.com/ashlrai/ashlr-plugin/pull/1401))
 
 ### Fixed
