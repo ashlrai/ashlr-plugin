@@ -9,21 +9,17 @@
  * Usage:
  *   bun run scripts/embed-tune.ts
  *   bun run scripts/embed-tune.ts --input ~/.ashlr/embed-calibration.jsonl
- *   bun run scripts/embed-tune.ts --weight precision=2   # penalise false-positives
- *   bun run scripts/embed-tune.ts --apply               # write to ~/.ashlr/config.json
+ *   bun run scripts/embed-tune.ts --weight 0.5           # F0.5: favour precision
  *
  * Output (stdout):
  *   current threshold 0.68 → precision 0.72  recall 0.81
  *   recommended       0.71 → precision 0.78  recall 0.76  F1 0.77
- *   Set via ASHLR_EMBED_THRESHOLD=0.71 or use --apply to persist.
- *
- * With --apply, writes embedThreshold to ~/.ashlr/config.json and prints
- * "restart Claude Code to apply".
+ *   Set via ASHLR_EMBED_THRESHOLD=0.71
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import { homedir } from "os";
-import { dirname, join } from "path";
+import { join } from "path";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -70,10 +66,6 @@ export interface TuneResult {
 
 function defaultCalibPath(): string {
   return join(process.env.HOME ?? homedir(), ".ashlr", "embed-calibration.jsonl");
-}
-
-function defaultConfigPath(): string {
-  return join(process.env.HOME ?? homedir(), ".ashlr", "config.json");
 }
 
 // ---------------------------------------------------------------------------
@@ -227,28 +219,9 @@ export function renderReport(result: TuneResult): string {
     lines.push(
       `  Set via: ASHLR_EMBED_THRESHOLD=${fmt(r.threshold)}`,
     );
-    lines.push(`  Or run with --apply to persist to ~/.ashlr/config.json`);
   }
 
   return lines.join("\n");
-}
-
-// ---------------------------------------------------------------------------
-// Config persistence (--apply)
-// ---------------------------------------------------------------------------
-
-export function applyThreshold(threshold: number, configPath: string): void {
-  mkdirSync(dirname(configPath), { recursive: true });
-  let existing: Record<string, unknown> = {};
-  if (existsSync(configPath)) {
-    try {
-      existing = JSON.parse(readFileSync(configPath, "utf-8")) as Record<string, unknown>;
-    } catch {
-      existing = {};
-    }
-  }
-  existing.embedThreshold = threshold;
-  writeFileSync(configPath, JSON.stringify(existing, null, 2) + "\n", "utf-8");
 }
 
 // ---------------------------------------------------------------------------
@@ -258,13 +231,9 @@ export function applyThreshold(threshold: number, configPath: string): void {
 function parseArgs(argv: string[]): {
   input: string;
   betaWeight: number;
-  apply: boolean;
-  configPath: string;
 } {
   let input = defaultCalibPath();
   let betaWeight = 1.0;
-  let apply = false;
-  let configPath = defaultConfigPath();
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -275,18 +244,14 @@ function parseArgs(argv: string[]): {
       const raw = argv[++i];
       const match = raw.match(/(?:precision|recall)?=?(\d+(?:\.\d+)?)/);
       if (match) betaWeight = parseFloat(match[1]);
-    } else if (arg === "--apply") {
-      apply = true;
-    } else if (arg === "--config" && argv[i + 1]) {
-      configPath = argv[++i];
     }
   }
 
-  return { input, betaWeight, apply, configPath };
+  return { input, betaWeight };
 }
 
 if (import.meta.main) {
-  const { input, betaWeight, apply, configPath } = parseArgs(process.argv.slice(2));
+  const { input, betaWeight } = parseArgs(process.argv.slice(2));
 
   const EMBED_HIT_THRESHOLD = (() => {
     const raw = process.env.ASHLR_EMBED_THRESHOLD;
@@ -298,11 +263,4 @@ if (import.meta.main) {
   const entries = loadCalibrationEntries(input);
   const result = tune(entries, EMBED_HIT_THRESHOLD, betaWeight);
   console.log(renderReport(result));
-
-  if (apply && entries.length > 0) {
-    const t = result.recommendedThreshold;
-    applyThreshold(t, configPath);
-    console.log(`\nWrote embedThreshold=${t} to ${configPath}`);
-    console.log("Restart Claude Code to apply.");
-  }
 }

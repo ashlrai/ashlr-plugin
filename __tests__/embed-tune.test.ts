@@ -11,7 +11,6 @@ import { tmpdir } from "os";
 import { join } from "path";
 
 import {
-  applyThreshold,
   computeStats,
   loadCalibrationEntries,
   renderReport,
@@ -251,51 +250,3 @@ describe("renderReport", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------
-// applyThreshold
-// ---------------------------------------------------------------------------
-
-describe("applyThreshold", () => {
-  test("creates config.json with embedThreshold", () => {
-    const configPath = join(tmpDir, "config.json");
-    applyThreshold(0.73, configPath);
-    expect(existsSync(configPath)).toBe(true);
-
-    const parsed = JSON.parse(readFileSync(configPath, "utf-8")) as Record<string, unknown>;
-    expect(parsed.embedThreshold).toBeCloseTo(0.73);
-  });
-
-  test("merges with existing config keys", () => {
-    const configPath = join(tmpDir, "config.json");
-    writeFileSync(configPath, JSON.stringify({ someOtherKey: "value" }) + "\n");
-    applyThreshold(0.80, configPath);
-
-    const parsed = JSON.parse(readFileSync(configPath, "utf-8")) as Record<string, unknown>;
-    expect(parsed.someOtherKey).toBe("value");
-    expect(parsed.embedThreshold).toBeCloseTo(0.80);
-  });
-
-  test("overwrites previous embedThreshold", () => {
-    const configPath = join(tmpDir, "config.json");
-    applyThreshold(0.70, configPath);
-    applyThreshold(0.75, configPath);
-
-    const parsed = JSON.parse(readFileSync(configPath, "utf-8")) as Record<string, unknown>;
-    expect(parsed.embedThreshold).toBeCloseTo(0.75);
-  });
-
-  test("creates parent directory if missing", () => {
-    const configPath = join(tmpDir, "nested", "dir", "config.json");
-    applyThreshold(0.72, configPath);
-    expect(existsSync(configPath)).toBe(true);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Import for applyThreshold
-// ---------------------------------------------------------------------------
-function readFileSync(path: string, enc: BufferEncoding): string {
-  const { readFileSync: _r } = require("fs") as typeof import("fs");
-  return _r(path, enc);
-}
