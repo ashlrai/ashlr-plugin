@@ -37,7 +37,6 @@ export interface RenderEvent {
   props: { bodyColumns?: number; scroll?: { bodyRows?: number } };
 }
 export interface CommandEvent { command: string; args: string; origin: { kind: string } }
-export type Decision = { decision: "deny" | "ask"; decider: "person"; reason: string };
 type Next<E, R> = (event: E) => R;
 type Handler<E, R> = ($: Host, e: E, next: Next<E, R>) => R;
 type Registration<E, R> = { catch(handler: Handler<E, R>): void };

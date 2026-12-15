@@ -7,11 +7,6 @@ export const tools = product.tools.filter((tool) => !("enableEnv" in tool)).map(
   docHref: "/docs/tools",
 }));
 
-export const skills = product.commands.map((command) => ({
-  name: command.name.replace(/^ashlr-/, ""),
-  description: command.description,
-}));
-
 // Benchmark data (mirrors the current cross-repo headline).
 export const benchmarkSummary = {
   withoutAshlr: 100000,

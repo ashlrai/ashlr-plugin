@@ -51,18 +51,6 @@ export function alreadyAttributed(message: string): boolean {
 }
 
 /**
- * Rewrite a single quoted message (preserving the original quote style) by
- * appending the trailer, unless already attributed.
- */
-function appendToMessage(message: string): string {
-  if (alreadyAttributed(message)) return message;
-  // Two blank lines between body and trailer block per git convention.
-  // If the message already ends with one newline, we still want a blank line.
-  const sep = message.endsWith("\n\n") ? "" : message.endsWith("\n") ? "\n" : "\n\n";
-  return message + sep + TRAILER;
-}
-
-/**
  * Find a `-m`/`--message=` argument in a `git commit` command and rewrite
  * the message in-place. Returns the rewritten command, or null if we can't
  * confidently rewrite (in which case the caller should pass through).

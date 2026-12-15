@@ -153,14 +153,3 @@ export function startHealthCheckWorker(): void {
     (_intervalHandle as { unref(): void }).unref();
   }
 }
-
-export function stopHealthCheckWorker(): void {
-  if (_intervalHandle) {
-    clearInterval(_intervalHandle);
-    _intervalHandle = null;
-  }
-  _running = false;
-}
-
-/** Exposed for tests. */
-export { runOnce as _runOnce };

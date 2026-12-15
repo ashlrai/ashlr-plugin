@@ -17,7 +17,6 @@ import {
   fetchCostHistogram,
   fetchGenomeGrowth,
   fetchCrossMachineTimeline,
-  fetchTeamAggregates,
   fetchGenomeInsights,
   type AggregateStats,
   type BillingStatus,
@@ -31,8 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import KpiTile from "@/components/ui/kpi-tile";
-import { BarChart, AreaChart, LineChart } from "@/components/charts";
-import Tile from "@/components/dashboard/tile";
+import { BarChart, AreaChart } from "@/components/charts";
 import ToolChart from "@/components/dashboard/tool-chart";
 import Sparkline from "@/components/dashboard/sparkline";
 import AnnualProjection from "@/components/dashboard/annual-projection";

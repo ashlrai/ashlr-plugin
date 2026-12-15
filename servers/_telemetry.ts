@@ -102,18 +102,6 @@ export interface VersionPayload {
 }
 
 /**
- * multi_turn_stale_estimate payload — removed in v1.30 (1.5).
- * Kept as a type alias for backward-compat with any call sites that may still
- * reference it; the event kind is no longer accepted by the server.
- * @deprecated
- */
-export interface MultiTurnStaleEstimatePayload {
-  sessionTurnCount: number;
-  staleBytes: number;
-  staleResults: number;
-}
-
-/**
  * pre_compaction_nudge_emitted payload — fired once per session when cumulative
  * context bytes approach the auto-compact threshold (~80K tokens).
  */
@@ -278,23 +266,6 @@ export function getOrCreateTelemetrySessionId(homeDir: string = home()): string 
   }
 
   return id;
-}
-
-/**
- * Delete the session file on session end.
- */
-export function deleteTelemetrySession(homeDir: string = home()): void {
-  try {
-    const sessionPath = telemetrySessionPath(homeDir);
-    if (fsExistsSync(sessionPath)) {
-      // Use fs.unlinkSync — keep the import footprint minimal.
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const { unlinkSync } = require("fs") as typeof import("fs");
-      unlinkSync(sessionPath);
-    }
-  } catch {
-    /* best-effort */
-  }
 }
 
 // ---------------------------------------------------------------------------

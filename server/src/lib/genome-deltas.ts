@@ -123,8 +123,3 @@ export function listGenomeDeltas(params: {
     rows.length > 0 ? rows[rows.length - 1]!.consumed_cursor : params.sinceCursor;
   return { rows, nextCursor };
 }
-
-/** Test-only: drop everything for a genome. */
-export function _deleteGenomeDeltasForGenome(genomeId: string): void {
-  getDb().run(`DELETE FROM genome_deltas WHERE genome_id = ?`, [genomeId]);
-}

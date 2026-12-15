@@ -35,7 +35,6 @@ export {
   consumeVerifiedTokenForEmail,
   storePendingAuthTokenBySid,
   consumePendingAuthTokenBySid,
-  getVerifiedTokenForEmail,
 } from "./users";
 
 // Stats + usage
@@ -68,7 +67,6 @@ export {
   upsertStripeProduct,
   getUserByStripeCustomerId,
   createTeam,
-  getTeamById,
   getTeamForUser,
   listTeamMembers,
   createTeamInvite,
@@ -130,7 +128,6 @@ export {
   streamAuditEvents,
   recordWebhookEvent,
   hasProcessedDelivery,
-  hasProcessedCommit,
   updateWebhookEventStatus,
 } from "./genome";
 
@@ -165,7 +162,6 @@ export {
   adminSetUserComp,
   adminGetRecentPayments,
   adminQueryAuditEvents,
-  checkBroadcastRateLimit,
   isBroadcastAllowed,
   markBroadcastSent,
   _resetBroadcastRateLimit,
@@ -186,7 +182,6 @@ export {
   upsertStatusSubscriber,
   confirmStatusSubscriber,
   removeStatusSubscriber,
-  getConfirmedStatusSubscribers,
   countRecentSubscribeAttempts,
   // Stage 2: user-tier Pro stats
   userGetCostPerSessionHistogram,
