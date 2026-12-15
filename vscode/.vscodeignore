@@ -2,7 +2,6 @@
 
 .vscode/**
 src/**
-webview/**
 node_modules/**
 out/**.js.map
 esbuild.config.ts

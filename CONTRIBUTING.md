@@ -49,54 +49,30 @@ Agents are also users of the plugin. [llms.txt](llms.txt) is the index and [llms
 You need:
 
 - [Bun](https://bun.sh/). The required CI check pins Bun 1.4.4, so use that version or newer to match it.
-- Node.js, for `bun run fresh:check` and the `ashlr-plugin` CLI.
-- Git, and the [GitHub CLI](https://cli.github.com/) (`gh`) for cloning, forking, opening PRs and arming auto-merge.
+- Node.js with npm for the setup script and CLI, and ripgrep (`rg`) for search tests and benchmarks.
+- Git. The [GitHub CLI](https://cli.github.com/) (`gh`) is used later for forks and pull requests.
 - Perl 5 for the secret scan. It needs no extra modules and is preinstalled on macOS and most Linux distributions.
 
 ```bash
-gh repo clone ashlrai/ashlr-plugin
+git clone --branch main https://github.com/ashlrai/ashlr-plugin.git
 cd ashlr-plugin
-bun install
-bun run typecheck                        # bunx tsc --noEmit
-bun run test                             # plugin test suite
-bun run smoke:tools                      # every default MCP tool registers (prints the count)
-bun run bench -- --repo . --dry-run      # benchmark sanity, same as daily CI; writes nothing
-```
-
-One command does the install and the tool smoke check. It is `node scripts/setup.mjs` on every OS. It runs `bun install --frozen-lockfile --ignore-scripts` and then `bun run smoke:tools`, asks no questions, and is safe to run again. It looks up `bun` or `bun.exe` without a shell, so Windows does not need a `.cmd` shim. A Dev Container runs `bash scripts/setup.sh`, which calls the same file.
-
-### macOS
-
-```bash
 node scripts/setup.mjs
+bun run typecheck
+bun run mdx-lint
+bun run test
+bun run bench -- --repo . --dry-run
 ```
 
-### Linux
-
-```bash
-node scripts/setup.mjs
-```
-
-### Windows
-
-```powershell
-node scripts/setup.mjs
-```
-
-`powershell -File scripts/setup.ps1` is the same command. Product install steps for each OS are in [README.md](README.md#install).
-
-The block above this section is the same work, one command at a time, including typecheck, the test suite, and the dry-run benchmark.
+Setup runs `bun install --frozen-lockfile --ignore-scripts` and `bun run smoke:tools`. Run it in each new worktree on macOS, Linux, or Windows. The benchmark prints a local `RESULT` line without writing a report.
 
 Use `bun run test` for the whole suite, not plain `bun test`. The wrapper (`scripts/run-root-tests.ts`) prepares the derived docs some tests read, runs each file in isolated workers, and checks that every test file reported back. To run one file, `bun test __tests__/<name>.test.ts` is fine. [Testing](https://plugin.ashlr.ai/docs/contributing/testing) covers the other suites.
 
-`bun run check` runs every repository check, including the `server/`, `site/` and `vscode/` checks. Those packages have their own dependencies, so install them first, as CI does:
+`bun run check` adds tool-count validation and the `server/`, `site/` and `vscode/` checks. Install their dependencies first. Use Node.js 26 when working on the site, as specified by its package manifest.
 
 ```bash
-(cd server && bun install) && (cd site && bun install) && (cd vscode && bun install)
+(cd server && bun install --frozen-lockfile) && (cd site && bun install --frozen-lockfile) && (cd vscode && bun install --frozen-lockfile)
 bun run check
 ```
-
-Working in a git worktree, as most agents do? Each new worktree needs its own `bun install`. Without it, tools such as `bun run smoke:tools` can fail on module errors before any test runs.
 
 ## From branch to main
 

@@ -6,7 +6,7 @@ ashlr-plugin is an open source efficiency layer for coding agents. It gives Clau
 
 ## Get started
 
-Requires Node.js and Bun 1.3 or newer on PATH. No account required.
+Requires Node.js with npm and Bun 1.3 or newer on PATH. Install ripgrep (`rg`) to use `ashlr__grep`. No account required.
 
 1. Install the CLI and MCP server:
 
@@ -16,9 +16,9 @@ npm install -g ashlr-plugin
 ```
 <!-- fresh:end -->
 
-2. Run `ashlr-plugin tools --json`. You should see a JSON object with `count` and a `tools` list, including `ashlr__read` and `ashlr__grep`.
+2. Run `ashlr-plugin tools --json`. You should see a JSON object with `schema: "ashlr-plugin.tools.v1"`, `count`, and a `tools` list that includes `ashlr__read` and `ashlr__grep`.
 3. Add the [MCP server configuration for your host](#mcp-server), then restart the host so it loads the tools.
-4. Ask your agent to read `README.md` with `ashlr__read`. Run `ashlr-plugin stats --json` to see the local ledger; `lifetime.calls` increases after recorded tool use. An unused install returns an empty ledger.
+4. Open a project and ask your agent to read a file in it with `ashlr__read`. Run `ashlr-plugin stats --json` to see the local ledger. `lifetime.calls` starts at zero and increases as the plugin records tool use.
 
 Agents spend their context on tool output. Shorter results leave more room for the task. On the 2026-10-17 reference run, reads were about 75% smaller and greps about 27% smaller per call. That is not a whole-session total. The same run's per-repo means were about 60% on vercel/ai, about 63% on pandas, and about 55% on tokio. Reproduce it with `bun run scripts/run-benchmark.ts --compare`. [Methodology](docs/benchmarks.md).
 
@@ -41,62 +41,26 @@ This illustrates one read mode. By default, large supported JavaScript and TypeS
 
 ## Install
 
-The Get started command and the version badge both follow the package published on npm (`npm install -g ashlr-plugin`). The badge is the live npm version, so it stays accurate when this checkout is ahead of the registry. Hooks the host runs are `node scripts/hook-bootstrap.mjs`, on macOS, Windows, and Linux. The `.sh` files are not that path.
+The [npm install above](#get-started) works on macOS, Linux, and Windows. It provides the CLI and MCP entry points. Use the [MCP configuration](#mcp-server) for tools only, or install the host plugin for skills and hooks.
 
-Something not working? Run the doctor. It checks the install (version, skills, commands, hooks), the configuration (plugin settings, MCP server entries), and whether each MCP server answers within 5 seconds. Every check prints one plain next step.
-
-```bash
-ashlr-plugin doctor          # human-readable
-ashlr-plugin doctor --json   # for agents: {"schema":"ashlr-plugin.doctor.v1","schemaVersion":1,"ok":true,"checks":[{"name","status":"ok|warn|fail","detail","fix"}]}
-```
-
-Exit code is 0 when every check is `ok` or `warn`, and 1 when any check is `fail`.
-
-### macOS
-
-Version-free install. Node.js and Bun 1.3 or newer must be on PATH. The second command only fills the Claude Code plugin cache.
+Run the doctor to check the installed files, plugin settings, and MCP connectivity. Failed checks include a suggested fix. Use `--root <plugin-folder>` to check a host's cached plugin.
 
 ```bash
-npm install -g ashlr-plugin
+ashlr-plugin doctor
+ashlr-plugin doctor --json
 ```
+
+The JSON report has `ok` and `checks` fields. Exit code is 0 when every check is `ok` or `warn`, and 1 when any check is `fail`.
+
+### Claude Code
+
+On macOS and Linux, you can prepare the Claude Code plugin cache with Git and Bun on PATH.
 
 ```bash
 curl -fsSL https://plugin.ashlr.ai/install.sh | bash
 ```
 
-### Linux
-
-Same version-free package. The curl line is the Claude Code cache, not the npm CLI.
-
-```bash
-npm install -g ashlr-plugin
-```
-
-```bash
-curl -fsSL https://plugin.ashlr.ai/install.sh | bash
-```
-
-### Windows
-
-Same version-free package, in PowerShell or cmd. Run the `irm` line in PowerShell; it clones the Claude Code cache and installs Bun if it is missing. It does not ask. Host hooks are `node`, not bash. The savings ledger is `%USERPROFILE%\.ashlr\stats.json`, not a file under APPDATA. See the [Windows setup guide](docs/install-windows.md) for prerequisites, shell behavior and troubleshooting.
-
-```powershell
-npm install -g ashlr-plugin
-```
-
-```powershell
-irm https://raw.githubusercontent.com/ashlrai/ashlr-plugin/main/docs/install.ps1 | iex
-```
-
-npm 11 does not run `onnxruntime-node`'s install script unless you allow it. That package is not part of `npm install -g ashlr-plugin`. Install it only if you want offline ONNX summarization:
-
-```powershell
-npm install -g onnxruntime-node --allow-scripts=onnxruntime-node
-```
-
-See [docs/llm-providers.md](docs/llm-providers.md).
-
-Then, inside Claude Code:
+On Windows, see the [Windows setup guide](docs/install-windows.md#claude-code-plugin-cache) for the cache installer. Run the following inside Claude Code.
 
 ```
 /plugin marketplace add ashlrai/ashlr-plugin
@@ -104,13 +68,17 @@ Then, inside Claude Code:
 /reload-plugins
 ```
 
-Codex plugin:
+### Codex
+
+With the Codex CLI on PATH, run these commands after the npm install.
 
 ```bash
 codex plugin marketplace add ashlrai/ashlr-plugin
 codex plugin add ashlr@ashlr-marketplace
 ashlr-plugin codex-doctor --json
 ```
+
+For optional offline ONNX summarization, see the [provider setup guide](docs/llm-providers.md).
 
 ### Machine output
 
@@ -425,8 +393,6 @@ ashlr-plugin selftest [--json] [--only <id|command,...>] [--keep-tmp] [--timeout
 ashlr-plugin recut-plan --base <ref> [--head <ref>]
 ashlr-plugin version
 ```
-
-Run `ashlr-plugin doctor` to check installed skills, commands and hooks against the CLI's shipped file manifest. Missing or changed files come with a reinstall step. Use `--root <plugin-folder>` to check a host's cached plugin. It only reads files, works offline, and exits 0 when clean or 1 when repairs are needed. `--json` returns `{ schemaVersion: 1, ok, root, checked, issues: [{ path, status, fix }] }`; `status` is `missing`, `stale` (changed contents), or `unreadable`. `codex-doctor` remains the separate Codex configuration check. Contributors run `bun run doctor:sync` after changing skills, commands or hooks; tests verify the manifest stays current.
 
 `version` prints the version as text, and `--version` and `-v` alias it; `help`, `--help`, and `-h` show usage. `mcp` starts the stdio router. From a checkout of this repo, the same commands are `bun run scripts/cli.ts <subcommand>`. `ashlr-plugin --ashlr-handshake` returns launcher capabilities as JSON, even without Bun.
 

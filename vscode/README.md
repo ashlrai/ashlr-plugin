@@ -57,11 +57,10 @@ The extension lives in `vscode/` of the ashlr-plugin repository and has its own 
 cd vscode
 bun install
 bun run check     # typecheck, then build out/extension.js
-bun run watch     # rebuild on change
-bun run package   # write a .vsix with vsce
+bun run package   # rebuild and write a .vsix with vsce
 ```
 
-To try a build, open `vscode/` in VS Code and start the Extension Development Host (Run > Start Debugging). [test-manual.md](test-manual.md) is the manual QA checklist.
+Run `bun run watch` for continuous rebuilds. To try a build, open `vscode/` in VS Code and start the Extension Development Host (Run > Start Debugging). [test-manual.md](test-manual.md) is the manual QA checklist.
 
 The root `bun run check` includes this package's check, and the daily CI run builds it. Changes here take the same path to `main` as the rest of the repository; see [CONTRIBUTING.md](../CONTRIBUTING.md#from-branch-to-main). Coding agents work on it under [AGENTS.md](../AGENTS.md), as they do across the [Ashlr ecosystem](../README.md#part-of-the-ashlr-ecosystem).
 

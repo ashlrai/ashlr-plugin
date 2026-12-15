@@ -16,11 +16,11 @@ const PAGES = ["CONTRIBUTING.md", "site/content/docs/contributing/index.mdx"];
 
 // Every command in the first-run block, in order, on both pages.
 const DEV_LOOP = [
-  "gh repo clone ashlrai/ashlr-plugin",
-  "bun install",
+  "git clone --branch main https://github.com/ashlrai/ashlr-plugin.git",
+  "node scripts/setup.mjs",
   "bun run typecheck",
+  "bun run mdx-lint",
   "bun run test",
-  "bun run smoke:tools",
   "bun run bench -- --repo . --dry-run",
 ];
 
