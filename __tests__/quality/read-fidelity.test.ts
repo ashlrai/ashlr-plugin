@@ -32,6 +32,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
     /Preserve VERBATIM with line numbers:\s*(?:[^;]*;\s*)?every (?:[A-Z-]+\|)*NOTE(?:\|[A-Z-]+)* marker;/;
   const deprecatedContract =
     /Preserve VERBATIM with line numbers:\s*(?:[^;]*;\s*)?every (?:[A-Z-]+\|)*DEPRECATED(?:\|[A-Z-]+)* marker;/;
+  const annotationContract = /@-prefixed decorator or annotation \(@deprecated\b/;
   const warningContract =
     /Preserve VERBATIM with line numbers:\s*(?:[^;]*;\s*)?every (?:[A-Z-]+\|)*WARNING(?:\|[A-Z-]+)* marker;/;
   const threadUnsafeContract =
@@ -161,11 +162,11 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
     expect(prompt.match(/\bDEPRECATED\b/g)).toHaveLength(1);
     // Annotation-form deprecation is requested too: @deprecated must be
     // named in the @-prefixed decorator enumeration, not merely elsewhere.
-    const annotationContract = /@-prefixed decorator or annotation \(@deprecated\b/;
     expect(prompt).toMatch(annotationContract);
     const withoutAnnotation = prompt.replace("(@deprecated, ", "(@experimental, ");
     expect(withoutAnnotation).not.toBe(prompt);
     expect(withoutAnnotation).not.toMatch(annotationContract);
+    expect(withoutAnnotation).toMatch(deprecatedContract);
   });
 
   test("requests preservation of DEPRECATED markers with line numbers", () => {
@@ -175,7 +176,9 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
     const withoutDeprecated = prompt.replace("DEPRECATED|", "");
     expect(withoutDeprecated).not.toBe(prompt);
     expect(withoutDeprecated).not.toMatch(deprecatedContract);
+    expect(withoutDeprecated).toMatch(annotationContract);
     expect(withoutDeprecated).toMatch(threadUnsafeContract);
+    expect(withoutDeprecated.replace("@deprecated", "@DEPRECATED")).not.toMatch(deprecatedContract);
     expect(`${withoutDeprecated} Mention every DEPRECATED marker;`).not.toMatch(deprecatedContract);
     expect(prompt.replace("VERBATIM", "")).not.toMatch(deprecatedContract);
     expect(prompt.replace("with line numbers", "")).not.toMatch(deprecatedContract);
