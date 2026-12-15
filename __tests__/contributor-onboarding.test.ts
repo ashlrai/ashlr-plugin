@@ -37,12 +37,10 @@ describe("one-command setup", () => {
     expect(setup).not.toMatch(/\bread\b/);
     expect(read("scripts/setup.sh")).toContain("exec node scripts/setup.mjs");
     expect(read("scripts/setup.ps1")).toContain("setup.mjs");
-    expect(read("CONTRIBUTING.md")).toContain("### macOS");
-    expect(read("CONTRIBUTING.md")).toContain("### Linux");
-    expect(read("CONTRIBUTING.md")).toContain("### Windows");
+    expect(read("CONTRIBUTING.md")).toContain("node scripts/setup.mjs");
+    expect(read("CONTRIBUTING.md")).toContain("on macOS, Linux, or Windows");
     expect(read("README.md")).toContain("npm install -g ashlr-plugin");
-    expect(read("README.md")).toContain("### macOS");
-    expect(read("README.md")).toContain("### Windows");
+    expect(read("README.md")).toContain("works on macOS, Linux, and Windows");
     expect(read("AGENTS.md")).toContain("node scripts/setup.mjs");
     expect(read(".devcontainer/devcontainer.json")).toContain("bash scripts/setup.sh");
   });
