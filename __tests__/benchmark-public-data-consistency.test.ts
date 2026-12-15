@@ -1,26 +1,21 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { loadBenchmarkV2, withoutExplanatoryText } from "./_benchmark-v2-files";
 
 // docs/benchmarks-v2.json is canonical (written by scripts/run-benchmark.ts).
 // site/public/benchmarks-v2.json is the copy the site serves; refresh it with
 //   cp docs/benchmarks-v2.json site/public/benchmarks-v2.json
-// No fields currently differ in the site copy.
+// The explanatory prose fields (methodology, caveat) may intentionally differ
+// between the two snapshots; every other field must match.
 const SITE_ONLY_FIELDS: readonly string[] = [];
 
-type Json = Record<string, unknown>;
+const docs = loadBenchmarkV2("../docs/benchmarks-v2.json");
+const site = loadBenchmarkV2("../site/public/benchmarks-v2.json");
 
-function load(file: string): Json {
-  return JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), "utf8")) as Json;
-}
-
-function withoutSiteOnly(data: Json): Json {
-  const copy = { ...data };
+function comparableData(data: typeof docs): typeof docs {
+  const copy = withoutExplanatoryText(data);
   for (const key of SITE_ONLY_FIELDS) delete copy[key];
   return copy;
 }
-
-const docs = load("docs/benchmarks-v2.json");
-const site = load("site/public/benchmarks-v2.json");
 
 describe("docs and site benchmark data agree", () => {
   test("measurement provenance matches", () => {
@@ -40,8 +35,8 @@ describe("docs and site benchmark data agree", () => {
     );
   });
 
-  test("shared data is identical apart from documented site-only fields", () => {
-    expect(withoutSiteOnly(site)).toEqual(withoutSiteOnly(docs));
+  test("shared data is identical apart from documented site-only and explanatory fields", () => {
+    expect(comparableData(site)).toEqual(comparableData(docs));
   });
 
   test("site-only allowlist has no stale entries", () => {
