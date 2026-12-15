@@ -20,7 +20,7 @@ ashlr-plugin codex-doctor --json
 ashlr-plugin codex-install --dry-run --json
 ```
 
-The README pins the current npm release. `npm install -g ashlr-plugin` installs the latest. `--ashlr-handshake` is answered by the `ashlr-plugin` program and prints one JSON object whose `kind` is `ashlr.handshake`.
+`npm install -g ashlr-plugin` installs the latest npm release. `--ashlr-handshake` is answered by the `ashlr-plugin` program and prints one JSON object whose `kind` is `ashlr.handshake`.
 
 Every subcommand that takes `--json` prints one JSON object whose first key is `schema`, named `ashlr-plugin.<command>.v1` (for example `ashlr-plugin.tools.v1`). Check it before reading the rest. Fields are only added within `v1`; a breaking change gets `v2`. A result that is not an object, such as a missing stats slice, prints as `{ "schema", "value": null }`.
 

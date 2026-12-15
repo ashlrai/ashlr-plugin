@@ -8,6 +8,15 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+
+- `SUPPORT.md` routes questions, bug reports and security reports, and `README.md` and `CONTRIBUTING.md` point new contributors at it. ([#1392](https://github.com/ashlrai/ashlr-plugin/pull/1392))
+
+### Changed
+
+- The README badge shows the live npm version, and the install block in `README.md` and `FAQ.md` is the version-free `npm install -g ashlr-plugin`, so a checkout that is ahead of the registry no longer advertises an unpublished version. ([#1391](https://github.com/ashlrai/ashlr-plugin/pull/1391))
+- `docs/benchmarks-self.json` is refreshed from the weekly self-benchmark. ([#1400](https://github.com/ashlrai/ashlr-plugin/pull/1400))
+
 ## [1.38.12] - 2026-12-07
 
 1.38.11 was tagged but never published, because release qualification refused a glued completion receipt. 1.38.12 carries [#1386](https://github.com/ashlrai/ashlr-plugin/pull/1386), [#1388](https://github.com/ashlrai/ashlr-plugin/pull/1388) and [#1389](https://github.com/ashlrai/ashlr-plugin/pull/1389).

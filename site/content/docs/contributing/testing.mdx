@@ -64,7 +64,7 @@ The first line covers the README and the agent entry files. The second guards th
 | `bun run smoke:tools` | the router registers the expected number of default tools (`EXPECTED_TOOL_COUNT` in `scripts/smoke-tools.ts`, which `bun run tool-counts:sync` keeps equal to the catalog's default tools; `ashlr__pipe` is left out because it needs `ASHLR_PIPE_ENABLE=1`) |
 | `bun run tool-counts:check` | tool counts quoted in docs match the code |
 | `bun run version:check` | `package.json`, both plugin manifests and the marketplace manifest agree |
-| `bun run fresh:check` | version badges and the pinned install command have not drifted |
+| `bun run fresh:check` | the npm version badge and the install command have not drifted |
 | `bun run mdx-lint` | no bare angle brackets in `commands/*.md` or `site/content/docs/skills/` |
 | `bun run site/scripts/gen-docs.ts --check --skip-corpus` | generated site release facts are fresh; the `fast checks` step for code changes |
 | `cd server && bun run check` | server typecheck and `bun test` |
