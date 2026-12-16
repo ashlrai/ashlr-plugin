@@ -24,7 +24,6 @@
  * untouched so the next call will retry the full accumulation.
  */
 
-import { createHash } from "crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { hostname } from "os";
 import { join } from "path";
@@ -32,6 +31,7 @@ import { join } from "path";
 import { statsSkipMessage } from "./lib/cli-errors.ts";
 import { userHome } from "./lib/user-home.ts";
 
+import { sha256Hex } from "../servers/_hash.ts";
 import { readStats } from "../servers/_stats.ts";
 
 // ---------------------------------------------------------------------------
@@ -92,7 +92,7 @@ export function resolveProToken(): string | null {
 // ---------------------------------------------------------------------------
 
 export function machineId(): string {
-  return createHash("sha256").update(hostname()).digest("hex").slice(0, 16);
+  return sha256Hex(hostname()).slice(0, 16);
 }
 
 // ---------------------------------------------------------------------------
