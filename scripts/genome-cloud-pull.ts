@@ -17,8 +17,9 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync, chmodSync } fro
 import { homedir } from "os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "path";
 import { spawnSync } from "child_process";
-import { createHash, createDecipheriv } from "crypto";
+import { createDecipheriv } from "crypto";
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
+import { sha256Hex } from "../servers/_hash";
 
 const API_URL = process.env["ASHLR_API_URL"] ?? "https://api.ashlr.ai";
 const ASHLR_DIR = join(homedir(), ".ashlr");
@@ -64,7 +65,7 @@ export function canonicalizeRepoUrl(raw: string): string {
 // ---------------------------------------------------------------------------
 
 function projectHash(canonUrl: string): string {
-  return createHash("sha256").update(canonUrl).digest("hex").slice(0, 8);
+  return sha256Hex(canonUrl).slice(0, 8);
 }
 
 interface GenomeFindResponse {

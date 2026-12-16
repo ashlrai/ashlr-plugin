@@ -28,6 +28,7 @@ import { findFuzzyMatch } from "./_edit-match";
 import { validateEdit } from "./_edit-validate";
 import { CliError } from "../scripts/lib/cli-errors";
 import { describeToolFailure, unknownToolResult } from "./_tool-base";
+import { estimateTokens } from "./_token-measure";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -43,14 +44,6 @@ interface SingleEdit {
 
 export interface MultiEditArgs {
   edits: SingleEdit[];
-}
-
-// ---------------------------------------------------------------------------
-// Token estimation (same formula as efficiency-server)
-// ---------------------------------------------------------------------------
-
-function estimateTokens(s: string): number {
-  return Math.ceil(s.length / 4);
 }
 
 function firstLine(s: string): string {

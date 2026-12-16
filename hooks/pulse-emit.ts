@@ -30,8 +30,8 @@
  * stdin as JSON. We never exit non-zero; the hook is fail-open.
  */
 
-import { createHash } from "crypto";
 import { spawnSync } from "child_process";
+import { sha256Hex } from "../servers/_hash";
 
 const ENDPOINT = process.env.ASHLR_PULSE_OTLP_ENDPOINT;
 if (!ENDPOINT) process.exit(0);
@@ -120,7 +120,7 @@ function buildPayload(input: HookInput): unknown {
   const inBytes = size(input.tool_input);
   const outBytes = size(input.tool_result ?? input.tool_response);
   const cwd = process.cwd();
-  const projectHash = createHash("sha256").update(cwd).digest("hex");
+  const projectHash = sha256Hex(cwd);
   const { repo, branch } = gitInfo(cwd);
   const sid = sessionId();
   const ts = nowUnixNano();

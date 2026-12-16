@@ -14,12 +14,13 @@
  * Contract: every public function is best-effort; none throw.
  */
 
-import { createHash, randomUUID } from "crypto";
+import { randomUUID } from "crypto";
 import { appendFile, mkdir, readFile, rename, stat, writeFile } from "fs/promises";
 import { existsSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
 import { home as homeDir } from "./_home.ts";
+import { sha256Hex } from "./_hash";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -65,7 +66,7 @@ function proTokenPath(homeOverride?: string): string {
 
 /** Hash a raw session id to a short, non-reversible digest. */
 export function hashSessionId(raw: string): string {
-  return createHash("sha256").update(`ashlr-nudge:${raw}`).digest("hex").slice(0, 16);
+  return sha256Hex(`ashlr-nudge:${raw}`).slice(0, 16);
 }
 
 /**
