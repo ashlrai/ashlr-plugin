@@ -98,12 +98,32 @@ export async function safeFetch(
     }
 
     const res = await fetch(currentUrl, { ...fetchOpts, redirect: "manual" });
-    // 2xx/4xx/5xx → return directly, caller handles. 3xx → follow if we have budget.
-    if (res.status < 300 || res.status >= 400) return res;
+    if (![301, 302, 303, 307, 308].includes(res.status)) return res;
     const location = res.headers.get("location");
     if (!location) return res; // malformed 3xx, return as-is
-    // Resolve relative redirects against the current URL.
-    currentUrl = new URL(location, currentUrl).toString();
+    await res.body?.cancel();
+    const next = new URL(location, parsed);
+    let method = (fetchOpts.method ?? "GET").toUpperCase();
+    if ((res.status === 303 && method !== "GET" && method !== "HEAD") ||
+        ((res.status === 301 || res.status === 302) && method === "POST")) {
+      method = "GET";
+      fetchOpts.method = method;
+      delete fetchOpts.body;
+      const headers = new Headers(fetchOpts.headers);
+      for (const name of ["content-encoding", "content-language", "content-length", "content-location", "content-type", "transfer-encoding"]) {
+        headers.delete(name);
+      }
+      fetchOpts.headers = headers;
+    }
+    if (next.origin !== parsed.origin) {
+      if (method !== "GET" && method !== "HEAD") {
+        throw new Error(`refusing cross-origin redirect for ${method}`);
+      }
+      // Caller headers, including custom authentication, belong to the original origin.
+      delete fetchOpts.headers;
+      fetchOpts.credentials = "omit";
+    }
+    currentUrl = next.href;
   }
   throw new Error(`too many redirects (> ${maxRedirects})`);
 }

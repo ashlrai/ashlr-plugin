@@ -49,6 +49,7 @@ test('live protected policy allows app/docs main advances but rejects revoked or
     e => { e.repo.id++; }, e => { e.ancestry[C].status = 'diverged'; },
     e => { e.ancestry[P].merge_base_commit.sha = C; },
     e => { e.files['scripts/root-test-completion.ts'][2] = 'f'.repeat(64); },
+    e => { e.files['servers/_hash.ts'] = [digest(policyBytes), digest(policyBytes), 'f'.repeat(64)]; },
     e => { e.manifests[0].scripts.test = 'echo false-success'; },
     e => { e.manifests[0].version = '1.38.2'; }];
   for (const change of changes) { const e = policyEvidence(); change(e); expect(() => validatePolicy(input, e, hashes)).toThrow(); }
