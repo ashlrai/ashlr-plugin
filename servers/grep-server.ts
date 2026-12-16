@@ -372,6 +372,17 @@ export async function ashlrGrep(input: {
     ) {
       await logEvent("tool_fallback", { tool: "ashlr__grep", reason: "genome-empty" });
     }
+    const routedSections = sections.length + commits.length + discoveries.length + prs.length + issues.length;
+    if (routedSections > 0) {
+      // Both branches below answer from the genome. /ashlr-status counts this
+      // event against the hook's ashlr__grep calls for its genome fire-rate,
+      // and the dashboard's "genome" mechanism reads it too; it is logged
+      // (awaited) before the reply so it lands ahead of the PostToolUse line.
+      await logEvent("genome_route_taken", {
+        tool: "ashlr__grep",
+        extra: { sectionsRetrieved: routedSections, parentNote: genomeIsParent ? genomeRoot : null },
+      });
+    }
     if (
       sections.length === 0 &&
       (commits.length > 0 || discoveries.length > 0 || prs.length > 0 || issues.length > 0)

@@ -268,10 +268,8 @@ v1.22 Track G adds dashboard sections that show real-world data:
 - **"Where savings come from"** — per-mechanism breakdown
   (snipCompact / LLM-anthropic / LLM-onnx / LLM-local / genome / embed-cache /
   structured-render).
-- **"Adoption funnel"** — blocks emitted vs blocks → ashlr-call rate (7-day
-  rolling). Run `/ashlr-dashboard` to see it.
 - **`/ashlr-status`** — LLM provider availability + embed-cache hit rate +
-  genome fire-rate + 24h block→ashlr-call ratio.
+  genome fire-rate.
 
 These are the numbers worth tracking weekly. The bench is a calibration
 tool; the telemetry is the live feedback loop.

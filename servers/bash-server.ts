@@ -404,6 +404,17 @@ function attachShellLifecycle(
     const pendingSig = handlers.getPendingSignal?.() ?? null;
     if (pendingSig !== null) {
       scheduleDrain(100, pendingSig);
+      return;
+    }
+    // Both pipes closed with no trailer and no exit/close event yet: the
+    // wrapper was killed from outside (OOM killer, `kill $PPID`). With the
+    // Bun lost-exit bug nothing else would ever finalize, so give a late
+    // exit/close event a grace window, then finalize with whatever is known.
+    if (!drainTimer) {
+      drainTimer = setTimeout(
+        () => finalize(trailerCode ?? eventCode, eventSignal ?? handlers.getPendingSignal?.() ?? null),
+        1000,
+      );
     }
   };
 
@@ -803,7 +814,7 @@ async function reloadSessions(): Promise<void> {
   }
   if (!Array.isArray(raw)) return;
   for (const p of raw) {
-    if (!isPersistedSession(p) || !pidAlive(p.pid)) continue;
+    if (!isPersistedSession(p) || !sessionAlive(p.pid)) continue;
     SESSIONS.set(p.id, {
       id: p.id,
       pid: p.pid,
@@ -834,6 +845,41 @@ function newId(): string {
 
 function isNamedSignal(signal: unknown): signal is NodeJS.Signals {
   return typeof signal === "string" && Object.hasOwn(osConstants.signals, signal);
+}
+
+/**
+ * Canonical signal for a caller value: `"sigterm"`, `"term"` and `"SIGTERM"`
+ * all become `"SIGTERM"`; integers pass through. Null for anything else, so
+ * an unknown name is refused before a signal is sent instead of failing
+ * every process.kill and reaching only the wrapper shell.
+ */
+function normalizeSignal(signal: unknown): NodeJS.Signals | number | null {
+  if (typeof signal === "number") return Number.isInteger(signal) && signal >= 0 ? signal : null;
+  if (typeof signal !== "string") return null;
+  const upper = signal.trim().toUpperCase();
+  const name = upper.startsWith("SIG") ? upper : `SIG${upper}`;
+  return isNamedSignal(name) ? name : null;
+}
+
+/**
+ * POSIX sessions run in their own process group behind a `/bin/sh` wrapper
+ * (see spawnShell). The wrapper can die from SIGTERM while the command it
+ * runs traps or ignores it, so liveness must look at the whole group, not
+ * only the wrapper pid. Falls back to the bare pid for sessions that are
+ * not group leaders (restored from an older version).
+ */
+function processGroupAlive(pid: number): boolean {
+  if (IS_WINDOWS || !Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+function sessionAlive(pid: number): boolean {
+  return processGroupAlive(pid) || pidAlive(pid);
 }
 
 function signalProcessTree(
@@ -1066,11 +1112,14 @@ export async function ashlrBashTail(args: BashToolArgs): Promise<string> {
 export async function ashlrBashStop(args: BashToolArgs): Promise<string> {
   const id = args.id;
   if (typeof id !== "string") return `[stop] unknown id: ${id}`;
-  const signal = args.signal ?? "SIGTERM";
+  const signal = normalizeSignal(args.signal ?? "SIGTERM");
+  if (signal === null) {
+    return `[stop] unknown signal: ${String(args.signal)} (use a name such as SIGTERM, SIGINT or SIGKILL)`;
+  }
   // Route to external provider (e.g. test-watch) if it owns this id.
   const ext = findExternalProvider(id);
   if (ext) {
-    const out = ext.stop(id, isNamedSignal(signal) ? signal : undefined);
+    const out = ext.stop(id, typeof signal === "string" ? signal : undefined);
     if (out !== null) return out;
   }
   const s = SESSIONS.get(id);
@@ -1084,10 +1133,12 @@ export async function ashlrBashStop(args: BashToolArgs): Promise<string> {
     return `[${id}] already exited · ${label}`;
   }
 
+  // The group check catches a command that outlives its wrapper shell by
+  // trapping or ignoring the first signal; without it nothing escalates.
   const stillRunning = () =>
-    !isExited() && (s.pid > 0 ? pidAlive(s.pid) : Boolean(s.proc));
+    processGroupAlive(s.pid) || (!isExited() && (s.pid > 0 ? pidAlive(s.pid) : Boolean(s.proc)));
 
-  if (isNamedSignal(signal)) s.pendingSignal = signal;
+  if (typeof signal === "string") s.pendingSignal = signal;
   signalProcessTree(s.pid, s.proc, signal);
 
   const alreadySigkill = signal === "SIGKILL" || signal === 9;
