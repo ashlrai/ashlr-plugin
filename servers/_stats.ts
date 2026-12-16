@@ -32,17 +32,8 @@ import {
   type StatsFile,
   type SessionBucket,
 } from "./_stats-schema";
-export type {
-  PerTool,
-  ByTool,
-  ByDay,
-  SessionBucket,
-  LifetimeBucket,
-  SummarizationStats,
-  DailyActiveMap,
-  StatsFile,
-} from "./_stats-schema";
-export { emptyStats, migrateToV2, currentIsoWeek, FIRST_SAVINGS_THRESHOLD_TOKENS } from "./_stats-schema";
+export type { SessionBucket, LifetimeBucket, StatsFile } from "./_stats-schema";
+export { migrateToV2, currentIsoWeek, FIRST_SAVINGS_THRESHOLD_TOKENS } from "./_stats-schema";
 import { currentSessionId, candidateSessionIds } from "./_stats-session";
 export {
   currentSessionId,

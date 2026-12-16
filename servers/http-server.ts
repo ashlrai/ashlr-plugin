@@ -11,7 +11,6 @@
 import { confidenceBadge, confidenceTier, summarizeIfLarge, PROMPTS } from "./_summarize";
 import { recordSavingAccurate } from "./_accounting";
 import { logEvent } from "./_events";
-export { isPrivateHost, compressHtml, compressJson } from "./_http-helpers";
 import { compressHtml, compressJson, safeFetch, wrapFetchError } from "./_http-helpers";
 import { CliError, exitWithError } from "../scripts/lib/cli-errors";
 
