@@ -391,6 +391,28 @@ describe("CLI end-to-end", () => {
     expect(code).toBe(0);
     expect(out).toContain("already");
   });
+
+  test("I/O failures are actionable and hide stack traces by default", async () => {
+    const dir = await scratchDir();
+    const brokenDir = join(dir, ".claude");
+    await writeFile(brokenDir, "not a directory");
+    const sp = join(brokenDir, "settings.json");
+    const proc = spawn({
+      cmd: ["bun", "run", join(PLUGIN_ROOT, "scripts/install-permissions.ts"), "--settings", sp],
+      stdout: "pipe",
+      stderr: "pipe",
+      env: { ...process.env, CLAUDE_PLUGIN_ROOT: PLUGIN_ROOT },
+    });
+    const [err, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
+    expect(code).toBe(1);
+    expect(err).toContain("ashlr install-permissions: could not update Claude Code permissions");
+    expect(err).toContain("What happened: The installer could not write");
+    expect(err).toContain("Why: A file-system error blocked the allowlist update.");
+    expect(err).toContain("Fix: Check that");
+    expect(err).toContain("Debug: re-run with --debug to include the stack trace.");
+    expect(err).not.toContain("Error:");
+    expect(err).not.toContain("ENOTDIR:");
+  });
 });
 
 // ---------- programmatic installPermissions() API (Track F) ----------

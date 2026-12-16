@@ -64,10 +64,13 @@ describe("scripts/report-crash.ts", () => {
     try { rmSync(SANDBOX_HOME, { recursive: true, force: true }); } catch { /* ok */ }
   });
 
-  it("exits 1 with a clear message when no crashes exist", () => {
+  it("exits 1 with an actionable message when no crashes exist", () => {
     const r = runScript([]);
     expect(r.status).toBe(1);
-    expect(r.stderr).toContain("No crashes");
+    expect(r.stderr).toContain("ashlr report-crash: no crash reports found");
+    expect(r.stderr).toContain("What happened: No crash records were found");
+    expect(r.stderr).toContain("Why: report-crash only uploads crash dumps that already exist");
+    expect(r.stderr).toContain("Fix: Trigger the failing command again, then run: ashlr report-crash --dry-run");
   });
 
   it("--stdout prints the most recent record as JSONL and exits 0", () => {
@@ -85,6 +88,35 @@ describe("scripts/report-crash.ts", () => {
     expect(r.status).toBe(0);
     expect(r.stderr).toContain("ashlr__read");
     expect(r.stderr).toContain("dry-run: nothing uploaded");
+  });
+
+  it("declining upload explains how to preview with --yes or --dry-run", () => {
+    writeDump(SANDBOX_HOME, today(), [sampleRecord()]);
+    const r = runScript([], { env: { ASHLR_CRASH_UPLOAD_URL: "http://127.0.0.1:1/will-never-reach" } });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("ashlr report-crash: upload cancelled");
+    expect(r.stderr).toContain("What happened: You declined the upload confirmation prompt.");
+    expect(r.stderr).toContain("Fix: Run: ashlr report-crash --yes --dry-run");
+  });
+
+  it("upload failures stay actionable and hide stack traces by default", () => {
+    writeDump(SANDBOX_HOME, today(), [sampleRecord()]);
+    const r = runScript(["--yes"], { env: { ASHLR_CRASH_UPLOAD_URL: "http://127.0.0.1:1/will-never-reach" } });
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain("ashlr report-crash: upload failed for crash at");
+    expect(r.stderr).toContain("What happened: The crash dump for");
+    expect(r.stderr).toContain("Fix: Run: ashlr report-crash --endpoint");
+    expect(r.stderr).toContain("Debug: re-run with --debug to include the stack trace.");
+    expect(r.stderr).not.toContain("TypeError:");
+  });
+
+  it("empty upload endpoints explain the exact flag to pass", () => {
+    writeDump(SANDBOX_HOME, today(), [sampleRecord()]);
+    const r = runScript(["--yes"], { env: { ASHLR_CRASH_UPLOAD_URL: "" } });
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain("ashlr report-crash: upload endpoint is empty");
+    expect(r.stderr).toContain("What happened: No upload endpoint was configured.");
+    expect(r.stderr).toContain("Fix: Run: ashlr report-crash --endpoint https://api.ashlr.ai/crash-report --dry-run");
   });
 
   it("--dump <path> reads a specific file when current day has no dump", () => {

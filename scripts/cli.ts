@@ -10,6 +10,7 @@ import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { jsonText } from "./lib/json-output.ts";
 import { buildCodexDoctorReport, formatCodexDoctorText } from "./lib/codex-doctor.ts";
+import { formatActionableError } from "./lib/actionable-error.ts";
 
 const STATS_PATH = join(homedir(), ".ashlr", "stats.json");
 
@@ -64,7 +65,16 @@ function loadStats(): Record<string, unknown> {
   try {
     return JSON.parse(readFileSync(STATS_PATH, "utf-8"));
   } catch (err) {
-    process.stderr.write(`ashlr-plugin: ${STATS_PATH} is not valid JSON (${String(err)})\n`);
+    process.stderr.write(
+      formatActionableError({
+        prefix: "ashlr-plugin",
+        summary: "could not read the local savings ledger",
+        happened: `The stats file at ${STATS_PATH} is not valid JSON.`,
+        why: "ashlr-plugin stats --json can only read a valid ~/.ashlr/stats.json ledger.",
+        fix: `Move the broken file aside and retry: mv ${JSON.stringify(STATS_PATH)} ${JSON.stringify(`${STATS_PATH}.bad`)} && ashlr-plugin stats --json`,
+        error: err,
+      }),
+    );
     process.exit(1);
   }
 }
@@ -125,7 +135,15 @@ function runStats(flags: Record<string, string | boolean>): void {
     output = byTool[tool] ?? null;
   } else if (since) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) {
-      process.stderr.write(`ashlr-plugin: --since must be YYYY-MM-DD (got ${since})\n`);
+      process.stderr.write(
+        formatActionableError({
+          prefix: "ashlr-plugin",
+          summary: "invalid --since value",
+          happened: `You passed --since ${JSON.stringify(since)}.`,
+          why: "The stats filter only accepts calendar dates in YYYY-MM-DD format.",
+          fix: `Run: ashlr-plugin stats --json --since ${new Date().toISOString().slice(0, 10)}`,
+        }),
+      );
       process.exit(1);
     }
     // The ledger keeps per-day totals in lifetime.byDay (older builds of this
@@ -214,7 +232,15 @@ function runCodexDoctor(flags: JsonFlagMap): void {
 
 function runCodexInstall(flags: JsonFlagMap): void {
   if (!flags["dry-run"]) {
-    process.stderr.write("ashlr: codex-install currently supports --dry-run only\n");
+    process.stderr.write(
+      formatActionableError({
+        prefix: "ashlr-plugin",
+        summary: "codex-install needs --dry-run",
+        happened: "You ran ashlr-plugin codex-install without --dry-run.",
+        why: "This command is currently a preview-only install planner and does not write Codex config directly.",
+        fix: "Run: ashlr-plugin codex-install --dry-run",
+      }),
+    );
     process.exit(1);
   }
   const root = repoRootFromCli();
@@ -342,7 +368,15 @@ async function main(): Promise<void> {
           args.length % 2 !== 0 || typeof flags.base !== "string" ||
           (flags.head !== undefined && typeof flags.head !== "string") ||
           new Set(args.filter((_, i) => i % 2 === 0)).size !== args.length / 2) {
-        process.stderr.write("usage: ashlr-plugin recut-plan --base <ref> [--head <ref>]\n");
+        process.stderr.write(
+          formatActionableError({
+            prefix: "ashlr-plugin",
+            summary: "invalid recut-plan arguments",
+            happened: "The recut-plan command needs a --base Git ref and accepts at most one optional --head ref.",
+            why: "ashlr-plugin only knows how to compare two explicit local Git refs for this diagnosis.",
+            fix: "Run: ashlr-plugin recut-plan --base origin/main",
+          }),
+        );
         process.exitCode = 2;
         break;
       }
@@ -351,8 +385,17 @@ async function main(): Promise<void> {
         const plan = diagnoseRecut(process.cwd(), flags.base, flags.head as string | undefined);
         process.stdout.write(jsonText("recut-plan", plan));
         if (plan.status === "unavailable") process.exitCode = 2;
-      } catch {
-        process.stderr.write("ashlr-plugin: unable to diagnose the merge; check Git and the repository\n");
+      } catch (error) {
+        process.stderr.write(
+          formatActionableError({
+            prefix: "ashlr-plugin",
+            summary: "could not diagnose the merge",
+            happened: "The recut-plan command could not compare the requested Git refs in the current repository.",
+            why: "One of the refs may be missing locally, or the current directory may not be a Git checkout with shared history.",
+            fix: `Run: git fetch origin && ashlr-plugin recut-plan --base origin/main${typeof flags.head === "string" ? ` --head ${flags.head}` : ""}`,
+            error,
+          }),
+        );
         process.exitCode = 2;
       }
       break;
@@ -368,7 +411,15 @@ async function main(): Promise<void> {
       usage(0);
       break;
     default:
-      process.stderr.write(`ashlr-plugin: unknown subcommand "${subcommand}"\n`);
+      process.stderr.write(
+        formatActionableError({
+          prefix: "ashlr-plugin",
+          summary: `unknown subcommand ${JSON.stringify(subcommand)}`,
+          happened: `ashlr-plugin does not have a subcommand named ${JSON.stringify(subcommand)}.`,
+          why: "The CLI only accepts the built-in commands listed in its help output.",
+          fix: "Run: ashlr-plugin help",
+        }),
+      );
       usage();
   }
 }

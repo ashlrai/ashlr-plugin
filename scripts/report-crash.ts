@@ -23,6 +23,7 @@
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { home } from "../servers/_home.ts";
+import { formatActionableError } from "./lib/actionable-error.ts";
 
 const DEFAULT_ENDPOINT = "https://api.ashlr.ai/crash-report";
 
@@ -165,7 +166,15 @@ export async function run(argv: string[]): Promise<number> {
 
   const records = collectRecords(args);
   if (records.length === 0) {
-    err(args.dump ? `No records in ${args.dump}.` : `No crashes in ${crashesDir()} for the last 7 days.`);
+    err(
+      formatActionableError({
+        prefix: "ashlr report-crash",
+        summary: "no crash reports found",
+        happened: args.dump ? `No crash records were found in ${args.dump}.` : `No crash records were found in ${crashesDir()} for the last 7 days.`,
+        why: "report-crash only uploads crash dumps that already exist in ~/.ashlr/crashes/*.jsonl.",
+        fix: args.dump ? `Run: ls ${JSON.stringify(args.dump)} && ashlr report-crash --dump ${JSON.stringify(args.dump)} --dry-run` : "Trigger the failing command again, then run: ashlr report-crash --dry-run",
+      }).trimEnd(),
+    );
     return 1;
   }
 
@@ -184,12 +193,31 @@ export async function run(argv: string[]): Promise<number> {
 
   if (!args.yes) {
     const ok = await promptYes("\nUpload these to the ashlr-plugin maintainer? [Y/n] ");
-    if (!ok) { err("Declined."); return 2; }
+    if (!ok) {
+      err(
+        formatActionableError({
+          prefix: "ashlr report-crash",
+          summary: "upload cancelled",
+          happened: "You declined the upload confirmation prompt.",
+          why: "report-crash never uploads a dump without explicit confirmation unless you pass --yes.",
+          fix: "Run: ashlr report-crash --yes --dry-run",
+        }).trimEnd(),
+      );
+      return 2;
+    }
   }
 
   const endpoint = args.endpoint ?? process.env.ASHLR_CRASH_UPLOAD_URL ?? DEFAULT_ENDPOINT;
   if (!endpoint) {
-    err("Upload endpoint is empty. Set ASHLR_CRASH_UPLOAD_URL or pass --endpoint.");
+    err(
+      formatActionableError({
+        prefix: "ashlr report-crash",
+        summary: "upload endpoint is empty",
+        happened: "No upload endpoint was configured.",
+        why: "report-crash needs either --endpoint or ASHLR_CRASH_UPLOAD_URL so it knows where to send the dump.",
+        fix: `Run: ashlr report-crash --endpoint ${DEFAULT_ENDPOINT} --dry-run`,
+      }).trimEnd(),
+    );
     return 3;
   }
 
@@ -204,7 +232,16 @@ export async function run(argv: string[]): Promise<number> {
       const resp = await submit(endpoint, r, proToken);
       results.push({ reportId: resp.reportId, ts: r.ts });
     } catch (e) {
-      err(`upload failed for crash at ${r.ts}: ${(e as Error).message}`);
+      err(
+        formatActionableError({
+          prefix: "ashlr report-crash",
+          summary: `upload failed for crash at ${r.ts}`,
+          happened: `The crash dump for ${r.ts} could not be uploaded to ${endpoint}.`,
+          why: "The server rejected the request or the network call failed before report-crash got a response.",
+          fix: `Run: ashlr report-crash --endpoint ${JSON.stringify(endpoint)} --dry-run`,
+          error: e,
+        }).trimEnd(),
+      );
       return 3;
     }
   }

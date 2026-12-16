@@ -18,6 +18,7 @@ import { homedir } from "os";
 import { dirname, join } from "path";
 import { randomBytes } from "crypto";
 import { fileURLToPath } from "url";
+import { formatActionableError } from "./lib/actionable-error.ts";
 
 // ---------- types ----------
 
@@ -265,7 +266,14 @@ async function main(): Promise<number> {
     return 0;
   } catch (err) {
     process.stderr.write(
-      `ashlr install-permissions: I/O error — ${err instanceof Error ? err.message : String(err)}\n`,
+      formatActionableError({
+        prefix: "ashlr install-permissions",
+        summary: "could not update Claude Code permissions",
+        happened: `The installer could not write ${settingsPath ?? join(homedir(), ".claude/settings.json")}.`,
+        why: "A file-system error blocked the allowlist update.",
+        fix: `Check that ${JSON.stringify(dirname(settingsPath ?? join(homedir(), ".claude/settings.json")))} is writable, then re-run: bun run ${JSON.stringify(fileURLToPath(import.meta.url))}${settingsPath ? ` --settings ${JSON.stringify(settingsPath)}` : ""}${dryRun ? " --dry-run" : ""}${remove ? " --remove" : ""}`,
+        error: err,
+      }),
     );
     return 1;
   }

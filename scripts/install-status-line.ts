@@ -22,6 +22,7 @@ import { existsSync, readFileSync, writeFileSync, copyFileSync, mkdirSync } from
 import { homedir } from "os";
 import { dirname, join, resolve } from "path";
 import { c, sym, box, isColorEnabled, prefix } from "./ui.ts";
+import { formatActionableError } from "./lib/actionable-error.ts";
 
 interface StatusLineCmd {
   type: "command";
@@ -55,11 +56,16 @@ function main(): void {
     try {
       settings = JSON.parse(raw) as ClaudeSettings;
     } catch (err) {
-      const msg = (err as Error).message;
-      const head = isColorEnabled()
-        ? `${c.red(sym.cross)} ${c.bold("refusing to touch")} ${c.cyan(SETTINGS_PATH)}`
-        : `refusing to touch ${SETTINGS_PATH}`;
-      console.error(`${head}: not valid JSON (${msg})`);
+      process.stderr.write(
+        formatActionableError({
+          prefix: "ashlr install-status-line",
+          summary: "refusing to edit Claude Code settings",
+          happened: `The settings file at ${SETTINGS_PATH} is not valid JSON.`,
+          why: "The installer will not overwrite a settings.json file it cannot safely parse first.",
+          fix: `Open ${JSON.stringify(SETTINGS_PATH)} and fix the JSON, or move it aside with: mv ${JSON.stringify(SETTINGS_PATH)} ${JSON.stringify(`${SETTINGS_PATH}.bad`)} && bun run ${JSON.stringify(resolve(import.meta.dir, "install-status-line.ts"))}`,
+          error: err,
+        }),
+      );
       process.exit(1);
     }
     // Backup before any write.
@@ -141,10 +147,16 @@ if (import.meta.main) {
   try {
     main();
   } catch (err) {
-    const head = isColorEnabled()
-      ? `${c.red(sym.cross)} ${c.bold("install-status-line failed:")}`
-      : "install-status-line failed:";
-    console.error(`${head} ${(err as Error).message}`);
+    process.stderr.write(
+      formatActionableError({
+        prefix: "ashlr install-status-line",
+        summary: "install failed",
+        happened: `The installer could not update ${SETTINGS_PATH}.`,
+        why: "A file-system error prevented the backup or write step from completing.",
+        fix: `Check that ${JSON.stringify(dirname(SETTINGS_PATH))} is writable, then re-run: bun run ${JSON.stringify(resolve(import.meta.dir, "install-status-line.ts"))}`,
+        error: err,
+      }),
+    );
     process.exit(1);
   }
 }

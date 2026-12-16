@@ -24,6 +24,7 @@
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { formatActionableError } from "./lib/actionable-error.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const PLUGIN_ROOT = resolve(dirname(__filename), "..");
@@ -58,8 +59,15 @@ if (!sdkReady) {
     stdio: ["ignore", "inherit", "inherit"],
   });
   if (!result.success) {
-    console.error(`[ashlr] bun install failed. Ensure bun is on PATH and network is available.`);
-    console.error(`[ashlr] Manual fix: cd "${PLUGIN_ROOT}" && bun install`);
+    process.stderr.write(
+      formatActionableError({
+        prefix: "ashlr",
+        summary: "bun install failed during first-run bootstrap",
+        happened: `The first-run bootstrap could not finish bun install in ${PLUGIN_ROOT}.`,
+        why: "The MCP router needs its bundled dependencies before it can start.",
+        fix: `Run: cd ${JSON.stringify(PLUGIN_ROOT)} && bun install`,
+      }),
+    );
     process.exit(1);
   }
 }
@@ -108,7 +116,15 @@ if (process.env["CLAUDE_SESSION_ID"]) {
 //    entrypoint's `exec bun run "$@"` behavior.
 const args = process.argv.slice(2);
 if (args.length === 0) {
-  console.error(`[ashlr] usage: mcp-entrypoint.ts <server.ts> [...args]`);
+  process.stderr.write(
+    formatActionableError({
+      prefix: "ashlr",
+      summary: "missing MCP server entrypoint",
+      happened: "mcp-entrypoint.ts was started without a server.ts argument.",
+      why: "The bootstrap only launches a specific MCP server script after dependency checks complete.",
+      fix: `Run: bun run ${JSON.stringify(resolve(PLUGIN_ROOT, "scripts", "mcp-entrypoint.ts"))} servers/_router.ts`,
+    }),
+  );
   process.exit(1);
 }
 
