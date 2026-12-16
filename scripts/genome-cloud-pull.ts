@@ -348,7 +348,7 @@ export async function runCloudPull(opts?: {
   } catch (err) {
     // Never propagate — session-start must always succeed.
     const msg = err instanceof Error ? err.message : String(err);
-    process.stderr.write(`[ashlr] cloud genome pull failed: ${msg}\n`);
+    process.stderr.write(`[ashlr] cloud genome pull failed: ${msg}\n  fix: your local genome is unchanged; check \`ashlr-plugin doctor\`, then retry with: bun run scripts/genome-cloud-pull.ts\n`);
   }
 }
 

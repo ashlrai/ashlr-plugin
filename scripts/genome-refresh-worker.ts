@@ -261,7 +261,7 @@ export async function fullRebuild(
 
   if (!existsSync(initScript)) {
     if (!opts.quiet)
-      process.stderr.write("[genome-refresh-worker] genome-init.ts not found — skipping full rebuild\n");
+      process.stderr.write("[genome-refresh-worker] genome-init.ts not found, skipping full rebuild\n  why: the plugin install is incomplete\n  fix: npm install -g ashlr-plugin@latest   (then: ashlr-plugin doctor)\n");
     return;
   }
 

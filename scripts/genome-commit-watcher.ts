@@ -292,7 +292,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
 // Bun sets import.meta.main when the file is the entry point.
 if (import.meta.main) {
   main().then((code) => process.exit(code)).catch((err) => {
-    process.stderr.write(`genome-commit-watcher: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.stderr.write(`genome-commit-watcher: ${err instanceof Error ? err.message : String(err)}\n  fix: your commit is unaffected; run \`ashlr-plugin doctor\`, and rerun with ASHLR_DEBUG=1 if it repeats\n`);
     process.exit(2);
   });
 }
