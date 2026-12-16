@@ -40,6 +40,14 @@
       "description": "Read files instead of native Read with compact head/tail or AST summaries. Pass bypassSummary:true for full content, or startLine/endLine for an unsummarized range."
     },
     {
+      "name": "ashlr__grep",
+      "description": "Search instead of native Grep. Uses genome sections, merged PRs and closed issues when available; otherwise ripgrep with LLM summarization for large results. Returns compact relevant chunks."
+    },
+    {
+      "name": "ashlr__edit",
+      "description": "Replace one literal match instead of native Edit; returns a compact diff. Strict mode requires one match. Use ashlr__multi_edit for multiple files or ashlr__edit_structural for symbol renames."
+    },
+    {
       "name": "ashlr__flush",
       "description": "Flush all queued ashlr__edit writes to disk immediately and return a summary of what was committed. Use when you need to read a file you just edited, or at the end of a multi-edit sequence."
     },
@@ -70,6 +78,10 @@
     {
       "name": "ashlr__notebook_edit",
       "description": "Edit one Jupyter notebook cell instead of NotebookEdit. Returns the edited cell and neighbors, eliding unrelated cells. Accepts notebookPath, cellIndex, newSource and optional cellType."
+    },
+    {
+      "name": "ashlr__write",
+      "description": "Write a file without echoing its contents. Existing files use ashlr__edit for compact full-file replacement; new files return path, byte count and hash."
     },
     {
       "name": "ashlr__pipe",
@@ -125,18 +137,6 @@
       "description": "Read fleet resource availability, cap headroom, slot targets, throughput and exhaustion estimates. Refreshes missing or stale (>60s) ledger via ashlr resources --json. No arguments or paths."
     },
     {
-      "name": "ashlr__grep",
-      "description": "Search instead of native Grep. Uses genome sections, merged PRs and closed issues when available; otherwise ripgrep with LLM summarization for large results. Returns compact relevant chunks."
-    },
-    {
-      "name": "ashlr__edit",
-      "description": "Replace one literal match instead of native Edit; returns a compact diff. Strict mode requires one match. Use ashlr__multi_edit for multiple files or ashlr__edit_structural for symbol renames."
-    },
-    {
-      "name": "ashlr__write",
-      "description": "Write a file without echoing its contents. Existing files use ashlr__edit for compact full-file replacement; new files return path, byte count and hash."
-    },
-    {
       "name": "ashlr__http",
       "description": "HTTP fetch with compressed output. Readable-extracts main content from HTML, pretty-prints + array-elides JSON, bounded byte cap. Refuses non-http/https schemes and private hosts by default."
     },
@@ -147,6 +147,10 @@
     {
       "name": "ashlr__sql",
       "description": "Run SQLite or Postgres queries and return compact text results. Supports SELECT, DDL, DML, EXPLAIN and schema introspection in one call."
+    },
+    {
+      "name": "ashlr__multi_edit",
+      "description": "Apply edits across files atomically instead of separate Edit calls; rolls back on failure and returns one diff summary. Use ashlr__edit for one file or ashlr__edit_structural for symbol renames."
     },
     {
       "name": "ashlr__diff_semantic",
@@ -195,10 +199,6 @@
     {
       "name": "ashlr__fleet_dirty_triage",
       "description": "Rank DIRTY PRs as recut-worthy, superseded or stale with C1-C6 reasons. repos defaults to current repo; staleDays to 14. Read-only pinned Locus queries; reports partial errors and truncation."
-    },
-    {
-      "name": "ashlr__multi_edit",
-      "description": "Apply edits across files atomically instead of separate Edit calls; rolls back on failure and returns one diff summary. Use ashlr__edit for one file or ashlr__edit_structural for symbol renames."
     },
     {
       "name": "ashlr__orient",

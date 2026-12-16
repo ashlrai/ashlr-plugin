@@ -15,6 +15,8 @@ The default router exposes **54 tools**. Optional tools are excluded from this c
 | `ashlr__diff` | `ref`, `path`, `cwd`, `mode`, `bypassSummary` | Default |
 | `ashlr__webfetch` | `url`*, `prompt`, `maxBytes` | Default |
 | `ashlr__read` | `path`*, `bypassSummary`, `startLine`, `endLine`, `mode` | Default |
+| `ashlr__grep` | `pattern`*, `cwd`, `bypassSummary`, `include_prs`, `include_issues`, `since_days` | Default |
+| `ashlr__edit` | `path`*, `search`*, `replace`*, `strict` | Default |
 | `ashlr__flush` | None | Default |
 | `ashlr__edit_structural` | `operation`, `path`, `rootDir`, `name`, `newName`*, `kind`, `dryRun`, `force`, `include`, `exclude`, `anchorFile`, `maxFiles`, `start`, `end` | Default |
 | `ashlr__rename_file` | `from`*, `to`*, `dryRun`, `maxFiles`, `roots` | Default |
@@ -23,6 +25,7 @@ The default router exposes **54 tools**. Optional tools are excluded from this c
 | `ashlr__task_list` | `status`, `owner`, `limit` | Default |
 | `ashlr__task_get` | `taskId`* | Default |
 | `ashlr__notebook_edit` | `notebookPath`*, `cellIndex`*, `newSource`*, `cellType` | Default |
+| `ashlr__write` | `filePath`*, `content`* | Default |
 | `ashlr__pipe` | `expr`*, `cwd`, `timeout_ms`, `max_output_bytes` | `ASHLR_PIPE_ENABLE=1` |
 | `ashlr__fleet_state` | None | Default |
 | `ashlr__fleet_events` | `cursor`, `limit` | Default |
@@ -36,12 +39,10 @@ The default router exposes **54 tools**. Optional tools are excluded from this c
 | `ashlr__fleet_propose` | `action`*, `lane`*, `job_id`, `slots`, `author`*, `reason`* | Default |
 | `ashlr__fleet_browser` | `job`*, `cursor`, `limit` | Default |
 | `ashlr__fleet_resources` | None | Default |
-| `ashlr__grep` | `pattern`*, `cwd`, `bypassSummary`, `include_prs`, `include_issues`, `since_days` | Default |
-| `ashlr__edit` | `path`*, `search`*, `replace`*, `strict` | Default |
-| `ashlr__write` | `filePath`*, `content`* | Default |
 | `ashlr__http` | `url`*, `method`, `headers`, `body`, `mode`, `maxBytes`, `timeoutMs` | Default |
 | `ashlr__logs` | `path`*, `lines`, `level`, `since`, `dedupe`, `bypassSummary` | Default |
 | `ashlr__sql` | `query`, `connection`, `explain`, `limit`, `schema`, `bypassSummary` | Default |
+| `ashlr__multi_edit` | `edits`* | Default |
 | `ashlr__diff_semantic` | `cwd`, `range`, `staged`, `bypassSummary` | Default |
 | `ashlr__pr` | `number`*, `repo`, `mode` | Default |
 | `ashlr__issue` | `number`*, `repo`, `mode` | Default |
@@ -54,7 +55,6 @@ The default router exposes **54 tools**. Optional tools are excluded from this c
 | `ashlr__genome_status` | `cwd` | Default |
 | `ashlr__fleet_ghosts` | None | Default |
 | `ashlr__fleet_dirty_triage` | `repos`, `staleDays` | Default |
-| `ashlr__multi_edit` | `edits`* | Default |
 | `ashlr__orient` | `query`*, `dir`, `depth` | Default |
 | `ashlr__bash` | `command`*, `cwd`, `timeout_ms`, `compact`, `bypassSummary` | Default |
 | `ashlr__bash_start` | `command`*, `cwd`, `timeout_ms` | Default |

@@ -31,6 +31,14 @@ Fetch article text instead of WebFetch. Strips HTML navigation/scripts, elides J
 
 Read files instead of native Read with compact head/tail or AST summaries. Pass bypassSummary:true for full content, or startLine/endLine for an unsummarized range.
 
+### ashlr__grep
+
+Search instead of native Grep. Uses genome sections, merged PRs and closed issues when available; otherwise ripgrep with LLM summarization for large results. Returns compact relevant chunks.
+
+### ashlr__edit
+
+Replace one literal match instead of native Edit; returns a compact diff. Strict mode requires one match. Use ashlr__multi_edit for multiple files or ashlr__edit_structural for symbol renames.
+
 ### ashlr__flush
 
 Flush all queued ashlr__edit writes to disk immediately and return a summary of what was committed. Use when you need to read a file you just edited, or at the end of a multi-edit sequence.
@@ -62,6 +70,10 @@ Fetch a task by taskId instead of TaskGet. Returns status, subject and a compact
 ### ashlr__notebook_edit
 
 Edit one Jupyter notebook cell instead of NotebookEdit. Returns the edited cell and neighbors, eliding unrelated cells. Accepts notebookPath, cellIndex, newSource and optional cellType.
+
+### ashlr__write
+
+Write a file without echoing its contents. Existing files use ashlr__edit for compact full-file replacement; new files return path, byte count and hash.
 
 ### ashlr__pipe
 
@@ -117,18 +129,6 @@ Read paged browser frames, latest frame and URL for a validated fleet job ID. Pa
 
 Read fleet resource availability, cap headroom, slot targets, throughput and exhaustion estimates. Refreshes missing or stale (&gt;60s) ledger via ashlr resources --json. No arguments or paths.
 
-### ashlr__grep
-
-Search instead of native Grep. Uses genome sections, merged PRs and closed issues when available; otherwise ripgrep with LLM summarization for large results. Returns compact relevant chunks.
-
-### ashlr__edit
-
-Replace one literal match instead of native Edit; returns a compact diff. Strict mode requires one match. Use ashlr__multi_edit for multiple files or ashlr__edit_structural for symbol renames.
-
-### ashlr__write
-
-Write a file without echoing its contents. Existing files use ashlr__edit for compact full-file replacement; new files return path, byte count and hash.
-
 ### ashlr__http
 
 HTTP fetch with compressed output. Readable-extracts main content from HTML, pretty-prints + array-elides JSON, bounded byte cap. Refuses non-http/https schemes and private hosts by default.
@@ -140,6 +140,10 @@ Tail logs with severity and ISO timestamp filters; collapse repeated lines. Supp
 ### ashlr__sql
 
 Run SQLite or Postgres queries and return compact text results. Supports SELECT, DDL, DML, EXPLAIN and schema introspection in one call.
+
+### ashlr__multi_edit
+
+Apply edits across files atomically instead of separate Edit calls; rolls back on failure and returns one diff summary. Use ashlr__edit for one file or ashlr__edit_structural for symbol renames.
 
 ### ashlr__diff_semantic
 
@@ -188,10 +192,6 @@ Read ghost slots, stalled jobs and reported versus live counts by lane from ~/.a
 ### ashlr__fleet_dirty_triage
 
 Rank DIRTY PRs as recut-worthy, superseded or stale with C1-C6 reasons. repos defaults to current repo; staleDays to 14. Read-only pinned Locus queries; reports partial errors and truncation.
-
-### ashlr__multi_edit
-
-Apply edits across files atomically instead of separate Edit calls; rolls back on failure and returns one diff summary. Use ashlr__edit for one file or ashlr__edit_structural for symbol renames.
 
 ### ashlr__orient
 
