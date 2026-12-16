@@ -2,6 +2,7 @@
   "name": "ashlr-plugin-integration",
   "version": "0.0.1",
   "description": "End-to-end integration tests for ashlr-plugin.",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {

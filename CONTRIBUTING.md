@@ -65,9 +65,9 @@ bun run bench -- --repo . --dry-run
 
 Setup runs `bun install --frozen-lockfile --ignore-scripts` and `bun run smoke:tools`. Run it in each new worktree on macOS, Linux, or Windows. The benchmark prints a local `RESULT` line without writing a report.
 
-Use `bun run test` for the whole suite, not plain `bun test`. The wrapper (`scripts/run-root-tests.ts`) prepares the derived docs some tests read, runs each file in isolated workers, and checks that every test file reported back. To run one file, `bun test __tests__/<name>.test.ts` is fine. [Testing](https://plugin.ashlr.ai/docs/contributing/testing) covers the other suites.
+Use `bun run test` for the whole suite, not plain `bun test`. The wrapper (`scripts/run-root-tests.ts`) prepares the derived docs some tests read (restoring `site/lib/docs.generated.json` when done), runs each file in isolated workers, and checks that every test file reported back. To run one file, `bun test __tests__/<name>.test.ts` is fine. [Testing](https://plugin.ashlr.ai/docs/contributing/testing) covers the other suites.
 
-`bun run check` adds tool-count validation and the `server/`, `site/` and `vscode/` checks. Install their dependencies first. Use Node.js 26 when working on the site, as specified by its package manifest.
+`bun run check` adds tool-count validation and the `server/`, `site/` and `vscode/` checks. Install their dependencies first. Use Node.js 26 when working on the site, as specified by its package manifest. The site check rewrites `site/lib/docs.generated.json`; restore it with `git checkout -- site/lib/docs.generated.json` before committing.
 
 ```bash
 (cd server && bun install --frozen-lockfile) && (cd site && bun install --frozen-lockfile) && (cd vscode && bun install --frozen-lockfile)
@@ -176,7 +176,7 @@ TypeScript strict, two-space indent, explicit return types on exported APIs. Pre
 
 ## License
 
-MIT. By submitting a PR, you agree your contribution is licensed under the same terms as the project.
+[MIT](LICENSE). By submitting a PR, you agree your contribution is licensed under the same terms as the project.
 
 ## DeepWiki outline
 
