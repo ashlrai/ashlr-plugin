@@ -9,7 +9,7 @@
  */
 
 import { existsSync, readFileSync, realpathSync, statSync } from "fs";
-import { resolve, dirname, join, sep } from "path";
+import { basename, resolve, dirname, join, sep } from "path";
 import { fileURLToPath } from "url";
 import { home as homeDir } from "../servers/_home.ts";
 
@@ -139,7 +139,10 @@ function cachedRealpath(p: string): string {
   try {
     result = realpathSync(p);
   } catch {
-    result = p;
+    // Path doesn't exist yet (e.g. a Write creating a new file): canonicalize
+    // the deepest existing ancestor so a symlinked parent still matches cwd.
+    const parent = dirname(p);
+    result = parent === p ? p : join(cachedRealpath(parent), basename(p));
   }
   _realpathCache.set(p, result);
   return result;
