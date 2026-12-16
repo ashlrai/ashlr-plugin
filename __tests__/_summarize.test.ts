@@ -475,6 +475,48 @@ describe("summarizeIfLarge", () => {
     }
   });
 
+  test("read summary detects FIXME despite a cached summary from another prompt", async () => {
+    const markerLine = "  // FIXME: Preserve the original record ID when retrying.";
+    const source = ["export function save() {", markerLine, "  return write();", "}"].join("\n");
+    const options = {
+      toolName: "ashlr__read",
+      systemPrompt: PROMPTS.read,
+      thresholdBytes: 1,
+      endpointOverride: "http://127.0.0.1:1/v1",
+    };
+    const withoutFixme = { ...options, systemPrompt: "Summarize the function in one sentence." };
+    const fetchStub = spyOn(globalThis, "fetch").mockImplementation((async (_input, init) => {
+      const { messages } = JSON.parse(String(init?.body)) as {
+        messages: Array<{ content: string }>;
+      };
+      const markers = messages[0]!.content.match(
+        /Preserve VERBATIM with line numbers:\s*(?:[^;]*;\s*)*every ([A-Z-]+(?:\|[A-Z-]+)*) marker;/,
+      )?.[1].split("|");
+      const lines = messages[1]!.content.split("\n");
+      const markerIndex = lines.findIndex((line) => /^\s*\/\/ FIXME:/.test(line));
+      const summary = ["Saves a record."];
+      if (markers?.includes("FIXME") && markerIndex >= 0) {
+        summary.push(`${markerIndex + 1}: ${lines[markerIndex]}`);
+      }
+      return Response.json({ choices: [{ message: { content: summary.join("\n") } }] });
+    }) as typeof fetch);
+
+    try {
+      await summarizeIfLarge(source, withoutFixme);
+      const cached = await summarizeIfLarge(source, withoutFixme);
+      expect(cached.wasCached).toBe(true);
+      expect(cached.text).not.toContain("FIXME");
+      expect(fetchStub).toHaveBeenCalledTimes(1);
+
+      const result = await summarizeIfLarge(source, options);
+      expect(fetchStub).toHaveBeenCalledTimes(2);
+      expect(result).toMatchObject({ summarized: true, wasCached: false, fellBack: false });
+      expect(result.text.split("\n")).toContain(`2: ${markerLine}`);
+    } finally {
+      fetchStub.mockRestore();
+    }
+  });
+
   test("cache hit: second call returns cached without calling LLM", async () => {
     const stub = startStubLLM({ reply: "first call summary" });
     const big = "y".repeat(DEFAULT_THRESHOLD_BYTES + 100);
