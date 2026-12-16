@@ -29,6 +29,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { hostname } from "os";
 import { join } from "path";
 
+import { statsSkipMessage } from "./lib/cli-errors.ts";
 import { userHome } from "./lib/user-home.ts";
 
 import { readStats } from "../servers/_stats.ts";
@@ -253,7 +254,7 @@ export function maybeCloudSync(): void {
 if (import.meta.main) {
   const result = await pushStatsToCloud({});
   if (result.skipped) {
-    process.stderr.write(`[ashlr:stats-sync] skipped (${result.reason})\n`);
+    process.stderr.write(`[ashlr:stats-sync] ${statsSkipMessage(result.reason)}\n`);
   } else if (result.ok) {
     process.stderr.write(`[ashlr:stats-sync] pushed ok (HTTP ${result.status})\n`);
   } else {

@@ -27,6 +27,7 @@
 import { readdirSync, lstatSync, statSync, existsSync, readFileSync } from "fs";
 import { join, relative, resolve, basename, dirname, isAbsolute } from "path";
 import { randomUUID } from "crypto";
+import { CliError, debugEnabled, formatCliError, formatError } from "./lib/cli-errors.ts";
 
 import {
   toYaml,
@@ -80,7 +81,11 @@ export async function expandToTaskGraph(opts: ExpandOptions): Promise<TaskGraph>
   const cwd = opts.cwd ?? process.cwd();
   const scopeAbs = isAbsolute(opts.scope) ? opts.scope : resolve(cwd, opts.scope);
   if (!existsSync(scopeAbs) || !statSync(scopeAbs).isDirectory()) {
-    throw new Error(`scope is not a directory: ${scopeAbs}`);
+    throw new CliError({
+      what: `scope is not a directory: ${scopeAbs}`,
+      why: "--scope must be an existing folder the task graph is built from",
+      fix: `pass a real folder, for example: --scope . (checked from ${process.cwd()})`,
+    });
   }
 
   const cap = opts.maxNodes ?? (opts.tier === "team" ? DEFAULT_TEAM_CAP : DEFAULT_PRO_CAP);
@@ -498,7 +503,12 @@ const isDirectRun =
 if (isDirectRun) {
   const args = parseArgs(process.argv.slice(2));
   if (!args.goal || !args.scope || !args.tier) {
-    printUsage();
+    const missing = (["goal", "scope", "tier"] as const).filter((k) => !args[k]).map((k) => `--${k}`);
+    process.stderr.write(formatCliError({
+      what: `missing required ${missing.join(", ")}`,
+      why: "orchestrate-expand needs a goal, a folder to work in, and a tier to size the task graph",
+      fix: 'bun scripts/orchestrate-expand.ts --goal "<what to do>" --scope . --tier pro   (--help lists every flag)',
+    }, "orchestrate-expand"));
     process.exit(2);
   }
   const opts: ExpandOptions = {
@@ -513,8 +523,8 @@ if (isDirectRun) {
     (g) => {
       process.stdout.write(args.yaml ? toYaml(g) : JSON.stringify(g, null, 2) + "\n");
     },
-    (err: Error) => {
-      process.stderr.write(`orchestrate-expand: ${err.message}\n`);
+    (err: unknown) => {
+      process.stderr.write(formatError(err, debugEnabled(), "orchestrate-expand"));
       process.exit(1);
     },
   );

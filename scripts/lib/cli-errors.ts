@@ -17,6 +17,20 @@ export class CliError extends Error {
   }
 }
 
+/** Why a cloud stats sync/pull did nothing, and the command that changes that. */
+export function statsSkipMessage(reason: string | undefined): string {
+  if (reason === "no-pro-token") {
+    return "not signed in to a Pro or Team account\n  why: cloud stats need an account token, and none was found\n  fix: run /ashlr-upgrade in Claude Code (or set ASHLR_PRO_TOKEN), then rerun this";
+  }
+  if (reason === "kill-switch") {
+    return "cloud stats upload is switched off\n  why: ASHLR_STATS_UPLOAD=0 is set in this shell\n  fix: unset ASHLR_STATS_UPLOAD (or set it to 1), then rerun this";
+  }
+  if (reason === "no-delta") {
+    return "nothing new to upload\n  why: no stats changed since the last sync\n  fix: none needed; use ashlr tools and it syncs again on its own";
+  }
+  return `skipped (${reason ?? "unknown"})\n  fix: run \`ashlr-plugin doctor\` to see which check is failing`;
+}
+
 /** Fix for a plugin install with files missing. */
 export const REINSTALL_FIX = "npm install -g ashlr-plugin@latest   (then: ashlr-plugin doctor)";
 
