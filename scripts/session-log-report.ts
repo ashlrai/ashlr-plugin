@@ -14,7 +14,7 @@ import { existsSync, readFileSync } from "fs";
 import { basename } from "path";
 import { homedir } from "os";
 import { join } from "path";
-import { formatTokens } from "./savings-status-line.ts";
+import { formatTokens } from "../servers/_text-helpers.ts";
 
 // ---------------------------------------------------------------------------
 // Schema
