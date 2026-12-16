@@ -217,15 +217,13 @@ describe("populateGenomeEmbeddings — watermark behaviour", () => {
       projectHash: P_HASH,
     });
 
-    // Rewrite only section "a"; bump manifest mtime by re-writing the manifest
-    // as-is so the per-section hash map invalidates for "a" but not "b".
-    await new Promise((r) => setTimeout(r, 20));
+    // Rewrite only section "a" and advance manifest mtime deterministically
+    // so the per-section hash map invalidates for "a" but not "b".
     await writeFile(join(tmpRoot, ".ashlrcode", "genome", "a.md"), "CHANGED", "utf-8");
-    // Re-read + re-write the manifest to bump mtime (content unchanged).
     const manifestPath = join(tmpRoot, ".ashlrcode", "genome", "manifest.json");
-    const { readFile } = await import("fs/promises");
-    const manifestRaw = await readFile(manifestPath, "utf-8");
-    await writeFile(manifestPath, manifestRaw, "utf-8");
+    const { stat, utimes } = await import("fs/promises");
+    const nextTime = new Date((await stat(manifestPath)).mtimeMs + 2_000);
+    await utimes(manifestPath, nextTime, nextTime);
 
     _clearInflightForTests();
     const second = await populateGenomeEmbeddings(tmpRoot, {

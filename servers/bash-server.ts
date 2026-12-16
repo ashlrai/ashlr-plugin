@@ -244,37 +244,223 @@ interface RunResult {
   timedOut: boolean;
 }
 
-function runRaw(command: string, cwd: string, timeoutMs: number): Promise<RunResult> {
-  return new Promise((resolveP) => {
-    const start = Date.now();
-    // Use resolveShell() for cross-platform shell selection.
-    // On Windows: PowerShell (pwsh/powershell) with -Command.
-    // On POSIX: $SHELL or /bin/sh with -c.
-    const [shell, shellArgs] = resolveShell();
-    // On POSIX, `detached: true` gives the child its own process group so we
-    // can later SIGKILL the whole group (`-pid`) instead of just the shell —
-    // otherwise forked grandchildren (npm install, cargo build, etc.) leak
-    // and keep running after timeout. Windows has no process groups, so we
-    // stick with the default spawn options and fall back to child.kill().
-    const isWin = process.platform === "win32";
-    const child = spawn(shell, [...shellArgs, command], {
+/**
+ * Parse a trailing `__ASHLR_BASH_EXIT_<tag>_<code>__\n` marker written to
+ * stderr by the POSIX lost-exit wrapper (oven-sh/bun#34069), holding back only
+ * a potential partial marker prefix at the end of a chunk so no marker bytes
+ * ever reach callers.
+ */
+function createStderrMarkerSplitter(
+  markerTag: string,
+  onText: (chunk: string) => void,
+  onExitCode: (code: number) => void,
+): { push(chunk: string): void; flush(): void } {
+  const fullMarkerRe = new RegExp(`${markerTag}_(\\d+)__\\n`);
+  const endMarkerRe = new RegExp(`${markerTag}_(\\d+)__\\n?`);
+  let pending = "";
+
+  function findPartialPrefix(text: string): number {
+    const fullIdx = text.lastIndexOf(markerTag);
+    if (fullIdx >= 0) return fullIdx;
+    const maxLen = Math.min(text.length, markerTag.length - 1);
+    for (let len = maxLen; len > 0; len--) {
+      if (markerTag.startsWith(text.slice(text.length - len))) {
+        return text.length - len;
+      }
+    }
+    return text.length;
+  }
+
+  function applyMatch(re: RegExp): boolean {
+    const m = re.exec(pending);
+    if (!m) return false;
+    const before = pending.slice(0, m.index);
+    const after = pending.slice(m.index + m[0].length);
+    pending = "";
+    if (before) onText(before);
+    if (after) onText(after);
+    onExitCode(parseInt(m[1]!, 10));
+    return true;
+  }
+
+  return {
+    push(chunk: string): void {
+      pending += chunk;
+      if (applyMatch(fullMarkerRe)) return;
+      const splitAt = findPartialPrefix(pending);
+      if (splitAt > 0) {
+        const ready = pending.slice(0, splitAt);
+        pending = pending.slice(splitAt);
+        onText(ready);
+      }
+    },
+    flush(): void {
+      if (!pending) return;
+      if (applyMatch(endMarkerRe)) return;
+      const rest = pending;
+      pending = "";
+      onText(rest);
+    },
+  };
+}
+
+/**
+ * Spawn a shell command with a POSIX stderr exit-code trailer so macOS Bun
+ * lost-exit/close drops (oven-sh/bun#34069) still report the real exit code.
+ */
+function spawnShell(
+  command: string,
+  cwd: string,
+  tagPrefix: string,
+): { child: ChildProcess; markerTag: string } {
+  const [shell, shellArgs] = resolveShell();
+  const isWin = process.platform === "win32";
+  if (isWin) {
+    return {
+      child: spawn(shell, [...shellArgs, command], {
+        cwd,
+        env: process.env,
+        stdio: ["ignore", "pipe", "pipe"],
+        detached: false,
+      }),
+      markerTag: "",
+    };
+  }
+  const markerTag = `${tagPrefix}_${randomBytes(6).toString("hex")}`;
+  const child = spawn(
+    "/bin/sh",
+    [
+      "-c",
+      `"$@"; rc=$?; printf '${markerTag}_%s__\\n' "$rc" >&2; exit "$rc"`,
+      "ashlr-bash",
+      shell,
+      ...shellArgs,
+      command,
+    ],
+    {
       cwd,
       env: process.env,
       stdio: ["ignore", "pipe", "pipe"],
-      detached: !isWin,
+      detached: true,
+    },
+  );
+  return { child, markerTag };
+}
+
+/**
+ * Wire stdout, stderr (stripping the POSIX lost-exit trailer), exit/close drain,
+ * and spawn-error handling onto a child created by `spawnShell`. Guarantees
+ * `onExit` runs at most once even if Bun drops `exit`/`close` on macOS.
+ */
+function attachShellLifecycle(
+  child: ChildProcess,
+  markerTag: string,
+  handlers: {
+    onStdout: (chunk: string, rawBytes: number) => void;
+    onStderr: (chunk: string) => void;
+    onExit: (code: number | null, signal: NodeJS.Signals | null) => void;
+    getPendingSignal?: () => NodeJS.Signals | null;
+  },
+): void {
+  let finalized = false;
+  let stdoutEnded = false;
+  let stderrEnded = false;
+  let trailerCode: number | null = null;
+  let eventCode: number | null = null;
+  let eventSignal: NodeJS.Signals | null = null;
+  let drainTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const finalize = (code: number | null, signal: NodeJS.Signals | null) => {
+    if (finalized) return;
+    finalized = true;
+    if (drainTimer) {
+      clearTimeout(drainTimer);
+      drainTimer = null;
+    }
+    stderrSplitter?.flush();
+    handlers.onExit(code, signal);
+  };
+
+  const scheduleDrain = (drainMs: number, fallbackSignal: NodeJS.Signals | null = null) => {
+    if (finalized) return;
+    if (stdoutEnded && stderrEnded && fallbackSignal === null) {
+      finalize(trailerCode ?? eventCode, eventSignal);
+      return;
+    }
+    if (!drainTimer) {
+      drainTimer = setTimeout(
+        () => finalize(trailerCode ?? eventCode, eventSignal ?? fallbackSignal ?? handlers.getPendingSignal?.() ?? null),
+        drainMs,
+      );
+    }
+  };
+
+  const maybeFinishOnEnd = () => {
+    if (!stdoutEnded || !stderrEnded) return;
+    if (trailerCode !== null || eventCode !== null || eventSignal !== null) {
+      finalize(trailerCode ?? eventCode, eventSignal);
+      return;
+    }
+    const pendingSig = handlers.getPendingSignal?.() ?? null;
+    if (pendingSig !== null) {
+      scheduleDrain(100, pendingSig);
+    }
+  };
+
+  const stderrSplitter = markerTag
+    ? createStderrMarkerSplitter(markerTag, handlers.onStderr, (code) => {
+        trailerCode = code;
+        scheduleDrain(100);
+      })
+    : null;
+
+  child.stdout?.on("data", (b: Buffer) => {
+    handlers.onStdout(b.toString("utf-8"), b.length);
+  });
+  child.stdout?.on("end", () => {
+    stdoutEnded = true;
+    maybeFinishOnEnd();
+  });
+  child.stderr?.on("data", (b: Buffer) => {
+    const s = b.toString("utf-8");
+    if (stderrSplitter) stderrSplitter.push(s);
+    else handlers.onStderr(s);
+  });
+  child.stderr?.on("end", () => {
+    stderrEnded = true;
+    stderrSplitter?.flush();
+    maybeFinishOnEnd();
+  });
+  if (!process.env.ASHLR_BASH_SIMULATE_LOST_EXIT) {
+    child.on("exit", (code, signal) => {
+      eventCode = code;
+      eventSignal = signal;
+      scheduleDrain(500);
     });
+    child.on("close", (code, signal) => {
+      finalize(trailerCode ?? code, signal);
+    });
+  }
+  child.on("error", (err) => {
+    handlers.onStderr(`\n[spawn error: ${err.message}]`);
+    finalize(127, null);
+  });
+}
+
+function runRaw(command: string, cwd: string, timeoutMs: number): Promise<RunResult> {
+  return new Promise((resolveP) => {
+    const start = Date.now();
+    const isWin = process.platform === "win32";
+    const { child, markerTag } = spawnShell(command, cwd, "__ASHLR_BASH_RAW");
     let stdout = "";
     let stderr = "";
     let timedOut = false;
+    let pendingSignal: NodeJS.Signals | null = null;
     const cap = 5 * 1024 * 1024; // 5MB hard cap to avoid OOM on runaway output
-    child.stdout.on("data", (b: Buffer) => {
-      if (stdout.length < cap) stdout += b.toString("utf-8");
-    });
-    child.stderr.on("data", (b: Buffer) => {
-      if (stderr.length < cap) stderr += b.toString("utf-8");
-    });
+
     const timer = setTimeout(() => {
       timedOut = true;
+      pendingSignal = "SIGKILL";
       if (isWin) {
         try { child.kill("SIGKILL"); } catch { /* already dead */ }
       } else if (child.pid != null) {
@@ -289,27 +475,22 @@ function runRaw(command: string, cwd: string, timeoutMs: number): Promise<RunRes
         try { child.kill("SIGKILL"); } catch { /* already dead */ }
       }
     }, timeoutMs);
-    child.on("close", (code, signal) => {
-      clearTimeout(timer);
-      resolveP({
-        stdout,
-        stderr,
-        exitCode: code,
-        signal,
-        durationMs: Date.now() - start,
-        timedOut,
-      });
-    });
-    child.on("error", (err) => {
-      clearTimeout(timer);
-      resolveP({
-        stdout,
-        stderr: stderr + `\n[spawn error: ${err.message}]`,
-        exitCode: 127,
-        signal: null,
-        durationMs: Date.now() - start,
-        timedOut,
-      });
+
+    attachShellLifecycle(child, markerTag, {
+      onStdout: (chunk) => { if (stdout.length < cap) stdout += chunk; },
+      onStderr: (chunk) => { if (stderr.length < cap) stderr += chunk; },
+      getPendingSignal: () => pendingSignal,
+      onExit: (code, signal) => {
+        clearTimeout(timer);
+        resolveP({
+          stdout,
+          stderr,
+          exitCode: code,
+          signal,
+          durationMs: Date.now() - start,
+          timedOut,
+        });
+      },
     });
   });
 }
@@ -483,6 +664,7 @@ interface Session {
   cumulativeBytes: number;
   exitCode: number | null;
   signal: NodeJS.Signals | null;
+  pendingSignal: NodeJS.Signals | null;
   timeoutTimer: ReturnType<typeof setTimeout> | null;
   lastActivity: number;
   dataEmitter: Set<() => void>; // wait_ms listeners
@@ -636,6 +818,7 @@ async function reloadSessions(): Promise<void> {
       cumulativeBytes: p.cumulativeBytes,
       exitCode: p.exitCode,
       signal: null,
+      pendingSignal: null,
       timeoutTimer: null,
       lastActivity: Date.now(),
       dataEmitter: new Set(),
@@ -686,6 +869,7 @@ function signalProcessTree(
 function killForByteCap(session: Session, child: ChildProcess): void {
   if (session.byteCapExceeded) return;
   session.byteCapExceeded = true;
+  session.pendingSignal = "SIGKILL";
   signalProcessTree(session.pid, child, "SIGKILL");
   session.stderr += `\n[ashlr: session exceeded ${MAX_CUMULATIVE_BYTES} bytes - killed]\n`;
 }
@@ -695,7 +879,7 @@ function gcOldestInactive(): void {
   // Prefer evicting an already-exited session; else evict the one with the
   // oldest lastActivity.
   const entries = [...SESSIONS.values()];
-  const exited = entries.filter((s) => s.exitCode !== null);
+  const exited = entries.filter((s) => s.exitCode !== null || s.signal !== null);
   const candidates = exited.length > 0 ? exited : entries;
   candidates.sort((a, b) => a.lastActivity - b.lastActivity);
   const victim = candidates[0];
@@ -724,13 +908,7 @@ export async function ashlrBashStart(args: BashToolArgs): Promise<string> {
   gcOldestInactive();
 
   const id = newId();
-  const [shell, shellArgs] = resolveShell();
-  const child: ChildProcess = spawn(shell, [...shellArgs, command], {
-    cwd,
-    env: process.env,
-    stdio: ["ignore", "pipe", "pipe"],
-    detached: !IS_WINDOWS,
-  });
+  const { child, markerTag } = spawnShell(command, cwd, "__ASHLR_BASH_START");
   if (!child.stdout || !child.stderr) {
     return `[start] spawn failed: no stdio pipes`;
   }
@@ -749,48 +927,46 @@ export async function ashlrBashStart(args: BashToolArgs): Promise<string> {
     cumulativeBytes: 0,
     exitCode: null,
     signal: null,
+    pendingSignal: null,
     timeoutTimer: null,
     lastActivity: Date.now(),
     dataEmitter: new Set(),
     byteCapExceeded: false,
   };
 
-  child.stdout.on("data", (b: Buffer) => {
-    const s = b.toString("utf-8");
-    session.stdout += s;
-    session.cumulativeBytes += b.length;
+  const recordChunk = (bytes: number) => {
+    session.cumulativeBytes += bytes;
     session.lastActivity = Date.now();
     if (session.cumulativeBytes > MAX_CUMULATIVE_BYTES) {
       killForByteCap(session, child);
     }
     for (const fn of [...session.dataEmitter]) fn();
-  });
-  child.stderr.on("data", (b: Buffer) => {
-    session.stderr += b.toString("utf-8");
-    session.cumulativeBytes += b.length;
-    session.lastActivity = Date.now();
-    if (session.cumulativeBytes > MAX_CUMULATIVE_BYTES) {
-      killForByteCap(session, child);
-    }
-    for (const fn of [...session.dataEmitter]) fn();
-  });
-  child.on("close", (code, signal) => {
-    session.exitCode = code;
-    session.signal = signal;
-    if (session.timeoutTimer) clearTimeout(session.timeoutTimer);
-    session.timeoutTimer = null;
-    session.lastActivity = Date.now();
-    for (const fn of [...session.dataEmitter]) fn();
-    persistSessions().catch(() => { /* best-effort */ });
-  });
-  child.on("error", (err) => {
-    session.stderr += `\n[spawn error: ${err.message}]\n`;
-    session.exitCode = 127;
-    for (const fn of [...session.dataEmitter]) fn();
+  };
+
+  attachShellLifecycle(child, markerTag, {
+    onStdout: (s, rawBytes) => {
+      session.stdout += s;
+      recordChunk(rawBytes);
+    },
+    onStderr: (s) => {
+      session.stderr += s;
+      recordChunk(Buffer.byteLength(s, "utf-8"));
+    },
+    getPendingSignal: () => session.pendingSignal,
+    onExit: (code, signal) => {
+      session.exitCode = code;
+      session.signal = signal;
+      if (session.timeoutTimer) clearTimeout(session.timeoutTimer);
+      session.timeoutTimer = null;
+      session.lastActivity = Date.now();
+      for (const fn of [...session.dataEmitter]) fn();
+      persistSessions().catch(() => { /* best-effort */ });
+    },
   });
 
   session.timeoutTimer = setTimeout(() => {
-    if (session.exitCode === null) {
+    if (session.exitCode === null && session.signal === null) {
+      session.pendingSignal = "SIGKILL";
       signalProcessTree(session.pid, child, "SIGKILL");
     }
   }, timeoutMs);
@@ -824,7 +1000,8 @@ export async function ashlrBashTail(args: BashToolArgs): Promise<string> {
   const hasNew = () =>
     s.stdout.length > s.offset ||
     s.stderr.length > s.stderrOffset ||
-    s.exitCode !== null;
+    s.exitCode !== null ||
+    s.signal !== null;
 
   if (!hasNew() && waitMs > 0) {
     // Event-driven wait: install a one-shot listener that resolves when new
@@ -899,24 +1076,34 @@ export async function ashlrBashStop(args: BashToolArgs): Promise<string> {
   const s = SESSIONS.get(id);
   if (!s) return `[stop] unknown id: ${id}`;
 
-  if (s.exitCode !== null) {
+  const isExited = () => s.exitCode !== null || s.signal !== null;
+  if (isExited()) {
     SESSIONS.delete(id);
     await persistSessions();
-    return `[${id}] already exited · exit ${s.exitCode}`;
+    const label = s.signal ? `signal ${s.signal}` : `exit ${s.exitCode}`;
+    return `[${id}] already exited · ${label}`;
   }
 
+  const stillRunning = () =>
+    !isExited() && (s.pid > 0 ? pidAlive(s.pid) : Boolean(s.proc));
+
+  if (isNamedSignal(signal)) s.pendingSignal = signal;
   signalProcessTree(s.pid, s.proc, signal);
 
-  // Wait up to 2s; if still alive, SIGKILL.
-  const deadline = Date.now() + 2000;
-  while (Date.now() < deadline && s.exitCode === null && (s.proc || pidAlive(s.pid))) {
-    await sleep(50);
+  const alreadySigkill = signal === "SIGKILL" || signal === 9;
+  if (!alreadySigkill) {
+    // Wait up to 2s; if still alive, escalate to SIGKILL.
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline && stillRunning()) {
+      await sleep(50);
+    }
   }
-  if (s.exitCode === null && (s.proc || pidAlive(s.pid))) {
-    signalProcessTree(s.pid, s.proc, "SIGKILL");
-    // Give the close handler a tick.
+  if (stillRunning()) {
+    s.pendingSignal = "SIGKILL";
+    if (!alreadySigkill) signalProcessTree(s.pid, s.proc, "SIGKILL");
+    // Give the close / pipe-end handler a brief window to settle.
     const kd = Date.now() + 500;
-    while (Date.now() < kd && s.exitCode === null && (s.proc || pidAlive(s.pid))) await sleep(25);
+    while (Date.now() < kd && stillRunning()) await sleep(25);
   }
 
   const exitLabel = s.signal

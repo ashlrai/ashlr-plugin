@@ -165,9 +165,12 @@ describe("readLeadIndicatorSnapshot", () => {
 describe("emitDailyHeartbeat with lead indicators", () => {
   test("ships leadIndicators block when present", async () => {
     let posted: { url: string; body: unknown } | null = null;
+    let resolvePosted!: () => void;
+    const postedDone = new Promise<void>((resolve) => { resolvePosted = resolve; });
     _setDailyHeartbeatUrl("http://test/stats/daily-active");
     _setDailyHeartbeatFetch((async (url: string, init: any) => {
       posted = { url, body: JSON.parse(init.body as string) };
+      resolvePosted();
       return new Response("{}", { status: 202 });
     }) as any);
     emitDailyHeartbeat({
@@ -184,8 +187,7 @@ describe("emitDailyHeartbeat with lead indicators", () => {
         nudge_accept_rate: 0.4,
       },
     });
-    // Drain the fire-and-forget Promise.
-    await new Promise((r) => setTimeout(r, 20));
+    await postedDone;
     expect(posted).not.toBeNull();
     const body = posted!.body as Record<string, unknown>;
     expect(body["identity_hash"]).toBe("a".repeat(64));
@@ -201,9 +203,12 @@ describe("emitDailyHeartbeat with lead indicators", () => {
 
   test("backward compat — payload without leadIndicators omits lead_indicators key", async () => {
     let posted: { body: unknown } | null = null;
+    let resolvePosted!: () => void;
+    const postedDone = new Promise<void>((resolve) => { resolvePosted = resolve; });
     _setDailyHeartbeatUrl("http://test/stats/daily-active");
     _setDailyHeartbeatFetch((async (_url: string, init: any) => {
       posted = { body: JSON.parse(init.body as string) };
+      resolvePosted();
       return new Response("{}", { status: 202 });
     }) as any);
     emitDailyHeartbeat({
@@ -212,7 +217,7 @@ describe("emitDailyHeartbeat with lead indicators", () => {
       date: "2026-05-22",
       pluginVersion: "1.31.0",
     });
-    await new Promise((r) => setTimeout(r, 20));
+    await postedDone;
     expect(posted).not.toBeNull();
     const body = posted!.body as Record<string, unknown>;
     expect(body["identity_hash"]).toBe("a".repeat(64));

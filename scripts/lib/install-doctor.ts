@@ -122,7 +122,10 @@ function probeServer(s: Servers[string], root: string, timeoutMs: number): Promi
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      child.stdin?.end();
+      child.stdout?.destroy();
       child.kill();
+      child.unref();
       done(result);
     };
     const timer = setTimeout(() => finish(`no answer within ${timeoutMs / 1000}s`), timeoutMs);

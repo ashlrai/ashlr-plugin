@@ -26,6 +26,7 @@ import {
   tierCap,
 } from "../servers/_prefetch";
 import { getCached } from "../servers/_read-cache";
+import { timingBudgetMs } from "../scripts/timing-budget";
 
 // ---------------------------------------------------------------------------
 // Fixture helpers
@@ -249,8 +250,8 @@ describe("1.5s hard wallclock cap", () => {
     const res = await schedulePrefetch(mainAbs, { tier: "pro", maxNeighbors: 10, cwd: root });
     const elapsed = Date.now() - t0;
 
-    // 1.5s budget + a generous wiggle room for CI scheduling jitter.
-    expect(elapsed).toBeLessThan(2500);
+    // 1.5s budget + wiggle room scaled on shared CI runners.
+    expect(elapsed).toBeLessThan(timingBudgetMs(2500));
     expect(res.completed).toBeLessThanOrEqual(3);
   }, 10_000);
 });

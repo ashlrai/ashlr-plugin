@@ -13,7 +13,7 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { tmpdir } from "os";
 import { join } from "path";
-import { mkdirSync, rmSync, existsSync } from "fs";
+import { mkdtempSync, rmSync, existsSync } from "fs";
 import { Database } from "bun:sqlite";
 import {
   openContextDb,
@@ -29,9 +29,7 @@ let tmpHome: string;
 let db: ContextDb;
 
 function makeTmpHome(label: string): string {
-  const dir = join(tmpdir(), `ashlr-test-${label}-${Date.now()}`);
-  mkdirSync(dir, { recursive: true });
-  return dir;
+  return mkdtempSync(join(tmpdir(), `ashlr-test-${label}-`));
 }
 
 function getSchemaVersion(raw: Database): number {

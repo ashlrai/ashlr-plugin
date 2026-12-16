@@ -30,9 +30,13 @@ const HOOK_POLICY = resolve(__dirname, "..", "hooks", "policy-enforce.ts");
 const HOOK_EMBEDDING = resolve(__dirname, "..", "hooks", "post-tool-use-embedding.ts");
 const HOOK_GENOME = resolve(__dirname, "..", "hooks", "post-tool-use-genome.ts");
 
+const ENV_KEYS = ["HOME", "ASHLR_HOOK_TIMINGS"] as const;
 let home: string;
+let savedEnv: Record<string, string | undefined>;
 
 beforeEach(async () => {
+  await flushHookTimings();
+  savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
   home = await mkdtemp(join(tmpdir(), "ashlr-hook-timings-"));
   process.env.HOME = home;
   await mkdir(join(home, ".ashlr"), { recursive: true });
@@ -40,6 +44,11 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  await flushHookTimings();
+  for (const k of ENV_KEYS) {
+    if (savedEnv[k] === undefined) delete process.env[k];
+    else process.env[k] = savedEnv[k];
+  }
   await rm(home, { recursive: true, force: true }).catch(() => {});
 });
 

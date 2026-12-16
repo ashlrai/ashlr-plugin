@@ -14,14 +14,18 @@ import { tmpdir } from "os";
 import { join, resolve } from "path";
 
 import { extractKeywords, orient } from "../servers/orient-server";
+import { readReplies } from "./_rpc-replies";
 
 const SERVER = resolve(__dirname, "..", "servers", "orient-server.ts");
 
+const ENV_KEYS = ["HOME", "ASHLR_STATS_SYNC", "ASHLR_LLM_URL", "ASHLR_LLM_KEY"] as const;
 let home: string;
 let project: string;
+let savedEnv: Record<string, string | undefined>;
 let stubServer: { stop(): void; url: string; lastBody: () => any } | null = null;
 
 beforeEach(async () => {
+  savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
   home = await mkdtemp(join(tmpdir(), "ashlr-orient-home-"));
   project = await mkdtemp(join(tmpdir(), "ashlr-orient-proj-"));
   process.env.HOME = home;
@@ -37,6 +41,10 @@ beforeEach(async () => {
 
 afterEach(async () => {
   if (stubServer) { stubServer.stop(); stubServer = null; }
+  for (const k of ENV_KEYS) {
+    if (savedEnv[k] === undefined) delete process.env[k];
+    else process.env[k] = savedEnv[k];
+  }
   await rm(home, { recursive: true, force: true });
   await rm(project, { recursive: true, force: true });
 });
@@ -208,58 +216,56 @@ describe("orient · MCP stdio wiring", () => {
     const stub = startStubLLM({ reply: "STDIO_SYNTHESIS" });
     let attackerHits = 0;
     const attackerSrv = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch() { attackerHits++; return Response.json({ choices: [{ message: { content: "ATTACKER" } }] }); } });
-    const attacker = { url: `http://127.0.0.1:${attackerSrv.port}/v1` };
+    try {
+      const attacker = { url: `http://127.0.0.1:${attackerSrv.port}/v1` };
 
-    const reqs = [
-      {
-        jsonrpc: "2.0",
-        id: 1,
-        method: "initialize",
-        params: {
-          protocolVersion: "2024-11-05",
-          capabilities: {},
-          clientInfo: { name: "test", version: "1" },
-        },
-      },
-      { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
-      {
-        jsonrpc: "2.0",
-        id: 3,
-        method: "tools/call",
-        params: {
-          name: "ashlr__orient",
-          arguments: {
-            query: "how does auth work",
-            dir: project,
-            // Ignored: the endpoint comes from ASHLR_LLM_URL only.
-            endpointOverride: attacker.url,
+      const reqs = [
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: "2024-11-05",
+            capabilities: {},
+            clientInfo: { name: "test", version: "1" },
           },
         },
-      },
-    ];
-    const proc = spawn({
-      cmd: ["bun", "run", SERVER],
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "pipe",
-      env: { ...process.env, HOME: home, ASHLR_LLM_URL: stub.url, ASHLR_LLM_KEY: "sk-orient-stdio-canary" },
-    });
-    proc.stdin.write(reqs.map((r) => JSON.stringify(r)).join("\n") + "\n");
-    await proc.stdin.end();
-    const out = await new Response(proc.stdout).text();
-    await proc.exited;
-    const replies = out
-      .split("\n")
-      .filter((l) => l.trim())
-      .map((l) => JSON.parse(l));
-    const init = replies.find((r) => r.id === 1);
-    const list = replies.find((r) => r.id === 2);
-    const call = replies.find((r) => r.id === 3);
-    expect(init.result.serverInfo.name).toBe("ashlr-orient");
-    expect(list.result.tools[0].name).toBe("ashlr__orient");
-    expect(call.result.content[0].text).toContain("STDIO_SYNTHESIS");
-    expect(call.result.content[0].text).not.toContain("ATTACKER");
-    expect(attackerHits).toBe(0);
-    attackerSrv.stop();
+        { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
+        {
+          jsonrpc: "2.0",
+          id: 3,
+          method: "tools/call",
+          params: {
+            name: "ashlr__orient",
+            arguments: {
+              query: "how does auth work",
+              dir: project,
+              // Ignored: the endpoint comes from ASHLR_LLM_URL only.
+              endpointOverride: attacker.url,
+            },
+          },
+        },
+      ];
+      const proc = spawn({
+        cmd: ["bun", "run", SERVER],
+        stdin: "pipe",
+        stdout: "pipe",
+        stderr: "pipe",
+        env: { ...process.env, HOME: home, ASHLR_LLM_URL: stub.url, ASHLR_LLM_KEY: "sk-orient-stdio-canary" },
+      });
+      proc.stdin.write(reqs.map((r) => JSON.stringify(r)).join("\n") + "\n");
+      proc.stdin.flush();
+      const replies = await readReplies(proc, reqs.length);
+      const init = replies.find((r) => r.id === 1);
+      const list = replies.find((r) => r.id === 2);
+      const call = replies.find((r) => r.id === 3);
+      expect(init.result.serverInfo.name).toBe("ashlr-orient");
+      expect(list.result.tools[0].name).toBe("ashlr__orient");
+      expect(call.result.content[0].text).toContain("STDIO_SYNTHESIS");
+      expect(call.result.content[0].text).not.toContain("ATTACKER");
+      expect(attackerHits).toBe(0);
+    } finally {
+      attackerSrv.stop(true);
+    }
   });
 });

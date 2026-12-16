@@ -319,22 +319,35 @@ describe("scripts/hook-bootstrap.mjs --group", () => {
   });
 
   it("hooks run in parallel", () => {
-    const slow = hook("group-slow", `
-const started = Date.now();
-await Bun.sleep(400);
-console.log("timing " + JSON.stringify({ started, finished: Date.now() }));
-`);
-    const result = runGroup([slow, slow, slow, slow], { hook_event_name: "PostToolUse", tool_name: "Read" });
-    expect(result.status).toBe(0);
-    const timings = result.stdout.trim().split(/\n+/).map((line) =>
-      JSON.parse(line.slice("timing ".length)) as { started: number; finished: number });
-    expect(timings).toHaveLength(4);
-    for (const timing of timings) {
-      expect(timing.finished - timing.started).toBeGreaterThanOrEqual(400);
+    const barrierDir = mkdtempSync(join(tmpdir(), "ashlr-hook-barrier-"));
+    try {
+      const count = 4;
+      const hooks = Array.from({ length: count }, (_, i) =>
+        hook(`group-parallel-${i}`, `
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const dir = ${JSON.stringify(barrierDir)};
+writeFileSync(join(dir, "ready-${i}"), "1");
+const deadline = Date.now() + 10_000;
+while (Date.now() < deadline) {
+  let ready = 0;
+  for (let j = 0; j < ${count}; j++) if (existsSync(join(dir, "ready-" + j))) ready++;
+  if (ready === ${count}) {
+    console.log("parallel-${i}");
+    process.exit(0);
+  }
+  await Bun.sleep(10);
+}
+console.error("barrier timeout for hook ${i}");
+process.exit(1);
+`),
+      );
+      const result = runGroup(hooks, { hook_event_name: "PostToolUse", tool_name: "Read" });
+      expect(result.status).toBe(0);
+      const lines = result.stdout.trim().split(/\n+/).sort();
+      expect(lines).toEqual(["parallel-0", "parallel-1", "parallel-2", "parallel-3"]);
+    } finally {
+      rmSync(barrierDir, { recursive: true, force: true });
     }
-    // Measure the hooks' execution window, excluding the cold Node/Bun
-    // startup before any hook runs. Serial execution still takes >=1600ms.
-    expect(Math.max(...timings.map((t) => t.finished))
-      - Math.min(...timings.map((t) => t.started))).toBeLessThan(1500);
   });
 });
