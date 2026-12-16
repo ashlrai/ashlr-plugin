@@ -10,7 +10,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { cMagicLinksSent } from "../lib/metrics.js";
 import { sendEmail } from "../lib/email.js";
-import { checkRateLimitBucket } from "../lib/ratelimit.js";
+import { checkRateLimitBucket, extractIp, ipRateLimit } from "../lib/ratelimit.js";
 import {
   getDb,
   getOrCreateUserByEmail,
@@ -29,7 +29,6 @@ import {
   getUserByToken,
 } from "../db.js";
 import { signState, verifyState, encrypt } from "../lib/crypto.js";
-import { extractIp, ipRateLimit } from "../lib/rate-limit.js";
 import { requireAdmin } from "../lib/auth.js";
 
 // ---------------------------------------------------------------------------
@@ -221,9 +220,7 @@ router.get("/auth/status", (c) => {
   // base. 20 req/min is generous for the 3s terminal-poll cadence (20 polls
   // = 60s) but tight enough to prevent a scan. We reuse the sliding-window
   // bucket helper already battle-tested in llm.ts and stats.ts.
-  const ip = c.req.header("x-forwarded-for")?.split(",")[0]?.trim()
-    ?? c.req.header("x-real-ip")
-    ?? "unknown";
+  const ip = extractIp(c);
   if (!checkRateLimitBucket(`auth-status:${ip}`, 60_000, 20)) {
     return c.json({ ready: false }, 429);
   }

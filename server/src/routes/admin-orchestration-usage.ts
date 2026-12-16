@@ -44,9 +44,9 @@
  */
 
 import { Hono } from "hono";
-import { timingSafeEqual, randomUUID } from "crypto";
-import { Buffer } from "buffer";
+import { randomUUID } from "crypto";
 import { logger } from "../lib/logger.js";
+import { parsePositiveIntParam, requireAdminTrigger } from "../lib/admin-trigger.js";
 import { getDb } from "../db.js";
 
 // ---------------------------------------------------------------------------
@@ -115,17 +115,6 @@ export function _setOrchestrationUsageReader(fn: ReadUsageFn | null): void {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function safeCompareBearer(provided: string, expected: string): boolean {
-  if (!provided || !expected) return false;
-  const a = Buffer.from(provided);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length) {
-    timingSafeEqual(a, a);
-    return false;
-  }
-  return timingSafeEqual(a, b);
-}
-
 /** Current month in UTC as YYYY-MM. */
 export function currentMonthUtc(): string {
   const d = new Date();
@@ -144,13 +133,6 @@ export function parseMonthParam(raw: string | undefined): string | null {
   const month = Number.parseInt(raw.slice(5), 10);
   if (month < 1 || month > 12) return null;
   return raw;
-}
-
-function parseTopParam(raw: string | undefined): number {
-  if (!raw) return DEFAULT_TOP;
-  const n = Number.parseInt(raw, 10);
-  if (!Number.isFinite(n) || n <= 0) return DEFAULT_TOP;
-  return Math.min(n, MAX_TOP);
 }
 
 /** Compute throttle_state from graphs_run against the monthly cap. */
@@ -176,27 +158,11 @@ const adminOrchestrationUsage = new Hono();
 
 adminOrchestrationUsage.get("/admin/orchestration-usage", async (c) => {
   const requestId = randomUUID();
-  const expected = process.env["ASHLR_ADMIN_TRIGGER_TOKEN"];
-
-  if (!expected) {
-    logger.warn(
-      { event: "admin_orchestration_usage_read", requestId, reason: "token_unset" },
-      "admin-orchestration-usage: rejected (ASHLR_ADMIN_TRIGGER_TOKEN unset)",
-    );
-    return c.json(
-      { error: "Endpoint disabled (admin trigger token not configured)", requestId },
-      503,
-    );
-  }
-
-  const authHeader = c.req.header("authorization") ?? c.req.header("Authorization") ?? "";
-  const provided = authHeader.startsWith("Bearer ")
-    ? authHeader.slice("Bearer ".length).trim()
-    : "";
-
-  if (!safeCompareBearer(provided, expected)) {
-    return c.json({ error: "Unauthorized", requestId }, 401);
-  }
+  const denied = requireAdminTrigger(c, requestId, {
+    logFields: { event: "admin_orchestration_usage_read" },
+    logPrefix: "admin-orchestration-usage",
+  });
+  if (denied) return denied;
 
   const month = parseMonthParam(c.req.query("month"));
   if (month === null) {
@@ -205,7 +171,7 @@ adminOrchestrationUsage.get("/admin/orchestration-usage", async (c) => {
       400,
     );
   }
-  const top = parseTopParam(c.req.query("top"));
+  const top = parsePositiveIntParam(c.req.query("top"), DEFAULT_TOP, MAX_TOP);
 
   try {
     const rows = await activeReader(month, top);
