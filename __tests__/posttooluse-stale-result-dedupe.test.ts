@@ -1,5 +1,6 @@
 /**
- * Tests for hooks/posttooluse-dedupe-output.ts
+ * Tests for the dedupe half of hooks/posttooluse-stale-result.ts
+ * (formerly the separate posttooluse-dedupe-output.ts hook).
  *
  * Covers:
  *   - Dedup fires when sha8 matches a prior turn for same tool class
@@ -17,8 +18,8 @@ import { mkdtempSync, rmSync, mkdirSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 
-import { decide, dedupStatsPath, type DecideOpts } from "../hooks/posttooluse-dedupe-output";
-import { recordResult } from "../servers/_history-tracker";
+import { decide, dedupStatsPath, type ProcessOpts } from "../hooks/posttooluse-stale-result";
+import { readHistory, recordResult, staleByteTotal } from "../servers/_history-tracker";
 
 let home: string;
 const SESSION = "test-dedupe-session";
@@ -32,7 +33,7 @@ afterEach(() => {
   delete process.env.ASHLR_SESSION_LOG;
 });
 
-function opts(): DecideOpts {
+function opts(): ProcessOpts {
   return { home, sessionId: SESSION };
 }
 
@@ -260,5 +261,52 @@ describe("lookback window", () => {
     const out = decide(payload("Read", content), opts());
     expect(out.hookSpecificOutput.additionalContext).toBeDefined();
     expect(out.hookSpecificOutput.additionalContext).toContain("[ashlr-dedupe]");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Merged hook: dedupe + record + nudges share one history parse
+// ---------------------------------------------------------------------------
+
+describe("merged with stale tracking", () => {
+  test("first sighting records without matching itself; the repeat dedupes against it", () => {
+    const content = "first sighting";
+    const first = decide(payload("Read", content), opts());
+    expect(first.hookSpecificOutput.additionalContext).toBeUndefined();
+    expect(readHistory(SESSION, home)).toHaveLength(1);
+
+    const second = decide(payload("Read", content), opts());
+    expect(second.hookSpecificOutput.additionalContext).toContain("identical to turn 0 result");
+    // The duplicate is still recorded so turn numbering stays continuous.
+    const history = readHistory(SESSION, home);
+    expect(history.map((e) => e.turn)).toEqual([0, 1]);
+  });
+
+  test("a dedupe and the stale nudge are reported together", () => {
+    const content = "repeat me";
+    // 60 KB of results from >5 turns ago crosses the 50 KB stale threshold.
+    recordResult("Read", "z".repeat(60 * 1024), SESSION, home, Date.now() - 9000);
+    for (let i = 0; i < 5; i++) recordResult("Grep", `filler ${i}`, SESSION, home, Date.now() - 5000 + i);
+    recordResult("Read", content, SESSION, home, Date.now() - 100);
+
+    const msg = decide(payload("Read", content), opts()).hookSpecificOutput.additionalContext ?? "";
+    expect(msg).toContain("[ashlr-dedupe]");
+    expect(msg).toContain("KB of stale tool output");
+  });
+});
+
+describe("history-tracker helpers used by the merged hook", () => {
+  test("recordResult honours an explicit turn and returns the entry", () => {
+    const entry = recordResult("Read", "abc", SESSION, home, 123, 7);
+    expect(entry).toMatchObject({ turn: 7, tool: "Read", sizeBytes: 3, ts: 123 });
+    expect(readHistory(SESSION, home)[0]?.turn).toBe(7);
+  });
+
+  test("staleByteTotal uses supplied entries instead of the file", () => {
+    const entries = [
+      { ts: 0, tool: "Read", sizeBytes: 100, contentSha8: "00000000", turn: 0, sessionId: SESSION },
+      ...Array.from({ length: 4 }, (_, i) => ({ ts: 0, tool: "Read", sizeBytes: 1, contentSha8: "11111111", turn: i + 1, sessionId: SESSION })),
+    ];
+    expect(staleByteTotal(SESSION, home, entries)).toEqual({ staleBytes: 100, staleResults: 1, sessionTurnCount: 5 });
   });
 });

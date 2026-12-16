@@ -15,7 +15,13 @@ import { fileURLToPath } from "node:url";
 import { hasBun, prependBunToPath, resolveBunExecutable } from "./bun-resolve.mjs";
 import { buildHandshake, wantsHandshake } from "./handshake.mjs";
 
-if (!hasBun()) prependBunToPath();
+// hasBun() spawns `bun --version`, so probe once and re-probe only after
+// adding ~/.bun/bin to PATH. Each extra probe cost every CLI run a bun start.
+let bunAvailable = hasBun();
+if (!bunAvailable) {
+  prependBunToPath();
+  bunAvailable = hasBun();
+}
 
 // Companion handshake (docs/ashlr-handshake.md): answered here, before the
 // bun check, so a machine without bun still gets an answer saying so.
@@ -23,10 +29,10 @@ if (wantsHandshake(process.argv.slice(2))) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const phantom = spawnSync("phantom", ["--version"], { stdio: "ignore" }).status === 0;
-  process.stdout.write(`${JSON.stringify(buildHandshake(version, { bun: hasBun(), phantom }))}\n`);
+  process.stdout.write(`${JSON.stringify(buildHandshake(version, { bun: bunAvailable, phantom }))}\n`);
   process.exit(0);
 }
-if (!hasBun()) {
+if (!bunAvailable) {
   process.stderr.write(
     "ashlr-plugin needs Bun 1.3 or newer, and bun was not found on PATH or in ~/.bun/bin.\n" +
       "Install it: curl -fsSL https://bun.sh/install | bash   (Windows: irm bun.sh/install.ps1 | iex)\n" +
