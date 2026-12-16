@@ -397,7 +397,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "fs/promises";
 import { realpathSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -7006,6 +7006,33 @@ describe("ashlr__search_replace_regex · outside-cwd refusal", () => {
 // ---------------------------------------------------------------------------
 
 describe("ashlr__search_replace_regex · invalid regex refusal", () => {
+  test("rejects duplicate names in consecutive capture groups without rewriting the target", async () => {
+    const file = join(tmpProj, "duplicate-capture.txt");
+    const original = Buffer.from("foo-bar café\r\nfoo-bar");
+    await writeFile(file, original);
+    const oldTime = new Date("2020-01-01T00:00:00Z");
+    await utimes(file, oldTime, oldTime);
+    const { mtimeMs } = await stat(file);
+
+    const args = {
+      pattern: "(?<word>foo)-(?<word>bar)",
+      replacement: "changed",
+      roots: [file],
+      dryRun: false,
+    };
+    await expect(ashlrSearchReplaceRegex(args)).rejects.toThrow(/invalid regex/i);
+    expect(await readFile(file)).toEqual(original);
+    expect((await stat(file)).mtimeMs).toBe(mtimeMs);
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    const result = await tool!.handler(args, { env: {} });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/invalid regex/i);
+    expect(await readFile(file)).toEqual(original);
+    expect((await stat(file)).mtimeMs).toBe(mtimeMs);
+  });
+
   test("rejects an incomplete Unicode escape with the u flag without changing the file", async () => {
     const file = join(tmpProj, "unicode-escape.txt");
     const original = Buffer.from("foo \\u12 café\r\n", "utf-8");
