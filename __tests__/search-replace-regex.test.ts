@@ -5043,6 +5043,23 @@ describe("ashlr__search_replace_regex · capture groups", () => {
     expect(await readFile(file, "utf-8")).toBe("sale $5.00\r\nregular $125.50\nalready priced: $9.00");
   });
 
+  test("writes an escaped named-capture token as literal replacement text", async () => {
+    const file = join(tmpProj, "price-template.txt");
+    const original = "Café: price=5; price=pending\r\nkeep $9; price=125";
+    const expected = "Café: price=$<amount>; price=pending\r\nkeep $9; price=$<amount>";
+    await writeFile(file, original);
+
+    const args = {
+      pattern: "price=(?<amount>[0-9]+)",
+      replacement: "price=$$<amount>",
+      roots: [file],
+    };
+    const result = await ashlrSearchReplaceRegex(args);
+
+    expect(result.text).toContain("1 file, 2 replacements");
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
   test("expands capture groups separately for every match on one line", async () => {
     const file = join(tmpProj, "pairs.txt");
     const original = "start [red:1] / [blue:22][green:333] end\r\nuntouched\n";
