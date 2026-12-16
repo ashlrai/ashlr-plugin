@@ -116,7 +116,12 @@ async function writeChangedFilesAtomically(
       rollbackErrors.length > 0
         ? `; rollback failed for ${rollbackErrors.join("; ")}`
         : "";
-    throw new Error(`ashlr__multi_edit: failed to write changes: ${msg}${rollbackNote}`);
+    const failedPath = (err as { path?: unknown } | null)?.path;
+    throw new CliError({
+      what: `failed to write changes: ${msg}${rollbackNote}`,
+      why: "the edits applied cleanly in memory but the filesystem refused a write — usually permissions, a read-only file, or a full disk; already-written files were restored",
+      fix: `check the target with: ls -l "${typeof failedPath === "string" ? failedPath : "<file>"}"  make it writable (chmod u+w) and resend the whole batch`,
+    });
   }
 }
 

@@ -8,10 +8,11 @@
 
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { existsSync, readdirSync, statSync } from "fs";
-import { resolve } from "path";
+import { dirname, resolve } from "path";
 import { spawnSync } from "child_process";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // Types + constants
@@ -36,14 +37,22 @@ const DEFAULT_MAX = 80;
 // Core logic (exported for tests)
 // ---------------------------------------------------------------------------
 
-function listDir(rootAbs: string): Entry[] | { error: string } {
+function listDir(rootAbs: string): Entry[] {
   let names: string[];
-  if (!existsSync(rootAbs)) return { error: `No such path: ${rootAbs}` };
-  try {
-    const st = statSync(rootAbs);
-    if (!st.isDirectory()) return { error: `Not a directory: ${rootAbs}` };
-  } catch (err) {
-    return { error: `Cannot stat ${rootAbs}: ${String(err)}` };
+  if (!existsSync(rootAbs)) {
+    throw new CliError({
+      what: `No such path: ${rootAbs}`,
+      why: "no file or folder is at that path (relative paths resolve from the project root)",
+      fix: `check the spelling, or list the parent with ashlr__ls {"path": "${dirname(rootAbs)}"} and pick the right entry`,
+    });
+  }
+  const st = statSync(rootAbs);
+  if (!st.isDirectory()) {
+    throw new CliError({
+      what: `Not a directory: ${rootAbs}`,
+      why: "ashlr__ls lists the entries of a folder; this path resolves to a file",
+      fix: `read the file with ashlr__read {"path": "${rootAbs}"}, or pass its parent directory`,
+    });
   }
 
   const git = spawnSync("git", ["-C", rootAbs, "rev-parse", "--is-inside-work-tree"], {
@@ -66,15 +75,12 @@ function listDir(rootAbs: string): Entry[] | { error: string } {
     } else {
       // Fallback for an empty index (fresh repo / all files ignored). Exclude
       // ".git" so the fallback can't leak the repo internals the git-aware
-      // path never lists.
-      try { names = readdirSync(rootAbs).filter((n) => n !== ".git"); } catch (err) {
-        return { error: `readdir failed: ${String(err)}` };
-      }
+      // path never lists. A thrown fs error keeps its code + path so the
+      // caller sees the shared permission/missing-path fix text.
+      names = readdirSync(rootAbs).filter((n) => n !== ".git");
     }
   } else {
-    try { names = readdirSync(rootAbs); } catch (err) {
-      return { error: `readdir failed: ${String(err)}` };
-    }
+    names = readdirSync(rootAbs);
   }
 
   const entries: Entry[] = [];
@@ -130,7 +136,6 @@ export async function handleLs(args: LsOptions): Promise<string> {
   const rootAbs = clamp.abs;
 
   const result = listDir(rootAbs);
-  if ("error" in result) return result.error;
 
   const total = result.length;
   const max = bypass ? total : maxEntries;

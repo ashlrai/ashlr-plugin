@@ -15,6 +15,7 @@ import { embed, upsertCorpus } from "./_embedding-model";
 import { populateGenomeEmbeddings } from "./_genome-embed-populator";
 import { BM25_CORPUS_MIN, EMBED_HIT_THRESHOLD, projectHash, readCorpusDocCount, recordEmbedCalibration } from "./_embed-calibration";
 import { sha256Hex } from "./_hash";
+import { CliError } from "../scripts/lib/cli-errors";
 
 /**
  * Estimate total matches by shelling out to `rg -c` (count-only, small
@@ -279,6 +280,29 @@ export async function ashlrGrep(input: { pattern: string; cwd?: string; bypassSu
   // `raw` is what a plain grep would have returned, so savings are counted
   // against that, not against a verbose wire format.
   const raw = res.stdout ?? "";
+  // A spawn failure or a hard rg error (exit ≥2) with empty output must not
+  // fall through to "[no matches]" — that claims the search ran and found
+  // nothing when rg never produced a result. Surface the failure instead.
+  // A timeout keeps the stopped-early path below, which reports partial
+  // results (or an honest timeout note) rather than an error.
+  if (raw === "" && !res.timedOut) {
+    if (res.exitCode === -1) {
+      const spawnDetail = /ENOENT/.test(res.stderr) ? "ENOENT" : res.stderr.trim().split("\n")[0];
+      throw new CliError({
+        what: `ripgrep could not run${spawnDetail ? ` (${spawnDetail})` : ""}`,
+        why: "ashlr__grep shells out to ripgrep for the plain-text search path and the OS refused to start it",
+        fix: "install ripgrep (brew install ripgrep) or fix the existing binary — check with: rg --version   then restart the host",
+      });
+    }
+    if (res.exitCode >= 2) {
+      const detail = (res.stderr ?? "").trim().split("\n")[0];
+      throw new CliError({
+        what: `ripgrep exited ${res.exitCode}${detail ? ` — ${detail}` : ""}`,
+        why: "ripgrep exits 2 or higher on an invalid pattern, an unreadable path, or an internal error — the stderr line above says which",
+        fix: "fix the pattern (ripgrep uses Rust regex syntax — escape metacharacters to match literally) and retry",
+      });
+    }
+  }
   const truncated = truncateRgText(raw, rgStopReason(res));
   const summarized = await summarizeIfLarge(truncated, {
     toolName: "ashlr__grep",
