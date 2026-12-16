@@ -34,6 +34,24 @@ import {
   saveKeypair,
   type StoredKeypair,
 } from "../servers/_genome-crypto-v2";
+import { exitWithError, formatCliError, type CliErrorParts } from "./lib/cli-errors.ts";
+
+const NAME = "ashlr genome-keygen";
+
+function fail(parts: CliErrorParts): void {
+  process.stderr.write(formatCliError(parts, NAME));
+}
+/** Shared with genome-team-init.ts. */
+export const notSignedIn = (what: string): CliErrorParts => ({
+  what,
+  why: "team genome commands need the Pro token that sign-in stores in ~/.ashlr/pro-token",
+  fix: "run /ashlr-upgrade to sign in, then run this again",
+});
+export const accountLookupFailed = (status: number): CliErrorParts => ({
+  what: `could not look up your Ashlr account (HTTP ${status})`,
+  why: status === 401 ? "the stored Pro token has expired or was revoked" : "the Ashlr API is unreachable or returned an error",
+  fix: status === 401 ? "run /ashlr-upgrade to sign in again" : "check your connection and retry in a minute",
+});
 
 const DEFAULT_API = process.env.ASHLR_API_URL ?? "https://api.ashlr.ai";
 const ALG = "x25519-v1";
@@ -95,14 +113,14 @@ export async function run(argv: string[]): Promise<number> {
 
   const token = readProToken();
   if (!token) {
-    err("No Ashlr Pro token found. Run /ashlr-upgrade first.");
+    fail(notSignedIn("you are not signed in to Ashlr on this machine"));
     return 2;
   }
 
   // Resolve user id.
   const me = await api<{ userId: string; email: string }>("GET", `${args.endpoint}/user/me`, token);
   if (me.status !== 200 || !me.body) {
-    err(`Couldn't resolve your Ashlr account (status ${me.status}).`);
+    fail(accountLookupFailed(me.status));
     return 3;
   }
   const userId = me.body.userId;
@@ -164,5 +182,5 @@ export async function run(argv: string[]): Promise<number> {
 if (import.meta.main) {
   run(process.argv.slice(2))
     .then((code) => process.exit(code))
-    .catch((e) => { err(`fatal: ${(e as Error).message}`); process.exit(1); });
+    .catch(exitWithError(NAME, 1));
 }

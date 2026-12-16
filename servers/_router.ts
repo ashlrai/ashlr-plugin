@@ -32,6 +32,7 @@ import { adoptLaunchCwd } from "./_cwd-clamp";
 import { registerLazyTools } from "./_lazy-tools";
 import { readFileSync } from "fs";
 import { join } from "path";
+import { exitWithError } from "../scripts/lib/cli-errors.ts";
 
 registerLazyTools();
 
@@ -72,8 +73,5 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  main().catch((err) => {
-    process.stderr.write(`[ashlr-router] fatal: ${err instanceof Error ? err.stack ?? err.message : String(err)}\n`);
-    process.exit(1);
-  });
+  main().catch(exitWithError("ashlr-router", 1));
 }

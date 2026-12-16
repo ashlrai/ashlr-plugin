@@ -29,6 +29,7 @@ import { randomBytes } from "crypto";
 import { recordNudgeClicked, maybeSyncToCloud as maybeSyncNudgeEvents } from "../servers/_nudge-events.ts";
 import { validateProToken } from "../servers/_pro.ts";
 import { PLAINTEXT_FALLBACK_WARNING, storeProToken } from "../servers/_pro-token-keychain.ts";
+import { exitWithError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -799,8 +800,5 @@ async function main(): Promise<number> {
 }
 
 if (import.meta.main) {
-  main().then((code) => process.exit(code)).catch((err) => {
-    process.stderr.write(`upgrade-flow: fatal — ${err instanceof Error ? err.message : String(err)}\n`);
-    process.exit(1);
-  });
+  main().then((code) => process.exit(code)).catch(exitWithError("ashlr upgrade", 1));
 }

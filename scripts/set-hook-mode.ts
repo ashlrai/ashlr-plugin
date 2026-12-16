@@ -21,6 +21,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
+import { formatCliError } from "./lib/cli-errors.ts";
 
 export type HookMode = "redirect" | "nudge" | "off";
 
@@ -67,11 +68,11 @@ if (import.meta.main) {
   const arg = process.argv[2];
 
   if (!arg || !(VALID_MODES as string[]).includes(arg)) {
-    process.stderr.write(
-      `Error: invalid hook mode "${arg ?? ""}". ` +
-      `Valid values: redirect, nudge, off.\n` +
-      `Usage: bun run scripts/set-hook-mode.ts <redirect|nudge|off>\n`,
-    );
+    process.stderr.write(formatCliError({
+      what: arg ? `invalid hook mode "${arg}"` : "no hook mode given",
+      why: `the mode must be one of: ${VALID_MODES.join(", ")}`,
+      fix: `bun run "${import.meta.path}" redirect`,
+    }, "ashlr set-hook-mode"));
     process.exit(1);
   }
 

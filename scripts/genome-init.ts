@@ -26,6 +26,7 @@ import {
 import { scan, type Baseline } from "./baseline-scan.ts";
 import { ollamaBaseUrl } from "../servers/_base-urls.ts";
 import { Spinner, ProgressBar, c, sym, isColorEnabled } from "./ui.ts";
+import { CliError, exitWithError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Args
@@ -723,20 +724,33 @@ export interface InitResult {
   ollamaModel?: string; // name of the model that produced summaries
 }
 
+// Absolute, so the fix line can be pasted from any folder.
+const INIT_COMMAND = `bun run "${import.meta.path}"`;
+
 export async function runInit(args: CliArgs): Promise<InitResult> {
   if (!args.dir) {
-    throw new Error("--dir <path> is required");
+    throw new CliError({
+      what: "no project folder given",
+      why: "--dir says which project gets the genome, and it has no default",
+      fix: `run /ashlr-genome-init in Claude Code, or ${INIT_COMMAND} --dir "$(pwd)"`,
+    });
   }
   const cwd = resolve(args.dir);
   if (!existsSync(cwd)) {
-    throw new Error(`Directory does not exist: ${cwd}`);
+    throw new CliError({
+      what: `project folder not found: ${cwd}`,
+      why: "--dir must name a folder that exists",
+      fix: `cd into your project, then run ${INIT_COMMAND} --dir "$(pwd)"`,
+    });
   }
 
   if (genomeExists(cwd)) {
     if (!args.force) {
-      throw new Error(
-        `Genome already exists at ${genomeDir(cwd)}. Re-run with --force to overwrite.`,
-      );
+      throw new CliError({
+        what: `a genome already exists at ${genomeDir(cwd)}`,
+        why: "init leaves an existing genome alone, because overwriting it discards what it has learned",
+        fix: `nothing to do if you want to keep it; to start over, run ${INIT_COMMAND} --dir "${cwd}" --force (or /ashlr-genome-init --force)`,
+      });
     }
     // Wipe and recreate.
     await rm(genomeDir(cwd), { recursive: true, force: true });
@@ -974,10 +988,7 @@ async function main(): Promise<void> {
     process.stdout.write(formatResult(result) + "\n");
     process.exit(0);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    const prefix = isColorEnabled() ? `${c.red(sym.cross)} ${c.bold("ashlr genome-init:")}` : "ashlr genome-init:";
-    process.stderr.write(`${prefix} ${msg}\n`);
-    process.exit(1);
+    exitWithError("ashlr genome-init", 1)(e);
   }
 }
 

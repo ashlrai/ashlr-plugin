@@ -9,8 +9,17 @@ export interface CliErrorParts {
   fix: string;
 }
 
-export function formatCliError({ what, why, fix }: CliErrorParts): string {
-  return `ashlr-plugin: ${what}\n` + (why ? `  why: ${why}\n` : "") + `  fix: ${fix}\n`;
+/** Throw this from library code; the entry point's catch renders it with formatError. */
+export class CliError extends Error {
+  constructor(readonly parts: CliErrorParts) {
+    super(parts.what);
+    this.name = "CliError";
+  }
+}
+
+/** `name` is the program the user ran, for example "ashlr genome-init". */
+export function formatCliError({ what, why, fix }: CliErrorParts, name = "ashlr-plugin"): string {
+  return `${name}: ${what}\n` + (why ? `  why: ${why}\n` : "") + `  fix: ${fix}\n`;
 }
 
 export function debugEnabled(argv: readonly string[] = process.argv, env = process.env): boolean {
@@ -47,14 +56,36 @@ function editDistance(a: string, b: string): number {
 }
 
 /** Message for an error nothing else caught. Stack only under --debug. */
-export function formatUnexpected(err: unknown, debug: boolean): string {
+export function formatUnexpected(err: unknown, debug: boolean, name = "ashlr-plugin"): string {
   const msg = err instanceof Error ? err.message : String(err);
   const first = msg.split("\n")[0] ?? msg;
   let out = formatCliError({
     what: `unexpected error: ${first}`,
     why: "this is a bug or a broken install, not something you did wrong",
-    fix: "run `ashlr-plugin doctor`; if it persists, rerun with --debug and include the output in an issue at https://github.com/ashlrai/ashlr-plugin/issues",
-  });
+    fix: "run /ashlr-doctor (or `ashlr-plugin doctor`); if it persists, rerun with ASHLR_DEBUG=1 and include the output in an issue at https://github.com/ashlrai/ashlr-plugin/issues",
+  }, name);
   if (debug && err instanceof Error && err.stack) out += `${err.stack}\n`;
   return out;
+}
+
+/** A CliError renders as written, a refused file write names the file, anything else is unexpected. */
+export function formatError(err: unknown, debug: boolean, name?: string): string {
+  if (err instanceof CliError) return formatCliError(err.parts, name);
+  const { code, path } = (err ?? {}) as { code?: unknown; path?: unknown };
+  if ((code === "EACCES" || code === "EPERM" || code === "EROFS") && typeof path === "string") {
+    return formatCliError({
+      what: `permission denied on ${path}`,
+      why: `the operating system refused the read or write (${code})`,
+      fix: `check who owns it with: ls -ld "${path}"  then make it writable by you (chmod u+rw) and run this again`,
+    }, name);
+  }
+  return formatUnexpected(err, debug, name);
+}
+
+/** Top-level `.catch` for a script entry point: print formatError, then exit. */
+export function exitWithError(name: string, exitCode: number): (err: unknown) => never {
+  return (err) => {
+    process.stderr.write(formatError(err, debugEnabled(), name));
+    process.exit(exitCode);
+  };
 }

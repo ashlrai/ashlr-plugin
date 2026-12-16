@@ -18,6 +18,7 @@ import { homedir } from "os";
 import { dirname, join } from "path";
 import { randomBytes } from "crypto";
 import { fileURLToPath } from "url";
+import { exitWithError } from "./lib/cli-errors.ts";
 
 // ---------- types ----------
 
@@ -258,23 +259,13 @@ async function main(): Promise<number> {
     settingsPath = args[settingsIdx + 1];
   }
 
-  try {
-    const result = await installPermissions({ dryRun, remove, settingsPath });
-    process.stdout.write(formatResult(result) + "\n");
-    return 0;
-  } catch (err) {
-    process.stderr.write(
-      `ashlr install-permissions: I/O error — ${err instanceof Error ? err.message : String(err)}\n`,
-    );
-    return 1;
-  }
+  const result = await installPermissions({ dryRun, remove, settingsPath });
+  process.stdout.write(formatResult(result) + "\n");
+  return 0;
 }
 
 if (import.meta.main) {
   main()
     .then((code) => process.exit(code))
-    .catch((err) => {
-      process.stderr.write(`ashlr install-permissions: ${err instanceof Error ? err.message : String(err)}\n`);
-      process.exit(2);
-    });
+    .catch(exitWithError("ashlr install-permissions", 1));
 }

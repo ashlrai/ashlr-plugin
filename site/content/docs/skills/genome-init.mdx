@@ -45,7 +45,9 @@ With `--minimal`, the `auto-populated:` line reads `(minimal — stubs only)`. W
 If a genome already exists, the script exits 1 with:
 
 ```
-ashlr genome-init: Genome already exists at /work/demo-app/.ashlrcode/genome. Re-run with --force to overwrite.
+ashlr genome-init: a genome already exists at /work/demo-app/.ashlrcode/genome
+  why: init leaves an existing genome alone, because overwriting it discards what it has learned
+  fix: nothing to do if you want to keep it; to start over, run bun run "${CLAUDE_PLUGIN_ROOT}/scripts/genome-init.ts" --dir "/work/demo-app" --force (or /ashlr-genome-init --force)
 ```
 
 ## After init
