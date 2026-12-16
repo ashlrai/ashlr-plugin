@@ -17,9 +17,9 @@
 import { randomUUID } from "crypto";
 import { appendFile, mkdir, readFile, rename, stat, writeFile } from "fs/promises";
 import { existsSync, readFileSync } from "fs";
-import { homedir } from "os";
 import { dirname, join } from "path";
 import { home as homeDir } from "./_home.ts";
+import { resolveProToken } from "./_pro.ts";
 import { sha256Hex } from "./_hash";
 
 // ---------------------------------------------------------------------------
@@ -54,10 +54,6 @@ export function nudgeEventsPath(homeOverride?: string): string {
 
 function sessionStatePath(homeOverride?: string): string {
   return join(home(homeOverride), ".ashlr", "nudge-session-state.json");
-}
-
-function proTokenPath(homeOverride?: string): string {
-  return join(home(homeOverride), ".ashlr", "pro-token");
 }
 
 // ---------------------------------------------------------------------------
@@ -379,16 +375,6 @@ export function readNudgeSummarySync(homeOverride?: string): NudgeSummary {
 let _lastSync = 0;
 const SYNC_INTERVAL_MS = 5 * 60 * 1000;
 
-async function readProToken(): Promise<string | null> {
-  const env = process.env["ASHLR_PRO_TOKEN"];
-  if (env && env.trim()) return env.trim();
-  try {
-    const raw = await readFile(proTokenPath(), "utf-8");
-    const tok = raw.trim();
-    return tok.length > 0 ? tok : null;
-  } catch { return null; }
-}
-
 /**
  * Fire-and-forget upload of recent nudge events to the ashlr backend. Gated
  * on a valid pro-token; throttled to once per 5 minutes. Drops on any error.
@@ -403,7 +389,7 @@ export function maybeSyncToCloud(opts: { now?: number } = {}): void {
 
 async function _doSync(): Promise<void> {
   try {
-    const token = await readProToken();
+    const token = resolveProToken();
     if (!token) return;
     const p = nudgeEventsPath();
     if (!existsSync(p)) return;

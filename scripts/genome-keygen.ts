@@ -23,10 +23,6 @@
  *   --dry-run        print what would happen; no network, no file writes
  */
 
-import { existsSync, readFileSync } from "fs";
-import { homedir } from "os";
-import { join } from "path";
-
 import {
   generateKeyPair,
   loadKeypair,
@@ -35,7 +31,7 @@ import {
   type StoredKeypair,
 } from "../servers/_genome-crypto-v2";
 import { exitWithError, formatCliError, type CliErrorParts } from "./lib/cli-errors.ts";
-import { home as homeDir } from "../servers/_home.ts";
+import { readProTokenFile } from "../servers/_pro.ts";
 
 const NAME = "ashlr genome-keygen";
 
@@ -56,17 +52,6 @@ export const accountLookupFailed = (status: number): CliErrorParts => ({
 
 const DEFAULT_API = process.env.ASHLR_API_URL ?? "https://api.ashlr.ai";
 const ALG = "x25519-v1";
-
-function proTokenPath(): string {
-  return join(homeDir(), ".ashlr", "pro-token");
-}
-
-function readProToken(): string | null {
-  const path = proTokenPath();
-  if (!existsSync(path)) return null;
-  const t = readFileSync(path, "utf-8").trim();
-  return t || null;
-}
 
 interface Args {
   force: boolean;
@@ -112,7 +97,7 @@ export async function run(argv: string[]): Promise<number> {
     return 0;
   }
 
-  const token = readProToken();
+  const token = readProTokenFile();
   if (!token) {
     fail(notSignedIn("you are not signed in to Ashlr on this machine"));
     return 2;

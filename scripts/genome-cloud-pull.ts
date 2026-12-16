@@ -20,6 +20,7 @@ import { spawnSync } from "child_process";
 import { createDecipheriv } from "crypto";
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
 import { sha256Hex } from "../servers/_hash";
+import { readProTokenFile } from "../servers/_pro.ts";
 
 const API_URL = process.env["ASHLR_API_URL"] ?? "https://api.ashlr.ai";
 const ASHLR_DIR = join(homedir(), ".ashlr");
@@ -207,14 +208,8 @@ export async function runCloudPull(opts?: {
     // Allow tests (and future CLI callers) to override the endpoint.
     const apiUrl = opts?.apiUrl ?? API_URL;
 
-    // Read pro-token
-    let token: string;
-    try {
-      const tokenPath = join(home, ".ashlr", "pro-token");
-      token = readFileSync(tokenPath, "utf-8").trim();
-    } catch {
-      return; // no token file → silent exit
-    }
+    // Read pro-token; missing, empty or unreadable → silent exit.
+    const token = readProTokenFile(home);
     if (!token) return;
 
     // Get git remote

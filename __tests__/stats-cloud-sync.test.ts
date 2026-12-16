@@ -28,9 +28,9 @@ import {
   pushStatsToCloud,
   maybeCloudSync,
   readCursor,
-  resolveProToken,
   machineId,
 } from "../scripts/stats-cloud-sync.ts";
+import { resolveProToken } from "../servers/_pro.ts";
 
 import {
   pullAggregateStats,
@@ -175,24 +175,24 @@ describe("resolveProToken", () => {
   });
 
   it("returns null when neither env nor file is set", () => {
-    expect(resolveProToken()).toBeNull();
+    expect(resolveProToken(userHome())).toBeNull();
   });
 
   it("returns env var when set", () => {
     process.env["ASHLR_PRO_TOKEN"] = "tok-from-env-0000000000000000";
-    expect(resolveProToken()).toBe("tok-from-env-0000000000000000");
+    expect(resolveProToken(userHome())).toBe("tok-from-env-0000000000000000");
     delete process.env["ASHLR_PRO_TOKEN"];
   });
 
   it("returns file token when no env var", () => {
     writeProToken("tok-from-file-0000000000000000");
-    expect(resolveProToken()).toBe("tok-from-file-0000000000000000");
+    expect(resolveProToken(userHome())).toBe("tok-from-file-0000000000000000");
   });
 
   it("prefers env var over file", () => {
     writeProToken("tok-from-file-0000000000000000");
     process.env["ASHLR_PRO_TOKEN"] = "tok-from-env-0000000000000000";
-    expect(resolveProToken()).toBe("tok-from-env-0000000000000000");
+    expect(resolveProToken(userHome())).toBe("tok-from-env-0000000000000000");
     delete process.env["ASHLR_PRO_TOKEN"];
   });
 });

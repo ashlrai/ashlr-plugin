@@ -25,7 +25,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 
 import { userHome } from "./lib/user-home.ts";
-import { resolveProToken } from "./stats-cloud-sync.ts";
+import { resolveProToken } from "../servers/_pro.ts";
 
 // ---------------------------------------------------------------------------
 // Paths + types
@@ -115,7 +115,7 @@ export async function pullAggregateStats(opts: {
   /** Override cache TTL check — used in tests to force a re-fetch. */
   ignoreCache?: boolean;
 }): Promise<PullResult> {
-  const token = opts.proToken ?? resolveProToken();
+  const token = opts.proToken ?? resolveProToken(userHome());
   if (!token) return { skipped: true, reason: "no-pro-token" };
 
   const apiUrl = opts.apiUrl ?? process.env["ASHLR_API_URL"] ?? "https://api.ashlr.ai";
@@ -171,7 +171,7 @@ export async function pullAggregateStats(opts: {
  * Used by the dashboard to render the cross-machine line without blocking.
  */
 export function readAggregateCache(): AggregateData | null {
-  if (!resolveProToken()) return null;
+  if (!resolveProToken(userHome())) return null;
   const cache = readCache();
   return cache?.data ?? null;
 }
@@ -185,7 +185,7 @@ export function readAggregateCache(): AggregateData | null {
  * Never throws, never blocks.
  */
 export function maybeCloudPull(): void {
-  const token = resolveProToken();
+  const token = resolveProToken(userHome());
   if (!token) return;
 
   // Serve from cache when still fresh.

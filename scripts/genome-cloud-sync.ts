@@ -41,6 +41,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSy
 import { homedir } from "os";
 import { dirname, join } from "path";
 import { sha256Hex } from "../servers/_hash";
+import { cachedTier, readProTokenFile, type Tier } from "../servers/_pro.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -74,7 +75,7 @@ export const ISSUE_RETENTION_LIMIT = 100;
 // Types
 // ---------------------------------------------------------------------------
 
-export type Tier = "free" | "pro" | "team";
+export type { Tier };
 
 export type DeltaKind = "commit" | "pr_merged" | "issue_closed";
 
@@ -162,16 +163,8 @@ export function writeCursor(cwd: string, c: CloudCursorFile): void {
 }
 
 // ---------------------------------------------------------------------------
-// Pro token + genome-id discovery
+// Genome-id discovery
 // ---------------------------------------------------------------------------
-
-function readProToken(home: string): string {
-  try {
-    return readFileSync(join(home, ".ashlr", "pro-token"), "utf-8").trim();
-  } catch {
-    return "";
-  }
-}
 
 /**
  * Discover the cloud genome id for the current repo. Reads the marker file
@@ -450,7 +443,7 @@ export async function syncCloudDeltas(opts: SyncOpts): Promise<SyncResult> {
     return { skipped: true, reason: "no-local-genome" };
   }
 
-  const proToken = opts.proToken ?? readProToken(home);
+  const proToken = opts.proToken ?? readProTokenFile(home);
   if (!proToken) return { skipped: true, reason: "no-pro-token" };
 
   const genomeId = opts.genomeId ?? findGenomeIdForCwd(home, cwd);
@@ -559,33 +552,9 @@ function parseCliArgs(argv: string[]): { dryRun: boolean; limit?: number } {
   return { dryRun, limit };
 }
 
-async function detectTier(): Promise<Tier> {
-  // Mirror scripts/check-tier.ts but inline so this script has zero relative
-  // imports (it can run from anywhere and be vendored into the hook tree).
-  try {
-    const cachePath = join(homedir(), ".ashlr", "pro-token-cache.json");
-    if (!existsSync(cachePath)) return "free";
-    const c = JSON.parse(readFileSync(cachePath, "utf-8")) as {
-      valid?: boolean;
-      validatedAt?: string;
-      plan?: string;
-    };
-    if (c.valid !== true || !c.validatedAt) return "free";
-    const age = Date.now() - new Date(c.validatedAt).getTime();
-    // NaN (unparseable validatedAt) fails the comparison and would report the
-    // cached plan forever — treat it as stale, like check-tier.ts does.
-    if (!Number.isFinite(age) || age >= 7 * 24 * 60 * 60 * 1000) return "free";
-    if (c.plan === "team") return "team";
-    if (c.plan === "pro") return "pro";
-    return "free";
-  } catch {
-    return "free";
-  }
-}
-
 if (import.meta.main) {
   const args = parseCliArgs(process.argv.slice(2));
-  const tier = await detectTier();
+  const tier = cachedTier(homedir());
   const result = await syncCloudDeltas({
     tier,
     dryRun: args.dryRun,

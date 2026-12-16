@@ -55,12 +55,12 @@ import {
 import { loadKeypair, unwrapDek } from "../servers/_genome-crypto-v2";
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
 import { home } from "../servers/_home.ts";
+import { proTokenPath } from "../servers/_pro.ts";
 import { exitWithError } from "./lib/cli-errors.ts";
 
 const DEFAULT_API = process.env.ASHLR_API_URL ?? "https://api.ashlr.ai";
 
 function ashlrDir(): string { return join(home(), ".ashlr"); }
-function proTokenPath(): string { return join(ashlrDir(), "pro-token"); }
 function clientIdPath(): string { return join(ashlrDir(), "client-id"); }
 function vclockPath(genomeId: string): string {
   return join(ashlrDir(), "genome-vclock", `${genomeId}.json`);

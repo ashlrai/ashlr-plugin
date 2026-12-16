@@ -17,11 +17,10 @@
 
 import { existsSync } from "fs";
 import { readFile, stat } from "fs/promises";
-import { join } from "path";
 import type { LlmProvider, LlmSummarizeResult } from "./types.ts";
 import { safeKeyedFetch } from "../_gateway-target.ts";
 import { redactedBody } from "../_redact-keys.ts";
-import { home } from "../_home.ts";
+import { proTokenPath, readProTokenFile } from "../_pro.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -53,23 +52,8 @@ export class CloudRateLimitError extends Error {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function proTokenPath(): string {
-  return join(home(), ".ashlr", "pro-token");
-}
-
 function apiBase(): string {
   return (process.env.ASHLR_API_URL ?? "https://api.ashlr.ai").replace(/\/$/, "");
-}
-
-async function readProToken(): Promise<string | null> {
-  const path = proTokenPath();
-  if (!existsSync(path)) return null;
-  try {
-    const token = (await readFile(path, "utf-8")).trim();
-    return token.length > 0 ? token : null;
-  } catch {
-    return null;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -118,7 +102,7 @@ export const cloudProvider: LlmProvider = {
     prompt: string,
     opts?: { maxTokens?: number },
   ): Promise<LlmSummarizeResult> {
-    const token = await readProToken();
+    const token = readProTokenFile();
     if (!token) throw new Error("cloud provider: no pro-token found");
 
     const url = `${apiBase()}/llm/summarize`;

@@ -27,7 +27,7 @@ import { spawn } from "child_process";
 import * as readline from "readline";
 import { randomBytes } from "crypto";
 import { recordNudgeClicked, maybeSyncToCloud as maybeSyncNudgeEvents } from "../servers/_nudge-events.ts";
-import { validateProToken } from "../servers/_pro.ts";
+import { proTokenPath, validateProToken } from "../servers/_pro.ts";
 import { PLAINTEXT_FALLBACK_WARNING, storeProToken } from "../servers/_pro-token-keychain.ts";
 import { exitWithError } from "./lib/cli-errors.ts";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -39,7 +39,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 const API_URL = process.env["ASHLR_API_URL"] ?? "https://api.ashlr.ai";
 const SITE_URL = process.env["ASHLR_SITE_URL"] ?? "https://plugin.ashlr.ai";
 const ASHLR_DIR = join(homedir(), ".ashlr");
-const TOKEN_FILE = join(ASHLR_DIR, "pro-token");
+const TOKEN_FILE = proTokenPath(homedir());
 const ENV_FILE = join(ASHLR_DIR, "env");
 const NO_BROWSER = process.env["ASHLR_NO_BROWSER"] === "1";
 

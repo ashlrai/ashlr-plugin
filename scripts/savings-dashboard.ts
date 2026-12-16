@@ -31,6 +31,7 @@ import { costFor as _costFor, pricing as _pricing, pricingModel as _pricingModel
 import { readStreaks } from "../servers/_streaks.ts";
 import { readAggregateCache } from "./stats-cloud-pull.ts";
 import { home as homeDir } from "../servers/_home.ts";
+import { proTokenPath } from "../servers/_pro.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -945,7 +946,7 @@ function renderHookPerformance(statsHome?: string): string[] {
 function renderNudge(home?: string): string[] {
   try {
     const h = home ?? homeDir();
-    const proUser = existsSync(join(h, ".ashlr", "pro-token"));
+    const proUser = existsSync(proTokenPath(h));
     const summary = readNudgeSummarySync(h);
     const block = renderNudgeSection(summary, proUser);
     if (!block) return [];

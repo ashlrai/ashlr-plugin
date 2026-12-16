@@ -22,7 +22,6 @@ import {
   buildWeeklyDigest,
   computeWeekTokens,
   getDigestForResume,
-  isProUser,
   readDigestResumeState,
   renderProTeaser,
   renderStreakSection,
@@ -55,21 +54,6 @@ async function writeStats(data: object): Promise<void> {
 async function writeProToken(): Promise<void> {
   await writeFile(join(home, ".ashlr", "pro-token"), "tok_test_fake");
 }
-
-// ---------------------------------------------------------------------------
-// isProUser
-// ---------------------------------------------------------------------------
-
-describe("isProUser", () => {
-  test("no pro-token file → false", () => {
-    expect(isProUser(home)).toBe(false);
-  });
-
-  test("pro-token file present → true", async () => {
-    await writeProToken();
-    expect(isProUser(home)).toBe(true);
-  });
-});
 
 // ---------------------------------------------------------------------------
 // shouldShowDigestInResume / state IO

@@ -25,13 +25,14 @@
  */
 
 import { createHash } from "crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { hostname } from "os";
 import { join } from "path";
 
 import { userHome } from "./lib/user-home.ts";
 
 import { readStats } from "../servers/_stats.ts";
+import { resolveProToken } from "../servers/_pro.ts";
 
 // ---------------------------------------------------------------------------
 // Paths
@@ -43,10 +44,6 @@ function ashlrDir(): string {
 
 export function cursorPath(): string {
   return join(ashlrDir(), "stats-sync-cursor.json");
-}
-
-export function proTokenPath(): string {
-  return join(ashlrDir(), "pro-token");
 }
 
 /**
@@ -64,24 +61,6 @@ export function readLeaderboardOptIn(): boolean | undefined {
     return undefined;
   } catch {
     return undefined;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Pro-token resolution
-// Priority: ASHLR_PRO_TOKEN env var → ~/.ashlr/pro-token file
-// ---------------------------------------------------------------------------
-
-export function resolveProToken(): string | null {
-  const env = process.env["ASHLR_PRO_TOKEN"];
-  if (env && env.trim().length > 0) return env.trim();
-  try {
-    const p = proTokenPath();
-    if (!existsSync(p)) return null;
-    const tok = readFileSync(p, "utf-8").trim();
-    return tok.length > 0 ? tok : null;
-  } catch {
-    return null;
   }
 }
 
@@ -146,7 +125,7 @@ export async function pushStatsToCloud(opts: {
   apiUrl?: string;
   proToken?: string;
 }): Promise<SyncResult> {
-  const token = opts.proToken ?? resolveProToken();
+  const token = opts.proToken ?? resolveProToken(userHome());
   if (!token) return { skipped: true, reason: "no-pro-token" };
   if (process.env["ASHLR_STATS_UPLOAD"] === "0") {
     return { skipped: true, reason: "kill-switch" };
@@ -235,7 +214,7 @@ export async function pushStatsToCloud(opts: {
  * cursor syncedAt). For use at SessionEnd to flush the final stats.
  */
 export function maybeCloudSync(): void {
-  const token = resolveProToken();
+  const token = resolveProToken(userHome());
   if (!token) return;
   if (process.env["ASHLR_STATS_UPLOAD"] === "0") return;
 

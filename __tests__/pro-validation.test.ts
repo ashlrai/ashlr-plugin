@@ -1,7 +1,8 @@
 /**
  * __tests__/pro-validation.test.ts
  *
- * Hermetic tests for servers/_pro.ts — validateProToken().
+ * Hermetic tests for servers/_pro.ts: validateProToken() and the shared
+ * pro-token file helpers (path, read, env-first resolve, presence check).
  * All FS and network calls are injected via opts; no real files are touched.
  */
 
@@ -11,7 +12,17 @@ import { join } from "path";
 import { tmpdir } from "os";
 import { randomBytes } from "crypto";
 
-import { validateProToken, isProSync, isProAssumeEnabled, proTokenPath, proTokenCachePath } from "../servers/_pro";
+import {
+  validateProToken,
+  isProSync,
+  isProAssumeEnabled,
+  proTokenPath,
+  proTokenCachePath,
+  readProTokenFile,
+  resolveProToken,
+  hasProTokenFile,
+  cachedTier,
+} from "../servers/_pro";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -387,3 +398,122 @@ describe("ASHLR_PRO_ASSUME override", () => {
   });
 });
 
+
+// ---------------------------------------------------------------------------
+// Shared pro-token file helpers
+// ---------------------------------------------------------------------------
+
+describe("pro-token file helpers", () => {
+  let home: string;
+  let savedEnv: string | undefined;
+
+  beforeEach(async () => {
+    home = makeHome();
+    await setupHome(home);
+    savedEnv = process.env.ASHLR_PRO_TOKEN;
+    delete process.env.ASHLR_PRO_TOKEN;
+  });
+
+  afterEach(async () => {
+    if (savedEnv === undefined) delete process.env.ASHLR_PRO_TOKEN;
+    else process.env.ASHLR_PRO_TOKEN = savedEnv;
+    await rm(home, { recursive: true, force: true });
+  });
+
+  it("proTokenPath is <home>/.ashlr/pro-token", () => {
+    expect(proTokenPath(home)).toBe(join(home, ".ashlr", "pro-token"));
+  });
+
+  it("missing file: read → null, resolve → null, present → false", () => {
+    expect(readProTokenFile(home)).toBeNull();
+    expect(resolveProToken(home)).toBeNull();
+    expect(hasProTokenFile(home)).toBe(false);
+  });
+
+  it("whitespace-only file reads as null but still counts as present (non-empty file)", async () => {
+    await writeToken(home, "  \n");
+    expect(readProTokenFile(home)).toBeNull();
+    expect(hasProTokenFile(home)).toBe(true);
+  });
+
+  it("empty file reads as null and is not present", async () => {
+    await writeToken(home, "");
+    expect(readProTokenFile(home)).toBeNull();
+    expect(hasProTokenFile(home)).toBe(false);
+  });
+
+  it("reads and trims the token file", async () => {
+    await writeToken(home, "  tok-file-0000\n");
+    expect(readProTokenFile(home)).toBe("tok-file-0000");
+    expect(resolveProToken(home)).toBe("tok-file-0000");
+    expect(hasProTokenFile(home)).toBe(true);
+  });
+
+  it("a directory at the token path is not a token", async () => {
+    await mkdir(proTokenPath(home));
+    expect(readProTokenFile(home)).toBeNull();
+    expect(hasProTokenFile(home)).toBe(false);
+  });
+
+  it("ASHLR_PRO_TOKEN wins over the file; blank env falls through", async () => {
+    await writeToken(home, "tok-file-0000");
+    process.env.ASHLR_PRO_TOKEN = "  tok-env-0000 ";
+    expect(resolveProToken(home)).toBe("tok-env-0000");
+    process.env.ASHLR_PRO_TOKEN = "   ";
+    expect(resolveProToken(home)).toBe("tok-file-0000");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// cachedTier (shared by check-tier, genome-cloud-sync, session-start)
+// ---------------------------------------------------------------------------
+
+describe("cachedTier", () => {
+  let home: string;
+  const NOW = Date.parse("2026-12-16T00:00:00Z");
+  const DAY = 24 * 60 * 60 * 1000;
+
+  beforeEach(async () => {
+    home = makeHome();
+    await setupHome(home);
+  });
+
+  afterEach(async () => {
+    await rm(home, { recursive: true, force: true });
+  });
+
+  async function cache(body: unknown): Promise<void> {
+    await writeFile(proTokenCachePath(home), typeof body === "string" ? body : JSON.stringify(body));
+  }
+
+  it("missing or malformed cache → free", async () => {
+    expect(cachedTier(home, NOW)).toBe("free");
+    await cache("{not json");
+    expect(cachedTier(home, NOW)).toBe("free");
+    await cache("null");
+    expect(cachedTier(home, NOW)).toBe("free");
+  });
+
+  it("valid fresh cache reports pro / team; unknown plan → free", async () => {
+    const validatedAt = new Date(NOW - DAY).toISOString();
+    await cache({ valid: true, plan: "pro", validatedAt });
+    expect(cachedTier(home, NOW)).toBe("pro");
+    await cache({ valid: true, plan: "team", validatedAt });
+    expect(cachedTier(home, NOW)).toBe("team");
+    await cache({ valid: true, plan: "enterprise", validatedAt });
+    expect(cachedTier(home, NOW)).toBe("free");
+  });
+
+  it("invalid, missing validatedAt, unparseable validatedAt, or past 7-day grace → free", async () => {
+    await cache({ valid: false, plan: "pro", validatedAt: new Date(NOW).toISOString() });
+    expect(cachedTier(home, NOW)).toBe("free");
+    await cache({ valid: true, plan: "pro" });
+    expect(cachedTier(home, NOW)).toBe("free");
+    await cache({ valid: true, plan: "pro", validatedAt: "not-a-date" });
+    expect(cachedTier(home, NOW)).toBe("free");
+    await cache({ valid: true, plan: "pro", validatedAt: new Date(NOW - 7 * DAY).toISOString() });
+    expect(cachedTier(home, NOW)).toBe("free");
+    await cache({ valid: true, plan: "pro", validatedAt: new Date(NOW - 7 * DAY + 1).toISOString() });
+    expect(cachedTier(home, NOW)).toBe("pro");
+  });
+});
