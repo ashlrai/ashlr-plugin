@@ -39,8 +39,6 @@ import {
 import { candidateSessionIds, currentSessionId } from "./_stats-session";
 import { home } from "./_home.ts";
 
-export { candidateSessionIds, currentSessionId } from "./_stats-session";
-
 /**
  * Path to ~/.ashlr/stats.db. Tests can override via ASHLR_STATS_DB_PATH
  * without touching the module — the env var is re-read on every open so
