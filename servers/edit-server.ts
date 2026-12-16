@@ -17,6 +17,7 @@ import { invalidateCached } from "./_read-cache";
 import { appendEdit } from "./_edit-log";
 import { levenshtein as _levenshtein, fuzzyTopLines, findFuzzyMatch } from "./_edit-match";
 import { validateEdit } from "./_edit-validate";
+import { ToolError } from "./_tool-errors";
 
 // Re-export levenshtein so tests / other modules that may import it from here
 // continue to work (backwards-compat shim).
@@ -65,9 +66,33 @@ function summarizeEdit(
   ].join("\n");
 }
 
+const EXACT_TEXT_FIX =
+  'copy the exact text (whitespace included) from ashlr__read { "path": "<file>", "bypassSummary": true } and retry';
+
+function syntaxRefusal(detail: string): Error {
+  return new ToolError({
+    what: `refused: edit introduces a syntax error (${detail})`,
+    why: "ASHLR_EDIT_VALIDATE=block stops edits that leave the file unparseable; nothing was written",
+    fix: "correct the replacement so the file parses and retry, or set ASHLR_EDIT_VALIDATE=warn to write it anyway",
+  });
+}
+
 export async function ashlrEdit(input: EditArgs): Promise<EditResult> {
   const { path: relPath, search, replace, strict = true } = input;
-  if (!search) throw new Error("ashlr__edit: 'search' must not be empty");
+  if (!search) {
+    throw new ToolError({
+      what: "'search' must not be empty",
+      why: "an edit needs existing text to replace",
+      fix: "pass the exact text to replace in 'search'; to create or overwrite a whole file use ashlr__write",
+    });
+  }
+  if (typeof relPath !== "string" || relPath === "") {
+    throw new ToolError({
+      what: "'path' is required",
+      why: "the call named no file to edit",
+      fix: 'pass the file path, for example ashlr__edit { "path": "src/app.ts", "search": "...", "replace": "..." }',
+    });
+  }
 
   const clamp = clampToCwd(relPath, "ashlr__edit");
   if (!clamp.ok) throw new Error(clamp.message);
@@ -107,10 +132,7 @@ export async function ashlrEdit(input: EditArgs): Promise<EditResult> {
           validation.introducedError &&
           process.env.ASHLR_EDIT_VALIDATE === "block"
         ) {
-          throw new Error(
-            `ashlr__edit: refused — edit introduces a syntax error (${validation.detail}); ` +
-              `set ASHLR_EDIT_VALIDATE=warn to override`,
-          );
+          throw syntaxRefusal(validation.detail);
         }
 
         await writeFile(abs, updated, "utf-8");
@@ -145,9 +167,17 @@ export async function ashlrEdit(input: EditArgs): Promise<EditResult> {
         ? "\nClosest lines in file:\n" +
           candidates.map(c => `  ${c.lineNo}:  ${c.text.slice(0, 120)}  (sim=${c.sim.toFixed(2)})`).join("\n")
         : "";
-      throw new Error(`ashlr__edit: no match for search string in ${relPath} (strict mode).${hint}`);
+      throw new ToolError({
+        what: `no match for search string in ${relPath} (strict mode).${hint}`,
+        why: "'search' must equal the file text exactly; nothing was written",
+        fix: EXACT_TEXT_FIX,
+      });
     }
-    throw new Error(`ashlr__edit: search string not found in ${relPath}`);
+    throw new ToolError({
+      what: `search string not found in ${relPath}`,
+      why: "'search' must equal the file text exactly; nothing was written",
+      fix: EXACT_TEXT_FIX,
+    });
   }
 
   // Strict uniqueness must count overlapping occurrences too: "}\n}" occurs
@@ -159,9 +189,11 @@ export async function ashlrEdit(input: EditArgs): Promise<EditResult> {
   }
 
   if (strict && count > 1) {
-    throw new Error(
-      `ashlr__edit: search string matched ${count} times in ${relPath}; pass strict:false to replace all, or widen the context to a unique span.`,
-    );
+    throw new ToolError({
+      what: `search string matched ${count} times in ${relPath}`,
+      why: "strict mode replaces exactly one match; nothing was written",
+      fix: "widen 'search' with surrounding lines until it is unique, or pass strict:false to replace all",
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -185,10 +217,7 @@ export async function ashlrEdit(input: EditArgs): Promise<EditResult> {
     validation.introducedError &&
     process.env.ASHLR_EDIT_VALIDATE === "block"
   ) {
-    throw new Error(
-      `ashlr__edit: refused — edit introduces a syntax error (${validation.detail}); ` +
-        `set ASHLR_EDIT_VALIDATE=warn to override`,
-    );
+    throw syntaxRefusal(validation.detail);
   }
 
   await writeFile(abs, updated, "utf-8");

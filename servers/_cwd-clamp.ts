@@ -358,7 +358,10 @@ export function clampToCwd(
   const absInput = rootAbs;
   return {
     ok: false,
-    message: `${toolName}: refused path outside working directory: ${absInput}${jailDiag}\n(cwd is ${primary}${extra})`,
+    message:
+      `${toolName}: refused path outside working directory: ${absInput}${jailDiag}\n(cwd is ${primary}${extra})\n` +
+      `  why: ashlr tools only touch the project the host opened, so injected content cannot read the rest of the disk\n` +
+      `  fix: pass a path inside that directory, or allow another root before starting the host: export ASHLR_ALLOW_PROJECT_PATHS=<dir>`,
   };
 }
 

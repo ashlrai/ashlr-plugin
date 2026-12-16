@@ -26,6 +26,7 @@ import {
 import type { ContextDb } from "./_embedding-cache";
 import { detectMcpHost, type McpHost } from "./_mcp-host";
 import { isPathRefusal } from "./_cwd-clamp";
+import { crashedToolError, expectedToolError, isToolErrorText, unknownToolError } from "./_tool-errors";
 
 const require = createRequire(import.meta.url);
 
@@ -211,9 +212,15 @@ export function getEmbeddingCache(): ContextDb {
 export function toErrorResult(prefix: string, err: unknown): ToolResult {
   const message = err instanceof Error ? err.message : String(err);
   return {
-    content: [{ type: "text", text: `${prefix}: ${message}` }],
+    content: [{ type: "text", text: expectedToolError(prefix, err) ?? `${prefix}: ${message}` }],
     isError: true,
   };
+}
+
+/** The first path-like argument of a call, to name the target of a bare errno. */
+function pathArg(args: unknown): unknown {
+  const a = (args ?? {}) as Record<string, unknown>;
+  return a.path ?? a.filePath ?? a.cwd;
 }
 
 /**
@@ -245,7 +252,7 @@ export async function runStandalone(
     const tool = getTool(req.params.name);
     if (!tool) {
       return {
-        content: [{ type: "text" as const, text: `Unknown tool: ${req.params.name}` }],
+        content: [{ type: "text" as const, text: unknownToolError(req.params.name) }],
         isError: true,
       };
     }
@@ -283,13 +290,23 @@ export async function runStandalone(
         });
       }
 
-      // Path refusals come back from many handlers as plain text; flag them so
-      // hosts and agents see a failed call, not a successful read of a message.
+      // Path refusals and other errors come back from many handlers as plain
+      // text; flag them so hosts and agents see a failed call, not a
+      // successful read of a message.
       const first = (result as { content?: Array<{ text?: unknown }> })?.content?.[0];
-      if (first && isPathRefusal(first.text)) (result as { isError?: boolean }).isError = true;
+      if (first && (isPathRefusal(first.text) || isToolErrorText(first.text))) {
+        (result as { isError?: boolean }).isError = true;
+      }
 
       return result as { content: unknown[] };
     } catch (err) {
+      // A bad call (missing file, no match, wrong argument) is not a crash:
+      // answer with what happened, why and the fix, and write no crash dump.
+      const expected = expectedToolError(tool.name, err, pathArg(req.params.arguments));
+      if (expected !== null) {
+        await deps.logEvent("tool_error", { tool: tool.name, reason: expected.split("\n")[0] }).catch(() => undefined);
+        return { content: [{ type: "text" as const, text: expected }], isError: true };
+      }
       // Per-handler crash isolation: one handler's throw must not take the
       // whole router down. Emit a tool_crashed event for observability, write
       // a redacted on-disk crash dump for post-mortem, then return a
@@ -307,7 +324,7 @@ export async function runStandalone(
         error: err,
       });
       return {
-        content: [{ type: "text" as const, text: `[ashlr:${tool.name}] handler crashed: ${msg}` }],
+        content: [{ type: "text" as const, text: crashedToolError(tool.name, err) }],
         isError: true,
       };
     }

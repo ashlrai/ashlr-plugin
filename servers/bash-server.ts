@@ -60,6 +60,7 @@ import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_s
 import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
 import { clampToCwd } from "./_cwd-clamp";
+import { ToolError } from "./_tool-errors";
 import { pidAlive } from "./_pid-alive";
 
 // Bash always records under the "ashlr__bash" tool bucket.
@@ -329,10 +330,28 @@ export interface BashArgs {
   bypassSummary?: boolean;
 }
 
+function commandRequired(tool: string): Error {
+  return new ToolError({
+    what: "'command' is required",
+    why: "the call named no shell command to run",
+    fix: `pass one, for example ${tool} { "command": "git status" }`,
+  });
+}
+
+/** A missing cwd makes spawn fail with ENOENT naming the shell, which reads as "no shell installed". */
+function requireCwd(cwd: string): void {
+  if (existsSync(cwd)) return;
+  throw new ToolError({
+    what: `cwd does not exist: ${cwd}`,
+    why: "the shell cannot start in a directory that is not there",
+    fix: "omit cwd to run from the project root, or pass an existing directory (list with ashlr__ls)",
+  });
+}
+
 export async function ashlrBash(args: BashArgs): Promise<string> {
   const command = args.command;
   if (typeof command !== "string" || command.length === 0) {
-    return "ashlr__bash error: 'command' is required";
+    throw commandRequired("ashlr__bash");
   }
   // Clamp the shell's working directory to process.cwd() so a prompt-injected
   // caller can't pivot the shell to /, $HOME, or any ancestor — which would
@@ -341,6 +360,7 @@ export async function ashlrBash(args: BashArgs): Promise<string> {
   const clamp = clampToCwd(args.cwd, "ashlr__bash");
   if (clamp.ok === false) return clamp.message;
   const cwd = clamp.abs;
+  requireCwd(cwd);
   const timeoutCheck = validateNumber(args.timeout_ms, "timeout_ms", MIN_TIMEOUT_MS, MAX_TIMEOUT_MS);
   if (timeoutCheck.ok === false) return `ashlr__bash error: ${timeoutCheck.message}`;
   const timeoutMs = Number.isNaN(timeoutCheck.value) ? 60_000 : timeoutCheck.value;
@@ -723,11 +743,12 @@ export interface StartArgs {
 export async function ashlrBashStart(args: StartArgs): Promise<string> {
   const command = args.command;
   if (typeof command !== "string" || command.length === 0) {
-    return "ashlr__bash_start error: 'command' is required";
+    throw commandRequired("ashlr__bash_start");
   }
   const clamp = clampToCwd(args.cwd, "ashlr__bash_start");
   if (clamp.ok === false) return clamp.message;
   const cwd = clamp.abs;
+  requireCwd(cwd);
   const timeoutCheck = validateNumber(args.timeout_ms, "timeout_ms", MIN_TIMEOUT_MS, MAX_TIMEOUT_MS);
   if (timeoutCheck.ok === false) return `ashlr__bash_start error: ${timeoutCheck.message}`;
   const timeoutMs = Number.isNaN(timeoutCheck.value) ? DEFAULT_START_TIMEOUT_MS : timeoutCheck.value;

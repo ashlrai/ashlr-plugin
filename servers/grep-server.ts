@@ -25,6 +25,7 @@ import { getCalibrationMultiplier } from "../scripts/read-calibration";
 import { recordSaving } from "./_stats";
 import { logGenomeCompressionRatioEvent } from "./_telemetry";
 import { clampToCwd, primaryProjectRoot } from "./_cwd-clamp";
+import { toolErrorText } from "./_tool-errors";
 import { resolveRg, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
 import { budgetScale, tunedDetail } from "./_tuner";
 import { extname } from "path";
@@ -501,14 +502,33 @@ export async function ashlrGrep(input: {
   if (raw === "") {
     const spawnErr = (res.error as { code?: unknown } | undefined)?.code;
     if (spawnErr === "ENOENT") {
-      return "ashlr__grep: ripgrep (rg) is not installed or not on PATH — install ripgrep or use the host's built-in search.";
+      return toolErrorText("ashlr__grep", {
+        what: "ripgrep (rg) is not installed or not on PATH",
+        why: "ashlr__grep runs ripgrep for every search that the genome cannot answer",
+        fix: "install it (macOS: brew install ripgrep · Debian/Ubuntu: sudo apt install ripgrep · Windows: winget install BurntSushi.ripgrep.MSVC), restart the host, or use the host's built-in search for this call",
+      });
     }
     if (spawnErr && spawnErr !== "ETIMEDOUT") {
-      return `ashlr__grep: ripgrep could not run (${spawnErr})`;
+      return toolErrorText("ashlr__grep", {
+        what: `ripgrep could not run (${spawnErr})`,
+        why: `the operating system refused to start ${rgBin}`,
+        fix: "check the binary with: rg --version  then run /ashlr-doctor; use the host's built-in search for this call",
+      });
     }
     if (typeof res.status === "number" && res.status >= 2) {
-      const detail = (res.stderr ?? "").trim().split("\n")[0];
-      return `ashlr__grep: ripgrep exited ${res.status}${detail ? ` — ${detail}` : ""}`;
+      // rg prints a regex parse error over several lines; one line drops the reason.
+      const stderr = (res.stderr ?? "").trim();
+      const badRegex = stderr.includes("regex parse error");
+      const detail = stderr.split("\n").slice(0, badRegex ? 6 : 1).join("\n");
+      return toolErrorText("ashlr__grep", {
+        what: `ripgrep exited ${res.status}${detail ? ` — ${detail}` : ""}`,
+        why: badRegex
+          ? "'pattern' is a regular expression and this one does not parse"
+          : "ripgrep rejected the pattern or could not read the search directory",
+        fix: badRegex
+          ? 'escape regex characters to match them literally (for example "foo\\(" to find "foo("), then retry'
+          : "check that cwd exists (ashlr__ls) and retry; /ashlr-doctor checks the ripgrep install",
+      });
     }
   }
   // Self-tuning: per-repo detail level for ashlr__grep on this target's extension.

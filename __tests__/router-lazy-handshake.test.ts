@@ -15,6 +15,7 @@ import { join, resolve } from "path";
 import pkg from "../package.json" with { type: "json" };
 import { GENERATOR_COMMAND, declaredToolNames } from "../scripts/gen-tool-catalog";
 import { MCP_EFFICIENCY_INSTRUCTIONS } from "../servers/_tool-base";
+import { unknownToolError } from "../servers/_tool-errors";
 import catalog from "../servers/_tool-catalog.json" with { type: "json" };
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -197,7 +198,7 @@ describe("router lazy handshake", () => {
     try {
       const disabled = await rpc([INIT, call], home, false);
       expect(disabled.find((message) => message.id === 2)?.result).toEqual({
-        content: [{ type: "text", text: "Unknown tool: ashlr__pipe" }],
+        content: [{ type: "text", text: unknownToolError("ashlr__pipe") }],
         isError: true,
       });
 

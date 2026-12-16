@@ -12,6 +12,7 @@ import { resolve } from "path";
 import { spawnSync } from "child_process";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
+import { toolErrorText } from "./_tool-errors";
 
 // ---------------------------------------------------------------------------
 // Types + constants
@@ -38,10 +39,26 @@ const DEFAULT_MAX = 80;
 
 function listDir(rootAbs: string): Entry[] | { error: string } {
   let names: string[];
-  if (!existsSync(rootAbs)) return { error: `No such path: ${rootAbs}` };
+  if (!existsSync(rootAbs)) {
+    return {
+      error: toolErrorText("ashlr__ls", {
+        what: `No such path: ${rootAbs}`,
+        why: "nothing exists there (relative paths resolve from the project root)",
+        fix: 'omit path to list the project root, or find the directory with ashlr__glob { "pattern": "**/<name>/**" }',
+      }),
+    };
+  }
   try {
     const st = statSync(rootAbs);
-    if (!st.isDirectory()) return { error: `Not a directory: ${rootAbs}` };
+    if (!st.isDirectory()) {
+      return {
+        error: toolErrorText("ashlr__ls", {
+          what: `Not a directory: ${rootAbs}`,
+          why: "ashlr__ls lists directories and this path is a file",
+          fix: `read it with ashlr__read { "path": ${JSON.stringify(rootAbs)} }, or list its parent directory`,
+        }),
+      };
+    }
   } catch (err) {
     return { error: `Cannot stat ${rootAbs}: ${String(err)}` };
   }

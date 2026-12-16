@@ -13,6 +13,7 @@ import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_s
 import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
 import { clampToCwd } from "./_cwd-clamp";
+import { ToolError } from "./_tool-errors";
 
 // ---------------------------------------------------------------------------
 // snipCompact for full-mode oversized diffs
@@ -202,10 +203,18 @@ export async function ashlrDiff(args: DiffArgs): Promise<string> {
   if (!clamp.ok) return clamp.message;
   const cwd = clamp.abs;
   if (!existsSync(cwd)) {
-    throw new Error(`cwd does not exist: ${cwd}`);
+    throw new ToolError({
+      what: `cwd does not exist: ${cwd}`,
+      why: "git cannot run in a directory that is not there",
+      fix: "omit cwd to diff the project root, or pass an existing directory inside it",
+    });
   }
   if (!isGitRepo(cwd)) {
-    throw new Error(`not a git repository: ${cwd}`);
+    throw new ToolError({
+      what: `not a git repository: ${cwd}`,
+      why: "ashlr__diff summarizes `git diff`, which needs a repository",
+      fix: `pass cwd inside a git repository; check one with: git -C ${JSON.stringify(cwd)} rev-parse --show-toplevel`,
+    });
   }
 
   const refIn = args.ref ?? "HEAD~1";
@@ -214,8 +223,13 @@ export async function ashlrDiff(args: DiffArgs): Promise<string> {
 
   const numstat = runGit(cwd, ["diff", "--numstat", ...refArgs, ...pathArgs]);
   if (!numstat.ok) {
-    const msg = numstat.stderr.trim() || "git diff failed";
-    throw new Error(`git diff failed: ${msg}`);
+    // git follows a bad ref with generic usage lines; the first line is the reason.
+    const msg = numstat.stderr.trim().split("\n")[0] || "no output from git";
+    throw new ToolError({
+      what: `git diff failed: ${msg}`,
+      why: `git rejected the ref ${JSON.stringify(refIn)} or the path`,
+      fix: 'list valid refs with: git log --oneline -5  then pass one as ref (or "staged" / "working"); a new repository has no HEAD~1, so use ref "working"',
+    });
   }
   const files = parseNumstat(numstat.stdout);
   const totalChangedLines = files.reduce((s, f) => s + f.added + f.deleted, 0);

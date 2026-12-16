@@ -11,6 +11,7 @@
  * Savings are persisted to the shared ~/.ashlr/stats.json.
  */
 
+import { ToolError } from "./_tool-errors";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -174,7 +175,11 @@ export async function ashlrLogs(args: LogsArgs): Promise<string> {
   const paths = await resolvePath(args.path, cwd);
   const existing = paths.filter((p) => existsSync(p));
   if (existing.length === 0) {
-    throw new Error(`no files matched: ${args.path}`);
+    throw new ToolError({
+      what: `no files matched: ${args.path}`,
+      why: "no log file exists at that path or glob (relative paths resolve from cwd)",
+      fix: 'find the log with ashlr__glob { "pattern": "**/*.log" } and pass its path',
+    });
   }
 
   const blocks: string[] = [];

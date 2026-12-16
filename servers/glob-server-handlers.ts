@@ -13,6 +13,7 @@ import { spawnSync } from "child_process";
 import { Glob } from "bun";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
+import { ToolError } from "./_tool-errors";
 import { summarizeIfLarge, PROMPTS } from "./_summarize";
 
 // ---------------------------------------------------------------------------
@@ -168,6 +169,13 @@ export async function ashlrGlob(input: GlobOptions): Promise<string> {
   const cwd = clamp.abs;
   const limit = typeof input.limit === "number" ? input.limit : DEFAULT_LIMIT;
   const { pattern } = input;
+  if (typeof pattern !== "string" || pattern === "") {
+    throw new ToolError({
+      what: "'pattern' is required",
+      why: "the call named no glob to match",
+      fix: 'pass a glob, for example ashlr__glob { "pattern": "**/*.ts" }',
+    });
+  }
 
   const deadline = Date.now() + TIMEOUT_MS;
 

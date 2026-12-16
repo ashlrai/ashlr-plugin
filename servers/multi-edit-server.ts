@@ -24,6 +24,7 @@ import { basename, dirname, join } from "path";
 import { recordSaving } from "./_stats";
 import { refreshGenomeAfterEdit } from "./_genome-live";
 import { clampToCwd } from "./_cwd-clamp";
+import { ToolError, expectedToolError, fsErrorParts } from "./_tool-errors";
 import { findFuzzyMatch } from "./_edit-match";
 import { validateEdit } from "./_edit-validate";
 
@@ -134,7 +135,11 @@ const FUZZY_SIZE_LIMIT = 2 * 1024 * 1024; // 2 MB
 export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
   const { edits } = input;
   if (!Array.isArray(edits) || edits.length === 0) {
-    throw new Error("ashlr__multi_edit: 'edits' must be a non-empty array");
+    throw new ToolError({
+      what: "'edits' must be a non-empty array",
+      why: "the call named no edits to apply",
+      fix: 'pass at least one edit, for example ashlr__multi_edit { "edits": [{ "path": "src/app.ts", "search": "old", "replace": "new" }] }',
+    });
   }
 
   // Validate fields + clamp each path to cwd before any FS I/O. Fail-fast so
@@ -142,8 +147,14 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
   const clampedPaths: string[] = [];
   for (let i = 0; i < edits.length; i++) {
     const e = edits[i]!;
-    if (!e.path) throw new Error(`ashlr__multi_edit: edit[${i}] missing 'path'`);
-    if (!e.search) throw new Error(`ashlr__multi_edit: edit[${i}] missing 'search'`);
+    for (const field of ["path", "search"] as const) {
+      if (e[field]) continue;
+      throw new ToolError({
+        what: `edit[${i}] missing '${field}'`,
+        why: "every edit needs path, search and replace; no file was changed",
+        fix: `add a non-empty '${field}' to edits[${i}] and resend the whole batch`,
+      });
+    }
     const clamp = clampToCwd(e.path, "ashlr__multi_edit");
     if (!clamp.ok) throw new Error(clamp.message);
     clampedPaths.push(clamp.abs);
@@ -159,6 +170,10 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
     try {
       content = await readFile(abs, "utf-8");
     } catch (err) {
+      const parts = fsErrorParts(err, e.path);
+      if (parts) {
+        throw new ToolError({ ...parts, what: `edit[${i}] cannot read ${e.path}: ${parts.what}`, why: `${parts.why}; no file was changed` });
+      }
       const msg = err instanceof Error ? err.message : String(err);
       throw new Error(`ashlr__multi_edit: cannot read ${e.path}: ${msg}`);
     }
@@ -214,14 +229,18 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
       }
 
       // Rollback: working map is already in-memory only, nothing written yet.
-      throw new Error(
-        `ashlr__multi_edit: edit[${i}] search string not found in ${e.path}`,
-      );
+      throw new ToolError({
+        what: `edit[${i}] search string not found in ${e.path}`,
+        why: "'search' must equal the file text exactly; the batch is atomic, so no file was changed",
+        fix: `copy the exact text (whitespace included) from ashlr__read { "path": ${JSON.stringify(e.path)}, "bypassSummary": true } and resend the whole batch`,
+      });
     }
     if (strict && count > 1) {
-      throw new Error(
-        `ashlr__multi_edit: edit[${i}] search matched ${count} times in ${e.path}; pass strict:false to replace all, or widen context to a unique span`,
-      );
+      throw new ToolError({
+        what: `edit[${i}] search matched ${count} times in ${e.path}`,
+        why: "strict mode replaces exactly one match; the batch is atomic, so no file was changed",
+        fix: "widen that edit's 'search' with surrounding lines until it is unique, or set strict:false on it to replace all, then resend the whole batch",
+      });
     }
 
     // Use slice/concat (strict) or split/join (non-strict) to treat `e.replace`
@@ -412,7 +431,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
     return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    return { content: [{ type: "text", text: message }], isError: true };
+    return { content: [{ type: "text", text: expectedToolError("ashlr__multi_edit", err) ?? message }], isError: true };
   }
 });
 

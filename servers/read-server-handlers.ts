@@ -4,6 +4,7 @@
 
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { ashlrRead } from "./read-server";
+import { ToolError } from "./_tool-errors";
 
 registerTool({
   name: "ashlr__read",
@@ -28,8 +29,15 @@ registerTool({
     required: ["path"],
   },
   handler: async (args: Record<string, unknown>, _ctx: ToolCallContext): Promise<ToolResult> => {
+    if (typeof args.path !== "string" || args.path === "") {
+      throw new ToolError({
+        what: "'path' is required",
+        why: "the call named no file to read",
+        fix: 'pass a file path, for example ashlr__read { "path": "README.md" }; to list a directory use ashlr__ls',
+      });
+    }
     const text = await ashlrRead({
-      path: String(args.path ?? ""),
+      path: args.path,
       bypassSummary: args.bypassSummary === true,
       startLine: args.startLine,
       endLine: args.endLine,

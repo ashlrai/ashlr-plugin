@@ -12,6 +12,7 @@ import { join, sep, basename } from "path";
 import { spawnSync } from "child_process";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
+import { ToolError } from "./_tool-errors";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -387,11 +388,19 @@ export async function ashlrTree(input: TreeOptions): Promise<string> {
   if (!clamp.ok) return clamp.message;
   const rootAbs = clamp.abs;
   if (!existsSync(rootAbs)) {
-    throw new Error(`path does not exist: ${rootAbs}`);
+    throw new ToolError({
+      what: `path does not exist: ${rootAbs}`,
+      why: "nothing exists there (relative paths resolve from the project root)",
+      fix: 'omit path to map the project root, or find the directory with ashlr__glob { "pattern": "**/<name>/**" }',
+    });
   }
   const st = statSync(rootAbs);
   if (!st.isDirectory()) {
-    throw new Error(`path is not a directory: ${rootAbs}`);
+    throw new ToolError({
+      what: `path is not a directory: ${rootAbs}`,
+      why: "ashlr__tree maps directories and this path is a file",
+      fix: `read it with ashlr__read { "path": ${JSON.stringify(rootAbs)} }, or pass its parent directory`,
+    });
   }
 
   const maxDepth = typeof input.depth === "number" ? input.depth : 4;
@@ -404,7 +413,11 @@ export async function ashlrTree(input: TreeOptions): Promise<string> {
     try {
       pattern = new RegExp(input.pattern);
     } catch (e) {
-      throw new Error(`invalid pattern regex: ${(e as Error).message}`);
+      throw new ToolError({
+        what: `invalid pattern regex: ${(e as Error).message}`,
+        why: "'pattern' is a JavaScript regular expression matched against entry names, not a glob",
+        fix: 'escape regex characters (for example "\\.test\\.ts$"), or use ashlr__glob for glob patterns like "**/*.test.ts"',
+      });
     }
   }
 
