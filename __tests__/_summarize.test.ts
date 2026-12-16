@@ -7,8 +7,13 @@ import { DEFAULT_THRESHOLD_BYTES, PROMPTS, summarizeIfLarge } from "../servers/_
 
 let tmp: string;
 let stubServer: { stop(): void; port: number; lastBody: any };
+// A developer/CI ANTHROPIC_API_KEY would make "auto" routing pick Anthropic
+// before the stubbed endpoints; isolate it per test.
+let savedAnthropicKey: string | undefined;
 
 beforeEach(async () => {
+  savedAnthropicKey = process.env.ANTHROPIC_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY;
   tmp = await mkdtemp(join(tmpdir(), "ashlr-summ-"));
   process.env.HOME = tmp;
   // Tests inspect on-disk stats.json directly after bumpStat; force sync
@@ -18,6 +23,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  if (savedAnthropicKey !== undefined) process.env.ANTHROPIC_API_KEY = savedAnthropicKey;
   if (stubServer) stubServer.stop();
   await rm(tmp, { recursive: true, force: true });
 });
