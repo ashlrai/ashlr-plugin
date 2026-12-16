@@ -64,7 +64,10 @@ function listDir(rootAbs: string): Entry[] | { error: string } {
     if (set.size > 0) {
       names = Array.from(set);
     } else {
-      try { names = readdirSync(rootAbs); } catch (err) {
+      // Fallback for an empty index (fresh repo / all files ignored). Exclude
+      // ".git" so the fallback can't leak the repo internals the git-aware
+      // path never lists.
+      try { names = readdirSync(rootAbs).filter((n) => n !== ".git"); } catch (err) {
         return { error: `readdir failed: ${String(err)}` };
       }
     }
@@ -112,7 +115,7 @@ function renderEntries(entries: Entry[], sizes: boolean, maxEntries: number, eli
     }
   }
   if (elided > 0) {
-    lines.push(`[… ${elided} entries elided — pass bypassSummary:true to see the full list]`);
+    lines.push(`[… ${elided} ${elided === 1 ? "entry" : "entries"} elided — pass bypassSummary:true to see the full list]`);
   }
   return lines.join("\n");
 }
@@ -137,7 +140,7 @@ export async function handleLs(args: LsOptions): Promise<string> {
   const baseline = result.reduce((acc, e) => acc + e.name.length + 12, 0);
   await recordSavingCore(baseline, rendered.length, "ashlr__ls");
 
-  const header = `${rootAbs}  ·  ${total} entries${elided ? ` (${max} shown)` : ""}`;
+  const header = `${rootAbs}  ·  ${total} ${total === 1 ? "entry" : "entries"}${elided ? ` (${max} shown)` : ""}`;
   return `${header}\n${rendered}`;
 }
 
