@@ -22,6 +22,8 @@ import { join, isAbsolute } from "path";
 import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_summarize";
 import { recordSaving } from "./_stats";
 import { logEvent } from "./_events";
+import { describeToolFailure } from "./_tool-base";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // Last-N-lines reader. Seeks from end of file and reads 64KB chunks backward
@@ -156,7 +158,13 @@ async function resolvePath(input: string, cwd: string): Promise<string[]> {
 }
 
 export async function ashlrLogs(args: LogsArgs): Promise<string> {
-  if (!args.path) throw new Error("'path' is required");
+  if (!args.path) {
+    throw new CliError({
+      what: "'path' is required",
+      why: "ashlr__logs tails one log file (or glob) and none was given",
+      fix: 'call ashlr__logs with {"path": "<log file or glob>"}, e.g. {"path": "logs/*.log", "lines": 100}',
+    });
+  }
   const cwd = args.cwd ?? process.cwd();
   const nLines = typeof args.lines === "number" && args.lines > 0 ? args.lines : 200;
   const levelFilter = args.level ?? "all";
@@ -164,13 +172,21 @@ export async function ashlrLogs(args: LogsArgs): Promise<string> {
 
   const sinceMs = args.since ? Date.parse(args.since) : null;
   if (args.since && Number.isNaN(sinceMs as number)) {
-    throw new Error(`'since' is not a parseable ISO timestamp: ${args.since}`);
+    throw new CliError({
+      what: `'since' is not a parseable ISO timestamp: ${args.since}`,
+      why: "Date.parse could not read it — the filter compares line timestamps against it",
+      fix: 'pass an ISO 8601 timestamp like "2026-01-01T00:00:00Z" (or omit since to tail without a time filter)',
+    });
   }
 
   const paths = await resolvePath(args.path, cwd);
   const existing = paths.filter((p) => existsSync(p));
   if (existing.length === 0) {
-    throw new Error(`no files matched: ${args.path}`);
+    throw new CliError({
+      what: `no files matched: ${args.path}`,
+      why: "the path or glob resolved to nothing that exists on disk (relative paths resolve from cwd)",
+      fix: `list the folder with ashlr__ls {"path": "${isAbsolute(args.path) ? args.path.replace(/[/\\][^/\\]+$/, "") || "." : (args.cwd ?? ".")}"} to see what is there, then retry with an existing file or a wider glob`,
+    });
   }
 
   const blocks: string[] = [];
@@ -331,8 +347,11 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
     }
     return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
   } catch (err) {
+    // A caller's mistake answers with the shared what/why/fix text; a real
+    // crash keeps the legacy `ashlr__logs error:` line.
+    const failure = describeToolFailure("ashlr__logs", err);
     const message = err instanceof Error ? err.message : String(err);
-    return { content: [{ type: "text", text: `ashlr__logs error: ${message}` }], isError: true };
+    return { content: [{ type: "text", text: failure.expected ? failure.text : `ashlr__logs error: ${message}` }], isError: true };
   }
 });
 

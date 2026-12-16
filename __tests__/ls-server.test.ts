@@ -25,7 +25,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 
 import { handleLs } from "../servers/ls-server-handlers";
-import { getTool, type ToolResult } from "../servers/_tool-base";
+import { describeToolFailure, getTool, type ToolResult } from "../servers/_tool-base";
 import "../servers/ls-server-handlers";
 
 const ENV_KEYS = ["CLAUDE_PROJECT_DIR", "HOME", "ASHLR_ALLOW_PROJECT_PATHS"] as const;
@@ -208,15 +208,31 @@ describe("ashlr__ls — elision and sizes", () => {
 });
 
 describe("ashlr__ls — error paths", () => {
-  test("missing path reports 'No such path'", async () => {
-    const text = await handleLs({ path: join(dir, "nope") });
-    expect(text).toContain("No such path:");
+  test("missing path reports 'No such path' with a fix", async () => {
+    try {
+      await handleLs({ path: join(dir, "nope") });
+      throw new Error("expected handleLs to reject");
+    } catch (err) {
+      const { text, expected } = describeToolFailure("ashlr__ls", err);
+      expect(expected).toBe(true);
+      expect(text).toContain("No such path:");
+      expect(text).toContain("\n  why: ");
+      expect(text).toContain("\n  fix: ");
+    }
   });
 
-  test("a file path reports 'Not a directory'", async () => {
+  test("a file path reports 'Not a directory' with a fix", async () => {
     write("plain.txt");
-    const text = await handleLs({ path: join(dir, "plain.txt") });
-    expect(text).toContain("Not a directory:");
+    try {
+      await handleLs({ path: join(dir, "plain.txt") });
+      throw new Error("expected handleLs to reject");
+    } catch (err) {
+      const { text, expected } = describeToolFailure("ashlr__ls", err);
+      expect(expected).toBe(true);
+      expect(text).toContain("Not a directory:");
+      expect(text).toContain("\n  why: ");
+      expect(text).toContain("\n  fix: ");
+    }
   });
 
   test("a path outside every allowed root is refused", async () => {

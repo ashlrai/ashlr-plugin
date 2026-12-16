@@ -8,10 +8,11 @@
 
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { existsSync, readdirSync, statSync, lstatSync, readFileSync } from "fs";
-import { join, sep, basename } from "path";
+import { dirname, join, sep, basename } from "path";
 import { spawnSync } from "child_process";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -387,11 +388,19 @@ export async function ashlrTree(input: TreeOptions): Promise<string> {
   if (!clamp.ok) return clamp.message;
   const rootAbs = clamp.abs;
   if (!existsSync(rootAbs)) {
-    throw new Error(`path does not exist: ${rootAbs}`);
+    throw new CliError({
+      what: `path does not exist: ${rootAbs}`,
+      why: "no file or folder is at that path (relative paths resolve from the project root)",
+      fix: `check the spelling, or list the parent with ashlr__ls {"path": "${dirname(rootAbs)}"} and pick the right entry`,
+    });
   }
   const st = statSync(rootAbs);
   if (!st.isDirectory()) {
-    throw new Error(`path is not a directory: ${rootAbs}`);
+    throw new CliError({
+      what: `path is not a directory: ${rootAbs}`,
+      why: "ashlr__tree maps a directory tree; this path resolves to a file",
+      fix: `read the file with ashlr__read {"path": "${rootAbs}"}, or pass its parent directory`,
+    });
   }
 
   const maxDepth = typeof input.depth === "number" ? input.depth : 4;
@@ -404,7 +413,11 @@ export async function ashlrTree(input: TreeOptions): Promise<string> {
     try {
       pattern = new RegExp(input.pattern);
     } catch (e) {
-      throw new Error(`invalid pattern regex: ${(e as Error).message}`);
+      throw new CliError({
+        what: `invalid pattern regex: ${(e as Error).message}`,
+        why: "pattern is a JavaScript regular expression, not a glob",
+        fix: "fix the regex (e.g. \"\\\\.ts$\" lists TypeScript files), or omit pattern to include everything",
+      });
     }
   }
 

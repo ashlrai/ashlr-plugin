@@ -43,6 +43,7 @@ import {
 } from "./_embed-calibration";
 import { homeWithOverride } from "./_home.ts";
 import { sha256Hex } from "./_hash";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // Stale-detection counters (in-process, per session)
@@ -502,14 +503,26 @@ export async function ashlrGrep(input: {
   if (raw === "") {
     const spawnErr = (res.error as { code?: unknown } | undefined)?.code;
     if (spawnErr === "ENOENT") {
-      return "ashlr__grep: ripgrep (rg) is not installed or not on PATH — install ripgrep or use the host's built-in search.";
+      throw new CliError({
+        what: "ripgrep (rg) is not installed or not on PATH",
+        why: "ashlr__grep shells out to ripgrep for the plain-text search path",
+        fix: "install ripgrep (brew install ripgrep, or see https://github.com/BurntSushi/ripgrep#installation) and restart the host — until then use the host's built-in search",
+      });
     }
     if (spawnErr && spawnErr !== "ETIMEDOUT") {
-      return `ashlr__grep: ripgrep could not run (${spawnErr})`;
+      throw new CliError({
+        what: `ripgrep could not run (${spawnErr})`,
+        why: "the operating system refused to start the rg binary found on PATH",
+        fix: "check it runs in a terminal with: rg --version   and reinstall ripgrep if it does not",
+      });
     }
     if (typeof res.status === "number" && res.status >= 2) {
       const detail = (res.stderr ?? "").trim().split("\n")[0];
-      return `ashlr__grep: ripgrep exited ${res.status}${detail ? ` — ${detail}` : ""}`;
+      throw new CliError({
+        what: `ripgrep exited ${res.status}${detail ? ` — ${detail}` : ""}`,
+        why: "ripgrep exits 2 or higher on an invalid pattern, an unreadable path, or an internal error — the stderr line above says which",
+        fix: "fix the pattern (ripgrep uses Rust regex syntax — escape metacharacters to match literally) and retry",
+      });
     }
   }
   // Self-tuning: per-repo detail level for ashlr__grep on this target's extension.
