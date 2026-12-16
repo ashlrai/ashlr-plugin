@@ -919,7 +919,8 @@ export function parseSelftestArgs(argv: string[]): RunOpts & { help: boolean } {
   return opts;
 }
 
-export const SELFTEST_USAGE = `usage: bun run scripts/selftest.ts [--json] [--only <id|command,...>] [--keep-tmp] [--timeout-ms <n>]
+/** Usage text; `command` is how the caller was invoked (CLI vs. direct script). */
+export const selftestUsage = (command = "bun run scripts/selftest.ts"): string => `usage: ${command} [--json] [--only <id|command,...>] [--keep-tmp] [--timeout-ms <n>]
   run every ashlr command's entry point against a throwaway fixture repo.
   --json       print the full report as JSON
   --only       run a subset (probe id or command name, comma-separated)
@@ -930,7 +931,7 @@ export const SELFTEST_USAGE = `usage: bun run scripts/selftest.ts [--json] [--on
 async function main(): Promise<number> {
   const opts = parseSelftestArgs(process.argv.slice(2));
   if (opts.help) {
-    process.stdout.write(SELFTEST_USAGE);
+    process.stdout.write(selftestUsage());
     return 0;
   }
   let report: SelftestReport;

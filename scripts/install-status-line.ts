@@ -137,7 +137,17 @@ function main(): void {
   }
 }
 
+const USAGE = `usage: bun run scripts/install-status-line.ts
+  wire the ashlr status line into ~/.claude/settings.json (backs up first,
+  never replaces another statusLine, only fills missing ashlr toggles).
+`;
+
 if (import.meta.main) {
+  // --help must not touch the user's settings file.
+  if (process.argv.slice(2).some((a) => a === "--help" || a === "-h")) {
+    process.stdout.write(USAGE);
+    process.exit(0);
+  }
   try {
     main();
   } catch (err) {
