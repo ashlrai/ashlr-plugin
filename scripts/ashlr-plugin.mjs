@@ -12,7 +12,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BUN_INSTALL_FIX, hasBun, prependBunToPath, resolveBunExecutable } from "./bun-resolve.mjs";
+import { BUN_INSTALL_FIX, prependBunToPath, resolveBunExecutable } from "./bun-resolve.mjs";
 import { buildHandshake, wantsHandshake } from "./handshake.mjs";
 
 /** Same shape as scripts/lib/cli-errors.ts, which node cannot import. */
@@ -21,12 +21,14 @@ function fail({ what, why, fix }) {
   process.exit(1);
 }
 
-// hasBun() only looks for the file; re-probe after adding ~/.bun/bin to PATH.
-let bunAvailable = hasBun();
-if (!bunAvailable) {
+// One PATH scan decides both "is bun reachable" and "which binary to exec":
+// hasBun() + resolveBunExecutable() used to walk every PATH dir twice.
+let bun = resolveBunExecutable({ includeUserBin: false });
+if (!bun) {
   prependBunToPath();
-  bunAvailable = hasBun();
+  bun = resolveBunExecutable({ includeUserBin: false });
 }
+const bunAvailable = bun !== null;
 
 // Companion handshake (docs/ashlr-handshake.md): answered here, before the
 // bun check, so a machine without bun still gets an answer saying so.
@@ -45,14 +47,8 @@ if (!bunAvailable) {
   });
 }
 
-const bun = resolveBunExecutable();
-if (!bun) {
-  fail({
-    what: "bun answered `bun --version` but its path could not be resolved",
-    why: "PATH changed under this shell, usually during a Bun install or upgrade",
-    fix: "open a new terminal and run ashlr-plugin again; if it repeats, check `which bun`",
-  });
-}
+// bun was located above; resolveBunExecutable's includeUserBin default only
+// matters on the PATH-miss retry, which already ran. Reuse the same path.
 
 const cli = join(dirname(fileURLToPath(import.meta.url)), "cli.ts");
 const child = spawn(bun, ["run", "--", cli, ...process.argv.slice(2)], { stdio: "inherit", env: process.env });

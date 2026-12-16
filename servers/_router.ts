@@ -29,7 +29,7 @@
 import { listTools, runStandalone } from "./_tool-base";
 import { detectMcpHost } from "./_mcp-host";
 import { adoptLaunchCwd } from "./_cwd-clamp";
-import { registerLazyTools } from "./_lazy-tools";
+import { registerLazyTools, warmTools } from "./_lazy-tools";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { exitWithError } from "../scripts/lib/cli-errors.ts";
@@ -69,7 +69,13 @@ async function main(): Promise<void> {
     `[ashlr-router] starting · ${toolCount} tools registered · version=${VERSION} · host=${host}\n`,
   );
 
-  await runStandalone("ashlr-router", VERSION);
+  await runStandalone("ashlr-router", VERSION, {
+    // The host handshake leaves an idle window after initialize: import the
+    // most-called handlers then so the first real tools/call skips lazy load.
+    // The other ~50 catalog entries still load on demand.
+    onClientReady: () =>
+      warmTools(["ashlr__read", "ashlr__grep", "ashlr__orient", "ashlr__ls", "ashlr__edit"]),
+  });
 }
 
 /**

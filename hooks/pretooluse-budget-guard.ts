@@ -103,11 +103,20 @@ export function readSessionBytes(homeDir: string, sessionId: string): number {
     const p = sessionLogPath(homeDir);
     if (!existsSync(p)) return 0;
     const raw = readFileSync(p, "utf-8");
+    // The log can reach megabytes between rotations and this runs inside a
+    // PreToolUse hook. Skip the JSON.parse for lines that carry a non-empty
+    // session field which cannot be ours — a substring miss on the serialized
+    // id proves `entry.session !== sessionId` without parsing. Lines with no
+    // session field (or a falsy one, e.g. "") still parse: the legacy rule
+    // below counts them toward every session's total.
+    const sessionKey = JSON.stringify(sessionId);
+    const namedSession = /"session"\s*:\s*"[^"]/;
     let total = 0;
     let malformed = 0;
     for (const line of raw.split("\n")) {
       const trimmed = line.trim();
       if (!trimmed) continue;
+      if (namedSession.test(trimmed) && !trimmed.includes(sessionKey)) continue;
       try {
         const entry = JSON.parse(trimmed) as SessionLogEntry;
         if (entry.session && entry.session !== sessionId) continue;

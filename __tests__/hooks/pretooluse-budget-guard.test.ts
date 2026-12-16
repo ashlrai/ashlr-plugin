@@ -77,6 +77,24 @@ describe("readSessionBytes", () => {
     );
     expect(readSessionBytes(home, "test-session")).toBe(400);
   });
+
+  test("still counts sessionless and empty-session lines toward the total", () => {
+    // The pre-parse filter may only skip lines carrying a non-empty session
+    // field for a different session; legacy sessionless entries count for all.
+    const home = tmpHome();
+    const dir = join(home, ".ashlr");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "session-log.jsonl"),
+      [
+        '{"input_size":10,"output_size":20}',
+        '{"session":"","input_size":30,"output_size":40}',
+        '{"session":"other-session","input_size":9999,"output_size":9999}',
+        '{"session":"test-session","input_size":50,"output_size":50}',
+      ].join("\n") + "\n",
+    );
+    expect(readSessionBytes(home, "test-session")).toBe(200);
+  });
 });
 
 // ---------------------------------------------------------------------------
