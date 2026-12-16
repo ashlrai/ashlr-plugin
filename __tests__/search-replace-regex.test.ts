@@ -5029,6 +5029,20 @@ describe("ashlr__search_replace_regex · capture groups", () => {
     expect(applyRegex(original, /(TOKEN)/g, "$$", 100).updated).toBe(expected);
   });
 
+  test("preserves a literal dollar immediately before an expanded named capture", async () => {
+    const file = join(tmpProj, "currency-amounts.txt");
+    await writeFile(file, "sale price=5.00\r\nregular price=125.50\nalready priced: $9.00");
+
+    const result = await ashlrSearchReplaceRegex({
+      pattern: "price=(?<amount>[0-9]+\\.[0-9]{2})",
+      replacement: "$$$<amount>",
+      roots: [file],
+    });
+
+    expect(result.text).toContain("1 file, 2 replacements");
+    expect(await readFile(file, "utf-8")).toBe("sale $5.00\r\nregular $125.50\nalready priced: $9.00");
+  });
+
   test("expands capture groups separately for every match on one line", async () => {
     const file = join(tmpProj, "pairs.txt");
     const original = "start [red:1] / [blue:22][green:333] end\r\nuntouched\n";
