@@ -44,9 +44,9 @@
  */
 
 import { Hono } from "hono";
-import { timingSafeEqual, randomUUID } from "crypto";
-import { Buffer } from "buffer";
+import { randomUUID } from "crypto";
 import { logger } from "../lib/logger.js";
+import { parsePositiveIntParam, requireAdminTrigger } from "../lib/admin-trigger.js";
 import { getDb } from "../db.js";
 
 // ---------------------------------------------------------------------------
@@ -106,24 +106,6 @@ const WAD_D_WINDOW_DAYS = 7;
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function safeCompareBearer(provided: string, expected: string): boolean {
-  if (!provided || !expected) return false;
-  const a = Buffer.from(provided);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length) {
-    timingSafeEqual(a, a);
-    return false;
-  }
-  return timingSafeEqual(a, b);
-}
-
-function parseDaysParam(raw: string | undefined): number {
-  if (!raw) return DEFAULT_DAYS;
-  const n = Number.parseInt(raw, 10);
-  if (!Number.isFinite(n) || n <= 0) return DEFAULT_DAYS;
-  return Math.min(n, MAX_DAYS);
-}
 
 function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
@@ -317,29 +299,13 @@ function computeMovers(
 
 adminWadDBreakdown.get("/admin/wad-d-breakdown", async (c) => {
   const requestId = randomUUID();
-  const expected = process.env["ASHLR_ADMIN_TRIGGER_TOKEN"];
+  const denied = requireAdminTrigger(c, requestId, {
+    logFields: { event: "admin_wad_d_breakdown" },
+    logPrefix: "admin-wad-d-breakdown",
+  });
+  if (denied) return denied;
 
-  if (!expected) {
-    logger.warn(
-      { event: "admin_wad_d_breakdown", requestId, reason: "token_unset" },
-      "admin-wad-d-breakdown: rejected (ASHLR_ADMIN_TRIGGER_TOKEN unset)",
-    );
-    return c.json(
-      { error: "Endpoint disabled (admin trigger token not configured)", requestId },
-      503,
-    );
-  }
-
-  const authHeader = c.req.header("authorization") ?? c.req.header("Authorization") ?? "";
-  const provided = authHeader.startsWith("Bearer ")
-    ? authHeader.slice("Bearer ".length).trim()
-    : "";
-
-  if (!safeCompareBearer(provided, expected)) {
-    return c.json({ error: "Unauthorized", requestId }, 401);
-  }
-
-  const days = parseDaysParam(c.req.query("days"));
+  const days = parsePositiveIntParam(c.req.query("days"), DEFAULT_DAYS, MAX_DAYS);
   const to = todayUtc();
   const from = isoDateNDaysBefore(to, days - 1);
   const wadDStart = isoDateNDaysBefore(to, WAD_D_WINDOW_DAYS - 1);

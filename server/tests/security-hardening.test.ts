@@ -16,14 +16,12 @@ import { _setDb, _resetDb, createUser, setUserTier } from "../src/db.js";
 import {
   _clearBuckets,
   _clearSlidingWindows,
+  _clearIpBuckets,
   evictStaleBuckets,
   evictStaleSlidingWindows,
-} from "../src/lib/ratelimit.js";
-import {
-  _clearIpBuckets,
   evictStaleIpBuckets,
   _getBucket,
-} from "../src/lib/rate-limit.js";
+} from "../src/lib/ratelimit.js";
 import { __resetKeyForTests } from "../src/lib/crypto.js";
 import { _clearLlmCache, evictExpiredLlmCache, _llmCacheSize } from "../src/routes/llm.js";
 
@@ -600,7 +598,7 @@ describe("M4 — eviction of expired entries in rate-limit maps and LLM cache", 
   });
 
   it("evictStaleIpBuckets removes IP buckets whose reset window has passed", async () => {
-    const { ipRateLimit } = await import("../src/lib/rate-limit.js");
+    const { ipRateLimit } = await import("../src/lib/ratelimit.js");
 
     // Create a mock context with the minimal interface ipRateLimit needs
     const mockC = {

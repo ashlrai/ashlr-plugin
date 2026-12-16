@@ -63,10 +63,10 @@
  *     test surface.
  */
 
-import { Hono, type Context } from "hono";
-import { timingSafeEqual, randomUUID } from "crypto";
-import { Buffer } from "buffer";
+import { Hono } from "hono";
+import { randomUUID } from "crypto";
 import { logger } from "../lib/logger.js";
+import { parsePositiveIntParam, requireAdminTrigger } from "../lib/admin-trigger.js";
 import { getDb } from "../db.js";
 
 // ---------------------------------------------------------------------------
@@ -227,32 +227,10 @@ const MAX_DAYS = 90;
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 const RELATED_WINDOW_DAYS = 30;
-
-/** Constant-time bearer-token comparison. Matches admin-wad-d.ts. */
-function safeCompareBearer(provided: string, expected: string): boolean {
-  if (!provided || !expected) return false;
-  const a = Buffer.from(provided);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length) {
-    timingSafeEqual(a, a);
-    return false;
-  }
-  return timingSafeEqual(a, b);
-}
-
-function parseDaysParam(raw: string | undefined, def: number, max: number): number {
-  if (!raw) return def;
-  const n = Number.parseInt(raw, 10);
-  if (!Number.isFinite(n) || n <= 0) return def;
-  return Math.min(n, max);
-}
-
-function parseLimitParam(raw: string | undefined): number {
-  if (!raw) return DEFAULT_LIMIT;
-  const n = Number.parseInt(raw, 10);
-  if (!Number.isFinite(n) || n <= 0) return DEFAULT_LIMIT;
-  return Math.min(n, MAX_LIMIT);
-}
+const AUTH_OPTS = {
+  logFields: { event: "admin_sessions_read" },
+  logPrefix: "admin-sessions",
+};
 
 function parseLoggedIn(raw: string | undefined): boolean | null {
   if (raw === "true") return true;
@@ -285,47 +263,17 @@ function toListEntry(row: SessionEventRow): SessionListEntry {
   };
 }
 
-/**
- * Bearer-auth precheck. Returns either:
- *   - a Response (already serialized) to short-circuit, or
- *   - null to signal "auth passed, proceed."
- */
-function authPrecheck(
-  c: Context,
-  requestId: string,
-): Response | null {
-  const expected = process.env["ASHLR_ADMIN_TRIGGER_TOKEN"];
-  if (!expected) {
-    logger.warn(
-      { event: "admin_sessions_read", requestId, reason: "token_unset" },
-      "admin-sessions: rejected (ASHLR_ADMIN_TRIGGER_TOKEN unset)",
-    );
-    return c.json(
-      { error: "Endpoint disabled (admin trigger token not configured)", requestId },
-      503,
-    );
-  }
-  const authHeader = c.req.header("authorization") ?? c.req.header("Authorization") ?? "";
-  const provided = authHeader.startsWith("Bearer ")
-    ? authHeader.slice("Bearer ".length).trim()
-    : "";
-  if (!safeCompareBearer(provided, expected)) {
-    return c.json({ error: "Unauthorized", requestId }, 401);
-  }
-  return null;
-}
-
 // ---------------------------------------------------------------------------
 // GET /admin/sessions
 // ---------------------------------------------------------------------------
 
 adminSessions.get("/admin/sessions", async (c) => {
   const requestId = randomUUID();
-  const denied = authPrecheck(c, requestId);
+  const denied = requireAdminTrigger(c, requestId, AUTH_OPTS);
   if (denied) return denied;
 
-  const days = parseDaysParam(c.req.query("days"), DEFAULT_DAYS, MAX_DAYS);
-  const limit = parseLimitParam(c.req.query("limit"));
+  const days = parsePositiveIntParam(c.req.query("days"), DEFAULT_DAYS, MAX_DAYS);
+  const limit = parsePositiveIntParam(c.req.query("limit"), DEFAULT_LIMIT, MAX_LIMIT);
   const loggedIn = parseLoggedIn(c.req.query("logged_in"));
 
   try {
@@ -355,7 +303,7 @@ adminSessions.get("/admin/sessions", async (c) => {
 
 adminSessions.get("/admin/sessions/:session_id_hash", async (c) => {
   const requestId = randomUUID();
-  const denied = authPrecheck(c, requestId);
+  const denied = requireAdminTrigger(c, requestId, AUTH_OPTS);
   if (denied) return denied;
 
   const sessionIdHash = c.req.param("session_id_hash");

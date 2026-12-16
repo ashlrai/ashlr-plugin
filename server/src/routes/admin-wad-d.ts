@@ -33,9 +33,9 @@
  */
 
 import { Hono } from "hono";
-import { timingSafeEqual, randomUUID } from "crypto";
-import { Buffer } from "buffer";
+import { randomUUID } from "crypto";
 import { logger } from "../lib/logger.js";
+import { parsePositiveIntParam, requireAdminTrigger } from "../lib/admin-trigger.js";
 import { getDb } from "../db.js";
 
 // ---------------------------------------------------------------------------
@@ -121,27 +121,6 @@ const MS_PER_DAY = 86_400_000;
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Constant-time bearer-token comparison. Matches admin-jobs.ts pattern. */
-function safeCompareBearer(provided: string, expected: string): boolean {
-  if (!provided || !expected) return false;
-  const a = Buffer.from(provided);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length) {
-    timingSafeEqual(a, a);
-    return false;
-  }
-  return timingSafeEqual(a, b);
-}
-
-/** Parse and clamp the days query param. Returns DEFAULT_DAYS for any
- *  malformed input (NaN, negative, zero, non-integer). Caps at MAX_DAYS. */
-function parseDaysParam(raw: string | undefined): number {
-  if (!raw) return DEFAULT_DAYS;
-  const n = Number.parseInt(raw, 10);
-  if (!Number.isFinite(n) || n <= 0) return DEFAULT_DAYS;
-  return Math.min(n, MAX_DAYS);
-}
-
 /**
  * Strict ISO YYYY-MM-DD validator. Rejects partial / over-padded inputs and
  * dates that don't round-trip through Date (e.g. 2026-02-31).
@@ -204,28 +183,11 @@ export function parseRangeParams(
 
 adminWadD.get("/admin/wad-d-snapshots", async (c) => {
   const requestId = randomUUID();
-  const expected = process.env["ASHLR_ADMIN_TRIGGER_TOKEN"];
-
-  // Surface off when token unset — return 503, NOT 401.
-  if (!expected) {
-    logger.warn(
-      { event: "admin_wad_d_read", requestId, reason: "token_unset" },
-      "admin-wad-d: rejected (ASHLR_ADMIN_TRIGGER_TOKEN unset)",
-    );
-    return c.json(
-      { error: "Endpoint disabled (admin trigger token not configured)", requestId },
-      503,
-    );
-  }
-
-  const authHeader = c.req.header("authorization") ?? c.req.header("Authorization") ?? "";
-  const provided = authHeader.startsWith("Bearer ")
-    ? authHeader.slice("Bearer ".length).trim()
-    : "";
-
-  if (!safeCompareBearer(provided, expected)) {
-    return c.json({ error: "Unauthorized", requestId }, 401);
-  }
+  const denied = requireAdminTrigger(c, requestId, {
+    logFields: { event: "admin_wad_d_read" },
+    logPrefix: "admin-wad-d",
+  });
+  if (denied) return denied;
 
   // Resolve the time window. ?from + ?to override ?days when both supplied
   // (and validate). Otherwise fall back to the trailing-N-days path.
@@ -236,7 +198,7 @@ adminWadD.get("/admin/wad-d-snapshots", async (c) => {
   if (rangeResult.error) {
     return c.json({ error: rangeResult.error, requestId }, 400);
   }
-  const days = parseDaysParam(c.req.query("days"));
+  const days = parsePositiveIntParam(c.req.query("days"), DEFAULT_DAYS, MAX_DAYS);
 
   try {
     const snapshots = await activeReader(days, rangeResult.range);

@@ -32,9 +32,9 @@
 
 import { Hono } from "hono";
 import { z } from "zod";
-import { timingSafeEqual, randomUUID } from "crypto";
-import { Buffer } from "buffer";
+import { randomUUID } from "crypto";
 import { logger } from "../lib/logger.js";
+import { requireAdminTrigger } from "../lib/admin-trigger.js";
 import {
   runDailyWadDAggregate,
   type RunOptions,
@@ -75,23 +75,6 @@ const JOB_TIMEOUT_MS = 60_000;
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Constant-time bearer-token comparison. Returns false if either side is
- *  empty or lengths differ — but the length-comparison is done *after* the
- *  byte-compare on equal-length buffers, so the timing leak is bounded to
- *  "token configured, but wrong length" which is already public info. */
-function safeCompareBearer(provided: string, expected: string): boolean {
-  if (!provided || !expected) return false;
-  const a = Buffer.from(provided);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length) {
-    // Still do a dummy compare against `a` to keep the function's runtime
-    // dependent only on input length, not on the secret.
-    timingSafeEqual(a, a);
-    return false;
-  }
-  return timingSafeEqual(a, b);
-}
-
 const BodySchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   dryRun: z.boolean().optional(),
@@ -125,29 +108,11 @@ function withTimeout<T>(fn: () => T | Promise<T>, ms: number, label: string): Pr
 
 adminJobs.post("/admin/jobs/daily-wad-d-aggregate", async (c) => {
   const requestId = randomUUID();
-  const expected = process.env["ASHLR_ADMIN_TRIGGER_TOKEN"];
-
-  // Server is not configured for this endpoint — return 503, NOT 401.
-  // 401 implies "wrong bearer, try again"; 503 says "this surface is off".
-  if (!expected) {
-    logger.warn(
-      { event: "cron_start", job: "daily-wad-d-aggregate", requestId, reason: "token_unset" },
-      "admin-jobs: rejected (ASHLR_ADMIN_TRIGGER_TOKEN unset)",
-    );
-    return c.json(
-      { error: "Endpoint disabled (admin trigger token not configured)", requestId },
-      503,
-    );
-  }
-
-  const authHeader = c.req.header("authorization") ?? c.req.header("Authorization") ?? "";
-  const provided = authHeader.startsWith("Bearer ")
-    ? authHeader.slice("Bearer ".length).trim()
-    : "";
-
-  if (!safeCompareBearer(provided, expected)) {
-    return c.json({ error: "Unauthorized", requestId }, 401);
-  }
+  const denied = requireAdminTrigger(c, requestId, {
+    logFields: { event: "cron_start", job: "daily-wad-d-aggregate" },
+    logPrefix: "admin-jobs",
+  });
+  if (denied) return denied;
 
   // Body is optional — only parse if there is one. Reject malformed JSON.
   const raw = await c.req.json().catch(() => ({}));
