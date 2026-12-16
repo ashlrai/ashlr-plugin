@@ -20,6 +20,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { spawn, type ChildProcess } from "child_process";
 import { existsSync } from "fs";
+import { constants as osConstants } from "node:os";
 import {
   summarizeGitStatus,
   summarizeLs,
@@ -42,12 +43,7 @@ import {
  */
 function resolveShell(): [string, string[]] {
   if (process.platform === "win32") {
-    const pwsh =
-      typeof (globalThis as { Bun?: { which(b: string): string | null } }).Bun !== "undefined"
-        ? (globalThis as { Bun: { which(b: string): string | null } }).Bun.which("pwsh") ??
-          (globalThis as { Bun: { which(b: string): string | null } }).Bun.which("powershell")
-        : null;
-    const bin = pwsh ?? "powershell";
+    const bin = globalThis.Bun?.which("pwsh") ?? globalThis.Bun?.which("powershell") ?? "powershell";
     return [bin, ["-NoProfile", "-NonInteractive", "-Command"]];
   }
   return [process.env.SHELL || "/bin/sh", ["-c"]];
@@ -322,15 +318,15 @@ function runRaw(command: string, cwd: string, timeoutMs: number): Promise<RunRes
 // Main tool
 // ---------------------------------------------------------------------------
 
-export interface BashArgs {
-  command: string;
-  cwd?: string;
-  timeout_ms?: number;
-  compact?: boolean;
-  bypassSummary?: boolean;
+type BashToolArgs = Record<string, unknown>;
+
+function readCwd(value: unknown): string | undefined {
+  if (value == null) return undefined;
+  if (typeof value !== "string") throw new TypeError("cwd must be a string");
+  return value;
 }
 
-export async function ashlrBash(args: BashArgs): Promise<string> {
+export async function ashlrBash(args: BashToolArgs): Promise<string> {
   const command = args.command;
   if (typeof command !== "string" || command.length === 0) {
     return "ashlr__bash error: 'command' is required";
@@ -339,7 +335,7 @@ export async function ashlrBash(args: BashArgs): Promise<string> {
   // caller can't pivot the shell to /, $HOME, or any ancestor — which would
   // defeat the content-focused refusals below (tryCatRefusal only checks the
   // command string, not the effective directory) and expose parent repos.
-  const clamp = clampToCwd(args.cwd, "ashlr__bash");
+  const clamp = clampToCwd(readCwd(args.cwd), "ashlr__bash");
   if (clamp.ok === false) return clamp.message;
   const cwd = clamp.abs;
   const timeoutCheck = validateNumber(args.timeout_ms, "timeout_ms", MIN_TIMEOUT_MS, MAX_TIMEOUT_MS);
@@ -480,9 +476,6 @@ interface Session {
   cwd: string;
   startedAt: number;
   proc: ChildProcess | null;
-  // tracked separately because ChildProcess stdin/stdout/stderr may be null
-  // depending on stdio config — our spawn always uses pipes, but the narrow
-  // type is awkward to express.
   stdout: string;
   stderr: string;
   offset: number;        // bytes of stdout the agent has already seen
@@ -583,6 +576,17 @@ interface PersistedSession {
   cumulativeBytes: number;
 }
 
+function isPersistedSession(value: unknown): value is PersistedSession {
+  return typeof value === "object" && value !== null
+    && "id" in value && typeof value.id === "string"
+    && "pid" in value && typeof value.pid === "number"
+    && "command" in value && typeof value.command === "string"
+    && "cwd" in value && typeof value.cwd === "string"
+    && "startedAt" in value && Number.isFinite(value.startedAt)
+    && "exitCode" in value && (value.exitCode === null || typeof value.exitCode === "number")
+    && "cumulativeBytes" in value && typeof value.cumulativeBytes === "number";
+}
+
 async function persistSessions(): Promise<void> {
   await mkdir(dirname(SESSIONS_PATH), { recursive: true });
   const payload: PersistedSession[] = [];
@@ -609,14 +613,15 @@ async function persistSessions(): Promise<void> {
  */
 async function reloadSessions(): Promise<void> {
   if (!existsSync(SESSIONS_PATH)) return;
-  let raw: PersistedSession[];
+  let raw: unknown;
   try {
     raw = JSON.parse(await readFile(SESSIONS_PATH, "utf-8"));
   } catch {
     return;
   }
+  if (!Array.isArray(raw)) return;
   for (const p of raw) {
-    if (!pidAlive(p.pid)) continue; // dead PID — prune
+    if (!isPersistedSession(p) || !pidAlive(p.pid)) continue;
     SESSIONS.set(p.id, {
       id: p.id,
       pid: p.pid,
@@ -644,52 +649,38 @@ function newId(): string {
   return randomBytes(4).toString("hex");
 }
 
+function isNamedSignal(signal: unknown): signal is NodeJS.Signals {
+  return typeof signal === "string" && Object.hasOwn(osConstants.signals, signal);
+}
+
 function signalProcessTree(
   pid: number,
   child: ChildProcess | null,
-  signal: NodeJS.Signals,
-): boolean {
-  if (IS_WINDOWS) {
-    if (child) {
-      try {
-        return child.kill(signal);
-      } catch {
-        return false;
-      }
-    }
-    try {
-      process.kill(pid, signal);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  if (pid > 0) {
+  signal: unknown,
+): void {
+  if (typeof signal !== "string" && typeof signal !== "number") return;
+  if (!IS_WINDOWS && pid > 0) {
     // Background bash sessions are spawned detached on POSIX, so their pid is
     // also the process-group id. Fall back to the bare pid for older restored
     // sessions that may have been started before process-group cleanup existed.
     try {
       process.kill(-pid, signal);
-      return true;
-    } catch {
-      try {
-        process.kill(pid, signal);
-        return true;
-      } catch {
-        // Fall through to ChildProcess.kill below.
-      }
-    }
+      return;
+    } catch { /* try the bare pid */ }
+  }
+  if (IS_WINDOWS ? !child : pid > 0) {
+    try {
+      process.kill(pid, signal);
+      return;
+    } catch { /* try the attached child, if present */ }
   }
 
-  if (child) {
-    try {
-      return child.kill(signal);
-    } catch {
-      return false;
-    }
-  }
-  return false;
+  if (!child) return;
+  const childSignal = typeof signal === "string" ? signal.toUpperCase() : signal;
+  if (typeof childSignal !== "number" && !isNamedSignal(childSignal)) return;
+  try {
+    child.kill(childSignal);
+  } catch { /* the child may have already exited */ }
 }
 
 function killForByteCap(session: Session, child: ChildProcess): void {
@@ -715,18 +706,12 @@ function gcOldestInactive(): void {
   }
 }
 
-export interface StartArgs {
-  command: string;
-  cwd?: string;
-  timeout_ms?: number;
-}
-
-export async function ashlrBashStart(args: StartArgs): Promise<string> {
+export async function ashlrBashStart(args: BashToolArgs): Promise<string> {
   const command = args.command;
   if (typeof command !== "string" || command.length === 0) {
     return "ashlr__bash_start error: 'command' is required";
   }
-  const clamp = clampToCwd(args.cwd, "ashlr__bash_start");
+  const clamp = clampToCwd(readCwd(args.cwd), "ashlr__bash_start");
   if (clamp.ok === false) return clamp.message;
   const cwd = clamp.abs;
   const timeoutCheck = validateNumber(args.timeout_ms, "timeout_ms", MIN_TIMEOUT_MS, MAX_TIMEOUT_MS);
@@ -740,12 +725,12 @@ export async function ashlrBashStart(args: StartArgs): Promise<string> {
 
   const id = newId();
   const [shell, shellArgs] = resolveShell();
-  const child = spawn(shell, [...shellArgs, command], {
+  const child: ChildProcess = spawn(shell, [...shellArgs, command], {
     cwd,
     env: process.env,
     stdio: ["ignore", "pipe", "pipe"],
     detached: !IS_WINDOWS,
-  }) as ChildProcess;
+  });
   if (!child.stdout || !child.stderr) {
     return `[start] spawn failed: no stdio pipes`;
   }
@@ -816,18 +801,13 @@ export async function ashlrBashStart(args: StartArgs): Promise<string> {
   return `[started] id=${id} · pid=${session.pid} · $ ${command}`;
 }
 
-export interface TailArgs {
-  id: string;
-  max_bytes?: number;
-  wait_ms?: number;
-}
-
-export async function ashlrBashTail(args: TailArgs): Promise<string> {
+export async function ashlrBashTail(args: BashToolArgs): Promise<string> {
   const id = args.id;
   const maxBytesCheck = validateNumber(args.max_bytes, "max_bytes", MIN_TAIL_BYTES, MAX_TAIL_BYTES);
   if (maxBytesCheck.ok === false) return `ashlr__bash_tail error: ${maxBytesCheck.message}`;
   const waitCheck = validateNumber(args.wait_ms, "wait_ms", MIN_WAIT_MS, MAX_WAIT_MS);
   if (waitCheck.ok === false) return `ashlr__bash_tail error: ${waitCheck.message}`;
+  if (typeof id !== "string") return `[tail] unknown id: ${id}`;
   const maxBytes = Number.isNaN(maxBytesCheck.value) ? 2048 : maxBytesCheck.value;
   const waitMs = Number.isNaN(waitCheck.value) ? 1500 : waitCheck.value;
 
@@ -906,18 +886,14 @@ export async function ashlrBashTail(args: TailArgs): Promise<string> {
   return output;
 }
 
-export interface StopArgs {
-  id: string;
-  signal?: string;
-}
-
-export async function ashlrBashStop(args: StopArgs): Promise<string> {
+export async function ashlrBashStop(args: BashToolArgs): Promise<string> {
   const id = args.id;
-  const signal = (args.signal ?? "SIGTERM") as NodeJS.Signals;
+  if (typeof id !== "string") return `[stop] unknown id: ${id}`;
+  const signal = args.signal ?? "SIGTERM";
   // Route to external provider (e.g. test-watch) if it owns this id.
   const ext = findExternalProvider(id);
   if (ext) {
-    const out = ext.stop(id, signal);
+    const out = ext.stop(id, isNamedSignal(signal) ? signal : undefined);
     if (out !== null) return out;
   }
   const s = SESSIONS.get(id);
@@ -1080,30 +1056,25 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
   ],
 }));
 
+const bashTools = new Map<string, (args: BashToolArgs) => Promise<string>>([
+  ["ashlr__bash", ashlrBash],
+  ["ashlr__bash_start", ashlrBashStart],
+  ["ashlr__bash_tail", ashlrBashTail],
+  ["ashlr__bash_stop", ashlrBashStop],
+]);
+
 server.setRequestHandler(CallToolRequestSchema, async (req) => {
   const { name, arguments: args } = req.params;
   try {
-    if (name === "ashlr__bash") {
-      const text = await ashlrBash(args as unknown as BashArgs);
-      return { content: [{ type: "text", text }] };
-    }
-    if (name === "ashlr__bash_start") {
-      const text = await ashlrBashStart(args as unknown as StartArgs);
-      return { content: [{ type: "text", text }] };
-    }
-    if (name === "ashlr__bash_tail") {
-      const text = await ashlrBashTail(args as unknown as TailArgs);
-      return { content: [{ type: "text", text }] };
-    }
-    if (name === "ashlr__bash_stop") {
-      const text = await ashlrBashStop(args as unknown as StopArgs);
-      return { content: [{ type: "text", text }] };
-    }
     if (name === "ashlr__bash_list") {
       const text = await ashlrBashList();
       return { content: [{ type: "text", text }] };
     }
-    return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
+    const tool = bashTools.get(name);
+    if (!tool) return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
+    if (!args) throw new TypeError("arguments are required");
+    const text = await tool(args);
+    return { content: [{ type: "text", text }] };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return { content: [{ type: "text", text: `ashlr__bash error: ${message}` }], isError: true };

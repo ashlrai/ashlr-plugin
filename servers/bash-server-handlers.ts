@@ -14,10 +14,6 @@ import {
   ashlrBashTail,
   ashlrBashStop,
   ashlrBashList,
-  type BashArgs,
-  type StartArgs,
-  type TailArgs,
-  type StopArgs,
 } from "./bash-server";
 
 const ERR_PREFIX = "ashlr__bash error";
@@ -39,7 +35,7 @@ registerTool({
   },
   handler: async (args: Record<string, unknown>, _ctx: ToolCallContext): Promise<ToolResult> => {
     try {
-      const text = await ashlrBash(args as unknown as BashArgs);
+      const text = await ashlrBash(args);
       return { content: [{ type: "text", text }] };
     } catch (err) {
       return toErrorResult(ERR_PREFIX, err);
@@ -63,7 +59,7 @@ registerTool({
   handler: async (args: Record<string, unknown>, _ctx: ToolCallContext): Promise<ToolResult> => {
     void logEvent("tool_call", { tool: "ashlr__bash_start" });
     try {
-      const text = await ashlrBashStart(args as unknown as StartArgs);
+      const text = await ashlrBashStart(args);
       return { content: [{ type: "text", text }] };
     } catch (err) {
       return toErrorResult(ERR_PREFIX, err);
@@ -87,7 +83,7 @@ registerTool({
   handler: async (args: Record<string, unknown>, _ctx: ToolCallContext): Promise<ToolResult> => {
     void logEvent("tool_call", { tool: "ashlr__bash_tail" });
     try {
-      const text = await ashlrBashTail(args as unknown as TailArgs);
+      const text = await ashlrBashTail(args);
       return { content: [{ type: "text", text }] };
     } catch (err) {
       return toErrorResult(ERR_PREFIX, err);
@@ -110,7 +106,7 @@ registerTool({
   handler: async (args: Record<string, unknown>, _ctx: ToolCallContext): Promise<ToolResult> => {
     void logEvent("tool_call", { tool: "ashlr__bash_stop" });
     try {
-      const text = await ashlrBashStop(args as unknown as StopArgs);
+      const text = await ashlrBashStop(args);
       return { content: [{ type: "text", text }] };
     } catch (err) {
       return toErrorResult(ERR_PREFIX, err);

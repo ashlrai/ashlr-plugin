@@ -8,7 +8,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawn } from "bun";
-import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 
@@ -20,14 +20,15 @@ interface RpcRequest {
 }
 
 const BASH_SERVER_PATH = join(import.meta.dir, "..", "servers", "bash-server.ts");
+const ROUTER_PATH = join(import.meta.dir, "..", "servers", "_router.ts");
 
 async function rpc(
   reqs: RpcRequest[],
-  opts: { home?: string; cwd?: string } = {},
+  opts: { home?: string; cwd?: string; serverPath?: string } = {},
 ): Promise<Array<{ id: number; result?: any; error?: any }>> {
   const input = reqs.map((r) => JSON.stringify(r)).join("\n") + "\n";
   const proc = spawn({
-    cmd: ["bun", "run", BASH_SERVER_PATH],
+    cmd: ["bun", "run", opts.serverPath ?? BASH_SERVER_PATH],
     cwd: opts.cwd ?? process.cwd(),
     stdin: "pipe",
     stdout: "pipe",
@@ -291,6 +292,37 @@ function text(r: any): string {
   return r.result.content[0].text as string;
 }
 
+describe("ashlr-bash · tool arguments", () => {
+  test.each([
+    ["standalone server", BASH_SERVER_PATH],
+    ["router", ROUTER_PATH],
+  ])("validates arguments through the %s", async (_entrypoint, serverPath) => {
+    const home = await mkdtemp(join(tmpdir(), "ashlr-home-"));
+    try {
+      const responses = await rpc([
+        INIT,
+        call(2, { command: 42 }),
+        call(3, { command: "echo invalid-cwd", cwd: 42 }),
+        callNamed(4, "ashlr__bash_start", { command: "echo invalid-cwd", cwd: 42 }),
+        callNamed(5, "ashlr__bash_tail", { id: 42, wait_ms: 0 }),
+        callNamed(6, "ashlr__bash_stop", { id: 42 }),
+        call(7, { command: "echo valid-cwd", cwd: null, compact: false }),
+      ], { home, serverPath });
+      const byId = new Map(responses.map((response) => [response.id, response.result]));
+      expect(byId.get(2)?.content[0].text).toBe("ashlr__bash error: 'command' is required");
+      for (const id of [3, 4]) {
+        expect(byId.get(id)?.isError).toBe(true);
+        expect(byId.get(id)?.content[0].text).toBe("ashlr__bash error: cwd must be a string");
+      }
+      expect(byId.get(5)?.content[0].text).toBe("[tail] unknown id: 42");
+      expect(byId.get(6)?.content[0].text).toBe("[stop] unknown id: 42");
+      expect(byId.get(7)?.content[0].text).toContain("exit 0");
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+});
+
 function shellQuote(s: string): string {
   return `'${s.replace(/'/g, `'\\''`)}'`;
 }
@@ -439,7 +471,10 @@ describe("ashlr-bash · tail mode", () => {
     } finally { await s.close(); }
   });
 
-  test("stop terminates a hung process", async () => {
+  test.each([
+    ["the default signal", undefined],
+    ["SIGKILL", "SIGKILL"],
+  ])("stop terminates a hung process with %s", async (_label, signal) => {
     const s = new PersistentServer(home);
     try {
       await s.send(INIT);
@@ -447,7 +482,7 @@ describe("ashlr-bash · tail mode", () => {
         command: "sleep 30",
       }));
       const id = text(startResp).match(/id=([a-f0-9]+)/)![1];
-      const stopResp = await s.send(callNamed(3, "ashlr__bash_stop", { id }));
+      const stopResp = await s.send(callNamed(3, "ashlr__bash_stop", { id, signal }));
       const t = text(stopResp);
       expect(t).toContain("stopped");
       expect(t).toContain(id);
@@ -578,6 +613,25 @@ describe("ashlr-bash · tail mode", () => {
       // Dead PID pruned.
       expect(t).not.toContain(id2);
     } finally { await s2.close(); }
+  });
+
+  test("restores valid sessions beside malformed persisted records", async () => {
+    const stateDir = join(home, ".ashlr");
+    await mkdir(stateDir);
+    const statePath = join(stateDir, "bash-sessions.json");
+    const session = {
+      id: "live",
+      pid: process.pid,
+      command: "fixture",
+      cwd: process.cwd(),
+      startedAt: Date.now(),
+      exitCode: null,
+      cumulativeBytes: 0,
+    };
+    await writeFile(statePath, JSON.stringify([null, { ...session, id: "broken", command: 42 }, session]));
+    const [, result] = await rpc([INIT, callNamed(2, "ashlr__bash_list", {})], { home });
+    expect(text(result)).toContain("fixture");
+    expect(JSON.parse(await readFile(statePath, "utf-8"))).toEqual([session]);
   });
 
   test.skipIf(process.platform === "win32")("stop kills a restored live session without an attached ChildProcess", async () => {
