@@ -16,7 +16,6 @@
  */
 
 import { appendFile } from "fs/promises";
-import { homedir } from "os";
 import { join } from "path";
 
 import { currentSessionId, dropSessionBucket } from "../servers/_stats";

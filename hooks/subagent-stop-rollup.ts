@@ -24,7 +24,6 @@
 
 import { appendFile, mkdir, readFile, rename, writeFile } from "fs/promises";
 import { existsSync } from "fs";
-import { homedir } from "os";
 import { join, dirname } from "path";
 
 import { noteHookError } from "./_hook-errors";

@@ -17,7 +17,6 @@
 import { randomUUID } from "crypto";
 import { appendFile, mkdir, readFile, rename, stat, writeFile } from "fs/promises";
 import { existsSync, readFileSync } from "fs";
-import { homedir } from "os";
 import { dirname, join } from "path";
 import { home as homeDir } from "./_home.ts";
 import { sha256Hex } from "./_hash";

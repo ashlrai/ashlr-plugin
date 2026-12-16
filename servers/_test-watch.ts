@@ -30,7 +30,6 @@
 import { spawn, type ChildProcess } from "child_process";
 import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync, watch, writeFileSync, type FSWatcher } from "fs";
 import { writeFile, readFile, mkdir, readdir, unlink } from "fs/promises";
-import { homedir } from "os";
 import { join, sep } from "path";
 import { randomBytes } from "crypto";
 import { registerExternalSessions, type ExternalSession } from "./bash-server";

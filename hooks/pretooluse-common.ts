@@ -9,7 +9,6 @@
  */
 
 import { existsSync, readFileSync, realpathSync, statSync } from "fs";
-import { homedir } from "os";
 import { resolve, dirname, join, sep } from "path";
 import { fileURLToPath } from "url";
 import { home as homeDir } from "../servers/_home.ts";

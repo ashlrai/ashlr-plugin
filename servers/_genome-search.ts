@@ -20,7 +20,6 @@ import {
   writeFileSync,
 } from "fs";
 import { readdirSync } from "fs";
-import { homedir } from "os";
 import { dirname, join } from "path";
 import { home as homeDir } from "./_home.ts";
 import { sha256Hex } from "./_hash";

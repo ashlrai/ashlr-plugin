@@ -19,7 +19,6 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
-import { homedir } from "os";
 import { dirname, join } from "path";
 import { formatCliError } from "./lib/cli-errors.ts";
 import { home as homeDir } from "../servers/_home.ts";

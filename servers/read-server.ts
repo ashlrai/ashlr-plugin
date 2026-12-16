@@ -53,7 +53,6 @@ async function readText(abs: string, reportedPath: string): Promise<string> {
     throw err;
   }
 }
-import { homedir } from "os";
 import { logEvent } from "./_events";
 import { recordSaving } from "./_stats";
 import { clampToCwd, primaryProjectRoot } from "./_cwd-clamp";

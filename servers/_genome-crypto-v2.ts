@@ -204,7 +204,6 @@ export function unwrapDek(envelopeB64url: string, recipientPrivB64url: string): 
 // ---------------------------------------------------------------------------
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import { homedir } from "os";
 import { dirname, join, resolve } from "path";
 import { home as homeDir } from "./_home.ts";
 

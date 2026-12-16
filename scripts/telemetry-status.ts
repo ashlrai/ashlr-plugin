@@ -13,7 +13,6 @@
  */
 
 import { existsSync, readFileSync, readdirSync } from "fs";
-import { homedir } from "os";
 import { join } from "path";
 import { isTelemetryEnabled, readTelemetryBuffer } from "../servers/_telemetry";
 import { readHookTimingsDetailed } from "./hook-timing-reader.ts";

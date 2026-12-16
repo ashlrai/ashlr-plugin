@@ -53,7 +53,6 @@ function resolveShell(): [string, string[]] {
   return [process.env.SHELL || "/bin/sh", ["-c"]];
 }
 import { mkdir, readFile, writeFile } from "fs/promises";
-import { homedir } from "os";
 import { dirname, join } from "path";
 import { randomBytes } from "crypto";
 import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_summarize";

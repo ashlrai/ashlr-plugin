@@ -28,7 +28,6 @@ import { clampToCwd, primaryProjectRoot } from "./_cwd-clamp";
 import { resolveRg, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
 import { budgetScale, tunedDetail } from "./_tuner";
 import { extname } from "path";
-import { homedir } from "os";
 import { getEmbeddingCache } from "./_tool-base";
 import { embed, upsertCorpus } from "./_embedding-model";
 import { populateGenomeEmbeddings } from "./_genome-embed-populator";
