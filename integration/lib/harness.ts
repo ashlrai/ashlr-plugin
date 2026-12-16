@@ -12,11 +12,11 @@
  *   - pollUntil(fn, timeoutMs): poll a condition with 200ms cadence
  */
 
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from "fs";
+import { mkdtempSync, mkdirSync, readFileSync, existsSync } from "fs";
 import { rmSync } from "fs";
 import { tmpdir } from "os";
 import { join, resolve as resolvePath } from "path";
-import { randomBytes, randomInt } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { Database } from "bun:sqlite";
 import { type Subprocess } from "bun";
 
@@ -27,7 +27,6 @@ import { type Subprocess } from "bun";
 export const PLUGIN_ROOT = resolvePath(import.meta.dir, "../..");
 export const SERVER_ROOT  = join(PLUGIN_ROOT, "server");
 export const SERVERS_DIR  = join(PLUGIN_ROOT, "servers");
-export const SCRIPTS_DIR  = join(PLUGIN_ROOT, "scripts");
 
 // ---------------------------------------------------------------------------
 // Random port helper
@@ -356,19 +355,4 @@ export async function pollUntil(
 
 export function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
-}
-
-// ---------------------------------------------------------------------------
-// Fixture helpers
-// ---------------------------------------------------------------------------
-
-export function writeFixture(dir: string, name: string, content: string): string {
-  const p = join(dir, name);
-  mkdirSync(join(dir, ".."), { recursive: true });
-  writeFileSync(p, content, "utf8");
-  return p;
-}
-
-export function randomStr(n = 16): string {
-  return randomBytes(n).toString("hex");
 }

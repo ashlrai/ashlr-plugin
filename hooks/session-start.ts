@@ -489,9 +489,6 @@ export interface BuildResult {
   notice: string | null;
 }
 
-/** Path to the first-run stamp file. Re-exported for tests. */
-export { stampPath, isFirstRun, writeStamp } from "../scripts/onboarding-wizard";
-
 // ---------------------------------------------------------------------------
 // Onboarding state machine
 // ---------------------------------------------------------------------------

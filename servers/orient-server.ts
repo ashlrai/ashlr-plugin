@@ -35,12 +35,12 @@ import {
 import { scan, formatBaseline, listFiles } from "../scripts/baseline-scan";
 import { readFileSync } from "fs";
 import { recordSaving as recordSavingCore } from "./_stats";
-import { STOPWORDS, extractKeywords, truncateToUnits } from "./_text-helpers";
+import { extractKeywords, truncateToUnits } from "./_text-helpers";
 import { resolveRg } from "./_rg-text";
 import { safeKeyedFetch } from "./_gateway-target.ts";
 
 // Re-export for callers that historically imported `extractKeywords` from orient-server.
-export { extractKeywords, STOPWORDS };
+export { extractKeywords };
 
 // ---------------------------------------------------------------------------
 // Config
