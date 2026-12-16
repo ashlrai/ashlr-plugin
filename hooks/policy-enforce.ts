@@ -3,9 +3,9 @@
  * policy-enforce.ts — PreToolUse hook.
  *
  * Runs before every Edit, Write, Bash, MultiEdit call (and ashlr equivalents).
- * Fetches /policy/current (5-min in-process cache) and applies rules:
+ * Fetches /policy/current (5-min per-account disk cache) and applies rules:
  *
- *   deny          → exit 2, writes JSON reason to stdout (blocks the tool)
+ *   deny          → exit 2, writes the blocking reason to stderr
  *   requireConfirm → writes permissionDecision:"ask" JSON to stdout (Claude prompts user)
  *   allow / no match → exit 0 silently (proceeds)
  *
@@ -17,7 +17,9 @@
  *   PreToolUse matcher: Edit|Write|Bash|MultiEdit|mcp__ashlr-efficiency__ashlr__edit|mcp__ashlr-multi-edit__*
  */
 
-import { tmpdir } from "os";
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homeWithOverride } from "../servers/_home";
+import { sha256Hex } from "../servers/_hash";
 import { join } from "path";
 import { flushHookTimings, installHookTimeout, recordHookTiming } from "./pretooluse-common";
 
@@ -48,9 +50,7 @@ if (!token || !enforce) {
 }
 
 // ---------------------------------------------------------------------------
-// In-process policy cache (5-min TTL, reset on each process start — this hook
-// is short-lived, so the "cache" is just a module-level variable reused within
-// a single invocation; for a long-running daemon it would survive across calls)
+// Policy cache shared by short-lived hook processes
 // ---------------------------------------------------------------------------
 
 interface PolicyRule {
@@ -71,18 +71,13 @@ interface CachedPolicy {
   etag: string;
 }
 
-// Persist cache in a temp file so multiple short-lived hook invocations share it.
-// Use os.tmpdir() + path.join so this works on Windows (where /tmp/ does not
-// exist and the silent failure otherwise disables policy enforcement entirely).
-const CACHE_PATH = join(
-  tmpdir(),
-  `.ashlr-policy-cache-${Buffer.from(token!).toString("base64url").slice(0, 16)}.json`,
-);
+const cacheDir = join(homeWithOverride(), ".ashlr", "policy-cache");
+const cachePath = join(cacheDir, sha256Hex(JSON.stringify([baseUrl, token])) + ".json");
 const TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 async function loadCachedPolicy(): Promise<CachedPolicy | null> {
   try {
-    const raw = await Bun.file(CACHE_PATH).text();
+    const raw = await Bun.file(cachePath).text();
     const cached = JSON.parse(raw) as CachedPolicy;
     if (Date.now() - cached.fetchedAt < TTL_MS) return cached;
   } catch {
@@ -99,10 +94,7 @@ async function fetchPolicy(): Promise<PolicyRules | null> {
   if (cached) headers["if-none-match"] = cached.etag;
 
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3000);
-    const res = await fetch(`${baseUrl}/policy/current`, { headers, signal: controller.signal });
-    clearTimeout(timeout);
+    const res = await fetch(`${baseUrl}/policy/current`, { headers, signal: AbortSignal.timeout(3000) });
 
     if (res.status === 304 && cached) return cached.rules;
     if (res.status === 404) return null; // No policy configured — allow all
@@ -111,7 +103,15 @@ async function fetchPolicy(): Promise<PolicyRules | null> {
     const data = await res.json() as { rules: PolicyRules };
     const etag = res.headers.get("etag") ?? "";
     const entry: CachedPolicy = { rules: data.rules, fetchedAt: Date.now(), etag };
-    await Bun.write(CACHE_PATH, JSON.stringify(entry));
+    const tmp = cachePath + "." + process.pid + ".tmp";
+    try {
+      mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
+      writeFileSync(tmp, JSON.stringify(entry), { mode: 0o600 });
+      renameSync(tmp, cachePath);
+    } catch {
+      // A read-only or full cache must not discard a policy we just fetched.
+      try { rmSync(tmp, { force: true }); } catch { /* best effort */ }
+    }
     return entry.rules;
   } catch (e) {
     // Network error — fail open (allow) to avoid blocking all tools, but
@@ -188,12 +188,7 @@ const { minimatch } = await import("minimatch");
 for (const rule of rules!.deny) {
   if (ruleMatches(rule)) {
     const reason = rule.reason ?? `Blocked by policy rule: deny ${rule.kind} "${rule.match}"`;
-    process.stdout.write(
-      JSON.stringify({
-        type: "block",
-        reason,
-      }) + "\n",
-    );
+    process.stderr.write(reason + "\n");
     await exit(2);
   }
 }
@@ -204,8 +199,11 @@ for (const rule of rules!.requireConfirm) {
     const reason = `Policy requires confirmation: ${rule.kind} "${rule.match}"`;
     process.stdout.write(
       JSON.stringify({
-        permissionDecision: "ask",
-        reason,
+        hookSpecificOutput: {
+          hookEventName: "PreToolUse",
+          permissionDecision: "ask",
+          permissionDecisionReason: reason,
+        },
       }) + "\n",
     );
     await exit(0);

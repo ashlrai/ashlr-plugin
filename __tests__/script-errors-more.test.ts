@@ -4,7 +4,7 @@
  * doctor and selftest. (`script-errors.test.ts` covers the earlier set.)
  */
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "fs";
+import { mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join, resolve } from "path";
 
@@ -14,21 +14,28 @@ import { downloadFailureError } from "../scripts/install-onnx-model.ts";
 const ROOT = resolve(import.meta.dir, "..");
 const STACK_FRAME = /\n\s+at .*:\d+:\d+\)?/;
 
-async function genomeKey(args: string[], env: Record<string, string> = {}) {
+async function genomeKey(args: string[], env: Record<string, string> = {}, preload?: string) {
   const home = mkdtempSync(join(tmpdir(), "ashlr-genome-key-err-"));
-  const proc = Bun.spawn([process.execPath, "run", join(ROOT, "scripts", "genome-key.ts"), ...args], {
-    cwd: ROOT,
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    env: { PATH: process.env.PATH ?? "", NO_COLOR: "1", HOME: home, USERPROFILE: home, ...env },
-  });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { code, stdout, stderr };
+  try {
+    const fixture = join(home, "fixture.ts");
+    if (preload) writeFileSync(fixture, preload);
+    const options = preload ? ["--preload", fixture] : [];
+    const proc = Bun.spawn([process.execPath, "run", ...options, join(ROOT, "scripts", "genome-key.ts"), ...args], {
+      cwd: ROOT,
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      env: { PATH: process.env.PATH ?? "", NO_COLOR: "1", HOME: home, USERPROFILE: home, ...env },
+    });
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    return { code, stdout, stderr };
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 }
 
 function expectActionable(stderr: string, what: string, fix: string) {
@@ -61,6 +68,22 @@ describe("genome-key", () => {
     const r = await genomeKey(["rotate", "team-a"], { ASHLR_PRO_TOKEN: "" });
     expect(r.code).toBe(1);
     expectActionable(r.stderr, "ASHLR_PRO_TOKEN is not set", "/ashlr-upgrade");
+  });
+
+  test("rotate reports the HTTP status without reading the remote error body", async () => {
+    const fixture = `
+      import { mock } from "bun:test";
+      const path = ${JSON.stringify(join(ROOT, "servers/_genome-crypto.ts"))};
+      const crypto = { ...await import(path) };
+      mock.module(path, () => ({ ...crypto, loadKey: async () => Buffer.alloc(0) }));
+      globalThis.fetch = async () => ({
+        ok: false, status: 403,
+        text() { throw new Error("unexpected body read"); }
+      });
+    `;
+    const r = await genomeKey(["rotate", "team-a"], { ASHLR_PRO_TOKEN: "fixture" }, fixture);
+    expect(r.code).toBe(1);
+    expectActionable(r.stderr, "pull failed: HTTP 403", "/ashlr-upgrade");
   });
 });
 

@@ -69,16 +69,15 @@ const badKey = (detail: string): CliErrorParts => ({
   fix: "ask the teammate to rerun export, copy the whole line between the === markers, and import it again",
 });
 
-/** Server reply for a failed sync call: status, a short body excerpt, and what to do. */
-async function syncFailed(step: string, res: Response): Promise<CliErrorParts> {
-  const body = (await res.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 200);
-  const auth = res.status === 401 || res.status === 403;
+/** An upstream error body may echo credentials or encrypted section data. */
+function syncFailed(step: string, status: number): CliErrorParts {
+  const auth = status === 401 || status === 403;
   return {
-    what: `${step} failed: HTTP ${res.status}${body ? ` (${body})` : ""}`,
+    what: `${step} failed: HTTP ${status}`,
     why: auth ? "the server did not accept ASHLR_PRO_TOKEN" : "the genome server could not complete the request",
     fix: auth
-      ? "run /ashlr-upgrade to sign in again, export the new ASHLR_PRO_TOKEN, then rerun rotate"
-      : "check your connection and rerun rotate in a minute; the local key is unchanged until every batch succeeds",
+      ? "run /ashlr-upgrade to sign in again and export the new ASHLR_PRO_TOKEN"
+      : "check your connection and the status of any uploaded batches before retrying rotation",
   };
 }
 
@@ -226,7 +225,7 @@ async function cmdRotate(genomeId: string): Promise<void> {
   const pullRes = await fetch(`${apiUrl}/genome/${genomeIdPathSegment(genomeId)}/pull?since=0`, {
     headers: { Authorization: `Bearer ${proToken}` },
   });
-  if (!pullRes.ok) die(await syncFailed("pull", pullRes));
+  if (!pullRes.ok) die(syncFailed("pull", pullRes.status));
 
   const pullData = await pullRes.json() as {
     sections: Array<{ path: string; content: string; content_encrypted: boolean; vclock: Record<string, number> }>;
@@ -268,7 +267,7 @@ async function cmdRotate(genomeId: string): Promise<void> {
         headers: { Authorization: `Bearer ${proToken}`, "Content-Type": "application/json" },
         body:    JSON.stringify({ clientId, sections: batch }),
       });
-      if (!pushRes.ok) die(await syncFailed(`push of batch ${i / 10 + 1}`, pushRes));
+      if (!pushRes.ok) die(syncFailed(`push of batch ${i / 10 + 1}`, pushRes.status));
     }
   } else {
     info("Step 4/4: No sections to push.");

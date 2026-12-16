@@ -181,21 +181,21 @@ describe("buildOutput()", () => {
   test("returns passThrough for pass action", () => {
     const out = buildOutput({}, { action: "pass", reason: "eco_off" });
     expect(out.hookSpecificOutput.hookEventName).toBe("PreToolUse");
-    expect(out.hookSpecificOutput.toolInputOverride).toBeUndefined();
+    expect(out.hookSpecificOutput.updatedInput).toBeUndefined();
   });
 
-  test("returns toolInputOverride with subagent_type for inject action", () => {
+  test("returns updatedInput with subagent_type for inject action", () => {
     const payload = { tool_name: "Task", tool_input: { prompt: "what is X?" } };
     const out = buildOutput(payload, { action: "inject", subagent_type: "ashlr:ashlr:explore" });
-    expect(out.hookSpecificOutput.toolInputOverride).toBeDefined();
-    expect(out.hookSpecificOutput.toolInputOverride!.subagent_type).toBe("ashlr:ashlr:explore");
+    expect(out.hookSpecificOutput.updatedInput).toBeDefined();
+    expect(out.hookSpecificOutput.updatedInput!.subagent_type).toBe("ashlr:ashlr:explore");
   });
 
-  test("preserves original input fields in toolInputOverride", () => {
+  test("preserves original input fields in updatedInput", () => {
     const payload = { tool_name: "Task", tool_input: { prompt: "what is X?", other: "value" } };
     const out = buildOutput(payload, { action: "inject", subagent_type: "ashlr:ashlr:explore" });
-    expect(out.hookSpecificOutput.toolInputOverride!.prompt).toBe("what is X?");
-    expect(out.hookSpecificOutput.toolInputOverride!.other).toBe("value");
+    expect(out.hookSpecificOutput.updatedInput!.prompt).toBe("what is X?");
+    expect(out.hookSpecificOutput.updatedInput!.other).toBe("value");
   });
 
   test("additionalContext mentions eco routing when injecting", () => {
@@ -217,8 +217,8 @@ describe("pretooluse-eco-router: integration (spawned process)", () => {
     payload: object,
     env: Record<string, string> = {},
   ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
-    const proc = Bun.spawn(["bun", HOOK_PATH], {
-      stdin: new TextEncoder().encode(JSON.stringify(payload)),
+    const proc = Bun.spawn(["node", join(__dirname, "../../scripts/hook-bootstrap.mjs"), "--group", HOOK_PATH], {
+      stdin: new TextEncoder().encode(JSON.stringify({ hook_event_name: "PreToolUse", ...payload })),
       env: { ...process.env, ...env },
       stdout: "pipe",
       stderr: "pipe",
@@ -243,9 +243,9 @@ describe("pretooluse-eco-router: integration (spawned process)", () => {
     );
     expect(result.exitCode).toBe(0);
     const parsed = JSON.parse(result.stdout) as {
-      hookSpecificOutput: { toolInputOverride?: { subagent_type?: string } };
+      hookSpecificOutput: { updatedInput?: { subagent_type?: string } };
     };
-    expect(parsed.hookSpecificOutput.toolInputOverride?.subagent_type).toBe("ashlr:ashlr:explore");
+    expect(parsed.hookSpecificOutput.updatedInput?.subagent_type).toBe("ashlr:ashlr:explore");
   });
 
   test("does NOT inject when ASHLR_ECO is unset", async () => {
@@ -255,9 +255,9 @@ describe("pretooluse-eco-router: integration (spawned process)", () => {
     );
     expect(result.exitCode).toBe(0);
     const parsed = JSON.parse(result.stdout) as {
-      hookSpecificOutput: { toolInputOverride?: unknown };
+      hookSpecificOutput?: { updatedInput?: unknown };
     };
-    expect(parsed.hookSpecificOutput.toolInputOverride).toBeUndefined();
+    expect(parsed.hookSpecificOutput?.updatedInput).toBeUndefined();
   });
 
   test("does NOT inject for non-question Task prompt when ASHLR_ECO=1", async () => {
@@ -267,9 +267,9 @@ describe("pretooluse-eco-router: integration (spawned process)", () => {
     );
     expect(result.exitCode).toBe(0);
     const parsed = JSON.parse(result.stdout) as {
-      hookSpecificOutput: { toolInputOverride?: unknown };
+      hookSpecificOutput?: { updatedInput?: unknown };
     };
-    expect(parsed.hookSpecificOutput.toolInputOverride).toBeUndefined();
+    expect(parsed.hookSpecificOutput?.updatedInput).toBeUndefined();
   });
 
   test("does NOT inject for non-Task tool when ASHLR_ECO=1", async () => {
@@ -279,13 +279,12 @@ describe("pretooluse-eco-router: integration (spawned process)", () => {
     );
     expect(result.exitCode).toBe(0);
     const parsed = JSON.parse(result.stdout) as {
-      hookSpecificOutput: { toolInputOverride?: unknown };
+      hookSpecificOutput?: { updatedInput?: unknown };
     };
-    expect(parsed.hookSpecificOutput.toolInputOverride).toBeUndefined();
+    expect(parsed.hookSpecificOutput?.updatedInput).toBeUndefined();
   });
 
   test("handles malformed stdin gracefully (exits 0)", async () => {
-    const result = await runHook({} as object, { ASHLR_ECO: "1" });
     // Pass raw non-JSON
     const proc = Bun.spawn(["bun", HOOK_PATH], {
       stdin: new TextEncoder().encode("NOT_JSON"),

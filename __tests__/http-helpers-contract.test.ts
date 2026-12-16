@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { compressHtml, compressJson, isPrivateHost } from "../servers/_http-helpers";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { compressHtml, compressJson, isPrivateHost, safeFetch } from "../servers/_http-helpers";
 
 const host = (u: string) => new URL(u).hostname;
 
@@ -32,6 +32,56 @@ describe("isPrivateHost", () => {
     process.env.ASHLR_HTTP_ALLOW_PRIVATE = "1";
     expect(isPrivateHost("localhost")).toBe(false);
     expect(isPrivateHost("[::1]")).toBe(false);
+  });
+});
+
+describe("safeFetch redirects", () => {
+  const start = "https://first.invalid/start";
+  const other = "https://second.invalid/end";
+  const redirect = (location: string, status = 302) => new Response(null, { status, headers: { location } });
+
+  test("keeps caller headers on the same origin and drops them permanently after the origin changes", async () => {
+    const fetch = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(redirect("/next"))
+      .mockResolvedValueOnce(redirect(other))
+      .mockResolvedValueOnce(redirect(start))
+      .mockResolvedValueOnce(new Response("done"));
+    try {
+      const headers = { "x-fixture": "example" };
+      expect(await (await safeFetch(start, { headers })).text()).toBe("done");
+      expect(fetch.mock.calls.map(([, init]) => new Headers(init?.headers).has("x-fixture")))
+        .toEqual([true, true, false, false]);
+    } finally { fetch.mockRestore(); }
+  });
+
+  test.each([301, 302, 303])("converts a redirected POST (%i) to a bodyless GET", async status => {
+    const fetch = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(redirect("/result", status))
+      .mockResolvedValueOnce(new Response("done"));
+    try {
+      await safeFetch(start, { method: "POST", body: "fixture", headers: { "content-type": "text/plain" } });
+      expect(new Headers(fetch.mock.calls[1]?.[1]?.headers).has("content-type")).toBe(false);
+      expect(fetch.mock.calls[1]?.[1]?.method).toBe("GET");
+      expect(fetch.mock.calls[1]?.[1]?.body).toBeUndefined();
+    } finally { fetch.mockRestore(); }
+  });
+
+  test.each([307, 308])("preserves the method and body on a same-origin redirect (%i)", async status => {
+    const fetch = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(redirect("/moved", status))
+      .mockResolvedValueOnce(new Response("done"));
+    try {
+      await safeFetch(start, { method: "PUT", body: "fixture" });
+      expect(fetch.mock.calls[1]?.[1]).toMatchObject({ method: "PUT", body: "fixture" });
+    } finally { fetch.mockRestore(); }
+  });
+
+  test("refuses to replay a write at a different origin", async () => {
+    const fetch = spyOn(globalThis, "fetch").mockResolvedValue(redirect(other, 307));
+    try {
+      await expect(safeFetch(start, { method: "POST", body: "fixture" })).rejects.toThrow("cross-origin");
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally { fetch.mockRestore(); }
   });
 });
 

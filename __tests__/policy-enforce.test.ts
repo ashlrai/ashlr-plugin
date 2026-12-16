@@ -1,143 +1,98 @@
-/**
- * policy-enforce.test.ts — Unit tests for policy rule matching logic.
- *
- * Tests (5):
- *  1. deny rule blocks matching tool (exit 2 + JSON reason)
- *  2. requireConfirm emits permissionDecision:"ask"
- *  3. allow rule (or no match) passes silently
- *  4. malformed policy (bad JSON from server) is ignored — tool allowed
- *  5. ASHLR_POLICY_ENFORCE=0 kill switch bypasses all checks
- *
- * We test the matching logic directly (imported helper functions) rather than
- * spawning the hook process, since the hook depends on stdin/env/fetch which
- * are awkward to stub in Bun's test runner.
- */
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
 
-import { describe, it, expect } from "bun:test";
-import { minimatch } from "minimatch";
-
-// ---------------------------------------------------------------------------
-// Inline the core matching logic from policy-enforce.ts so we can unit-test it
-// without spawning a subprocess.
-// ---------------------------------------------------------------------------
-
-interface PolicyRule {
-  match: string;
-  kind: "tool" | "path" | "shell";
-  reason?: string;
-}
-
-function ruleMatches(
-  rule: PolicyRule,
-  toolName: string,
-  toolInput: Record<string, unknown>,
-): boolean {
-  switch (rule.kind) {
-    case "tool":
-      return minimatch(toolName, rule.match, { nocase: true });
-
-    case "path": {
-      const pathArgs = [toolInput["file_path"], toolInput["path"], toolInput["file"]]
-        .filter((v): v is string => typeof v === "string");
-      return pathArgs.some((p) => minimatch(p, rule.match));
-    }
-
-    case "shell": {
-      const cmd = (toolInput["command"] as string | undefined) ?? "";
-      const inner = rule.match.match(/^Bash\((.+)\)$/);
-      const pattern = inner ? inner[1]! : rule.match;
-      return minimatch(cmd, pattern) || cmd.startsWith(pattern.replace(/\s*\*$/, "").trimEnd());
-    }
-  }
-}
-
-function evaluatePolicy(
-  rules: { allow: PolicyRule[]; deny: PolicyRule[]; requireConfirm: PolicyRule[] },
-  toolName: string,
-  toolInput: Record<string, unknown>,
-): { action: "block" | "ask" | "allow"; reason?: string } {
-  for (const rule of rules.deny) {
-    if (ruleMatches(rule, toolName, toolInput)) {
-      return { action: "block", reason: rule.reason ?? `Blocked by deny rule: ${rule.match}` };
-    }
-  }
-  for (const rule of rules.requireConfirm) {
-    if (ruleMatches(rule, toolName, toolInput)) {
-      return { action: "ask", reason: `Policy requires confirmation: ${rule.match}` };
-    }
-  }
-  return { action: "allow" };
-}
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
-const sampleRules = {
-  allow: [{ match: "mcp__ashlr-*", kind: "tool" as const }],
+const root = resolve(import.meta.dir, "..");
+const rules = {
+  allow: [{ match: "mcp__ashlr-*", kind: "tool" }],
   deny: [
-    { match: "Bash(rm *)", kind: "shell" as const, reason: "no deletions allowed" },
-    { match: "Edit", kind: "tool" as const, reason: "edits blocked" },
+    { match: "Edit", kind: "tool", reason: "edits blocked" },
+    { match: "Bash(remove *)", kind: "shell", reason: "removals blocked" },
   ],
-  requireConfirm: [{ match: "/etc/*", kind: "path" as const }],
+  requireConfirm: [{ match: "review/*", kind: "path" }],
 };
+let home: string;
 
-describe("policy rule matching", () => {
-  // 1. Deny rule blocks
-  it("deny rule on tool name blocks the call", () => {
-    const result = evaluatePolicy(sampleRules, "Edit", { file_path: "/home/user/foo.ts" });
-    expect(result.action).toBe("block");
-    expect(result.reason).toBe("edits blocked");
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "ashlr-policy-test-"));
+  // Bun loads this from the child cwd. Only the policy service is simulated.
+  writeFileSync(join(home, "bunfig.toml"), 'preload = ["./fixture.ts"]\n');
+  writeFileSync(join(home, "fixture.ts"), `
+    globalThis.fetch = async () => new Response(process.env.FIXTURE_REPLY, {
+      status: Number(process.env.FIXTURE_STATUS), headers: { etag: '"fixture"' },
+    });
+  `);
+});
+afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+function run(tool: string, input: object, env: NodeJS.ProcessEnv = {}) {
+  const result = spawnSync("node", [
+    join(root, "scripts/hook-bootstrap.mjs"), "--group", join(root, "hooks/policy-enforce.ts"),
+  ], {
+    cwd: home,
+    input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: input }),
+    encoding: "utf8",
+    env: {
+      ...process.env, HOME: home, USERPROFILE: home, TMPDIR: home, TMP: home, TEMP: home,
+      ASHLR_HOME_OVERRIDE: home, ASHLR_HOOK_TIMINGS: "0", ASHLR_POLICY_ENFORCE: "1",
+      ASHLR_API_URL: "https://policy.invalid", ASHLR_PRO_TOKEN: "fixture-account-a",
+      FIXTURE_STATUS: "200", FIXTURE_REPLY: JSON.stringify({ rules }), ...env,
+    },
+  });
+  if (result.error) throw result.error;
+  return result;
+}
+
+describe("Team policy through the PreToolUse hook group", () => {
+  test("a tool denial takes precedence over confirmation and explains the block", () => {
+    const result = run("Edit", { file_path: "review/notes" });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("edits blocked");
   });
 
-  it("deny shell rule blocks matching Bash command", () => {
-    const result = evaluatePolicy(sampleRules, "Bash", { command: "rm -rf /tmp/foo" });
-    expect(result.action).toBe("block");
-    expect(result.reason).toBe("no deletions allowed");
+  test("a matching shell rule blocks with its reason", () => {
+    const result = run("Bash", { command: "remove fixture" });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("removals blocked");
   });
 
-  // 2. requireConfirm emits ask
-  it("requireConfirm path rule emits ask for /etc/ path", () => {
-    const result = evaluatePolicy(
-      { ...sampleRules, deny: [] }, // clear deny so path rule is reached
-      "Edit",
-      { file_path: "/etc/hosts" },
-    );
-    expect(result.action).toBe("ask");
-    expect(result.reason).toContain("/etc/*");
+  test("a matching path requests confirmation from the host", () => {
+    const result = run("Write", { file_path: "review/notes" });
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ hookSpecificOutput: {
+      hookEventName: "PreToolUse", permissionDecision: "ask",
+      permissionDecisionReason: expect.stringContaining("review/*"),
+    } });
   });
 
-  // 3. Allow passes when no rule matches
-  it("tool not matching any rule is allowed", () => {
-    const result = evaluatePolicy(sampleRules, "Read", { file_path: "/home/user/foo.ts" });
-    expect(result.action).toBe("allow");
+  test.each(["Read", "mcp__ashlr-efficiency__ashlr__edit"])("allows unmatched and explicitly allowed tools (%s)", tool => {
+    const result = run(tool, {});
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe("");
   });
 
-  it("ashlr tool matching allow glob is allowed (no deny/requireConfirm match)", () => {
-    const rules = {
-      allow: [{ match: "mcp__ashlr-*", kind: "tool" as const }],
-      deny: [],
-      requireConfirm: [],
-    };
-    const result = evaluatePolicy(rules, "mcp__ashlr-efficiency__ashlr__edit", {});
-    expect(result.action).toBe("allow");
+  test.each([
+    { FIXTURE_REPLY: JSON.stringify({ rules: { allow: [], deny: [], requireConfirm: [] } }) },
+    { FIXTURE_REPLY: "invalid JSON" },
+    { ASHLR_POLICY_ENFORCE: "0" },
+  ])("empty policy, malformed response and kill switch pass silently (%j)", env => {
+    const result = run("Edit", {}, env);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe("");
   });
 
-  // 4. Malformed/empty policy allows everything
-  it("empty rules object allows all tools", () => {
-    const emptyRules = { allow: [], deny: [], requireConfirm: [] };
-    expect(evaluatePolicy(emptyRules, "Bash", { command: "rm -rf /" }).action).toBe("allow");
+  test("enforces a freshly fetched policy even when its cache cannot be written", () => {
+    writeFileSync(join(home, ".ashlr"), "occupied");
+    expect(run("Edit", {}).status).toBe(2);
   });
 
-  // 5. Kill switch: if enforce=false, skip evaluation entirely
-  it("kill switch ASHLR_POLICY_ENFORCE=0 bypasses policy", () => {
-    const enforce = process.env["ASHLR_POLICY_ENFORCE"] !== "0";
-    // Simulate kill switch set
-    process.env["ASHLR_POLICY_ENFORCE"] = "0";
-    const killSwitch = process.env["ASHLR_POLICY_ENFORCE"] !== "0";
-    expect(killSwitch).toBe(false);
-    // Restore
-    delete process.env["ASHLR_POLICY_ENFORCE"];
-    expect(enforce).toBe(true);
+  test("offline fallback uses only the current account and policy service", () => {
+    expect(run("Edit", {}).status).toBe(2);
+    const offline = { FIXTURE_STATUS: "503" };
+    expect(run("Edit", {}, offline).status).toBe(2);
+    expect(run("Edit", {}, { ...offline, ASHLR_PRO_TOKEN: "fixture-account-b" }).status).toBe(0);
+    expect(run("Edit", {}, { ...offline, ASHLR_API_URL: "https://other.invalid" }).status).toBe(0);
   });
 });
