@@ -96,6 +96,21 @@ describe("run-benchmark", () => {
     }
   });
 
+  test("measures the interface grep pattern with its trailing space", async () => {
+    expect(GREP_PATTERNS).toContain("interface ");
+
+    const repo = makeRepo();
+    const file = join(repo, "options.ts");
+    const declaration = "interface Options {}";
+    writeFileSync(file, `${declaration}\nconst interfaceName = "Options";\n`);
+    gitAddCommit(repo);
+
+    const result = await runBenchmark({ repo, out: join(tmpDir, "r.json"), dryRun: true });
+    const samples = result.samples["ashlr__grep"];
+    expect(samples.map((sample) => sample.pattern)).toEqual(["interface "]);
+    expect(samples[0]!.rawBytes).toBe(Buffer.byteLength(`${file}:1:${declaration}\n`));
+  });
+
   test("benchmark documentation and runner include the TODO grep pattern", () => {
     const docs = readFileSync(fileURLToPath(new URL("../docs/benchmarks.md", import.meta.url)), "utf-8");
     const list = docs.match(/\*\*Grep patterns:\*\*[\s\S]*?```json\s*\n([^\n]+)\n```/);
