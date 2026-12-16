@@ -47,8 +47,11 @@ async function readText(abs: string, reportedPath: string): Promise<string> {
     const message = err instanceof Error ? err.message : String(err);
     const code = (err as { code?: string } | null)?.code
       ?? (message.startsWith("ENOENT") ? "ENOENT" : undefined);
-    if (code === "ENOENT") {
-      throw Object.assign(new Error(message), { code: "ENOENT", path: opened });
+    // Bun's EISDIR (and some EACCES) carry no `path`; without one the tool
+    // boundary cannot tell a bad argument from a crash. Attach the path so a
+    // folder or unreadable file gets the shared what/why/fix text.
+    if (code === "ENOENT" || (code && typeof (err as { path?: unknown }).path !== "string")) {
+      throw Object.assign(new Error(message), { code, path: opened });
     }
     throw err;
   }
@@ -57,6 +60,7 @@ import { logEvent } from "./_events";
 import { recordSaving } from "./_stats";
 import { clampToCwd, primaryProjectRoot } from "./_cwd-clamp";
 import { getCached, setCached } from "./_read-cache";
+import { CliError, formatCliError } from "../scripts/lib/cli-errors";
 import { schedulePrefetch, type PrefetchTier } from "./_prefetch";
 import { resolveLanguage } from "./_ast-languages";
 import { renderAstSkeleton } from "./_ast-skeleton";
@@ -69,26 +73,57 @@ import { homeWithOverride } from "./_home.ts";
  */
 export const AST_THRESHOLD = 6144;
 
+/** A refused line range: what/why/fix text, returned (not thrown) like the other range answers. */
+function rangeError(what: string, why: string, fix: string): string {
+  return formatCliError({ what, why, fix }, "ashlr__read").trimEnd();
+}
+
+/** NaN and Infinity print as themselves (JSON would say null); strings keep their quotes. */
+function shownValue(v: unknown): string {
+  return typeof v === "string" ? JSON.stringify(v) : String(v);
+}
+
 export async function ashlrRead(input: { path: string; bypassSummary?: boolean; preserveLineNumbers?: boolean; mode?: "auto" | "ast" | "snip"; startLine?: unknown; endLine?: unknown }): Promise<string> {
+  // An empty path resolves to the project folder and used to surface as a
+  // directory-read crash; say what is missing instead.
+  if (input.path.trim() === "") {
+    throw new CliError({
+      what: "'path' is required",
+      why: "ashlr__read reads one file and no path was given",
+      fix: 'pass a file path, for example ashlr__read {"path": "src/index.ts"}; to see what is there, call ashlr__ls {"path": "."}',
+    });
+  }
   const clamp = clampToCwd(input.path, "ashlr__read");
   if (!clamp.ok) return clamp.message;
   const abs = clamp.abs;
 
   // Keep range reads separate from the whole-file cache and processing pipeline.
   if (input.startLine !== undefined || input.endLine !== undefined) {
-    if (input.startLine === undefined) return "ashlr__read: endLine requires startLine";
+    const pathArg = JSON.stringify(input.path);
+    if (input.startLine === undefined) {
+      return rangeError("endLine requires startLine", "a range read starts at startLine and endLine only bounds it",
+        `pass both, for example ashlr__read {"path": ${pathArg}, "startLine": 1, "endLine": ${typeof input.endLine === "number" ? input.endLine : 200}}`);
+    }
     if (typeof input.startLine !== "number" || !Number.isFinite(input.startLine)) {
-      return "ashlr__read: startLine must be a finite number";
+      return rangeError("startLine must be a finite number", `got ${shownValue(input.startLine)}`,
+        `pass a 1-based line number, for example ashlr__read {"path": ${pathArg}, "startLine": 1}`);
     }
     if (input.endLine !== undefined && (typeof input.endLine !== "number" || !Number.isFinite(input.endLine))) {
-      return "ashlr__read: endLine must be a finite number";
+      return rangeError("endLine must be a finite number", `got ${shownValue(input.endLine)}`,
+        `pass a line number, or omit endLine to read 200 lines from startLine`);
     }
     const start = Math.max(1, Math.floor(input.startLine));
     const end = input.endLine === undefined ? start + 199 : Math.floor(input.endLine as number);
-    if (end < start) return "ashlr__read: reversed line range";
+    if (end < start) {
+      return rangeError(`reversed line range (startLine ${start} > endLine ${end})`, "endLine must be at or after startLine",
+        `swap them: ashlr__read {"path": ${pathArg}, "startLine": ${end}, "endLine": ${start}}`);
+    }
     const content = await readText(abs, input.path);
     const lines = content.split("\n");
-    if (start > lines.length) return "ashlr__read: startLine is outside the file";
+    if (start > lines.length) {
+      return rangeError(`startLine ${start} is outside the file`, `${displayPath(input.path)} has ${lines.length} line${lines.length === 1 ? "" : "s"}`,
+        `read from the top with ashlr__read {"path": ${pathArg}, "startLine": 1}, or omit startLine for the whole file`);
+    }
     const cappedEnd = Math.min(lines.length, end);
     const pad = String(cappedEnd).length;
     const pathLabel = displayPath(input.path);

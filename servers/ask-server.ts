@@ -35,7 +35,7 @@ import "./orient-server-handlers";
 import "./tree-server-handlers";
 import "./glob-server-handlers";
 import { logEvent } from "./_events";
-import { getTool, toErrorResult } from "./_tool-base";
+import { getTool, toErrorResult, unknownToolResult } from "./_tool-base";
 import { CliError } from "../scripts/lib/cli-errors";
 import { extractKeywords } from "./_text-helpers";
 import { routeQuestion, type RouteDecision, type RoutedTool } from "./_ask-router";
@@ -132,7 +132,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
   const { name, arguments: args } = req.params;
   try {
     if (name !== "ashlr__ask") {
-      return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
+      return { content: unknownToolResult(name, ["ashlr__ask"]).content, isError: true };
     }
     const a = (args ?? {}) as { question?: string; cwd?: string };
     const text = await askHandler({

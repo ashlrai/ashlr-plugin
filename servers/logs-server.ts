@@ -22,7 +22,7 @@ import { join, isAbsolute } from "path";
 import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_summarize";
 import { recordSaving } from "./_stats";
 import { logEvent } from "./_events";
-import { describeToolFailure } from "./_tool-base";
+import { describeToolFailure, unknownToolResult } from "./_tool-base";
 import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
@@ -345,7 +345,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
       const text = await ashlrLogs((args ?? {}) as unknown as LogsArgs);
       return { content: [{ type: "text", text }] };
     }
-    return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
+    return { content: unknownToolResult(name, ["ashlr__logs"]).content, isError: true };
   } catch (err) {
     // A caller's mistake answers with the shared what/why/fix text; a real
     // crash keeps the legacy `ashlr__logs error:` line.

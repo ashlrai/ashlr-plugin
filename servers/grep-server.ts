@@ -25,7 +25,7 @@ import { getCalibrationMultiplier } from "../scripts/read-calibration";
 import { recordSaving } from "./_stats";
 import { logGenomeCompressionRatioEvent } from "./_telemetry";
 import { clampToCwd, primaryProjectRoot } from "./_cwd-clamp";
-import { resolveRg, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
+import { assertGrepInput, resolveRg, rgExitError, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
 import { budgetScale, tunedDetail } from "./_tuner";
 import { extname } from "path";
 import { getEmbeddingCache } from "./_tool-base";
@@ -205,6 +205,7 @@ export async function ashlrGrep(input: {
   const clamp = clampToCwd(resolvedCwd, "ashlr__grep");
   if (!clamp.ok) return clamp.message;
   const cwd = clamp.abs;
+  assertGrepInput(input.pattern, cwd);
 
   // v1.30 kill-switch: ASHLR_GENOME_RETRIEVAL=off forces the bare ripgrep path
   // even when a genome and populated embedding cache exist. Use this to
@@ -528,12 +529,7 @@ export async function ashlrGrep(input: {
       });
     }
     if (typeof res.status === "number" && res.status >= 2) {
-      const detail = (res.stderr ?? "").trim().split("\n")[0];
-      throw new CliError({
-        what: `ripgrep exited ${res.status}${detail ? ` — ${detail}` : ""}`,
-        why: "ripgrep exits 2 or higher on an invalid pattern, an unreadable path, or an internal error — the stderr line above says which",
-        fix: "fix the pattern (ripgrep uses Rust regex syntax — escape metacharacters to match literally) and retry",
-      });
+      throw rgExitError(res.status, res.stderr);
     }
   }
   // Self-tuning: per-repo detail level for ashlr__grep on this target's extension.

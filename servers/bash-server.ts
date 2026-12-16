@@ -19,7 +19,7 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { spawn, type ChildProcess } from "child_process";
-import { existsSync } from "fs";
+import { existsSync, statSync } from "fs";
 import { constants as osConstants } from "node:os";
 import {
   summarizeGitStatus,
@@ -55,6 +55,8 @@ import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_s
 import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
 import { clampToCwd } from "./_cwd-clamp";
+import { CliError } from "../scripts/lib/cli-errors";
+import { toErrorResult, unknownToolResult } from "./_tool-base";
 import { pidAlive } from "./_pid-alive";
 import { home as homeDir } from "./_home.ts";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -514,15 +516,52 @@ type BashToolArgs = Record<string, unknown>;
 
 function readCwd(value: unknown): string | undefined {
   if (value == null) return undefined;
-  if (typeof value !== "string") throw new TypeError("cwd must be a string");
+  if (typeof value !== "string") {
+    throw new CliError({
+      what: "cwd must be a string",
+      why: `got ${typeof value}; cwd is the folder the shell starts in`,
+      fix: 'pass a folder path such as {"cwd": "packages/web"}, or omit cwd to run in the project root',
+    });
+  }
   return value;
 }
 
+/** The command argument both entry points require. */
+function requireCommand(tool: string, command: unknown): string {
+  if (typeof command === "string" && command.length > 0) return command;
+  throw new CliError({
+    what: "'command' is required",
+    why: `${tool} runs one shell command and none was given`,
+    fix: `pass it as a string, for example ${tool} {"command": "git status"}`,
+  });
+}
+
+/**
+ * The shell's start folder must exist. Spawning in a missing folder fails
+ * with "posix_spawn '/bin/sh' ENOENT", which reads as a missing shell.
+ */
+function requireCwdFolder(cwd: string): void {
+  let isDir = false;
+  try { isDir = statSync(cwd).isDirectory(); } catch { /* missing: reported below */ }
+  if (isDir) return;
+  throw new CliError({
+    what: `cwd ${cwd} is not a folder`,
+    why: "the shell starts in cwd, and nothing at that path is a folder (missing, or a file)",
+    fix: 'omit cwd to run in the project root, or pass an existing folder (check with ashlr__ls {"path": "."})',
+  });
+}
+
+/** A session id this process does not track (finished and reaped, typo, or from before a restart). */
+function unknownSession(tool: string, id: unknown): CliError {
+  return new CliError({
+    what: `no background session with id ${JSON.stringify(id) ?? String(id)}`,
+    why: "the id is mistyped, or the session already ended and was cleaned up",
+    fix: `list live sessions with ashlr__bash_list, then call ${tool} with one of those ids`,
+  });
+}
+
 export async function ashlrBash(args: BashToolArgs): Promise<string> {
-  const command = args.command;
-  if (typeof command !== "string" || command.length === 0) {
-    return "ashlr__bash error: 'command' is required";
-  }
+  const command = requireCommand("ashlr__bash", args.command);
   // Clamp the shell's working directory to process.cwd() so a prompt-injected
   // caller can't pivot the shell to /, $HOME, or any ancestor — which would
   // defeat the content-focused refusals below (tryCatRefusal only checks the
@@ -530,6 +569,7 @@ export async function ashlrBash(args: BashToolArgs): Promise<string> {
   const clamp = clampToCwd(readCwd(args.cwd), "ashlr__bash");
   if (clamp.ok === false) return clamp.message;
   const cwd = clamp.abs;
+  requireCwdFolder(cwd);
   const timeoutCheck = validateNumber(args.timeout_ms, "timeout_ms", MIN_TIMEOUT_MS, MAX_TIMEOUT_MS);
   if (timeoutCheck.ok === false) return `ashlr__bash error: ${timeoutCheck.message}`;
   const timeoutMs = Number.isNaN(timeoutCheck.value) ? 60_000 : timeoutCheck.value;
@@ -635,7 +675,11 @@ export async function ashlrBash(args: BashToolArgs): Promise<string> {
     ? `\n--- stderr ---\n${res.stderr}`
     : "";
 
-  const trailer = `· ${exitLabel} · ${res.durationMs}ms${savedNote}`;
+  // A timeout is the one exit the caller can fix by changing the call itself.
+  const timeoutFix = res.timedOut
+    ? `\n  fix: pass a larger timeout_ms (up to ${MAX_TIMEOUT_MS}), or run it in the background with ashlr__bash_start and poll ashlr__bash_tail`
+    : "";
+  const trailer = `· ${exitLabel} · ${res.durationMs}ms${savedNote}${timeoutFix}`;
   // Compose: command echo, body, optional stderr, trailer.
   const composed = `$ ${command}\n${body}${body.endsWith("\n") || body.length === 0 ? "" : "\n"}${stderrBlock}${stderrBlock.endsWith("\n") ? "" : "\n"}${trailer}`;
 
@@ -937,13 +981,11 @@ function gcOldestInactive(): void {
 }
 
 export async function ashlrBashStart(args: BashToolArgs): Promise<string> {
-  const command = args.command;
-  if (typeof command !== "string" || command.length === 0) {
-    return "ashlr__bash_start error: 'command' is required";
-  }
+  const command = requireCommand("ashlr__bash_start", args.command);
   const clamp = clampToCwd(readCwd(args.cwd), "ashlr__bash_start");
   if (clamp.ok === false) return clamp.message;
   const cwd = clamp.abs;
+  requireCwdFolder(cwd);
   const timeoutCheck = validateNumber(args.timeout_ms, "timeout_ms", MIN_TIMEOUT_MS, MAX_TIMEOUT_MS);
   if (timeoutCheck.ok === false) return `ashlr__bash_start error: ${timeoutCheck.message}`;
   const timeoutMs = Number.isNaN(timeoutCheck.value) ? DEFAULT_START_TIMEOUT_MS : timeoutCheck.value;
@@ -1029,7 +1071,7 @@ export async function ashlrBashTail(args: BashToolArgs): Promise<string> {
   if (maxBytesCheck.ok === false) return `ashlr__bash_tail error: ${maxBytesCheck.message}`;
   const waitCheck = validateNumber(args.wait_ms, "wait_ms", MIN_WAIT_MS, MAX_WAIT_MS);
   if (waitCheck.ok === false) return `ashlr__bash_tail error: ${waitCheck.message}`;
-  if (typeof id !== "string") return `[tail] unknown id: ${id}`;
+  if (typeof id !== "string") throw unknownSession("ashlr__bash_tail", id);
   const maxBytes = Number.isNaN(maxBytesCheck.value) ? 2048 : maxBytesCheck.value;
   const waitMs = Number.isNaN(waitCheck.value) ? 1500 : waitCheck.value;
 
@@ -1041,7 +1083,7 @@ export async function ashlrBashTail(args: BashToolArgs): Promise<string> {
   }
 
   const s = SESSIONS.get(id);
-  if (!s) return `[tail] unknown id: ${id}`;
+  if (!s) throw unknownSession("ashlr__bash_tail", id);
 
   const hasNew = () =>
     s.stdout.length > s.offset ||
@@ -1111,7 +1153,7 @@ export async function ashlrBashTail(args: BashToolArgs): Promise<string> {
 
 export async function ashlrBashStop(args: BashToolArgs): Promise<string> {
   const id = args.id;
-  if (typeof id !== "string") return `[stop] unknown id: ${id}`;
+  if (typeof id !== "string") throw unknownSession("ashlr__bash_stop", id);
   const signal = normalizeSignal(args.signal ?? "SIGTERM");
   if (signal === null) {
     return `[stop] unknown signal: ${String(args.signal)} (use a name such as SIGTERM, SIGINT or SIGKILL)`;
@@ -1123,7 +1165,7 @@ export async function ashlrBashStop(args: BashToolArgs): Promise<string> {
     if (out !== null) return out;
   }
   const s = SESSIONS.get(id);
-  if (!s) return `[stop] unknown id: ${id}`;
+  if (!s) throw unknownSession("ashlr__bash_stop", id);
 
   const isExited = () => s.exitCode !== null || s.signal !== null;
   if (isExited()) {
@@ -1309,13 +1351,11 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
       return { content: [{ type: "text", text }] };
     }
     const tool = bashTools.get(name);
-    if (!tool) return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
-    if (!args) throw new TypeError("arguments are required");
-    const text = await tool(args);
+    if (!tool) return { content: unknownToolResult(name, [...bashTools.keys(), "ashlr__bash_list"]).content, isError: true };
+    const text = await tool(args ?? {});
     return { content: [{ type: "text", text }] };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return { content: [{ type: "text", text: `ashlr__bash error: ${message}` }], isError: true };
+    return { content: toErrorResult(`${name} error`, err).content, isError: true };
   }
 });
 

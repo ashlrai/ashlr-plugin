@@ -38,7 +38,7 @@ import { recordSaving as recordSavingCore } from "./_stats";
 import { extractKeywords, truncateToUnits, escapeRegExp } from "./_text-helpers";
 import { resolveRg } from "./_rg-text";
 import { safeKeyedFetch } from "./_gateway-target.ts";
-import { describeToolFailure } from "./_tool-base";
+import { describeToolFailure, unknownToolResult } from "./_tool-base";
 
 // Re-export for callers that historically imported `extractKeywords` from orient-server.
 export { extractKeywords };
@@ -413,7 +413,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
   const { name, arguments: args } = req.params;
   try {
     if (name !== "ashlr__orient") {
-      return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
+      return { content: unknownToolResult(name, ["ashlr__orient"]).content, isError: true };
     }
     const a = (args ?? {}) as Partial<OrientArgs>;
     const out = await orient({

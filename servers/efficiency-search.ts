@@ -9,7 +9,7 @@ import { findParentGenome } from "../scripts/genome-link";
 import { getCalibrationMultiplier } from "../scripts/read-calibration";
 import { recordSaving, currentSessionId } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
-import { resolveRg, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
+import { assertGrepInput, resolveRg, rgExitError, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
 import { getEmbeddingCache } from "./_tool-base";
 import { embed, upsertCorpus } from "./_embedding-model";
 import { populateGenomeEmbeddings } from "./_genome-embed-populator";
@@ -61,6 +61,7 @@ export async function ashlrGrep(input: { pattern: string; cwd?: string; bypassSu
   const clamp = clampToCwd(input.cwd, "ashlr__grep");
   if (!clamp.ok) return clamp.message;
   const cwd = clamp.abs;
+  assertGrepInput(input.pattern, cwd);
 
   // Prefer the local genome. If none, walk up to 4 parents (capped at $HOME)
   // looking for a workspace-level genome - e.g. a project under ~/Desktop/
@@ -295,12 +296,7 @@ export async function ashlrGrep(input: { pattern: string; cwd?: string; bypassSu
       });
     }
     if (res.exitCode >= 2) {
-      const detail = (res.stderr ?? "").trim().split("\n")[0];
-      throw new CliError({
-        what: `ripgrep exited ${res.exitCode}${detail ? ` — ${detail}` : ""}`,
-        why: "ripgrep exits 2 or higher on an invalid pattern, an unreadable path, or an internal error — the stderr line above says which",
-        fix: "fix the pattern (ripgrep uses Rust regex syntax — escape metacharacters to match literally) and retry",
-      });
+      throw rgExitError(res.exitCode, res.stderr);
     }
   }
   const truncated = truncateRgText(raw, rgStopReason(res));
