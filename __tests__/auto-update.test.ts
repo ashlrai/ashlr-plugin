@@ -232,3 +232,52 @@ describe("checkForUpdate", () => {
     expect(day2).toHaveLength(1);
   });
 });
+
+describe("checkForUpdate: one lookup per day", () => {
+  async function countedCheck(today: string, calls: { n: number }): Promise<void> {
+    await checkForUpdate({
+      currentVersion: "1.9.0",
+      home,
+      today,
+      fetchFn: async () => {
+        calls.n++;
+        return makeRelease("v1.10.0");
+      },
+      logger: () => {},
+    });
+  }
+
+  test("a second session the same day makes no network call", async () => {
+    const calls = { n: 0 };
+    await countedCheck("2026-04-18", calls);
+    await countedCheck("2026-04-18", calls);
+    await countedCheck("2026-04-18", calls);
+    expect(calls.n).toBe(1);
+  });
+
+  test("the next day looks again", async () => {
+    const calls = { n: 0 };
+    await countedCheck("2026-04-18", calls);
+    await countedCheck("2026-04-19", calls);
+    expect(calls.n).toBe(2);
+  });
+
+  test("a failed lookup is retried by the next session", async () => {
+    const calls = { n: 0 };
+    const failing = () =>
+      checkForUpdate({
+        currentVersion: "1.9.0",
+        home,
+        today: "2026-04-18",
+        fetchFn: async () => {
+          calls.n++;
+          return null;
+        },
+        logger: () => {},
+      });
+    await failing();
+    await failing();
+    expect(calls.n).toBe(2);
+  });
+});
+
