@@ -25,6 +25,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { homedir } from "os";
 import { dirname, join } from "path";
 import { spawnSync } from "child_process";
@@ -149,13 +150,7 @@ function fmtUsd(tokens: number): string {
 // ---------------------------------------------------------------------------
 
 export function loadStats(home: string = homedir()): Stats | null {
-  try {
-    const p = statsPath(home);
-    if (!existsSync(p)) return null;
-    return JSON.parse(readFileSync(p, "utf-8")) as Stats;
-  } catch {
-    return null;
-  }
+  return readJsonFile<Stats>(statsPath(home));
 }
 
 /**

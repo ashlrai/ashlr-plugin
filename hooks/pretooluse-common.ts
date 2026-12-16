@@ -8,10 +8,11 @@
  * blocking the agent with an error.
  */
 
-import { existsSync, readFileSync, realpathSync, statSync } from "fs";
+import { realpathSync, statSync } from "fs";
 import { basename, resolve, dirname, join, sep } from "path";
 import { fileURLToPath } from "url";
 import { home as homeDir } from "../servers/_home.ts";
+import { readJsonFile } from "../servers/_json-file.ts";
 
 // Keep synchronous APIs while loading optional code only on the path using it.
 function timingLedger(): typeof import("./_hook-timing-ledger") {
@@ -217,16 +218,8 @@ function normalizeMode(v: unknown): HookMode | null {
  * settings-based opt-out keeps working after that hook is removed.
  */
 export function isRedirectEnabled(home: string = homeDir()): boolean {
-  try {
-    const settingsPath = join(home, ".ashlr", "settings.json");
-    if (!existsSync(settingsPath)) return true;
-    const raw = JSON.parse(readFileSync(settingsPath, "utf-8")) as {
-      toolRedirect?: boolean;
-    };
-    return raw.toolRedirect !== false;
-  } catch {
-    return true;
-  }
+  const raw = readJsonFile<{ toolRedirect?: boolean }>(join(home, ".ashlr", "settings.json"));
+  return raw?.toolRedirect !== false;
 }
 
 /**
@@ -239,17 +232,9 @@ export function isRedirectEnabled(home: string = homeDir()): boolean {
  */
 function getPerHookOverride(hookKey: string, home: string): HookMode | null {
   for (const file of ["settings.json", "config.json"]) {
-    try {
-      const p = join(home, ".ashlr", file);
-      if (!existsSync(p)) continue;
-      const raw = JSON.parse(readFileSync(p, "utf-8")) as {
-        hookModes?: Record<string, unknown>;
-      };
-      const m = normalizeMode(raw?.hookModes?.[hookKey]);
-      if (m) return m;
-    } catch {
-      /* ignore — try next file */
-    }
+    const raw = readJsonFile<{ hookModes?: Record<string, unknown> }>(join(home, ".ashlr", file));
+    const m = normalizeMode(raw?.hookModes?.[hookKey]);
+    if (m) return m;
   }
   return null;
 }
@@ -265,16 +250,8 @@ export function getHookMode(home: string = homeDir()): HookMode {
     const codexMode = normalizeMode(process.env.ASHLR_CODEX_HOOK_MODE);
     return codexMode ?? "nudge";
   }
-  try {
-    const cfgPath = join(home, ".ashlr", "config.json");
-    if (existsSync(cfgPath)) {
-      const raw = JSON.parse(readFileSync(cfgPath, "utf-8")) as { hookMode?: unknown };
-      const fileMode = normalizeMode(raw?.hookMode);
-      if (fileMode) return fileMode;
-    }
-  } catch {
-    /* ignore — fall through to next check */
-  }
+  const fileMode = normalizeMode(readJsonFile<{ hookMode?: unknown }>(join(home, ".ashlr", "config.json"))?.hookMode);
+  if (fileMode) return fileMode;
   // Legacy kill switch: ~/.ashlr/settings.json { toolRedirect: false } → "off"
   if (!isRedirectEnabled(home)) return "off";
   return "redirect";
@@ -328,16 +305,8 @@ export function getHookModeFor(
  * the user's current configuration without requiring a Claude Code restart.
  */
 export function getConfiguredHookMode(home: string = homeDir()): HookMode {
-  try {
-    const cfgPath = join(home, ".ashlr", "config.json");
-    if (existsSync(cfgPath)) {
-      const raw = JSON.parse(readFileSync(cfgPath, "utf-8")) as { hookMode?: unknown };
-      const fileMode = normalizeMode(raw?.hookMode);
-      if (fileMode) return fileMode;
-    }
-  } catch {
-    /* ignore — fall through to env */
-  }
+  const fileMode = normalizeMode(readJsonFile<{ hookMode?: unknown }>(join(home, ".ashlr", "config.json"))?.hookMode);
+  if (fileMode) return fileMode;
   const envMode = normalizeMode(process.env.ASHLR_HOOK_MODE);
   if (envMode) return envMode;
   if (!isRedirectEnabled(home)) return "off";
