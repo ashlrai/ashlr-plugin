@@ -12,7 +12,6 @@
  *   - Never throws — callers should degrade gracefully on index failure.
  */
 
-import { createHash } from "crypto";
 import {
   existsSync,
   mkdirSync,
@@ -24,6 +23,7 @@ import { readdirSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
 import { home as homeDir } from "./_home.ts";
+import { sha256Hex } from "./_hash";
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -104,7 +104,7 @@ function fingerprintGenomeDir(knowledgeDir: string): string {
       .sort((a, b) => Number(a > b) - Number(a < b))
       .join("|");
     const raw = `${mtimeSum}:${files.length}:${sampleNames}`;
-    return createHash("sha256").update(raw).digest("hex").slice(0, 16);
+    return sha256Hex(raw).slice(0, 16);
   } catch {
     return "error";
   }
@@ -133,7 +133,7 @@ function listMdFiles(dir: string): string[] {
 // ---------------------------------------------------------------------------
 
 function cachePathFor(repoRoot: string): string {
-  const repoSha = createHash("sha256").update(repoRoot).digest("hex").slice(0, 12);
+  const repoSha = sha256Hex(repoRoot).slice(0, 12);
   return join(CACHE_DIR, `genome-index-${repoSha}.cache`);
 }
 

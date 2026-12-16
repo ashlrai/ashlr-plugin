@@ -34,13 +34,14 @@
  */
 
 import { readFileSync } from "fs";
-import { createHash } from "crypto";
 import { spawnSync } from "child_process";
 import { join } from "path";
 
 import { isTelemetryEnabled } from "../servers/_telemetry";
 import { getIdentityHash } from "../servers/_identity-hash";
 import { readStats, candidateSessionIds } from "../servers/_stats";
+import { sha256Hex } from "../servers/_hash";
+export { sha256Hex };
 
 // ---------------------------------------------------------------------------
 // Endpoint resolver — mirrors _telemetry.ts daily-heartbeat pattern.
@@ -58,10 +59,6 @@ function sessionEventsUrl(): string {
 // Pure helpers (exported for unit tests)
 // ---------------------------------------------------------------------------
 
-/** sha256-hex of a string. Lowercase, 64 chars. */
-export function sha256Hex(s: string): string {
-  return createHash("sha256").update(s).digest("hex");
-}
 
 /**
  * Resolve the local raw session identifier. Prefers CLAUDE_SESSION_ID;

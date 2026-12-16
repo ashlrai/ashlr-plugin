@@ -16,11 +16,11 @@
  */
 
 import { readFile, writeFile } from "fs/promises";
-import { createHash } from "crypto";
 import { existsSync } from "fs";
 import { recordSaving } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
 import { ashlrEdit, type EditResult } from "./edit-server";
+import { sha256Hex } from "./_hash";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -69,7 +69,7 @@ export async function ashlrWrite(input: WriteArgs): Promise<WriteResult> {
   // Case 2: new file — write it and return compact ack.
   await writeFile(abs, content, "utf-8");
 
-  const sha8 = createHash("sha256").update(content).digest("hex").slice(0, 8);
+  const sha8 = sha256Hex(content).slice(0, 8);
   const ack: WriteNewResult = {
     created: abs,
     bytes: content.length,

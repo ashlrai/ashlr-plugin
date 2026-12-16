@@ -13,8 +13,8 @@ import { resolveRg, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text"
 import { getEmbeddingCache } from "./_tool-base";
 import { embed, upsertCorpus } from "./_embedding-model";
 import { populateGenomeEmbeddings } from "./_genome-embed-populator";
-import { createHash } from "crypto";
 import { BM25_CORPUS_MIN, EMBED_HIT_THRESHOLD, projectHash, readCorpusDocCount, recordEmbedCalibration } from "./_embed-calibration";
+import { sha256Hex } from "./_hash";
 
 /**
  * Estimate total matches by shelling out to `rg -c` (count-only, small
@@ -134,7 +134,7 @@ export async function ashlrGrep(input: { pattern: string; cwd?: string; bypassSu
           extra: { topSimilarity: topSim, corpusSize },
         });
       }
-      const queryHashHex = createHash("sha256").update(input.pattern).digest("hex").slice(0, 12);
+      const queryHashHex = sha256Hex(input.pattern).slice(0, 12);
       void recordEmbedCalibration({
         queryHashHex,
         topSimilarity: topSim,

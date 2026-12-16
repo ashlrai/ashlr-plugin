@@ -12,7 +12,6 @@
  *   - 5s AbortSignal timeout per call.
  */
 
-import { createHash } from "crypto";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
@@ -20,6 +19,7 @@ import { anthropicBaseUrl } from "./_base-urls.ts";
 import { estimateTokensFromString } from "@ashlr/core-efficiency";
 import { safeKeyedFetch } from "./_gateway-target.ts";
 import { home as homeDir } from "./_home.ts";
+import { sha256Hex } from "./_hash";
 
 // ---------------------------------------------------------------------------
 // Estimate (synchronous, always available)
@@ -79,7 +79,7 @@ function saveCache(cache: CacheShape): void {
 }
 
 function cacheKey(text: string): string {
-  return createHash("sha256").update(text).digest("hex");
+  return sha256Hex(text);
 }
 
 function evictIfNeeded(cache: CacheShape): void {

@@ -6,7 +6,7 @@
  */
 
 import { spawnSync } from "child_process";
-import { createHash, randomInt } from "crypto";
+import { randomInt } from "crypto";
 import { readdirSync, statSync } from "fs";
 import {
   formatGenomeForPrompt,
@@ -43,6 +43,7 @@ import {
   type CorpusTier,
 } from "./_embed-calibration";
 import { homeWithOverride } from "./_home.ts";
+import { sha256Hex } from "./_hash";
 
 // ---------------------------------------------------------------------------
 // Stale-detection counters (in-process, per session)
@@ -304,7 +305,7 @@ export async function ashlrGrep(input: {
       } else {
         ctxDb.recordRetrieval({ sessionId, projectHash: pHash, pattern: input.pattern, hit: false, tokensSaved: 0 });
       }
-      const queryHashHex = createHash("sha256").update(input.pattern).digest("hex").slice(0, 12);
+      const queryHashHex = sha256Hex(input.pattern).slice(0, 12);
       void recordEmbedCalibration({
         queryHashHex,
         topSimilarity: topSim,

@@ -32,13 +32,13 @@
  */
 
 import { existsSync, readFileSync, mkdirSync, renameSync, writeFileSync, statSync } from "fs";
-import { createHash } from "crypto";
 import { homedir } from "os";
 import { dirname, join } from "path";
 
 import { loadManifest, sectionPath } from "@ashlr/core-efficiency";
 import type { ContextDb } from "./_embedding-cache";
 import { embed, upsertCorpus } from "./_embedding-model";
+import { sha256Hex } from "./_hash";
 
 // ---------------------------------------------------------------------------
 // Watermark I/O
@@ -90,9 +90,6 @@ function manifestMtime(genomeRoot: string): number {
   }
 }
 
-function sha256(s: string): string {
-  return createHash("sha256").update(s).digest("hex").slice(0, 16);
-}
 
 // ---------------------------------------------------------------------------
 // In-process guard: avoid concurrent populate runs for the same project.
@@ -176,7 +173,7 @@ async function populateInner(
       continue; // missing or invalid path — skip this section
     }
 
-    const hash = sha256(content);
+    const hash = sha256Hex(content).slice(0, 16);
     nextSections[section.path] = hash;
 
     if (prev.sections[section.path] === hash) {

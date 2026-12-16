@@ -5,8 +5,8 @@
  * can tune EMBED_HIT_THRESHOLD from real usage instead of guesses.
  */
 
-import { createHash } from "crypto";
 import { home as homeDir } from "./_home.ts";
+import { sha256Hex } from "./_hash";
 
 /**
  * Cosine similarity threshold for a cache hit to prepend results.
@@ -83,7 +83,7 @@ export function computeWarmThreshold(corpusSize: number): number {
 
 /** Stable 8-char project hash from absolute cwd path. */
 export function projectHash(cwd: string): string {
-  return createHash("sha256").update(cwd).digest("hex").slice(0, 8);
+  return sha256Hex(cwd).slice(0, 8);
 }
 
 export function readCorpusDocCount(): number {

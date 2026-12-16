@@ -6,12 +6,12 @@
  * name existing job-relative PNG/JPEG/WebP files. No image bytes are read.
  * Pass the opaque cursor back to page or poll; rewrites require a fresh read.
  */
-import { createHash } from "node:crypto";
 import { lstatSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { readFleetText, safeFleetPath } from "./lib/fleet-common.ts";
+import { sha256Hex } from "../servers/_hash";
 
-const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+const hash = sha256Hex;
 
 export function fleetBrowserView(jobDir: string, args: { cursor?: string; limit?: number } = {}) {
   const root = realpathSync(resolve(jobDir)), limit = args.limit ?? 100;
