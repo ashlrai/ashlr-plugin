@@ -5,6 +5,7 @@
  *   - end-of-input match preserves all preceding text
  *   - dryRun: lists planned edits across 3 files, no writes
  *   - apply: same setup → files actually changed with correct counts
+ *   - regex replacement targets a path with spaces and preserves unrelated bytes
  *   - Unicode replacement preserves adjacent Unicode text
  *   - an ASCII literal touching Unicode characters is replaced while the
  *     adjacent Unicode stays byte-identical
@@ -474,6 +475,27 @@ describe("ashlr__search_replace_regex · dry run", () => {
 // ---------------------------------------------------------------------------
 
 describe("ashlr__search_replace_regex · apply", () => {
+  test("replaces regex matches in a file whose path contains spaces", async () => {
+    const dir = join(tmpProj, "release notes");
+    await mkdir(dir);
+    const file = join(dir, "draft notes.txt");
+    const sibling = join(dir, "draft-notes.txt");
+    const original = "Café: item=7; item=pending\r\nNext: item=42\nKeep this tail";
+    const expected = "Café: ticket-7; item=pending\r\nNext: ticket-42\nKeep this tail";
+    await writeFile(file, original);
+    await writeFile(sibling, original);
+
+    const result = await ashlrSearchReplaceRegex({
+      pattern: "item=([0-9]+)",
+      replacement: "ticket-$1",
+      roots: [file],
+    });
+
+    expect(result.text).toContain("1 file, 2 replacements");
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+    expect(await readFile(sibling)).toEqual(Buffer.from(original));
+  });
+
   test("replaces a Unicode regex match while preserving surrounding Unicode", async () => {
     const file = join(tmpProj, "unicode-match.txt");
     const original = "👩🏽‍💻e\u0301東京42🌸\nمرحبا東京7𐍈\r\n";
