@@ -259,6 +259,35 @@ describe("scripts/hook-bootstrap.mjs --group", () => {
     expect(result.stdout).toBe("");
   });
 
+  it("--if-env skips the next hook unless that variable is set and non-empty", () => {
+    const gated = hook("group-gated", ctx("gated ran"));
+    const always = hook("group-always", ctx("always ran"));
+    const args = ["--match", "Read", "--if-env", "ASHLR_TEST_GATE", gated, always];
+    const payload = { hook_event_name: "PostToolUse", tool_name: "Read" };
+    for (const value of [undefined, ""]) {
+      const env = { ...process.env, HOME: SANDBOX_HOME, USERPROFILE: SANDBOX_HOME, ASHLR_TEST_GATE: value };
+      if (value === undefined) delete env.ASHLR_TEST_GATE;
+      const closed = spawnSync(NODE_BIN, [HOOK_BOOTSTRAP, "--group", ...args], { encoding: "utf8", input: JSON.stringify(payload), env });
+      expect(closed.status).toBe(0);
+      expect(JSON.parse(closed.stdout).hookSpecificOutput.additionalContext).toBe("always ran");
+    }
+    const open = spawnSync(NODE_BIN, [HOOK_BOOTSTRAP, "--group", ...args], {
+      encoding: "utf8",
+      input: JSON.stringify(payload),
+      env: { ...process.env, HOME: SANDBOX_HOME, USERPROFILE: SANDBOX_HOME, ASHLR_TEST_GATE: "1" },
+    });
+    expect(JSON.parse(open.stdout).hookSpecificOutput.additionalContext).toBe("gated ran\n\nalways ran");
+  });
+
+  it("--if-env with a malformed variable name drops only that hook", () => {
+    const gated = hook("group-bad-gate", ctx("should not run"));
+    const always = hook("group-after-bad-gate", ctx("after"));
+    const result = runGroup(["--if-env", "PATH;rm", gated, always], { hook_event_name: "PostToolUse", tool_name: "Read" });
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("invalid --if-env name");
+    expect(JSON.parse(result.stdout).hookSpecificOutput.additionalContext).toBe("after");
+  });
+
   it("every hook sees the same stdin payload", () => {
     const echo = hook(
       "group-echo",

@@ -29,9 +29,12 @@
  *        "${CODEX_PLUGIN_ROOT}/hooks/<hook>.ts" [args...]
  *
  * Group mode runs several hooks for one event from a single node process:
- *   node hook-bootstrap.mjs --group [--match <tools>] <hook>.ts [--match <tools>] <hook>.ts ...
+ *   node hook-bootstrap.mjs --group [--match <tools>] [--if-env <NAME>] <hook>.ts ...
  * `--match` takes a Claude Code matcher (`Read|Grep`) and applies to the next
- * hook only; a hook without one always runs. Each hook still runs as its own
+ * hook only; a hook without one always runs. `--if-env NAME` also applies to
+ * the next hook only and skips it unless the environment variable NAME is set
+ * and non-empty — for opt-in hooks (pulse-emit.ts) that would otherwise start
+ * a bun process on every tool call just to exit at once. Each hook still runs as its own
  * `bun run` process, in parallel, with the same stdin. Their outputs are
  * merged: `additionalContext` strings are joined, plain-text output is kept,
  * and exit code 2 from any hook wins. Starting node once per event instead of
@@ -83,6 +86,9 @@ const MAX_HOOK_ARG_LENGTH = 4096;
 // execvp argument or a file path — anything containing one is malformed
 // input, not a hook argument.
 const CONTROL_CHARS = /[\x00-\x1f\x7f]/;
+// `--if-env` names a plain environment variable; anything else drops its hook.
+// Declared up here: runGroup() runs at top level before later consts exist.
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 // Every hook spawn uses the same fixed argv prefix: `bun run -- <hook>`.
 // The `--` ends bun's own option parsing, so validated arguments after it
 // can only ever reach the hook as data.
@@ -202,15 +208,26 @@ function validMatcher(matcher) {
 function parseGroup(args) {
   const hooks = [];
   let matcher = null;
+  let ifEnv = null;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--match") {
       matcher = args[++i] ?? null;
       continue;
     }
-    hooks.push({ path: args[i], matcher });
+    if (args[i] === "--if-env") {
+      ifEnv = args[++i] ?? "";
+      continue;
+    }
+    hooks.push({ path: args[i], matcher, ifEnv });
     matcher = null;
+    ifEnv = null;
   }
   return hooks;
+}
+
+/** True when the hook has no `--if-env` gate, or its variable is set and non-empty. */
+function envGateOpen(ifEnv) {
+  return ifEnv === null || Boolean(process.env[ifEnv]);
 }
 
 function runHook(bun, path, input) {
@@ -261,7 +278,11 @@ async function runGroup(args) {
       process.stderr.write(`[ashlr:hook-bootstrap] skipping hook with invalid --match pattern\n`);
       continue;
     }
-    if (!matches(entry.matcher, toolName)) continue;
+    if (entry.ifEnv !== null && !ENV_NAME.test(entry.ifEnv)) {
+      process.stderr.write(`[ashlr:hook-bootstrap] skipping hook with invalid --if-env name\n`);
+      continue;
+    }
+    if (!matches(entry.matcher, toolName) || !envGateOpen(entry.ifEnv)) continue;
     const file = validHookFile(entry.path);
     if (!file) {
       process.stderr.write(`[ashlr:hook-bootstrap] skipping invalid hook path ${JSON.stringify(entry.path)}\n`);

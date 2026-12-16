@@ -242,8 +242,7 @@ PostToolUse  (one --group entry; each hook keeps its own --match filter)
     ├──► hooks/session-log-append.ts          (JSONL append)
     ├──► hooks/pulse-emit.ts                  (OTLP span; no-op unless
     │                                          ASHLR_PULSE_OTLP_ENDPOINT is set)
-    ├──► hooks/posttooluse-stale-result.ts    (track read and grep results for staleness)
-    └──► hooks/posttooluse-dedupe-output.ts   (elide repeated read and grep output)
+    └──► hooks/posttooluse-stale-result.ts    (track read and grep results for staleness; elide repeats)
     │
     ▼  (end of each sub-agent, end of each assistant turn)
 SubagentStop ──► hooks/subagent-stop-rollup.ts   (sub-agent savings rollup, genome consolidation)
