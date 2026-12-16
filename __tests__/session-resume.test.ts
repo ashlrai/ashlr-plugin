@@ -11,7 +11,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 
-import { buildResume, type SessionSummary } from "../scripts/session-resume";
+import { buildResume } from "../scripts/session-resume";
 
 // ---------------------------------------------------------------------------
 // Fixture helpers

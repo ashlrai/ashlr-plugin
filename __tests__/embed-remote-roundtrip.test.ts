@@ -16,7 +16,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { embed, normalizeInPlace } from "../servers/_embedding-model";
+import { embed } from "../servers/_embedding-model";
 import { openContextDb } from "../servers/_embedding-cache";
 
 // ---------------------------------------------------------------------------

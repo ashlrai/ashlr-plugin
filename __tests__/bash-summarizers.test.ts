@@ -13,10 +13,7 @@
  * summarization patterns produce expected compact form.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "fs/promises";
-import { tmpdir } from "os";
-import { join } from "path";
+import { describe, expect, test } from "bun:test";
 
 // v1.18 high-frequency summarizers — import from the real registry module so
 // tests exercise the actual shipped code (not an inline copy).

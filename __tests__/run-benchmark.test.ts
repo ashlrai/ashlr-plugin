@@ -18,7 +18,7 @@ import {
   rmSync,
   writeFileSync,
 } from "fs";
-import { join, resolve } from "path";
+import { join } from "path";
 import { tmpdir } from "os";
 import { spawnSync } from "child_process";
 import { fileURLToPath } from "url";

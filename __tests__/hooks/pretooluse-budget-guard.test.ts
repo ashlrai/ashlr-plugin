@@ -5,17 +5,11 @@
  * Integration tests use Bun.spawn to run the hook with stdin + env overrides.
  */
 
-import { describe, expect, test, beforeEach, afterEach } from "bun:test";
-import { mkdirSync, writeFileSync, rmSync, existsSync } from "fs";
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
-import {
-  decide,
-  readSessionBytes,
-  bytesToTokens,
-  tokensToUsd,
-  type DecideOpts,
-} from "../../hooks/pretooluse-budget-guard";
+import { decide, readSessionBytes, bytesToTokens, tokensToUsd } from "../../hooks/pretooluse-budget-guard";
 
 // ---------------------------------------------------------------------------
 // Test helpers

@@ -17,7 +17,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawn } from "bun";
 import { mkdir, mkdtemp, rm } from "fs/promises";
-import { homedir, tmpdir } from "os";
+import { tmpdir } from "os";
 import { join, resolve } from "path";
 import { timingBudgetMs } from "../scripts/timing-budget.ts";
 

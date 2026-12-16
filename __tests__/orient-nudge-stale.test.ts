@@ -16,7 +16,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 
 import { decide } from "../hooks/posttooluse-stale-result";
-import { recordResult, STALE_BYTES_NUDGE_THRESHOLD } from "../servers/_history-tracker";
+import { recordResult } from "../servers/_history-tracker";
 
 let home: string;
 const SESSION = "nudge-stale-test-session";

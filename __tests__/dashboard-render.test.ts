@@ -20,16 +20,7 @@ import { timingBudgetMs } from "../scripts/timing-budget";
 
 // We import the render function directly (not via MCP) so tests are fast.
 // The module reads stats from a path we can override.
-import {
-  render,
-  visibleWidth,
-  fmtTokens,
-  fmtUsd,
-  loadStats,
-  STATS_PATH,
-  renderTodayVsYesterday,
-  todayYesterdayKeys,
-} from "../scripts/savings-dashboard.ts";
+import { render, visibleWidth, fmtTokens, fmtUsd, renderTodayVsYesterday, todayYesterdayKeys } from "../scripts/savings-dashboard.ts";
 
 // ---------------------------------------------------------------------------
 // Fixture builders

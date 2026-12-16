@@ -11,7 +11,7 @@ import { spawn } from "bun";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
-import { _resetMemCache, _resetWriteCount, readStats, statsPath } from "../servers/_stats";
+import { _resetMemCache, _resetWriteCount } from "../servers/_stats";
 
 // ---------------------------------------------------------------------------
 // Helpers
