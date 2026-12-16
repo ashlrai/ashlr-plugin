@@ -7059,6 +7059,28 @@ describe("ashlr__search_replace_regex · outside-cwd refusal", () => {
 // ---------------------------------------------------------------------------
 
 describe("ashlr__search_replace_regex · invalid regex refusal", () => {
+  test("rejects an invalid group specifier without rewriting the target", async () => {
+    const file = join(tmpProj, "invalid-group.txt");
+    const original = Buffer.from("foobar café\r\nfoo(?@bar)\n", "utf-8");
+    await writeFile(file, original);
+
+    const args = {
+      pattern: "foo(?@bar)",
+      replacement: "changed",
+      roots: [file],
+      dryRun: false,
+    };
+    await expect(ashlrSearchReplaceRegex(args)).rejects.toThrow(/invalid regex/i);
+    expect(await readFile(file)).toEqual(original);
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    const result = await tool!.handler(args, { env: {} });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/invalid regex/i);
+    expect(await readFile(file)).toEqual(original);
+  });
+
   test("rejects duplicate names in consecutive capture groups without rewriting the target", async () => {
     const file = join(tmpProj, "duplicate-capture.txt");
     const original = Buffer.from("foo-bar café\r\nfoo-bar");
