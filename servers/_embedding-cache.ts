@@ -20,7 +20,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, statSync } from "fs";
 import { homedir } from "os";
-import { dirname, join } from "path";
+import { join } from "path";
 import { normalizeInPlace } from "./_embedding-model";
 
 // ---------------------------------------------------------------------------

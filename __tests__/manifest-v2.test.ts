@@ -4,9 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   commitSectionAbsPath, commitSectionPath, readCommitSectionFile, writeCommitSectionFile,
-  discoverySectionAbsPath, discoverySectionPath, readDiscoverySectionFile, writeDiscoverySectionFile,
-  prSectionAbsPath, prSectionPath, readPrSectionFile, writePrSectionFile,
-  issueSectionAbsPath, issueSectionPath, readIssueSectionFile, writeIssueSectionFile,
+  discoverySectionAbsPath, discoverySectionPath, writeDiscoverySectionFile,
   loadManifestV2, saveManifestV2, upgradeManifest, type GenomeManifestV2,
 } from "../servers/_manifest-v2";
 
@@ -34,33 +32,6 @@ const sectionCases = [
     }),
     id: "abc", expected: { sha: "abc", summary: "Handle incomplete input" },
   },
-  {
-    name: "discovery", relative: "discoveries/abc.json",
-    path: discoverySectionPath, absPath: discoverySectionAbsPath, read: readDiscoverySectionFile,
-    write: (root: string) => writeDiscoverySectionFile(root, {
-      id: "abc", summary: "Shared parser", evidence: [{ path: "parser.ts", lineRange: [1, 3] }],
-      sourceCommits: ["def"], synthesizedAt: "2026-01-01", confidence: 0.8,
-    }),
-    id: "abc", expected: { id: "abc", confidence: 0.8 },
-  },
-  {
-    name: "PR", relative: join("sections", "prs", "42.json"),
-    path: prSectionPath, absPath: prSectionAbsPath, read: readPrSectionFile,
-    write: (root: string) => writePrSectionFile(root, {
-      id: "42", title: "Fix parser", mergedAt: "2026-01-01", author: "fixture",
-      filesChanged: ["parser.ts"], summary: "Handle incomplete input", url: "https://example.test/pull/42",
-    }),
-    id: "42", expected: { id: "42", filesChanged: ["parser.ts"] },
-  },
-  {
-    name: "issue", relative: join("sections", "issues", "42.json"),
-    path: issueSectionPath, absPath: issueSectionAbsPath, read: readIssueSectionFile,
-    write: (root: string) => writeIssueSectionFile(root, {
-      id: "42", title: "Parser bug", closedAt: "2026-01-01", author: "fixture",
-      labels: ["bug"], summary: "Incomplete input", url: "https://example.test/issues/42",
-    }),
-    id: "42", expected: { id: "42", labels: ["bug"] },
-  },
 ];
 
 for (const section of sectionCases) {
@@ -87,6 +58,23 @@ for (const section of sectionCases) {
     });
   });
 }
+
+// Discoveries are read back through _genome-discoveries, so only the writer lives here.
+describe("discovery section persistence", () => {
+  test("writes the full payload and returns a genome-relative path", async () => {
+    const payload = {
+      id: "abc", summary: "Shared parser", evidence: [{ path: "parser.ts", lineRange: [1, 3] as [number, number] }],
+      sourceCommits: ["def"], synthesizedAt: "2026-01-01", confidence: 0.8,
+    };
+    expect(discoverySectionPath(cwd, "abc")).toBe("discoveries/abc.json");
+    const abs = discoverySectionAbsPath(cwd, "abc");
+    expect(abs).toBe(join(cwd, ".ashlrcode", "genome", "discoveries", "abc.json"));
+    for (let i = 0; i < 2; i++) {
+      expect(await writeDiscoverySectionFile(cwd, payload)).toBe("discoveries/abc.json");
+      expect(JSON.parse(readFileSync(abs, "utf8"))).toEqual(payload);
+    }
+  });
+});
 
 describe("manifest persistence and migration", () => {
   test("v1 upgrade preserves canonical fields and explicit freshness without mutating input", () => {

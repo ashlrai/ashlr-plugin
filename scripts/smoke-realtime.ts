@@ -19,7 +19,7 @@
  */
 
 import { mkdtemp, rm, mkdir } from "fs/promises";
-import { tmpdir, homedir } from "os";
+import { tmpdir } from "os";
 import { join } from "path";
 import { timingBudgetMs } from "./timing-budget.ts";
 

@@ -10,7 +10,7 @@ const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
 describe("package.json bin entries", () => {
   test("every bin target exists and starts with the node shebang", () => {
     const bins = pkg.bin ?? {};
-    expect(Object.keys(bins).length).toBeGreaterThan(0);
+    expect(Object.keys(bins).length).toBeGreaterThanOrEqual(2);
     for (const [name, rel] of Object.entries(bins)) {
       const path = join(root, rel);
       expect(existsSync(path), `${name} -> ${rel} must exist`).toBe(true);

@@ -10,6 +10,7 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ### Removed
 
+- Dead code with no caller outside tests: `withHookTiming` (`hooks/pretooluse-common.ts`), the PR and issue section file helpers plus `readDiscoverySectionFile` (`servers/_manifest-v2.ts`), the `OLLAMA_BASE_URL` alias in `scripts/ollama-setup.ts`, and `scripts/bin-shebang.node-test.mjs`, which no runner executed (`__tests__/package-bin-shebang.test.ts` covers it). Also 57 unused imports and locals across `hooks/`, `scripts/` and `servers/`.
 - `scripts/embed-tune.ts --apply` (and `--config`): it wrote `embedThreshold` to `~/.ashlr/config.json`, which nothing reads. Set `ASHLR_EMBED_THRESHOLD` instead. ([#1429](https://github.com/ashlrai/ashlr-plugin/pull/1429))
 - Stale notes in `docs/`: the pre-launch legal checklist, the Pro positioning note, the pasted install prompt, the router migration guide and the multi-turn design note. ([#1429](https://github.com/ashlrai/ashlr-plugin/pull/1429))
 

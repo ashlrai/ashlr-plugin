@@ -20,7 +20,7 @@
  */
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "fs";
-import { dirname, join } from "path";
+import { join } from "path";
 import { homeWithOverride } from "./_home.ts";
 
 // ---------------------------------------------------------------------------

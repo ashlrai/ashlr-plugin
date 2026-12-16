@@ -228,7 +228,7 @@ export function decide(
   // Check if stale bytes exceed nudge threshold.
   if (hasNudgeFiredThisSession(sessionId, homeDir)) return passThrough();
 
-  const { staleBytes, staleResults, sessionTurnCount } = staleByteTotal(sessionId, homeDir);
+  const { staleBytes, staleResults } = staleByteTotal(sessionId, homeDir);
 
   if (staleBytes < STALE_BYTES_NUDGE_THRESHOLD) return passThrough();
 

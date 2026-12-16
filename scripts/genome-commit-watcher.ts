@@ -20,11 +20,10 @@
 
 import { execFileSync } from "child_process";
 import { existsSync } from "fs";
-import { readdir, unlink } from "fs/promises";
+import { unlink } from "fs/promises";
 import { join, resolve } from "path";
 import {
   COMMIT_RETENTION_LIMIT,
-  commitsDir,
   commitSectionAbsPath,
   loadManifestV2,
   parseGenomeSectionKey,

@@ -57,7 +57,7 @@ import { homedir } from "os";
 import { logEvent } from "./_events";
 import { recordSaving } from "./_stats";
 import { clampToCwd, primaryProjectRoot } from "./_cwd-clamp";
-import { getCached, setCached, type ReadCacheEntry } from "./_read-cache";
+import { getCached, setCached } from "./_read-cache";
 import { schedulePrefetch, type PrefetchTier } from "./_prefetch";
 import { resolveLanguage } from "./_ast-languages";
 import { renderAstSkeleton } from "./_ast-skeleton";

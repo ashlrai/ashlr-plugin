@@ -21,7 +21,7 @@
  * Best-effort: never throws, never blocks.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 
 import { userHome } from "./lib/user-home.ts";

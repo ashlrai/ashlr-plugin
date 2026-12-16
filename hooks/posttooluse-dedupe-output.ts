@@ -20,7 +20,7 @@
  *                                    additionalContext?: string } }
  */
 
-import { existsSync, mkdirSync, readFileSync, appendFileSync } from "fs";
+import { existsSync, mkdirSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
 
@@ -28,9 +28,6 @@ import {
   readHistory,
   resolveSessionId,
   sha8,
-  historyDir,
-  historyPath,
-  readCurrentTurn,
   type HistoryEntry,
 } from "../servers/_history-tracker";
 import { readStdin } from "./pretooluse-common";
