@@ -38,7 +38,6 @@ import {
 // Helpers
 // ---------------------------------------------------------------------------
 
-const TMP_GENOME_ID = `test-genome-${process.pid}`;
 const keyDir = join(tmpdir(), ".ashlr-test-keys");
 
 // Override key location for tests — patch env is not needed; we call saveKey/loadKey directly.

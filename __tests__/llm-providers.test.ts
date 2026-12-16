@@ -49,26 +49,6 @@ function startOpenAIStub(reply: string): { url: string } {
   );
 }
 
-function startAnthropicStub(
-  reply: string,
-  opts: { status?: number; inTokens?: number; outTokens?: number } = {},
-): { url: string; baseUrl: string } {
-  const srv = Bun.serve({
-    port: 0,
-    fetch: () => {
-      if (opts.status && opts.status !== 200) {
-        return new Response("err", { status: opts.status });
-      }
-      return Response.json({
-        content: [{ type: "text", text: reply }],
-        usage: { input_tokens: opts.inTokens ?? 100, output_tokens: opts.outTokens ?? 50 },
-      });
-    },
-  });
-  stubs.push(srv);
-  return { url: `http://127.0.0.1:${srv.port}/v1/messages`, baseUrl: `http://127.0.0.1:${srv.port}` };
-}
-
 beforeEach(async () => {
   tmp = await mkdtemp(join(tmpdir(), "ashlr-providers-"));
   process.env.HOME = tmp;

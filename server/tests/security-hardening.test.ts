@@ -12,7 +12,7 @@
 import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
 import { Database } from "bun:sqlite";
 import app from "../src/index.js";
-import { _setDb, _resetDb, createUser, setUserTier } from "../src/db.js";
+import { _setDb, _resetDb } from "../src/db.js";
 import {
   _clearBuckets,
   _clearSlidingWindows,

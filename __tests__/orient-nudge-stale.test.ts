@@ -21,14 +21,6 @@ import { recordResult } from "../servers/_history-tracker";
 let home: string;
 const SESSION = "nudge-stale-test-session";
 
-// Build a large tool result payload to force stale byte accumulation
-function bigPayload(tool: string, sizeBytes: number): Record<string, unknown> {
-  return {
-    tool_name: tool,
-    tool_result: "x".repeat(sizeBytes),
-  };
-}
-
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "ashlr-orient-nudge-stale-"));
 });

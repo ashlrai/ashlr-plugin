@@ -28,7 +28,6 @@ import {
   createUser,
   setUserAdmin,
   setUserTier,
-  getDb,
 } from "../src/db.js";
 import { _clearBuckets } from "../src/lib/ratelimit.js";
 import * as stripeLib from "../src/lib/stripe.js";
