@@ -359,8 +359,10 @@ export function box(content: string, opts: BoxOpts = {}): string {
 
   const rawLines = content.split("\n");
   const titleLen = opts.title ? visibleWidth(opts.title) + 2 /* spaces */ : 0;
-  const contentW = Math.max(...rawLines.map(visibleWidth), titleLen);
-  const innerW = contentW + padding * 2;
+  // The top border needs at least one rule glyph on each side of the title,
+  // so a title wider than the body (notably with padding 0) widens the box.
+  const innerW = Math.max(Math.max(...rawLines.map(visibleWidth)) + padding * 2, titleLen + 2);
+  const contentW = innerW - padding * 2;
 
   const h = color(sym.h);
   const v = color(sym.v);
