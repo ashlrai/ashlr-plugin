@@ -14,7 +14,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 
-import { buildStatusLine, extractContextPct, formatTokens, renderSparkline } from "../scripts/savings-status-line";
+import { buildStatusLine, extractContextPct, renderSparkline } from "../scripts/savings-status-line";
 
 let home: string;
 
@@ -80,22 +80,6 @@ async function writeStats(s: V2TestStats): Promise<void> {
 async function writeSettings(ashlr: unknown): Promise<void> {
   await writeFile(join(home, ".claude", "settings.json"), JSON.stringify({ ashlr }));
 }
-
-describe("formatTokens", () => {
-  test("under 1k stays integer", () => {
-    expect(formatTokens(0)).toBe("0");
-    expect(formatTokens(999)).toBe("999");
-  });
-
-  test("thousands → K with one decimal", () => {
-    expect(formatTokens(1234)).toBe("1.2K");
-    expect(formatTokens(12_345)).toBe("12.3K");
-  });
-
-  test("millions → M with one decimal", () => {
-    expect(formatTokens(1_234_567)).toBe("1.2M");
-  });
-});
 
 describe("extractContextPct", () => {
   test("returns null for null/undefined input", () => {

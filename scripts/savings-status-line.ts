@@ -27,6 +27,7 @@ import { existsSync, readFileSync, statSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { c } from "./ui.ts";
+import { formatTokens } from "../servers/_text-helpers.ts";
 import { maybeSyncToCloud, recordNudgeShown } from "../servers/_nudge-events.ts";
 import { readSessionHint } from "../servers/_stats.ts";
 import { costFor, costForSummarizer } from "../servers/_pricing.ts";
@@ -370,13 +371,6 @@ export function resolveBudget(env: NodeJS.ProcessEnv = process.env): number {
   const parsed = raw ? parseInt(raw, 10) : NaN;
   if (!Number.isFinite(parsed) || parsed <= 0) return 80;
   return Math.min(parsed, 120);
-}
-
-export function formatTokens(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return "0";
-  if (n < 1000) return String(Math.floor(n));
-  if (n < 1_000_000) return (n / 1000).toFixed(1) + "K";
-  return (n / 1_000_000).toFixed(1) + "M";
 }
 
 function readJson<T>(path: string): T | null {

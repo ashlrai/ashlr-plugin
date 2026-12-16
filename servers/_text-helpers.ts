@@ -70,3 +70,18 @@ export function truncateToUnits(text: string, maxUnits: number): string {
 export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
+/**
+ * Compact token count for status lines, banners and digests:
+ * 999 → "999", 1234 → "1.2K", 1_234_567 → "1.2M".
+ * `fine` keeps two decimals on M and adds a B tier ("2.50M", "1.25B").
+ * Negative, NaN and infinite counts render as "0".
+ */
+export function formatTokens(n: number, { fine = false }: { fine?: boolean } = {}): string {
+  if (!Number.isFinite(n) || n < 0) return "0";
+  if (n < 1_000) return String(Math.floor(n));
+  if (n < 1_000_000) return (n / 1_000).toFixed(1) + "K";
+  if (!fine) return (n / 1_000_000).toFixed(1) + "M";
+  if (n < 1_000_000_000) return (n / 1_000_000).toFixed(2) + "M";
+  return (n / 1_000_000_000).toFixed(2) + "B";
+}

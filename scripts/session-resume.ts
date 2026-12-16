@@ -24,6 +24,7 @@ import { homedir } from "os";
 import { join, basename } from "path";
 import { execFileSync } from "child_process";
 import { costFor } from "../servers/_pricing.ts";
+import { formatTokens } from "../servers/_text-helpers.ts";
 import { getDigestForResume } from "./weekly-digest.ts";
 
 // ---------------------------------------------------------------------------
@@ -352,13 +353,6 @@ function fmtDuration(ms: number): string {
   return "< 1m";
 }
 
-function fmtTokens(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return "0";
-  if (n < 1000) return String(Math.floor(n));
-  if (n < 1_000_000) return (n / 1000).toFixed(1) + "K";
-  return (n / 1_000_000).toFixed(1) + "M";
-}
-
 function fmtCost(tokens: number): string {
   const dollars = costFor(tokens);
   return `$${dollars.toFixed(2)}`;
@@ -377,7 +371,7 @@ function renderSession(
 
   const ago = fmtDurationRelative(summary.startTs, now);
   const dur = fmtDuration(summary.endTs - summary.startTs);
-  const tokStr = fmtTokens(summary.tokensSaved);
+  const tokStr = formatTokens(summary.tokensSaved);
   const costStr = summary.tokensSaved > 0 ? ` ≈${fmtCost(summary.tokensSaved)}` : "";
   const saved = summary.tokensSaved > 0
     ? ` — saved ${tokStr} tokens${costStr}`

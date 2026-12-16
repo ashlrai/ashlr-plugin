@@ -29,6 +29,7 @@ import {
 } from "../servers/_weekly-digest.ts";
 import { readStreaks } from "../servers/_streaks.ts";
 import { costFor } from "../servers/_pricing.ts";
+import { formatTokens } from "../servers/_text-helpers.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -161,13 +162,6 @@ function readStats(homeDir: string): StatsFile | null {
 // Formatting helpers
 // ---------------------------------------------------------------------------
 
-function fmtTokens(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return "0";
-  if (n < 1000) return String(Math.floor(n));
-  if (n < 1_000_000) return (n / 1000).toFixed(1) + "K";
-  return (n / 1_000_000).toFixed(1) + "M";
-}
-
 function fmtDollars(n: number): string {
   if (!Number.isFinite(n) || n < 0.01) return "$0.00";
   if (n < 100) return `$${n.toFixed(2)}`;
@@ -202,7 +196,7 @@ export function renderTopToolsSection(
   const lines: string[] = ["### Top tools (all time)"];
   for (const e of top) {
     const pct = totalTokens > 0 ? Math.round((e.tokens / totalTokens) * 100) : 0;
-    lines.push(`- **${e.name}**: ${e.calls} calls · ${fmtTokens(e.tokens)} tokens saved (${pct}%)`);
+    lines.push(`- **${e.name}**: ${e.calls} calls · ${formatTokens(e.tokens)} tokens saved (${pct}%)`);
   }
   return lines.join("\n");
 }
@@ -295,7 +289,7 @@ export function renderWeeklyDigest(opts: WeeklyDigestOpts = {}): string {
   // Savings summary
   sections.push("### Savings this week");
   if (weekTokens > 0) {
-    sections.push(`- **${fmtTokens(weekTokens)}** tokens saved`);
+    sections.push(`- **${formatTokens(weekTokens)}** tokens saved`);
     sections.push(`- **${fmtDollars(weekDollars)}** estimated value`);
   } else {
     sections.push("- No savings recorded last week");

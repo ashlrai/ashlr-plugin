@@ -28,6 +28,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { homedir } from "os";
 import { join } from "path";
 
+import { formatTokens } from "../servers/_text-helpers.ts";
+
 // ---------------------------------------------------------------------------
 // Thresholds + windows
 // ---------------------------------------------------------------------------
@@ -165,21 +167,8 @@ export function isStatusLineConfigured(homeDir: string = homedir()): boolean {
 // Pure: build the nudge text
 // ---------------------------------------------------------------------------
 
-/**
- * Format a token count tersely (e.g. "1.2K", "340", "2.1M").
- * Mirrors scripts/savings-status-line.ts → formatTokens so the nudge
- * shows the same scale as the future status line.
- */
-export function formatTokens(n: number): string {
-  if (!Number.isFinite(n) || n <= 0) return "0";
-  if (n < 1000) return String(Math.floor(n));
-  if (n < 1_000_000) return (n / 1000).toFixed(1) + "K";
-  if (n < 1_000_000_000) return (n / 1_000_000).toFixed(2) + "M";
-  return (n / 1_000_000_000).toFixed(2) + "B";
-}
-
 export function buildStatusLineNudge(lifetimeTokens: number): string {
-  const tok = formatTokens(lifetimeTokens);
+  const tok = formatTokens(lifetimeTokens, { fine: true });
   return [
     `ashlr saved you +${tok} tokens already — see your savings live in your status bar.`,
     `  Run /ashlr-settings install-status-line (or --set statusLine true if already installed).`,
