@@ -8,13 +8,6 @@ export interface ProductTextData {
   counts: { mcpTools: number; slashCommands: number };
 }
 
-export interface DocumentationTextData {
-  title: string;
-  url: string;
-  description: string;
-  content: string;
-}
-
 /** Shared product facts keep the short and full AI endpoints in sync. */
 export function productText(product: ProductTextData): string {
   const lines = [
@@ -53,27 +46,4 @@ export function productText(product: ProductTextData): string {
     for (const skill of product.workflowSkills) lines.push(`- \`${skill.name}\`: ${skill.description}`);
   }
   return lines.join("\n");
-}
-
-/** Preserve code fences and placeholders while removing MDX-only markup. */
-export function plainDocumentation(content: string): string {
-  return content.split(/(^```[^\n]*\n[\s\S]*?^```[^\n]*$)/gm).map((part, index) => {
-    if (index % 2 === 1) return part;
-    return part
-      .replace(/^(?:import|export)\s.+$/gm, "")
-      .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
-      .replace(/<\/?[A-Z][A-Za-z]*(?:\s[^>]*?)?\s*\/?>/g, "");
-  }).join("").trim();
-}
-
-export function documentationText(pages: DocumentationTextData[], base: string): string {
-  return pages.map((page) => [
-    `# ${page.title}`,
-    `URL: ${base}${page.url}`,
-    page.description ? `> ${page.description}` : "",
-    "",
-    plainDocumentation(page.content),
-    "",
-    "---",
-  ].join("\n")).join("\n\n");
 }

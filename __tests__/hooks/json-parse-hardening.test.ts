@@ -10,7 +10,6 @@
  *   hooks/commit-attribution.ts            — processHookInput, isAttributionEnabled
  *   hooks/edit-batching-nudge.ts           — loadState
  *   hooks/genome-scribe-hook.ts            — isAutoNudgeEnabled
- *   hooks/sessionend-savings-nudge.ts      — readNudgeState, readStats
  *   hooks/sessionend-hook-health-nudge.ts  — readHealthState, resolveSessionStartMs
  *   hooks/stop-accounting.ts              — isAlreadyRecorded
  *   hooks/_recent-blocks.ts               — readRecentBlocks
@@ -32,11 +31,6 @@ import { safeParse } from "../../hooks/_hook-errors";
 import { processHookInput, isAttributionEnabled } from "../../hooks/commit-attribution";
 import { loadState, statePath } from "../../hooks/edit-batching-nudge";
 import { isAutoNudgeEnabled } from "../../hooks/genome-scribe-hook";
-import {
-  readNudgeState,
-  readStats,
-  nudgeStatePath,
-} from "../../hooks/sessionend-savings-nudge";
 import {
   readHealthState,
   resolveSessionStartMs,
@@ -253,58 +247,6 @@ describe("genome-scribe-hook — isAutoNudgeEnabled with malformed settings", ()
       rmSync(home, { recursive: true, force: true });
     }
   });
-});
-
-// ---------------------------------------------------------------------------
-// sessionend-savings-nudge — readNudgeState, readStats
-// ---------------------------------------------------------------------------
-
-describe("sessionend-savings-nudge — readNudgeState / readStats with malformed files", () => {
-  test("readNudgeState returns default state when file is malformed", () => {
-    const home = tmpHome();
-    try {
-      writeFileSync(nudgeStatePath(home), "{truncated", "utf-8");
-      expect(() => readNudgeState(home)).not.toThrow();
-      const s = readNudgeState(home);
-      expect(s.last_session_nudge_ts).toBeNull();
-      expect(Array.isArray(s.lifetime_nudge_ticks)).toBe(true);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  test("readNudgeState returns default state for empty file", () => {
-    const home = tmpHome();
-    try {
-      writeFileSync(nudgeStatePath(home), "", "utf-8");
-      expect(() => readNudgeState(home)).not.toThrow();
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  test("readStats returns null when stats.json is malformed", () => {
-    const home = tmpHome();
-    try {
-      writeFileSync(join(home, ".ashlr", "stats.json"), "NOT JSON AT ALL", "utf-8");
-      expect(() => readStats(home)).not.toThrow();
-      expect(readStats(home)).toBeNull();
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  for (const bad of MALFORMED) {
-    test(`readNudgeState never throws for: ${JSON.stringify(bad).slice(0, 30)}`, () => {
-      const home = tmpHome();
-      try {
-        writeFileSync(nudgeStatePath(home), bad, "utf-8");
-        expect(() => readNudgeState(home)).not.toThrow();
-      } finally {
-        rmSync(home, { recursive: true, force: true });
-      }
-    });
-  }
 });
 
 // ---------------------------------------------------------------------------

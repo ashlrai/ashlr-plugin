@@ -27,7 +27,6 @@ import {
   EmailContainer,
   EmailHeader,
   EmailBody,
-  EmailFooter,
 } from "./shared.js";
 
 // ---------------------------------------------------------------------------

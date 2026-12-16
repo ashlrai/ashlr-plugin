@@ -6,7 +6,7 @@
  * - Exposes `captureException` and `sentryErrorHandler` Hono middleware.
  */
 
-import type { Context, Next } from "hono";
+import type { Context } from "hono";
 
 // Lazily typed — only import when DSN is present to avoid side-effects in tests.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

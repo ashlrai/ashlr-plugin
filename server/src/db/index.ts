@@ -90,7 +90,6 @@ export type {
   AuditEvent,
   AppendAuditEventParams,
   QueryAuditEventsParams,
-  WebhookEvent,
 } from "./genome";
 export {
   upsertGenome,
@@ -142,7 +141,6 @@ export type {
   HealthCheck,
   Incident,
   IncidentUpdate,
-  StatusSubscriber,
   ToolAdoptionRow,
   HookLatencyRow,
   GenomeCompressionTrendRow,
