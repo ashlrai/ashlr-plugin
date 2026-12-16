@@ -302,11 +302,134 @@ const PATH_ERROR_FIXES: Record<string, { what: (p: string) => string; why: strin
     why: "the operating system refused the read or write (locked, protected, or owned by another user)",
     fix: (p) => `check it with: ls -ld "${p}"  then fix the owner or permissions and retry`,
   },
+  EEXIST: {
+    what: (p) => `${p} already exists`,
+    why: "the tool will not overwrite it",
+    fix: (p) => `pick a different name, or remove it first if you are sure: rm -r "${p}"`,
+  },
+  ENOTEMPTY: {
+    what: (p) => `${p} is not empty`,
+    why: "the folder still has files in it",
+    fix: (p) => `list it with ashlr__ls {"path": "${p}"} and move or remove what is inside, then retry`,
+  },
+  EBUSY: {
+    what: (p) => `${p} is in use`,
+    why: "another program has it open or locked",
+    fix: () => "close the program using it (an editor, a dev server, antivirus), then retry",
+  },
+  EROFS: {
+    what: (p) => `${p} is on a read-only file system`,
+    why: "the volume is mounted read-only",
+    fix: () => "write to a folder on a writable volume, or remount this one read-write, then retry",
+  },
+  ENAMETOOLONG: {
+    what: (p) => `the path is too long: ${p.slice(0, 80)}${p.length > 80 ? "..." : ""}`,
+    why: "the operating system limits file and folder name lengths",
+    fix: () => "use a shorter path or file name, then retry",
+  },
+  ELOOP: {
+    what: (p) => `${p} is a symlink loop`,
+    why: "following its symlinks never reaches a real file",
+    fix: (p) => `inspect it with: ls -l "${p}"  then fix or remove the symlink and retry`,
+  },
+  EXDEV: {
+    what: (p) => `cannot move ${p} across file systems`,
+    why: "a rename only works inside one volume",
+    fix: () => "copy the file to the destination, then remove the original",
+  },
 };
 
 function dirnameOf(p: string): string {
   const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
   return i > 0 ? p.slice(0, i) : ".";
+}
+
+/** Path-less machine and network failures: the caller cannot fix the arguments, but can fix the machine. */
+const SYSTEM_ERROR_FIXES: Record<string, { what: string; why: string; fix: string }> = {
+  ENOSPC: {
+    what: "the disk is full",
+    why: "the operating system has no space left to write this file",
+    fix: "free space (check with: df -h), then retry; nothing was partly written that git status does not show",
+  },
+  EMFILE: {
+    what: "too many open files",
+    why: "this process hit the operating system's open-file limit",
+    fix: "close other busy programs or raise the limit (ulimit -n 4096), then retry",
+  },
+  ENFILE: {
+    what: "too many open files on this machine",
+    why: "the operating system's global open-file table is full",
+    fix: "close other busy programs, then retry",
+  },
+  ECONNREFUSED: {
+    what: "the connection was refused",
+    why: "nothing is listening at that address and port",
+    fix: "start the service (or fix the host and port in the URL), then retry",
+  },
+  ENOTFOUND: {
+    what: "the host name could not be resolved",
+    why: "DNS has no record for it, or this machine is offline",
+    fix: "check the spelling of the host and your network (ping 1.1.1.1), then retry",
+  },
+  EAI_AGAIN: {
+    what: "the host name could not be resolved right now",
+    why: "the DNS lookup timed out, usually a network or VPN hiccup",
+    fix: "check your network, then retry",
+  },
+  ETIMEDOUT: {
+    what: "the connection timed out",
+    why: "the remote host did not answer in time (offline, firewalled, or slow)",
+    fix: "check your network or VPN and retry; for a slow host pass a larger timeout",
+  },
+  ECONNRESET: {
+    what: "the connection was dropped",
+    why: "the remote host closed it before replying",
+    fix: "retry in a minute; if it keeps happening, check the host's status",
+  },
+  UND_ERR_CONNECT_TIMEOUT: {
+    what: "the connection timed out",
+    why: "the remote host did not answer in time (offline, firewalled, or slow)",
+    fix: "check your network or VPN and retry",
+  },
+};
+
+/** Install hints for the programs ashlr tools start. */
+const MISSING_PROGRAM_FIXES: Record<string, string> = {
+  rg: "install ripgrep (macOS: brew install ripgrep; Debian/Ubuntu: sudo apt install ripgrep)",
+  git: "install git (macOS: xcode-select --install; Debian/Ubuntu: sudo apt install git)",
+  gh: "install the GitHub CLI (macOS: brew install gh) and run: gh auth login",
+  bun: "install Bun: curl -fsSL https://bun.sh/install | bash",
+};
+
+function errorCode(err: unknown): string | undefined {
+  const { code, cause } = (err ?? {}) as { code?: unknown; cause?: unknown };
+  if (typeof code === "string") return code;
+  const nested = (cause as { code?: unknown } | undefined)?.code;
+  return typeof nested === "string" ? nested : undefined;
+}
+
+/** what/why/fix for an error that is the machine's or network's doing, or undefined when it is not one. */
+function describeSystemFailure(toolName: string, err: unknown): string | undefined {
+  const { path, syscall, name } = (err ?? {}) as { path?: unknown; syscall?: unknown; name?: unknown };
+  const code = errorCode(err);
+  const at = (what: string, why: string, fix: string) => `${toolName}: ${what}\n  why: ${why}\n  fix: ${fix}`;
+  if (code === "ENOENT" && typeof syscall === "string" && syscall.startsWith("spawn")) {
+    const program = typeof path === "string" && path ? path : syscall.replace(/^spawn\s*/, "");
+    const base = program.split(/[\\/]/).pop() ?? program;
+    return at(
+      `could not start ${program}`,
+      "the program is not installed or not on PATH, or the working directory no longer exists",
+      `${MISSING_PROGRAM_FIXES[base] ?? `install ${base} and make sure it is on PATH`}; then retry`,
+    );
+  }
+  if (name === "TimeoutError" || name === "AbortError") {
+    return at("the operation timed out", "it did not finish within its time limit", "retry; for a slow target pass a larger timeout, or narrow the request");
+  }
+  if (err instanceof SyntaxError && /JSON/i.test(err.message)) {
+    return at("received text that is not valid JSON", "the file or server response is empty, truncated, or not JSON at all", "open the source and fix or regenerate it, then retry");
+  }
+  const sys = code ? SYSTEM_ERROR_FIXES[code] : undefined;
+  return sys ? at(sys.what, sys.why, sys.fix) : undefined;
 }
 
 /**
@@ -333,6 +456,8 @@ export function describeToolFailure(toolName: string, err: unknown): { text: str
       text: `${toolName}: ${known.what(path)}\n  why: ${known.why}\n  fix: ${known.fix(path)}`,
     };
   }
+  const system = describeSystemFailure(toolName, err);
+  if (system) return { expected: true, text: system };
   const msg = err instanceof Error ? err.message : String(err);
   const first = msg.split("\n")[0] ?? msg;
   return {
