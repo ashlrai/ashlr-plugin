@@ -28,7 +28,7 @@ bun run "${CLAUDE_PLUGIN_ROOT}/scripts/telemetry-status.ts"
 This reports:
 - **LLM provider** — which provider `selectProvider()` would pick right now (anthropic / onnx / local / snipCompact-only). Determined by: `ANTHROPIC_API_KEY` set? → anthropic. ONNX runtime available? → onnx. Else → local or snipCompact.
 - **Embedding cache** — lookup records and hit rate over the last 100 calls from `~/.ashlr/embed-calibration.jsonl`.
-- **Genome** — sections present (count files in `.ashlrcode/genome/`), fire-rate (fraction of last 50 `ashlr__grep` calls where `genome_route_taken` was emitted, from `~/.ashlr/session-log.jsonl`).
+- **Genome** — sections present (count `.md` files under `.ashlrcode/genome/`, subfolders included), fire-rate (fraction of the last 50 `ashlr__grep` calls where `genome_route_taken` was emitted, from `~/.ashlr/session-log.jsonl`).
 - **Block→ashlr ratio (24h)** — blocks emitted vs `tool_called_after_block` events in last 24h from hook-timings.jsonl + session-log.jsonl. Shows conversion rate as %.
 - **Opt-in telemetry** — current mode (off / opt-in) + buffer line count + how to disable.
 

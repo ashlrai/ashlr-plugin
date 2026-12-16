@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { spawn, spawnSync } from "bun";
 import { Database } from "bun:sqlite";
-import { existsSync } from "fs";
+import { existsSync, realpathSync } from "fs";
 import { mkdir, mkdtemp, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join, resolve } from "path";
@@ -359,12 +359,22 @@ describe("ashlr__notebook_edit and ashlr__write actionable errors", () => {
 });
 
 describe("ashlr__diff_semantic actionable errors", () => {
+  // cwd is clamped to allow-listed roots (canonical paths); allow the temp
+  // dir the fixtures live in and build paths from its canonical form.
+  const savedAllowPaths = process.env.ASHLR_ALLOW_PROJECT_PATHS;
+  const tmpRoot = realpathSync(tmpdir());
+  beforeEach(() => { process.env.ASHLR_ALLOW_PROJECT_PATHS = tmpRoot; });
+  afterEach(() => {
+    if (savedAllowPaths === undefined) delete process.env.ASHLR_ALLOW_PROJECT_PATHS;
+    else process.env.ASHLR_ALLOW_PROJECT_PATHS = savedAllowPaths;
+  });
+
   test("missing cwd, non-git dir, and invalid git range all give exact commands", async () => {
-    const missing = join(tmpdir(), "ashlr-diff-sem-nope-" + Date.now());
+    const missing = join(tmpRoot, "ashlr-diff-sem-nope-" + Date.now());
     const missingText = await rejected("ashlr__diff_semantic", ashlrDiffSemantic({ cwd: missing }), "ashlr__ls");
     expect(missingText).toContain(`cwd does not exist: ${missing}`);
 
-    const bare = await mkdtemp(join(tmpdir(), "ashlr-diff-sem-nongit-"));
+    const bare = await mkdtemp(join(tmpRoot, "ashlr-diff-sem-nongit-"));
     try {
       const nonGit = await rejected("ashlr__diff_semantic", ashlrDiffSemantic({ cwd: bare }), "git -C");
       expect(nonGit).toContain(`not a git repository: ${bare}`);

@@ -23,6 +23,7 @@ import { runWithTimeout } from "./_run-with-timeout";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { summarizeIfLarge, PROMPTS } from "./_summarize";
 import { CliError, exitWithError } from "../scripts/lib/cli-errors";
+import { clampToCwd } from "./_cwd-clamp";
 
 // ---------------------------------------------------------------------------
 // Savings wrapper
@@ -72,7 +73,18 @@ export interface SemanticDiffArgs {
 
 function buildGitDiffArgs(args: SemanticDiffArgs): string[] {
   if (args.staged) return ["--cached"];
-  if (args.range) return [args.range];
+  if (args.range) {
+    // git reads a leading-dash range as an option (`--output=<file>` writes
+    // the patch anywhere; `--no-index` reads files outside cwd).
+    if (args.range.trim().startsWith("-")) {
+      throw new CliError({
+        what: `range must be a commit range, not an option: ${args.range}`,
+        why: "git would read a value starting with '-' as a git diff option",
+        fix: 'pass a range such as "HEAD~1..HEAD" or "main...HEAD", or omit range for unstaged changes',
+      });
+    }
+    return [args.range];
+  }
   // Default: unstaged working tree
   return [];
 }
@@ -354,7 +366,10 @@ function compactSummary(files: FileStat[], rawDiff: string): string {
 // ---------------------------------------------------------------------------
 
 export async function ashlrDiffSemantic(args: SemanticDiffArgs): Promise<string> {
-  const cwd = args.cwd ?? process.cwd();
+  // Same clamp as ashlr__diff: without it any repo on disk could be diffed.
+  const clamp = clampToCwd(args.cwd, "ashlr__diff_semantic");
+  if (!clamp.ok) return clamp.message;
+  const cwd = clamp.abs;
   if (!existsSync(cwd)) {
     throw new CliError({
       what: `cwd does not exist: ${cwd}`,
