@@ -30,7 +30,7 @@ async function estimateMatchCount(pattern: string, cwd: string): Promise<number 
   try {
     const res = await runWithTimeout({
       command: resolveRg(),
-      args: ["-c", pattern, cwd],
+      args: ["-c", "--", pattern, cwd],
       timeoutMs: 3_000,
     });
     if (res.exitCode !== 0 && res.exitCode !== 1) return null; // 1 == no matches
@@ -180,7 +180,7 @@ export async function ashlrGrep(input: { pattern: string; cwd?: string; bypassSu
         try {
           const calibRes = await runWithTimeout({
             command: resolveRg(),
-            args: ["--json", "-n", input.pattern, cwd],
+            args: ["--json", "-n", "--", input.pattern, cwd],
             timeoutMs: 5_000,
           });
           const trueRawBytes = Buffer.byteLength(calibRes.stdout, "utf-8");

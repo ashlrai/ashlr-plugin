@@ -342,7 +342,10 @@ function discoverCandidates(
       "--glob", "*.jsx",
       "--glob", "*.mjs",
       "--glob", "*.cjs",
-      needle,
+      // `--regexp` + `--`: a basename such as `-foo` must stay a pattern,
+      // never become an rg flag.
+      "--regexp", needle,
+      "--",
       ...searchRoots,
     ];
     const res = spawnSync(rg, args, { encoding: "utf-8", timeout: 15_000 });
