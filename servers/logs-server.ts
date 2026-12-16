@@ -17,19 +17,11 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { existsSync, statSync } from "fs";
+import { closeSync, existsSync, openSync, readSync, statSync } from "fs";
 import { join, isAbsolute } from "path";
 import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_summarize";
-import { recordSaving as recordSavingCore } from "./_stats";
+import { recordSaving } from "./_stats";
 import { logEvent } from "./_events";
-
-async function recordSaving(
-  rawBytes: number,
-  compactBytes: number,
-  tool: "ashlr__logs",
-): Promise<number> {
-  return recordSavingCore(rawBytes, compactBytes, tool);
-}
 
 // ---------------------------------------------------------------------------
 // Last-N-lines reader. Seeks from end of file and reads 64KB chunks backward
@@ -37,7 +29,7 @@ async function recordSaving(
 // ---------------------------------------------------------------------------
 
 function readLastLines(absPath: string, nLines: number): string[] {
-  const fd = require("fs").openSync(absPath, "r");
+  const fd = openSync(absPath, "r");
   try {
     const size = statSync(absPath).size;
     const chunk = 64 * 1024;
@@ -48,18 +40,20 @@ function readLastLines(absPath: string, nLines: number): string[] {
       const toRead = Math.min(chunk, offset);
       offset -= toRead;
       const b = Buffer.alloc(toRead);
-      require("fs").readSync(fd, b, 0, toRead, offset);
+      readSync(fd, b, 0, toRead, offset);
       buf = Buffer.concat([b, buf]);
       for (let i = 0; i < b.length; i++) if (b[i] === 10) newlines++;
     }
     const text = buf.toString("utf-8");
-    const all = text.split("\n");
-    // Trim trailing empty (file ended with \n).
+    // CRLF logs (Windows services, many Java/.NET apps) must not leak "\r"
+    // into every rendered line.
+    const all = text.split(/\r?\n/);
+    // Trim trailing empty (file ended with a newline).
     if (all.length && all[all.length - 1] === "") all.pop();
     if (all.length <= nLines) return all;
     return all.slice(all.length - nLines);
   } finally {
-    try { require("fs").closeSync(fd); } catch { /* ignore */ }
+    try { closeSync(fd); } catch { /* ignore */ }
   }
 }
 
@@ -150,7 +144,9 @@ async function resolvePath(input: string, cwd: string): Promise<string[]> {
   // Detect glob characters.
   if (/[*?\[]/.test(input)) {
     const results: string[] = [];
-    for await (const path of new Bun.Glob(input).scan({ cwd, absolute: true, onlyFiles: false })) {
+    // Files only: a directory match used to surface as an EISDIR "read error"
+    // block and inflate the file count.
+    for await (const path of new Bun.Glob(input).scan({ cwd, absolute: true, onlyFiles: true })) {
       results.push(path);
     }
     return results;
@@ -179,9 +175,7 @@ export async function ashlrLogs(args: LogsArgs): Promise<string> {
 
   const blocks: string[] = [];
   let totalRawBytes = 0;
-  let totalScanned = 0;
   let totalErrors = 0;
-  let totalWarnings = 0;
 
   for (const p of existing) {
     let lines: string[];
@@ -193,7 +187,6 @@ export async function ashlrLogs(args: LogsArgs): Promise<string> {
     }
     const rawBytesForFile = lines.reduce((s, l) => s + l.length + 1, 0);
     totalRawBytes += rawBytesForFile;
-    totalScanned += lines.length;
 
     // Filter + level-tag pass.
     interface Tagged { raw: string; level: Level; ts: number | null }
@@ -230,7 +223,6 @@ export async function ashlrLogs(args: LogsArgs): Promise<string> {
     }
 
     totalErrors += errCount;
-    totalWarnings += warnCount;
 
     // Dedupe consecutive identical lines.
     const out: string[] = [];
@@ -258,12 +250,6 @@ export async function ashlrLogs(args: LogsArgs): Promise<string> {
   }
 
   let body = blocks.join("\n\n---\n\n");
-
-  // If the emitted body is still bigger than the raw tail, we didn't save
-  // anything — just surface the raw. But keep the header block either way.
-  void totalErrors;
-  void totalWarnings;
-  void totalScanned;
 
   // LLM summarization: trigger when raw tail is large OR many errors detected.
   const trigger = totalRawBytes > 16_384 || totalErrors > 5;
