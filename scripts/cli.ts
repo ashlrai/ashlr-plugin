@@ -9,7 +9,7 @@ import { homedir } from "os";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { jsonText } from "./lib/json-output.ts";
-import { debugEnabled, formatCliError, formatUnexpected, suggestCommand } from "./lib/cli-errors.ts";
+import { debugEnabled, formatCliError, formatError, REINSTALL_FIX, suggestCommand } from "./lib/cli-errors.ts";
 import { buildCodexDoctorReport, formatCodexDoctorText } from "./lib/codex-doctor.ts";
 
 const STATS_PATH = join(homedir(), ".ashlr", "stats.json");
@@ -190,7 +190,7 @@ async function runMcp(): Promise<void> {
     fail({
       what: `MCP entrypoint missing: ${entry}`,
       why: "the plugin install is incomplete or partly deleted",
-      fix: "npm install -g ashlr-plugin@latest   (then: ashlr-plugin doctor)",
+      fix: REINSTALL_FIX,
     });
   }
   let proc;
@@ -309,7 +309,7 @@ async function runGenomeRefresh(flags: JsonFlagMap): Promise<void> {
     fail({
       what: `genome refresh worker missing: ${worker}`,
       why: "the plugin install is incomplete or partly deleted",
-      fix: "npm install -g ashlr-plugin@latest   (then: ashlr-plugin doctor)",
+      fix: REINSTALL_FIX,
     });
   }
   const { run } = await import("./genome-refresh-worker");
@@ -453,6 +453,8 @@ async function main(): Promise<void> {
 try {
   await main();
 } catch (err) {
-  process.stderr.write(formatUnexpected(err, debugEnabled()));
+  // CliError (thrown by subcommand modules) renders as written; bugs get the
+  // doctor pointer, with the stack only under --debug.
+  process.stderr.write(formatError(err, debugEnabled()));
   process.exit(1);
 }

@@ -24,6 +24,7 @@ import { mkdir, writeFile } from "fs/promises";
 import { existsSync, statSync } from "fs";
 import { join } from "path";
 import { home } from "../servers/_home.ts";
+import { CliError, exitWithError, REINSTALL_FIX } from "./lib/cli-errors.ts";
 
 const MODEL_DIR = join(home(), ".ashlr", "models", "distilbart");
 
@@ -92,7 +93,7 @@ async function main(): Promise<void> {
 
   let downloaded = 0;
   let skipped = 0;
-  let failed = 0;
+  const failures: DownloadFailure[] = [];
 
   for (const file of MODEL_FILES) {
     const dest = join(MODEL_DIR, file.name);
@@ -110,17 +111,15 @@ async function main(): Promise<void> {
       console.log(`done (${fmtBytes(size)})`);
       downloaded++;
     } catch (e) {
-      console.log(`FAILED: ${e instanceof Error ? e.message : String(e)}`);
-      failed++;
+      const reason = e instanceof Error ? e.message : String(e);
+      console.log(`FAILED: ${reason}`);
+      failures.push({ file: file.name, reason });
     }
   }
 
   console.log("");
 
-  if (failed > 0) {
-    console.log(`✗ ${failed} file(s) failed to download. Check your connection and retry.`);
-    process.exit(1);
-  }
+  if (failures.length > 0) throw downloadFailureError(failures, MODEL_FILES.length);
 
   // Total size
   let totalBytes = 0;
@@ -147,10 +146,31 @@ async function main(): Promise<void> {
     console.log("Or force it: ASHLR_LLM_PROVIDER=onnx");
   }
 
-  console.log("Verify the install: bun run /ashlr-doctor");
+  console.log("Verify the install: /ashlr-doctor (or: ashlr-plugin doctor)");
 }
 
-main().catch((e) => {
-  console.error("Fatal:", e instanceof Error ? e.message : String(e));
-  process.exit(1);
-});
+export interface DownloadFailure {
+  file: string;
+  reason: string;
+}
+
+/** Some model files did not download. Finished files stay; a rerun skips them. */
+export function downloadFailureError(failures: readonly DownloadFailure[], total: number): CliError {
+  const first = failures[0]!;
+  const http = /^HTTP (\d{3})/.exec(first.reason)?.[1];
+  const why = http === "404"
+    ? `Hugging Face no longer serves ${first.file} at the expected URL (HTTP 404); this script needs an update`
+    : `${first.file}: ${first.reason} (network down, proxy or firewall blocking huggingface.co, or a Hugging Face outage)`;
+  return new CliError({
+    what: `${failures.length} of ${total} model files failed to download`,
+    why,
+    fix: http === "404"
+      ? REINSTALL_FIX
+      : "check that https://huggingface.co opens from this machine, then rerun: bun run install-onnx-model   (finished files are skipped)",
+  });
+}
+
+if (import.meta.main) {
+  // Network and disk errors print one actionable message; the stack only under --debug.
+  main().catch(exitWithError("ashlr install-onnx-model", 1));
+}

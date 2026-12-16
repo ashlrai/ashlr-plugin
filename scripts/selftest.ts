@@ -27,6 +27,7 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { runWithTimeout } from "../servers/_run-with-timeout.ts";
 import { c, isColorEnabled, sym } from "./ui.ts";
+import { debugEnabled, formatError, pluginRootNotFound } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -776,7 +777,7 @@ export async function runSelftest(opts: RunOpts = {}): Promise<{ report: Selftes
   const started = Date.now();
   const root = opts.root ?? resolvePluginRoot();
   if (!root) {
-    throw new Error("could not locate plugin root (no .claude-plugin/plugin.json above scripts/)");
+    throw pluginRootNotFound();
   }
 
   const fixture = await buildFixture();
@@ -937,7 +938,7 @@ async function main(): Promise<number> {
   try {
     ({ report, code } = await runSelftest(opts));
   } catch (err) {
-    process.stderr.write(`ashlr selftest: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.stderr.write(formatError(err, debugEnabled(), "ashlr selftest"));
     return 2;
   }
   if (opts.json) {

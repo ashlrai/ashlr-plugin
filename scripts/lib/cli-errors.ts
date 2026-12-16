@@ -17,6 +17,18 @@ export class CliError extends Error {
   }
 }
 
+/** Fix for a plugin install with files missing. */
+export const REINSTALL_FIX = "npm install -g ashlr-plugin@latest   (then: ashlr-plugin doctor)";
+
+/** The script could not find the plugin folder it belongs to (doctor, selftest). */
+export function pluginRootNotFound(): CliError {
+  return new CliError({
+    what: "could not locate the ashlr plugin folder",
+    why: "no .claude-plugin/plugin.json was found above this script and CLAUDE_PLUGIN_ROOT is unset",
+    fix: `set CLAUDE_PLUGIN_ROOT to the folder that holds .claude-plugin/plugin.json and rerun; if that folder is gone: ${REINSTALL_FIX}`,
+  });
+}
+
 /** `name` is the program the user ran, for example "ashlr genome-init". */
 export function formatCliError({ what, why, fix }: CliErrorParts, name = "ashlr-plugin"): string {
   return `${name}: ${what}\n` + (why ? `  why: ${why}\n` : "") + `  fix: ${fix}\n`;
