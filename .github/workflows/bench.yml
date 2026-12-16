@@ -30,35 +30,32 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Fetch full history so git ls-files works correctly inside ref repos
-          fetch-depth: 0
-
-      - name: Install ripgrep
-        run: |
-          sudo apt-get install -y ripgrep
+          persist-credentials: false
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: latest
+          bun-version: 1.4.4
+
+      - name: Cache node_modules
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: bun-root-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock') }}
+
+      - name: Install ripgrep
+        run: |
+          if command -v rg >/dev/null 2>&1; then
+            rg --version
+          else
+            sudo apt-get update && sudo apt-get install -y ripgrep
+          fi
 
       - name: Install dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
         run: bun install --frozen-lockfile
 
-      # Initialize git repos inside each bench/refs/* directory
-      # (they are committed as plain directories; restore the .git state for ls-files)
-      - name: Initialize ref git repos
-        run: |
-          for dir in bench/refs/node-sdk bench/refs/python-lib bench/refs/rust-project; do
-            if [ -d "$dir" ] && [ ! -d "$dir/.git" ]; then
-              echo "Initializing git repo in $dir"
-              git -C "$dir" init
-              git -C "$dir" config user.email "bench@ashlr.ai"
-              git -C "$dir" config user.name "ashlr-bench"
-              git -C "$dir" add .
-              git -C "$dir" commit --allow-empty -m "bench-init"
-            fi
-          done
-
+      # scripts/benchmark-refs.ts calls ensureGitRepo() for each bench/refs/* dir.
       - name: Run multi-repo benchmark
         run: bun run scripts/benchmark-refs.ts --out docs/benchmarks-v2.json
 
