@@ -25,3 +25,5 @@ server/*.db-shm
 .ashlrcode/genome/knowledge/discoveries-auto.md
 # bun test --coverage (merge-queue upload only)
 coverage/
+# Bridge job artifacts belong in BRIDGE_NOTES.md, not the repo tree.
+.bridge-evidence/
