@@ -21,6 +21,7 @@
 import { writeFile } from "fs/promises";
 import { dirname, isAbsolute, resolve as pathResolve } from "path";
 import { runWithTimeout } from "../_run-with-timeout";
+import { resolveRg } from "../_rg-text";
 import { parseFile, walkNodes, walkSubtree } from "../_ast-helpers";
 import type Parser from "web-tree-sitter";
 import { planRenameInFile, planRenameFromParsed } from "./file-local-rename";
@@ -66,34 +67,6 @@ export type CrossFileRenameResult =
       skipped: number;
     }
   | { ok: false; reason: string };
-
-// ---------------------------------------------------------------------------
-// resolveRg — locate ripgrep binary
-// ---------------------------------------------------------------------------
-
-function resolveRg(): string {
-  const candidates = [
-    "/opt/homebrew/bin/rg",
-    "/usr/local/bin/rg",
-    "/usr/bin/rg",
-    // codex vendor bundle (present on some macOS dev machines)
-    "/opt/homebrew/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/path/rg",
-  ];
-  return (
-    (typeof (globalThis as { Bun?: { which(bin: string): string | null } }).Bun !== "undefined"
-      ? (globalThis as { Bun: { which(bin: string): string | null } }).Bun.which("rg")
-      : null) ??
-    candidates.find((p) => {
-      try {
-        require("fs").accessSync(p);
-        return true;
-      } catch {
-        return false;
-      }
-    }) ??
-    "rg"
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Public API

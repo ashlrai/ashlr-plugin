@@ -154,26 +154,3 @@ export function renderToolAndDaySections(session: SessionBucket, lifetime: Lifet
   return lines;
 }
 
-/**
- * Resolve rg via Bun.which (walks PATH and common Homebrew locations). Shell
- * aliases like Claude Code's own rg wrapper don't resolve under spawn, so we
- * need the actual binary. Returns "rg" as last resort so spawn can at least
- * surface a useful error.
- */
-export function resolveRg(): string {
-  return (
-    (typeof (globalThis as { Bun?: { which(bin: string): string | null } }).Bun !== "undefined"
-      ? (globalThis as { Bun: { which(bin: string): string | null } }).Bun.which("rg")
-      : null) ??
-    ["/opt/homebrew/bin/rg", "/usr/local/bin/rg", "/usr/bin/rg"].find((p) => {
-      try {
-        require("fs").accessSync(p);
-        return true;
-      } catch {
-        return false;
-      }
-    }) ??
-    "rg"
-  );
-}
-

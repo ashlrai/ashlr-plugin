@@ -9,7 +9,46 @@
  *
  * Here ripgrep prints `path:line:text`; if that exceeds the budget, whole
  * lines are kept from the head and tail and the omitted count is stated.
+ *
+ * This module also owns `resolveRg`, the one ripgrep binary lookup shared by
+ * every server and script that spawns rg.
  */
+
+import { accessSync } from "fs";
+
+/**
+ * Fixed locations tried when Bun's PATH lookup finds nothing: Homebrew
+ * (Apple Silicon, Intel), the distro path, then the ripgrep bundled with the
+ * Codex CLI (the vendored executable first, not its dotslash wrapper).
+ */
+const RG_FALLBACK_PATHS = [
+  "/opt/homebrew/bin/rg",
+  "/usr/local/bin/rg",
+  "/usr/bin/rg",
+  "/opt/homebrew/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/path/rg",
+  "/opt/homebrew/lib/node_modules/@openai/codex/bin/rg",
+];
+
+/**
+ * Locate the ripgrep binary. Shell aliases (such as Claude Code's own rg
+ * wrapper) do not resolve under spawn, so this returns a real executable:
+ * `Bun.which("rg")` first, then the first fallback path that exists. Returns
+ * the bare `"rg"` as a last resort so spawn can surface a useful error.
+ */
+export function resolveRg(): string {
+  const bun = (globalThis as { Bun?: { which(bin: string): string | null } }).Bun;
+  const fromPath = bun ? bun.which("rg") : null;
+  if (fromPath) return fromPath;
+  for (const p of RG_FALLBACK_PATHS) {
+    try {
+      accessSync(p);
+      return p;
+    } catch {
+      // Not here; try the next location.
+    }
+  }
+  return "rg";
+}
 
 /** ripgrep arguments for compact `path:line:text` output. */
 export function rgTextArgs(pattern: string, searchRoot: string): string[] {

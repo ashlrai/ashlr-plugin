@@ -78,7 +78,7 @@ test("S5850 orient excludes generated paths but only excludes log files at the s
   const js = new Bun.Transpiler({ loader: "ts" }).transformSync(body);
   const candidates = ["src/auth.ts", "node_modules/auth.ts", "dist/auth.ts", "build/auth.ts",
     "auth.lock.json", "auth.log", "auth.log.ts", "src/catalog.ts"];
-  const rank = new Function("rgBinary", "spawnSync", "fallbackFileSearch", `${js}\nreturn grepCandidates;`)(
+  const rank = new Function("resolveRg", "spawnSync", "fallbackFileSearch", `${js}\nreturn grepCandidates;`)(
     () => "rg", () => ({ status: 0, stdout: candidates.join("\n") }), () => [],
   );
   expect(rank("/project", ["auth"], 20)).toEqual(["src/auth.ts", "auth.log.ts", "src/catalog.ts"]);

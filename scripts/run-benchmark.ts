@@ -18,7 +18,7 @@ import { describePhantomExec, detectPhantomExec, providerKeyUsable } from "../se
 import { readFileSync, writeFileSync, existsSync } from "fs";
 import { resolve, relative } from "path";
 import { spawnSync } from "child_process";
-import { rgTextArgs, truncateRgText } from "../servers/_rg-text";
+import { resolveRg, rgTextArgs, truncateRgText } from "../servers/_rg-text";
 
 import {
   estimateTokensFromString,
@@ -339,36 +339,6 @@ interface GrepSample {
   ashlrTokens: number;
   ratio: number;
   method: "rg-truncated";
-}
-
-function resolveRg(): string {
-  // Try Bun.which first (respects PATH without shell aliases)
-  const bunWhich =
-    typeof (globalThis as { Bun?: { which(s: string): string | null } }).Bun !== "undefined"
-      ? (globalThis as { Bun: { which(s: string): string | null } }).Bun.which("rg")
-      : null;
-  if (bunWhich) return bunWhich;
-
-  // Common binary locations (ordered by likelihood); include codex-vendored rg
-  const candidates = [
-    "/opt/homebrew/bin/rg",
-    "/usr/local/bin/rg",
-    "/usr/bin/rg",
-    // codex vendor path — actual executable, not the dotslash wrapper
-    "/opt/homebrew/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/path/rg",
-    "/opt/homebrew/lib/node_modules/@openai/codex/bin/rg",
-  ];
-  for (const p of candidates) {
-    if (existsSync(p)) return p;
-  }
-
-  // Cross-platform fallback: `where` on Windows, `which` on POSIX.
-  const whichCmd = process.platform === "win32" ? "where" : "which";
-  const typeRes = spawnSync(whichCmd, ["rg"], { encoding: "utf-8" });
-  const typePath = (typeRes.stdout ?? "").split(/[\r\n]/)[0]?.trim() ?? "";
-  if (typePath && existsSync(typePath)) return typePath;
-
-  return "rg";
 }
 
 function measureGrep(pattern: string, repoPath: string): GrepSample | null {
