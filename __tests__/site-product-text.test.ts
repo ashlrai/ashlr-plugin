@@ -7,7 +7,8 @@ const product: ProductTextData = {
   install: {
     bootstrap: "source bootstrap",
     npm: "source npm install",
-    claude: "source claude install\nsource reload",
+    claude: "source bootstrap\n/source claude install\n/source reload",
+    claudeSlash: "/source claude install\n/source reload",
     codex: "source codex install",
     cursor: "source cursor install",
     goose: "source goose install",
@@ -27,9 +28,13 @@ describe("machine-readable product facts", () => {
     expect(text).toContain("Current release: v9.8.7");
     expect(text).toContain("2026-10-26");
     expect(text).toContain(product.release.notes);
-    for (const host of ["npm", "claude", "codex", "cursor", "goose"] as const) {
+    for (const host of ["npm", "bootstrap", "claudeSlash", "codex", "cursor", "goose"] as const) {
       expect(text).toContain(product.install[host]);
     }
+    // Claude Code slash commands are not shell: they sit in a text fence after the sh bootstrap.
+    expect(text).toContain("```sh\nsource bootstrap\n```");
+    expect(text).toContain("```text\n/source claude install\n/source reload\n```");
+    expect(text).not.toMatch(/```sh\n[^`]*\/source claude install/);
     expect(text).toContain("`ashlr__new_tool`: Current registry description.");
     expect(text).toContain("`ashlr__optional` [requires ASHLR_OPTIONAL=1]");
     expect(text).toContain("1 enabled by default");

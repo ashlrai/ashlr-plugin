@@ -1,7 +1,7 @@
 export interface ProductTextData {
   version: string;
   release: { version: string; date: string; notes: string };
-  install: { bootstrap: string; claude: string; codex: string; cursor: string; goose: string; npm: string };
+  install: { bootstrap: string; claude: string; claudeSlash: string; codex: string; cursor: string; goose: string; npm: string };
   tools: { name: string; description: string; enableEnv?: string }[];
   commands: { name: string; description: string }[];
   workflowSkills?: { name: string; description: string }[];
@@ -28,13 +28,15 @@ export function productText(product: ProductTextData): string {
   ];
   const installs = [
     ["npm CLI and MCP entrypoints", product.install.npm],
-    ["Claude Code", product.install.claude],
+    ["Claude Code", product.install.bootstrap],
     ["Codex", product.install.codex],
     ["Cursor", product.install.cursor],
     ["Goose", product.install.goose],
   ];
   for (const [host, command] of installs) {
     lines.push(`### ${host}`, "", "```sh", command, "```", "");
+    // Claude Code's plugin steps are slash commands, not shell commands.
+    if (host === "Claude Code") lines.push("Then inside Claude Code:", "", "```text", product.install.claudeSlash, "```", "");
   }
   lines.push(`## MCP tools (${product.counts.mcpTools} enabled by default)`, "");
   for (const tool of product.tools) {
