@@ -47,11 +47,17 @@ through the canonical compression pipeline, and report:
 - `ashlrBytes` / `ashlrTokens` — what the ashlr handler returned
 - `ratio` — `ashlrBytes / rawBytes` (lower is better)
 
-The output is a stable JSON shape (`docs/benchmarks-v2.json`) that downstream
-tools (dashboard, README badges) can read without re-running the bench.
+It writes `docs/benchmarks-self.json` by default. The headline figures above
+come from `scripts/benchmark-refs.ts`, which runs the same benchmark over the
+three reference repos in `bench/refs/` and writes `docs/benchmarks-v2.json`, the
+stable JSON shape that downstream tools (dashboard, README badges) read without
+re-running the bench.
 
 ```bash
-# Run against the current repo
+# Reproduce the three-repo headline run without writing a file
+bun run scripts/benchmark-refs.ts --dry-run
+
+# Run against the current repo (writes docs/benchmarks-self.json)
 bun run scripts/run-benchmark.ts
 
 # Run against another repo (must be a git checkout)
