@@ -13,6 +13,7 @@
  *   - MySQL/mssql: explicitly unsupported in v0.2 — clear error.
  */
 
+import type postgres from "postgres";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -25,6 +26,58 @@ import { isAbsolute, join, resolve } from "path";
 import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_summarize";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
+import type { ToolResult } from "./_tool-base";
+
+type SqlRow = Record<string, unknown>;
+type PostgresFactory = (url: string, options?: postgres.Options<{}>) => postgres.Sql<{}>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readStringField(row: SqlRow, key: string): string {
+  const value = row[key];
+  return typeof value === "string" ? value : "";
+}
+
+function readNumberField(row: SqlRow, key: string): number | undefined {
+  const value = row[key];
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "bigint") return Number(value);
+  if (typeof value === "string" && value.trim().length > 0) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+}
+
+function quoteIdent(name: string): string {
+  return `"${name.replace(/"/g, '""')}"`;
+}
+
+export function extractRows(
+  rawRows: readonly unknown[],
+  fallbackCols?: readonly string[],
+): { cols: string[]; rows: unknown[][] } {
+  const records = rawRows.filter(isRecord);
+  const first = records[0];
+  if (first) {
+    const cols = Object.keys(first);
+    const rows = records.map((r) => cols.map((c) => r[c]));
+    return { cols, rows };
+  }
+  return { cols: fallbackCols ? [...fallbackCols] : [], rows: [] };
+}
+
+function isPostgresFactory(value: unknown): value is PostgresFactory {
+  return typeof value === "function";
+}
+
+export function resolvePostgresFactory(mod: unknown): PostgresFactory | null {
+  if (isRecord(mod) && isPostgresFactory(mod.default)) return mod.default;
+  if (isPostgresFactory(mod)) return mod;
+  return null;
+}
 
 async function recordSaving(rawChars: number, compactChars: number): Promise<void> {
   await recordSavingCore(rawChars, compactChars, "ashlr__sql");
@@ -34,7 +87,7 @@ async function recordSaving(rawChars: number, compactChars: number): Promise<voi
 // Connection auto-detection
 // ---------------------------------------------------------------------------
 
-type Kind = "sqlite" | "postgres" | "mysql" | "mssql" | "unknown";
+type Kind = "sqlite" | "postgres" | "mysql" | "mssql";
 
 interface Conn {
   kind: Kind;
@@ -73,14 +126,14 @@ function autoDetectConnection(cwd: string): Conn | null {
       // If there's exactly one, take it. If multiple, prefer one named like the
       // dir; otherwise pick the most-recently-modified — deterministic on a
       // given filesystem and matches what a human would do.
-      let pick = entries[0]!;
+      let pick = entries[0];
       if (entries.length > 1) {
         const sorted = entries
           .map((f) => ({ f, m: statSync(join(cwd, f)).mtimeMs }))
           .sort((a, b) => b.m - a.m);
-        pick = sorted[0]!.f;
+        if (sorted[0]) pick = sorted[0].f;
       }
-      return classify(join(cwd, pick));
+      if (pick) return classify(join(cwd, pick));
     }
   } catch {
     // unreadable cwd — fall through
@@ -123,10 +176,10 @@ function renderTable(cols: string[], rows: unknown[][]): string {
     return Math.min(w, 60); // cap column width for readability
   });
   const pad = (s: string, w: number) => (s.length > w ? s.slice(0, w - 1) + "…" : s.padEnd(w));
-  const header = "  " + cols.map((c, i) => pad(c, widths[i]!)).join(" | ");
+  const header = "  " + cols.map((c, i) => pad(c, widths[i] ?? c.length)).join(" | ");
   const sep = "  " + widths.map((w) => "─".repeat(w)).join("─┼─");
   const body = rows
-    .map((r) => "  " + cols.map((_, i) => pad(fmtCell(r[i]), widths[i]!)).join(" | "))
+    .map((r) => "  " + cols.map((_, i) => pad(fmtCell(r[i]), widths[i] ?? 0)).join(" | "))
     .join("\n");
   return [header, sep, body].join("\n");
 }
@@ -187,25 +240,24 @@ function runSqlite(spec: string, query: string, opts: { explain?: boolean; schem
   const db = new Database(path, { create: true, readwrite: true });
   try {
     if (opts.schema) {
-      const tables = db
+      const rawTables = db
         .prepare(
           "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
         )
-        .all() as { name: string }[];
+        .all();
       const cols = ["table", "columns", "rows"];
       const rows: unknown[][] = [];
-      for (const t of tables) {
-        const info = db.prepare(`PRAGMA table_info("${t.name.replace(/"/g, '""')}")`).all() as {
-          name: string;
-          type: string;
-        }[];
-        const colDesc = info.map((c) => `${c.name}:${c.type || "ANY"}`).join(", ");
-        const count = (
-          db.prepare(`SELECT COUNT(*) AS c FROM "${t.name.replace(/"/g, '""')}"`).get() as {
-            c: number;
-          }
-        ).c;
-        rows.push([t.name, colDesc, count]);
+      for (const t of rawTables.filter(isRecord)) {
+        const tableName = readStringField(t, "name");
+        if (!tableName) continue;
+        const ident = quoteIdent(tableName);
+        const info = db.prepare(`PRAGMA table_info(${ident})`).all().filter(isRecord);
+        const colDesc = info
+          .map((c) => `${readStringField(c, "name")}:${readStringField(c, "type") || "ANY"}`)
+          .join(", ");
+        const countRow = db.prepare(`SELECT COUNT(*) AS c FROM ${ident}`).get();
+        const count = (isRecord(countRow) ? readNumberField(countRow, "c") : undefined) ?? 0;
+        rows.push([tableName, colDesc, count]);
       }
       return { result: { cols, rows, totalRows: rows.length }, elapsedSec: 0 };
     }
@@ -230,14 +282,9 @@ function runSqlite(spec: string, query: string, opts: { explain?: boolean; schem
 
     if (returnsRows) {
       const stmt = db.prepare(sql);
-      const out = stmt.all() as Record<string, unknown>[];
-      if (out.length > 0) {
-        cols = Object.keys(out[0]!);
-        rows = out.map((r) => cols.map((c) => r[c]));
-      } else {
-        const cnames = (stmt as unknown as { columnNames?: string[] }).columnNames;
-        if (cnames) cols = cnames;
-      }
+      const extracted = extractRows(stmt.all(), stmt.columnNames);
+      cols = extracted.cols;
+      rows = extracted.rows;
     } else {
       // db.run handles multi-statement scripts; .changes reflects the last stmt.
       const info = db.run(sql);
@@ -255,6 +302,21 @@ function runSqlite(spec: string, query: string, opts: { explain?: boolean; schem
 // Postgres driver
 // ---------------------------------------------------------------------------
 
+async function loadPostgresDriver(): Promise<PostgresFactory> {
+  try {
+    const mod: unknown = await import("postgres");
+    const factory = resolvePostgresFactory(mod);
+    if (!factory) {
+      throw new Error("missing postgres export");
+    }
+    return factory;
+  } catch {
+    throw new Error(
+      "Postgres driver not installed. Run `bun add postgres` in the plugin directory.",
+    );
+  }
+}
+
 async function runPostgres(
   spec: string,
   query: string,
@@ -262,17 +324,9 @@ async function runPostgres(
 ): Promise<{ result: QueryResult; elapsedSec: number }> {
   // Lazy-import so the module load doesn't fail if the dep is missing in some
   // installs; the explicit message is friendlier than a cryptic resolve error.
-  let postgres: (url: string, opts?: Record<string, unknown>) => any;
-  try {
-    const mod = await import("postgres");
-    postgres = (mod as unknown as { default: typeof postgres }).default ?? (mod as unknown as typeof postgres);
-  } catch {
-    throw new Error(
-      "Postgres driver not installed. Run `bun add postgres` in the plugin directory.",
-    );
-  }
+  const postgresFn = await loadPostgresDriver();
 
-  const sql = postgres(spec, {
+  const sql = postgresFn(spec, {
     connect_timeout: 10,
     idle_timeout: 5,
     max: 1,
@@ -282,34 +336,46 @@ async function runPostgres(
 
   try {
     if (opts.schema) {
-      const tables = (await sql.unsafe(
-        `SELECT table_schema, table_name
-           FROM information_schema.tables
-          WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
-            AND table_type = 'BASE TABLE'
-          ORDER BY table_schema, table_name`,
-      )) as { table_schema: string; table_name: string }[];
+      const tables = (
+        await sql.unsafe<SqlRow[]>(
+          `SELECT table_schema, table_name
+             FROM information_schema.tables
+            WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
+              AND table_type = 'BASE TABLE'
+            ORDER BY table_schema, table_name`,
+        )
+      ).filter(isRecord);
       const cols = ["table", "columns", "rows"];
       const rows: unknown[][] = [];
       for (const t of tables) {
-        const info = (await sql.unsafe(
-          `SELECT column_name, data_type
-             FROM information_schema.columns
-            WHERE table_schema = $1 AND table_name = $2
-            ORDER BY ordinal_position`,
-          [t.table_schema, t.table_name],
-        )) as { column_name: string; data_type: string }[];
-        const colDesc = info.map((c) => `${c.column_name}:${c.data_type}`).join(", ");
+        const tableSchema = readStringField(t, "table_schema");
+        const tableName = readStringField(t, "table_name");
+        if (!tableSchema || !tableName) continue;
+        const info = (
+          await sql.unsafe<SqlRow[]>(
+            `SELECT column_name, data_type
+               FROM information_schema.columns
+              WHERE table_schema = $1 AND table_name = $2
+              ORDER BY ordinal_position`,
+            [tableSchema, tableName],
+          )
+        ).filter(isRecord);
+        const colDesc = info
+          .map((c) => `${readStringField(c, "column_name")}:${readStringField(c, "data_type")}`)
+          .join(", ");
         let count: number | string = "?";
         try {
-          const r = (await sql.unsafe(
-            `SELECT COUNT(*)::bigint AS c FROM "${t.table_schema}"."${t.table_name}"`,
-          )) as { c: string }[];
-          count = Number(r[0]!.c);
+          const r = (
+            await sql.unsafe<SqlRow[]>(
+              `SELECT COUNT(*)::bigint AS c FROM ${quoteIdent(tableSchema)}.${quoteIdent(tableName)}`,
+            )
+          ).filter(isRecord);
+          const n = r[0] ? readNumberField(r[0], "c") : undefined;
+          if (n !== undefined) count = n;
         } catch {
           /* permission denied or similar — leave as "?" */
         }
-        const label = t.table_schema === "public" ? t.table_name : `${t.table_schema}.${t.table_name}`;
+        const label = tableSchema === "public" ? tableName : `${tableSchema}.${tableName}`;
         rows.push([label, colDesc, count]);
       }
       return { result: { cols, rows, totalRows: rows.length }, elapsedSec: 0 };
@@ -320,25 +386,20 @@ async function runPostgres(
     // 60s query timeout via a Promise.race — postgres.js doesn't natively expose
     // a per-query timeout that aborts cleanly without statement_timeout, which
     // requires a session round-trip. Race + end() is the pragmatic move.
-    const queryPromise = sql.unsafe(text);
-    const result = (await Promise.race([
-      queryPromise,
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("Query timeout (60s)")), 60_000),
-      ),
-    ])) as Record<string, unknown>[];
+    const queryPromise = sql.unsafe<SqlRow[]>(text);
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error("Query timeout (60s)")), 60_000);
+    });
+    const result = await Promise.race([queryPromise, timeoutPromise]).finally(() => {
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
+    });
     const elapsedSec = (performance.now() - t0) / 1000;
 
-    let cols: string[] = [];
-    let rows: unknown[][] = [];
-    if (Array.isArray(result) && result.length > 0) {
-      cols = Object.keys(result[0]!);
-      rows = result.map((r) => cols.map((c) => r[c]));
-    } else if (Array.isArray(result)) {
-      // Try to grab column descriptors from the result object (postgres.js attaches them).
-      const desc = (result as unknown as { columns?: { name: string }[] }).columns;
-      if (desc) cols = desc.map((c) => c.name);
-    }
+    const fallbackCols = Array.isArray(result.columns)
+      ? result.columns.map((c) => c.name)
+      : undefined;
+    const { cols, rows } = extractRows(Array.isArray(result) ? result : [], fallbackCols);
     return { result: { cols, rows, totalRows: rows.length }, elapsedSec };
   } finally {
     await sql.end({ timeout: 1 });
@@ -356,6 +417,40 @@ export interface SqlArgs {
   limit?: number;
   schema?: boolean;
   bypassSummary?: boolean;
+}
+
+function optString(obj: Record<string, unknown>, key: string): string | undefined {
+  const v = obj[key];
+  if (v === undefined) return undefined;
+  if (typeof v !== "string") throw new Error(`ashlr__sql: '${key}' must be a string.`);
+  return v;
+}
+
+function optBoolean(obj: Record<string, unknown>, key: string): boolean | undefined {
+  const v = obj[key];
+  if (v === undefined) return undefined;
+  if (typeof v !== "boolean") throw new Error(`ashlr__sql: '${key}' must be a boolean.`);
+  return v;
+}
+
+function optNumber(obj: Record<string, unknown>, key: string): number | undefined {
+  const v = obj[key];
+  if (v === undefined) return undefined;
+  if (typeof v !== "number") throw new Error(`ashlr__sql: '${key}' must be a number.`);
+  return v;
+}
+
+export function parseSqlArgs(raw: unknown): SqlArgs {
+  if (raw === undefined || raw === null) return {};
+  if (!isRecord(raw)) throw new Error("ashlr__sql: arguments must be an object.");
+  return {
+    query: optString(raw, "query"),
+    connection: optString(raw, "connection"),
+    explain: optBoolean(raw, "explain"),
+    limit: optNumber(raw, "limit"),
+    schema: optBoolean(raw, "schema"),
+    bypassSummary: optBoolean(raw, "bypassSummary"),
+  };
 }
 
 export async function ashlrSql(input: SqlArgs): Promise<string> {
@@ -382,9 +477,6 @@ export async function ashlrSql(input: SqlArgs): Promise<string> {
     throw new Error(
       `${conn.kind} is not supported in ashlr v0.2. Track support at https://github.com/ashlrai/ashlr-plugin/issues`,
     );
-  }
-  if (conn.kind === "unknown") {
-    throw new Error(`Unrecognized connection: ${conn.display}`);
   }
 
   let runOut: { result: QueryResult; elapsedSec: number };
@@ -438,6 +530,52 @@ export async function ashlrSql(input: SqlArgs): Promise<string> {
 // MCP server wiring
 // ---------------------------------------------------------------------------
 
+export const SQL_INPUT_SCHEMA: {
+  type: "object";
+  properties: Record<string, { type: string; description: string }>;
+} = {
+  type: "object",
+  properties: {
+    query: {
+      type: "string",
+      description: "SQL to run (SELECT, EXPLAIN, DDL, DML — all allowed). Required unless schema:true.",
+    },
+    connection: {
+      type: "string",
+      description:
+        "Connection URL (postgres://…) or SQLite path. If omitted, reads $DATABASE_URL, then looks for *.db / *.sqlite files in cwd.",
+    },
+    explain: {
+      type: "boolean",
+      description: "Wrap in EXPLAIN ANALYZE (postgres) / EXPLAIN QUERY PLAN (sqlite). Default false.",
+    },
+    limit: {
+      type: "number",
+      description: "Max rows to return in the compact output (default 20). Total row count is always reported.",
+    },
+    schema: {
+      type: "boolean",
+      description: "Skip the query and instead list tables, columns, and row counts. Cheaper than many \\d / SHOW TABLES round-trips.",
+    },
+    bypassSummary: {
+      type: "boolean",
+      description: "Skip LLM summarization of long output",
+    },
+  },
+};
+
+export async function callSqlTool(args: unknown): Promise<ToolResult> {
+  try {
+    const text = await ashlrSql(parseSqlArgs(args));
+    return { content: [{ type: "text", text }] };
+  } catch (err) {
+    // Short, clean error — never the driver's full stack.
+    const message = err instanceof Error ? err.message : String(err);
+    const firstLine = (message.split("\n")[0] ?? "").slice(0, 400);
+    return { content: [{ type: "text", text: `ashlr__sql error: ${firstLine}` }], isError: true };
+  }
+}
+
 const server = new Server(
   { name: "ashlr-sql", version: "0.2.0" },
   { capabilities: { tools: {} } },
@@ -449,54 +587,18 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       name: "ashlr__sql",
       description:
         "Run SQL against SQLite or Postgres and get a compact, token-dense text result. Replaces the typical 3-4 Bash calls (psql / sqlite3 + parse stdout) with one tool call. Supports SELECT, DDL, DML, EXPLAIN, and a schema-introspection mode.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          query: {
-            type: "string",
-            description: "SQL to run (SELECT, EXPLAIN, DDL, DML — all allowed). Required unless schema:true.",
-          },
-          connection: {
-            type: "string",
-            description:
-              "Connection URL (postgres://…) or SQLite path. If omitted, reads $DATABASE_URL, then looks for *.db / *.sqlite files in cwd.",
-          },
-          explain: {
-            type: "boolean",
-            description: "Wrap in EXPLAIN ANALYZE (postgres) / EXPLAIN QUERY PLAN (sqlite). Default false.",
-          },
-          limit: {
-            type: "number",
-            description: "Max rows to return in the compact output (default 20). Total row count is always reported.",
-          },
-          schema: {
-            type: "boolean",
-            description: "Skip the query and instead list tables, columns, and row counts. Cheaper than many \\d / SHOW TABLES round-trips.",
-          },
-          bypassSummary: {
-            type: "boolean",
-            description: "Skip LLM summarization of long output",
-          },
-        },
-      },
+      inputSchema: SQL_INPUT_SCHEMA,
     },
   ],
 }));
 
 server.setRequestHandler(CallToolRequestSchema, async (req) => {
   const { name, arguments: args } = req.params;
-  try {
-    if (name === "ashlr__sql") {
-      const text = await ashlrSql((args ?? {}) as SqlArgs);
-      return { content: [{ type: "text", text }] };
-    }
-    return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
-  } catch (err) {
-    // Short, clean error — never the driver's full stack.
-    const message = err instanceof Error ? err.message : String(err);
-    const firstLine = message.split("\n")[0]!.slice(0, 400);
-    return { content: [{ type: "text", text: `ashlr__sql error: ${firstLine}` }], isError: true };
+  if (name === "ashlr__sql") {
+    const res = await callSqlTool(args);
+    return { content: res.content, ...(res.isError ? { isError: true } : {}) };
   }
+  return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
 });
 
 if (import.meta.main) {

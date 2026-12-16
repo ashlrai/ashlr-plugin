@@ -12,6 +12,15 @@ import { Database } from "bun:sqlite";
 import { mkdtemp, rm as rmFs } from "fs/promises";
 import { tmpdir } from "os";
 import { join, resolve } from "path";
+import {
+  ashlrSql,
+  callSqlTool,
+  extractRows,
+  parseSqlArgs,
+  resolvePostgresFactory,
+} from "../servers/sql-server";
+import { getTool } from "../servers/_tool-base";
+import "../servers/sql-server-handlers";
 
 /**
  * Windows-tolerant rm. Hosted Windows runners briefly hold file handles open
@@ -452,5 +461,121 @@ pgDescribe("ashlr-sql · Postgres (live)", () => {
     const text = r.result.content[0].text as string;
     expect(text).toContain("one");
     expect(text).toContain("1 row");
+  });
+});
+
+describe("ashlr-sql · boundary validation and typed helpers", () => {
+  test("parseSqlArgs accepts omitted and well-typed arguments", () => {
+    expect(parseSqlArgs(undefined)).toEqual({});
+    expect(parseSqlArgs(null)).toEqual({});
+    expect(
+      parseSqlArgs({
+        query: "SELECT 1",
+        connection: ":memory:",
+        explain: false,
+        limit: 10,
+        schema: false,
+        bypassSummary: true,
+      }),
+    ).toEqual({
+      query: "SELECT 1",
+      connection: ":memory:",
+      explain: false,
+      limit: 10,
+      schema: false,
+      bypassSummary: true,
+    });
+  });
+
+  test("parseSqlArgs rejects non-objects and wrong field types", () => {
+    expect(() => parseSqlArgs("SELECT 1")).toThrow("arguments must be an object");
+    expect(() => parseSqlArgs(["SELECT 1"])).toThrow("arguments must be an object");
+    expect(() => parseSqlArgs({ query: 123 })).toThrow("'query' must be a string");
+    expect(() => parseSqlArgs({ connection: 42 })).toThrow("'connection' must be a string");
+    expect(() => parseSqlArgs({ explain: "true" })).toThrow("'explain' must be a boolean");
+    expect(() => parseSqlArgs({ limit: "10" })).toThrow("'limit' must be a number");
+    expect(() => parseSqlArgs({ schema: 1 })).toThrow("'schema' must be a boolean");
+    expect(() => parseSqlArgs({ bypassSummary: "no" })).toThrow("'bypassSummary' must be a boolean");
+  });
+
+  test("extractRows validates record rows and preserves fallback columns on empty sets", () => {
+    expect(extractRows([{ id: 1, name: "a" }, "ignored", { id: 2, name: "b" }])).toEqual({
+      cols: ["id", "name"],
+      rows: [
+        [1, "a"],
+        [2, "b"],
+      ],
+    });
+    expect(extractRows([], ["id", "email"])).toEqual({
+      cols: ["id", "email"],
+      rows: [],
+    });
+  });
+
+  test("resolvePostgresFactory resolves ESM default, CJS callable, and real postgres package", async () => {
+    const fakeFn = () => ({});
+    expect<unknown>(resolvePostgresFactory({ default: fakeFn })).toBe(fakeFn);
+    expect<unknown>(resolvePostgresFactory(fakeFn)).toBe(fakeFn);
+    expect(resolvePostgresFactory(null)).toBeNull();
+    expect(resolvePostgresFactory({})).toBeNull();
+    expect(resolvePostgresFactory({ default: "not-a-function" })).toBeNull();
+
+    const realMod: unknown = await import("postgres");
+    expect(typeof resolvePostgresFactory(realMod)).toBe("function");
+  });
+
+  test("SQLite empty SELECT preserves column names, schema handles untyped/quoted tables, and handler validates boundary", async () => {
+    const origHome = process.env.HOME;
+    const origProfile = process.env.USERPROFILE;
+    const fakeHome = await mkdtemp(join(tmpdir(), "ashlr-sql-unit-home-"));
+    const tmp = await mkdtemp(join(tmpdir(), "ashlr-sql-unit-"));
+    process.env.HOME = fakeHome;
+    process.env.USERPROFILE = fakeHome;
+    try {
+      const dbPath = join(tmp, "edge.db");
+      const db = new Database(dbPath);
+      db.run("CREATE TABLE empty_users (id INTEGER, email TEXT)");
+      db.run('CREATE TABLE "odd""tbl" (a, b)');
+      db.run('INSERT INTO "odd""tbl" VALUES (1, \'x\')');
+      db.close();
+
+      const emptyOut = await ashlrSql({
+        connection: dbPath,
+        query: "SELECT id, email FROM empty_users",
+      });
+      expect(emptyOut).toContain("0 rows × 2 cols");
+      expect(emptyOut).toContain("id | email");
+      expect(emptyOut).toContain("(no rows)");
+
+      const schemaOut = await ashlrSql({ connection: dbPath, schema: true });
+      expect(schemaOut).toContain('odd"tbl');
+      expect(schemaOut).toContain("a:ANY, b:ANY");
+
+      const emptyArgsRes = await callSqlTool(undefined);
+      expect(emptyArgsRes.isError).toBe(true);
+      expect(emptyArgsRes.content[0]?.text).toContain("'query' is required");
+
+      const badRes = await callSqlTool({ connection: dbPath, query: 999 });
+      expect(badRes.isError).toBe(true);
+      expect(badRes.content[0]?.text).toContain("ashlr__sql error:");
+      expect(badRes.content[0]?.text).toContain("'query' must be a string");
+
+      const registered = getTool("ashlr__sql");
+      expect(registered).toBeDefined();
+      if (!registered) throw new Error("expected ashlr__sql registration");
+      const handlerRes = await registered.handler(
+        { connection: dbPath, query: "SELECT COUNT(*) AS n FROM empty_users", limit: 0 },
+        { env: process.env },
+      );
+      expect(handlerRes.isError).toBeUndefined();
+      expect(handlerRes.content[0]?.text).toContain("1 row × 1 col");
+    } finally {
+      if (origHome === undefined) delete process.env.HOME;
+      else process.env.HOME = origHome;
+      if (origProfile === undefined) delete process.env.USERPROFILE;
+      else process.env.USERPROFILE = origProfile;
+      await rm(tmp, { recursive: true, force: true });
+      await rm(fakeHome, { recursive: true, force: true });
+    }
   });
 });
