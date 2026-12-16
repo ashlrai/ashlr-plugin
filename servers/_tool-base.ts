@@ -200,17 +200,43 @@ export function getEmbeddingCache(): ContextDb {
 }
 
 /**
- * Build an `isError: true` ToolResult for a caught exception with a
- * tool-specific prefix. Handlers that want to surface expected errors as
- * first-class results (rather than letting the dispatch catch emit a
- * `tool_crashed` event) use this to keep the boilerplate in one place.
+ * Build an `isError: true` ToolResult for an exception a handler caught
+ * itself. `prefix` is `<tool> error`. A caller mistake (CliError, refused
+ * path, bad path on disk) gets the shared what/why/fix text from
+ * describeToolFailure under the tool name; anything else stays
+ * `<prefix>: <message>`. Never includes a stack.
  */
 export function toErrorResult(prefix: string, err: unknown): ToolResult {
+  const failure = describeToolFailure(prefix.replace(/ error$/, ""), err);
   const message = err instanceof Error ? err.message : String(err);
   return {
-    content: [{ type: "text", text: `${prefix}: ${message}` }],
+    content: [{ type: "text", text: failure.expected ? failure.text : `${prefix}: ${message}` }],
     isError: true,
   };
+}
+
+/** A tool's refusal of its arguments: `reason` is what happened; `why` and `fix` make it actionable. */
+export interface ToolRefusal {
+  ok: false;
+  reason: string;
+  why?: string;
+  fix?: string;
+}
+
+export function refuse(reason: string, why: string, fix: string): ToolRefusal {
+  return { ok: false, reason, why, fix };
+}
+
+/** Clause for a multi-file write that failed part-way: were the files already written put back? */
+export function rolledBack(rollbackWarnings: readonly string[]): string {
+  return rollbackWarnings.length === 0
+    ? "every file already rewritten was restored, so nothing changed"
+    : `restoring failed for: ${rollbackWarnings.join("; ")} (review with git diff)`;
+}
+
+/** The error to throw for a refusal. Its message is `reason`; toErrorResult renders the rest. */
+export function refusalError(r: ToolRefusal): Error {
+  return r.fix ? new CliError({ what: r.reason, why: r.why, fix: r.fix }) : new Error(r.reason);
 }
 
 /** Tools that exist but register only behind an opt-in flag. */
@@ -297,9 +323,11 @@ export function describeToolFailure(toolName: string, err: unknown): { text: str
   // clampToCwd refusals carry their own fix line; handlers that throw them
   // (edit, write, notebook_edit) must not turn a refused path into a crash.
   if (err instanceof Error && isPathRefusal(err.message)) return { expected: true, text: err.message };
-  const { code, path } = (err ?? {}) as { code?: unknown; path?: unknown };
+  const { code, path, syscall } = (err ?? {}) as { code?: unknown; path?: unknown; syscall?: unknown };
   const known = typeof code === "string" ? PATH_ERROR_FIXES[code] : undefined;
-  if (known && typeof path === "string" && path) {
+  // A failed spawn carries the program name in `path`; that is not a file the caller named.
+  const spawned = typeof syscall === "string" && syscall.startsWith("spawn");
+  if (known && !spawned && typeof path === "string" && path) {
     return {
       expected: true,
       text: `${toolName}: ${known.what(path)}\n  why: ${known.why}\n  fix: ${known.fix(path)}`,
