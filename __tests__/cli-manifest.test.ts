@@ -29,7 +29,7 @@ test("empty manifest stays versioned and renders without missing rows", () => {
   expect(manifest).toEqual({ schemaVersion: 1, name: "fixture", version: "1.2.3", commands: [], skills: [] });
   expect(formatPluginManifest(manifest)).toContain("Slash commands (0)\nSkills (0)");
   // A package-shaped fixture proves the CLI needs neither site files nor caller metadata.
-  for (const path of ["scripts/cli.ts", "scripts/lib/codex-doctor.ts", "scripts/lib/plugin-manifest.ts", "scripts/lib/json-output.ts"]) {
+  for (const path of ["scripts/cli.ts", "scripts/lib/codex-doctor.ts", "scripts/lib/plugin-manifest.ts", "scripts/lib/json-output.ts", "scripts/lib/cli-errors.ts"]) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     copyFileSync(join(repo, path), join(root, path));
   }

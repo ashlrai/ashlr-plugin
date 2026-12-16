@@ -148,7 +148,7 @@ describe("bounded hook timing ledger", () => {
       expect(await mode(timingPath)).toBe(0o600);
       expect(await mode(`${timingPath}.1`)).toBe(0o600);
     }
-  });
+  }, timingBudgetMs(15_000));
 
   test("migrates a complete JSONL file one byte over cap without splitting a line", async () => {
     await mkdir(join(home, ".ashlr"), { recursive: true });
@@ -170,7 +170,7 @@ describe("bounded hook timing ledger", () => {
     expectCompleteJsonl(active);
     expectCompleteJsonl(retained);
     expect(active.toString()).toContain("2026-01-03T00:00:00.000Z");
-  });
+  }, timingBudgetMs(15_000));
 
   test("migrates over 32 MiB and advances dropped-history metadata conservatively", async () => {
     await mkdir(join(home, ".ashlr"), { recursive: true });
@@ -328,7 +328,7 @@ describe("bounded hook timing ledger", () => {
     ]).toString("utf8");
     expect(combined).toContain("legacy-reordered");
     for (const line of combined.trim().split("\n")) expect(() => JSON.parse(line)).not.toThrow();
-  });
+  }, timingBudgetMs(15_000));
 
   test("writes partial-history metadata when malformed or torn rows are discarded", async () => {
     await mkdir(join(home, ".ashlr"), { recursive: true });

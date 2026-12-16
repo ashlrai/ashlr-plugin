@@ -337,6 +337,7 @@ export function probeEnv(root: string, fixture: Fixture): Record<string, string>
 // ---------------------------------------------------------------------------
 
 const PRO_T = "No Ashlr Pro token";
+const NOT_SIGNED_IN = "not signed in to Ashlr";
 
 export const PROBES: ProbeSpec[] = [
   // ── Tier 0 ──────────────────────────────────────────────────────────────
@@ -395,11 +396,11 @@ export const PROBES: ProbeSpec[] = [
     run: { kind: "script", argv: ["scripts/genome-cloud-push.ts", "--dry-run", "--json"] } },
   { id: "ashlr-genome-rewrap", commands: ["/ashlr-genome-rewrap"],
     run: { kind: "script", argv: ["scripts/genome-rewrap.ts", "--json"] },
-    expect: { exit: [0, 2], outputIncludes: PRO_T },
+    expect: { exit: [0, 2], outputIncludes: NOT_SIGNED_IN },
     note: "fixture has no Pro token — the clean refusal is the expected outcome" },
   { id: "ashlr-genome-team-init", commands: ["/ashlr-genome-team-init"],
     run: { kind: "script", argv: ["scripts/genome-team-init.ts", "--json"] },
-    expect: { exit: [0, 2], outputIncludes: PRO_T },
+    expect: { exit: [0, 2], outputIncludes: NOT_SIGNED_IN },
     note: "fixture has no Pro token — the clean refusal is the expected outcome" },
 
   // ── Tier 3: power ───────────────────────────────────────────────────────
