@@ -21,8 +21,7 @@ function fail({ what, why, fix }) {
   process.exit(1);
 }
 
-// hasBun() spawns `bun --version`, so probe once and re-probe only after
-// adding ~/.bun/bin to PATH. Each extra probe cost every CLI run a bun start.
+// hasBun() only looks for the file; re-probe after adding ~/.bun/bin to PATH.
 let bunAvailable = hasBun();
 if (!bunAvailable) {
   prependBunToPath();
@@ -57,6 +56,14 @@ if (!bun) {
 
 const cli = join(dirname(fileURLToPath(import.meta.url)), "cli.ts");
 const child = spawn(bun, ["run", "--", cli, ...process.argv.slice(2)], { stdio: "inherit", env: process.env });
+
+child.on("error", (e) => {
+  fail({
+    what: "bun was found but could not be started",
+    why: `${bun} failed to launch (${e.code ?? e.message})`,
+    fix: "run `bun --version` to see the error, reinstall Bun if it fails, then run this again",
+  });
+});
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {

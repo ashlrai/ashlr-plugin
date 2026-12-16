@@ -112,6 +112,14 @@ const child = spawn(bun, ["run", "--", entrypoint, ...process.argv.slice(2)], {
   env: process.env,
 });
 
+child.on("error", (e) => {
+  fail({
+    what: "bun was found but could not be started",
+    why: `${bun} failed to launch (${e.code ?? e.message})`,
+    fix: "run `bun --version` to see the error, reinstall Bun if it fails, then run this again",
+  });
+});
+
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
     try {

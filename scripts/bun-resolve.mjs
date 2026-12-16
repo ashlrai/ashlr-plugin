@@ -11,7 +11,6 @@
  * trampoline silently succeeds (or vice versa).
  */
 
-import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import { delimiter, join, resolve } from "node:path";
@@ -29,15 +28,16 @@ export function bunBinaryPath() {
   return join(BUN_BIN_DIR, IS_WINDOWS ? "bun.exe" : "bun");
 }
 
-/** True when `bun --version` returns 0 via the current PATH. */
+/**
+ * True when an executable `bun` file is on the current PATH.
+ *
+ * This only looks; it does not run `bun --version`. That probe cost every MCP
+ * start and CLI run one extra bun process (about 15 to 30 ms, blocking) to
+ * re-confirm a file this lookup already found. A bun that is present but
+ * cannot run now fails at the real spawn, where the launchers report it.
+ */
 export function hasBun() {
-  // Resolve to an absolute path ourselves rather than letting spawnSync
-  // search PATH — the probe then runs a binary we located, not whatever a
-  // later-mutated PATH happens to contain.
-  const bun = resolveBunExecutable({ includeUserBin: false });
-  if (!bun) return false;
-  const result = spawnSync(bun, ["--version"], { stdio: "ignore", env: process.env });
-  return result.status === 0;
+  return resolveBunExecutable({ includeUserBin: false }) !== null;
 }
 
 /**
