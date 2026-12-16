@@ -95,6 +95,7 @@ The pipe provides `ctx.grep`, `ctx.read`, `ctx.ls`, and `ctx.glob`. Shell access
 | [`orchestrate-quota-note.md`](orchestrate-quota-note.md) | Orchestration runner and executor limits, accounting, the central Team quota TODO, and the decisions needed before enforcement |
 | [`benchmarks.json`](benchmarks.json) | Single-repo benchmark snapshot (ashlr-plugin source) |
 | [`benchmarks-v2.json`](benchmarks-v2.json) | Cross-language benchmark (TS + Python + Rust) |
+| [`benchmarks-self.json`](benchmarks-self.json) | Weekly self-benchmark snapshot |
 | [`telemetry.md`](telemetry.md) | Telemetry privacy contract: what is and isn't sent |
 | [`pricing.md`](pricing.md) | Internal pricing model and tier definitions |
 | [`genome.md`](genome.md) | Genome auto-refresh: refresh cycle, stale detection, manual refresh, kill switch |
@@ -136,9 +137,11 @@ The pipe provides `ctx.grep`, `ctx.read`, `ctx.ls`, and `ctx.glob`. Shell access
 | [`launch-post.md`](launch-post.md) | Launch post copy |
 | [`social.md`](social.md) | Social copy for current positioning |
 | [`launch/`](launch/README.md) | Versioned launch drafts (HN, Reddit, X) |
+| [`handoff/`](handoff/install-smoke.patch) | Suggested hosted install-smoke workflow, kept as an appliable patch |
 | [`press-kit/`](press-kit/fact-sheet.md) | Fact sheet, founder bio, logo and screenshot plan |
 | [`assets/`](assets/) | README and site image assets |
 | [`index.html`](index.html) | Standalone landing page served with the docs assets |
 | [`CNAME`](CNAME) | Custom domain for GitHub Pages serving |
+| [`.nojekyll`](.nojekyll) | Disables Jekyll processing for GitHub Pages serving |
 
 For public user-facing documentation, see `site/content/docs/` or visit [plugin.ashlr.ai/docs](https://plugin.ashlr.ai/docs).

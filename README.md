@@ -16,7 +16,7 @@ npm install -g ashlr-plugin
 ```
 <!-- fresh:end -->
 
-2. Run `ashlr-plugin tools --json`. You should see a JSON object with `schema: "ashlr-plugin.tools.v1"`, `count`, and a `tools` list that includes `ashlr__read` and `ashlr__grep`.
+2. Run `ashlr-plugin tools --json`. You should see a JSON object with `schema: "ashlr-plugin.tools.v1"`, `count`, and a `tools` list whose entries include tools named `ashlr__read` and `ashlr__grep`.
 3. Add the [MCP server configuration for your host](#mcp-server), then restart the host so it loads the tools.
 4. Open a project and ask your agent to read a file in it with `ashlr__read`. Run `ashlr-plugin stats --json` to see the local ledger. `lifetime.calls` starts at zero and increases as the plugin records tool use.
 
