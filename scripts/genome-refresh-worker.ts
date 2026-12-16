@@ -22,8 +22,8 @@
  *   - Safe to run concurrently (pending-file write uses atomic rename when possible).
  */
 
-import { existsSync, readFileSync, writeFileSync, mkdirSync, unlinkSync } from "fs";
-import { stat, writeFile } from "fs/promises";
+import { existsSync, readFileSync, unlinkSync } from "fs";
+import { stat } from "fs/promises";
 import { homedir } from "os";
 import { join, dirname, resolve, isAbsolute } from "path";
 
