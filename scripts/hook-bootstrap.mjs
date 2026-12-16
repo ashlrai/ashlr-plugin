@@ -50,7 +50,7 @@ import { prependBunToPath, resolveBunExecutable } from "./bun-resolve.mjs";
 const groupMode = process.argv[2] === "--group";
 const hookPath = process.argv[2];
 if (!hookPath) {
-  process.stderr.write("[ashlr:hook-bootstrap] missing hook path argument\n");
+  process.stderr.write("[ashlr:hook-bootstrap] no hook path was given\n  why: the host hook config is missing the script argument\n  fix: run `ashlr-plugin doctor` (or /ashlr-doctor) to repair the hook config\n");
   process.exit(0); // still don't gate the harness
 }
 
@@ -160,7 +160,7 @@ function bunExecutable() {
 }
 
 function refuseInvalid(what) {
-  process.stderr.write(`[ashlr:hook-bootstrap] refusing to run: invalid ${what}\n`);
+  process.stderr.write(`[ashlr:hook-bootstrap] refusing to run: invalid ${what}\n  why: the hook path or arguments are outside this plugin or malformed\n  fix: run \`ashlr-plugin doctor\` to rewrite the hook config\n`);
 }
 
 if (groupMode) {
@@ -182,7 +182,7 @@ function runSingle() {
   // spawnSync inherits the current environment, including PATH after recovery.
   const result = spawnSync(bun, [...BUN_RUN_PREFIX, hook, ...forwarded], { stdio: "inherit" });
   if (result.error) {
-    process.stderr.write(`[ashlr:hook-bootstrap] ${result.error.message}\n`);
+    process.stderr.write(`[ashlr:hook-bootstrap] could not start the hook: ${result.error.message}\n  fix: run \`bun --version\`; if it fails, reinstall bun (curl -fsSL https://bun.sh/install | bash)\n`);
     process.exit(0);
   }
   process.exit(result.status ?? 0);
@@ -309,7 +309,7 @@ async function runGroup(args) {
   for (const r of results) {
     if (r.stderr) process.stderr.write(r.stderr);
     if (r.error) {
-      process.stderr.write(`[ashlr:hook-bootstrap] ${r.error.message}\n`);
+      process.stderr.write(`[ashlr:hook-bootstrap] could not start a hook: ${r.error.message}\n  fix: run \`bun --version\`; if it fails, reinstall bun (curl -fsSL https://bun.sh/install | bash)\n`);
       continue;
     }
     if (r.status === 2 && blocking === null) blocking = r;

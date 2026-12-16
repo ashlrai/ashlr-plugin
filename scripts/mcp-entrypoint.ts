@@ -28,6 +28,7 @@
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { formatCliError } from "./lib/cli-errors.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const PLUGIN_ROOT = resolve(dirname(__filename), "..");
@@ -62,8 +63,11 @@ if (!sdkReady) {
     stdio: ["ignore", "inherit", "inherit"],
   });
   if (!result.success) {
-    console.error(`[ashlr] bun install failed. Ensure bun is on PATH and network is available.`);
-    console.error(`[ashlr] Manual fix: cd "${PLUGIN_ROOT}" && bun install`);
+    process.stderr.write(formatCliError({
+      what: "the ashlr MCP server could not install its dependencies",
+      why: `\`bun install\` failed in ${PLUGIN_ROOT}; bun is missing from PATH or the network is unreachable`,
+      fix: `cd "${PLUGIN_ROOT}" && bun install   (no bun? curl -fsSL https://bun.sh/install | bash), then restart your host`,
+    }, "ashlr-mcp"));
     process.exit(1);
   }
 }
@@ -113,7 +117,11 @@ if (process.env["CLAUDE_SESSION_ID"]) {
 //    `exec bun run "$@"` behavior set.
 const args = process.argv.slice(2);
 if (args.length === 0) {
-  console.error(`[ashlr] usage: mcp-entrypoint.ts <server.ts> [...args]`);
+  process.stderr.write(formatCliError({
+    what: "no server script was given to mcp-entrypoint.ts",
+    why: "the host's MCP config passes the server to start as the first argument",
+    fix: "set args to [\"run\", \"<plugin>/scripts/mcp-entrypoint.ts\", \"servers/_router.ts\"], or run /ashlr-doctor to repair the config",
+  }, "ashlr-mcp"));
   process.exit(1);
 }
 

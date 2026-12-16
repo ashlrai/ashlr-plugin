@@ -216,7 +216,8 @@ describe("scripts/hook-bootstrap.mjs", () => {
       env: { PATH: "", HOME: SANDBOX_HOME, USERPROFILE: SANDBOX_HOME },
     });
     expect(result.status).toBe(0);
-    expect(result.stderr).toContain("missing hook path argument");
+    expect(result.stderr).toContain("no hook path was given");
+    expect(result.stderr).toContain("fix: ");
   });
 });
 

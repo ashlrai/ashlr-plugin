@@ -183,7 +183,7 @@ export function main(argv: string[] = process.argv.slice(2)): number {
     return 0;
   }
   if (res.reason === "no-git") {
-    console.error("not a git repo — skipped");
+    console.error("ashlr: post-commit hook not installed: this folder is not a git repository\n  fix: cd into your repo (or run `git init`), then rerun this command");
     return 1;
   }
   // eslint-disable-next-line no-console

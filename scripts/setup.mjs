@@ -28,13 +28,13 @@ if (!hasBun()) {
   const hint = os === "win32"
     ? "Install it: irm bun.sh/install.ps1 | iex"
     : "Install it: curl -fsSL https://bun.sh/install | bash";
-  process.stderr.write(`Bun is not on PATH or in ~/.bun/bin.\n${hint}\nThen run: node scripts/setup.mjs\n`);
+  process.stderr.write(`setup: bun was not found\n  why: it is not on PATH or in ~/.bun/bin\n  fix: ${hint.replace("Install it: ", "")}, then run: node scripts/setup.mjs\n`);
   process.exit(1);
 }
 
 const bun = resolveBunExecutable();
 if (!bun) {
-  process.stderr.write("Bun was found earlier but could not be resolved. Open a new terminal and run: node scripts/setup.mjs\n");
+  process.stderr.write("setup: bun was found but its path could not be resolved\n  why: PATH changed under this shell, usually during a Bun install\n  fix: open a new terminal and run: node scripts/setup.mjs\n");
   process.exit(1);
 }
 
@@ -46,7 +46,7 @@ function run(args) {
     shell: false,
   });
   if (result.error) {
-    process.stderr.write(`${result.error.message}\n`);
+    process.stderr.write(`setup: bun could not be started: ${result.error.message}\n  fix: run \`bun --version\`; if it fails, reinstall bun, then run: node scripts/setup.mjs\n`);
     process.exit(1);
   }
   if (result.status !== 0) process.exit(result.status ?? 1);
