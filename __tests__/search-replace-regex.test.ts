@@ -6738,6 +6738,26 @@ describe("ashlr__search_replace_regex · flags", () => {
     expect(await readFile(file)).toEqual(expected);
   });
 
+  test("an anchored case-sensitive pattern leaves lines that differ only in case unchanged", async () => {
+    const file = join(tmpProj, "builds.txt");
+    const original = Buffer.from("café\r\nBuild-17\nBUILD-42");
+    await writeFile(file, original);
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    const args = { pattern: "^build-[0-9]+$", replacement: "archived", roots: [file] };
+
+    const result = await tool!.handler({ ...args, flags: "m" }, { env: {} });
+    expect(result.isError).not.toBe(true);
+    expect(result.content[0]?.text).toContain("0 files, 0 replacements");
+    expect(await readFile(file)).toEqual(original);
+
+    const preview = await tool!.handler({ ...args, flags: "im", dryRun: true }, { env: {} });
+    expect(preview.isError).not.toBe(true);
+    expect(preview.content[0]?.text).toContain("1 file, 2 replacements");
+    expect(await readFile(file)).toEqual(original);
+  });
+
   test("m flag makes ^ match per-line", async () => {
     const src = join(tmpProj, "src");
     await mkdir(src, { recursive: true });
