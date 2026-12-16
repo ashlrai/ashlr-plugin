@@ -26,6 +26,7 @@ import {
   emptySession,
   migrateToV2,
   currentIsoWeek,
+  todayKey,
   FIRST_SAVINGS_THRESHOLD_TOKENS,
   type ByTool,
   type StatsFile,
@@ -81,8 +82,6 @@ function useSqlite(): boolean {
 // ---------------------------------------------------------------------------
 // JSON persistence paths
 // ---------------------------------------------------------------------------
-
-function todayKey(): string { return new Date().toISOString().slice(0, 10); }
 
 export function statsPath(): string { return join(home(), ".ashlr", "stats.json"); }
 function lockPath(): string { return statsPath() + ".lock"; }

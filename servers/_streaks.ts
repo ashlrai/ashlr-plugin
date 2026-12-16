@@ -14,6 +14,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
+import { todayKey } from "./_stats-schema";
+
+export { todayKey } from "./_stats-schema";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -64,11 +67,6 @@ export function writeStreaks(data: StreakData, home: string = homedir()): void {
 // ---------------------------------------------------------------------------
 // Core logic
 // ---------------------------------------------------------------------------
-
-/** UTC YYYY-MM-DD for the given timestamp (or now). */
-export function todayKey(nowMs: number = Date.now()): string {
-  return new Date(nowMs).toISOString().slice(0, 10);
-}
 
 /** Number of calendar days between two YYYY-MM-DD strings. */
 export function daysBetween(a: string, b: string): number {

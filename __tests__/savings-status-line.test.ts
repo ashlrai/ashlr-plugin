@@ -1026,9 +1026,12 @@ describe("buildStatusLine", () => {
     expect(line).toContain("session +4.3K");
   });
 
-  test("session-hint fallback: explicit CLAUDE_SESSION_ID still wins over hint", async () => {
-    // Both ids point at non-zero buckets — explicit must take precedence so
-    // we know the env override path still works.
+  test.each([
+    ["Claude session", "explicit-sid", undefined, "11.1K"],
+    ["Ashlr fallback", undefined, "explicit-sid", "11.1K"],
+    ["Claude session takes precedence", "explicit-sid", "other-sid", "11.1K"],
+    ["blank Claude session masks Ashlr fallback", " ", "explicit-sid", "1.1K"],
+  ])("session-hint fallback with %s", async (_label, claudeId, ashlrId, expected) => {
     const hintId = "h-hint-id";
     const explicit = "explicit-sid";
     await writeFile(
@@ -1049,19 +1052,17 @@ describe("buildStatusLine", () => {
     };
     await writeFile(join(home, ".ashlr", "stats.json"), JSON.stringify(payload));
 
-    // Both env and hint resolve — the reader should sum across BOTH buckets,
-    // matching the writer that may have landed savings in either spot.
     const env: NodeJS.ProcessEnv = {
       NO_COLOR: "1",
       ASHLR_STATUS_ANIMATE: "0",
       COLUMNS: "80",
       ASHLR_DISABLE_MILESTONES: "1",
       HOME: home,
-      CLAUDE_SESSION_ID: explicit,
+      CLAUDE_SESSION_ID: claudeId,
+      ASHLR_SESSION_ID: ashlrId,
     };
     const line = buildStatusLine({ home, tipSeed: 0, env });
-    // Sum of 9_999 + 1_111 = 11_110 → formatted as "11.1K"
-    expect(line).toContain("session +11.1K");
+    expect(line).toContain(`session +${expected}`);
   });
 
   test("session-hint fallback: stale hint (>24h old) is ignored", async () => {
