@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { PROMPTS, summarizeIfLarge } from "../../servers/_summarize";
 
 const marker = process.argv[2];
@@ -10,6 +11,8 @@ const source = [
   markerLine,
   "  return snapshot.entries;",
   "}",
+  // The cache hashes the source, so give each fixture run its own key.
+  `// Fixture run ${randomUUID()}`,
 ].join("\n");
 
 const contract = /Preserve VERBATIM with line numbers:[^;]*;\s*every (?:[A-Z-]+\|)*XXX(?:\|[A-Z-]+)* marker;/;
