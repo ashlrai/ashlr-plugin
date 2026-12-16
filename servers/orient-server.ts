@@ -38,6 +38,7 @@ import { recordSaving as recordSavingCore } from "./_stats";
 import { extractKeywords, truncateToUnits, escapeRegExp } from "./_text-helpers";
 import { resolveRg } from "./_rg-text";
 import { safeKeyedFetch } from "./_gateway-target.ts";
+import { describeToolFailure } from "./_tool-base";
 
 // Re-export for callers that historically imported `extractKeywords` from orient-server.
 export { extractKeywords };
@@ -422,8 +423,9 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
     });
     return { content: [{ type: "text", text: out.text }] };
   } catch (err) {
+    const failure = describeToolFailure("ashlr__orient", err);
     const message = err instanceof Error ? err.message : String(err);
-    return { content: [{ type: "text", text: `ashlr__orient error: ${message}` }], isError: true };
+    return { content: [{ type: "text", text: failure.expected ? failure.text : `ashlr__orient error: ${message}` }], isError: true };
   }
 });
 

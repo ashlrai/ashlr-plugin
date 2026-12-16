@@ -104,10 +104,10 @@ describe("ashlr__edit_structural · rename (default operation)", () => {
   test("missing required arguments are errors", async () => {
     write("calc.ts", SRC);
     for (const [args, field] of [
-      [{ name: "sum", newName: "acc" }, "'path' is required"],
-      [{ path: "calc.ts", newName: "acc" }, "'name' is required"],
-      [{ path: "calc.ts", name: "sum" }, "'newName' is required"],
-      [{ path: 42, name: "sum", newName: "acc" }, "'path' is required"],
+      [{ name: "sum", newName: "acc" }, "missing required argument: path"],
+      [{ path: "calc.ts", newName: "acc" }, "missing required argument: name"],
+      [{ path: "calc.ts", name: "sum" }, "missing required argument: newName"],
+      [{ path: 42, name: "sum", newName: "acc" }, "missing required argument: path"],
     ] as const) {
       const res = await call(args);
       expect(res.isError).toBe(true);
@@ -175,9 +175,9 @@ describe("ashlr__edit_structural · rename-cross-file", () => {
 
   test("requires rootDir, name and newName", async () => {
     for (const [args, msg] of [
-      [{ name: "a", newName: "b" }, "'rootDir' is required"],
-      [{ rootDir: "src", newName: "b" }, "'name' is required"],
-      [{ rootDir: "src", name: "a" }, "'newName' is required"],
+      [{ name: "a", newName: "b" }, "missing required argument: rootDir"],
+      [{ rootDir: "src", newName: "b" }, "missing required argument: name"],
+      [{ rootDir: "src", name: "a" }, "missing required argument: newName"],
     ] as const) {
       const res = await call({ operation: "rename-cross-file", ...args });
       expect(res.isError).toBe(true);
@@ -236,10 +236,10 @@ describe("ashlr__edit_structural · extract-function", () => {
   test("requires path, newName, start and end", async () => {
     write("main.ts", SRC);
     for (const [args, msg] of [
-      [{ newName: "add", start: 0, end: 1 }, "'path' is required"],
-      [{ path: "main.ts", start: 0, end: 1 }, "'newName' is required"],
-      [{ path: "main.ts", newName: "add", end: 1 }, "'start' is required"],
-      [{ path: "main.ts", newName: "add", start: 0 }, "'end' is required"],
+      [{ newName: "add", start: 0, end: 1 }, "missing required argument: path"],
+      [{ path: "main.ts", start: 0, end: 1 }, "missing required argument: newName"],
+      [{ path: "main.ts", newName: "add", end: 1 }, "missing required argument: start"],
+      [{ path: "main.ts", newName: "add", start: 0 }, "missing required argument: end"],
     ] as const) {
       const res = await call({ operation: "extract-function", ...args });
       expect(res.isError).toBe(true);
