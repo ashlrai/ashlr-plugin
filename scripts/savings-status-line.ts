@@ -287,13 +287,6 @@ function celebrateFirstCall(
   writeMilestones(home, { ...current, first_call_celebrated: true });
 }
 
-// 9-rung Braille ladder: empty → full. Each char represents one day's
-// tokens-saved, bucketed against the busiest day in the window.
-//   0% → ⠀ (U+2800, blank-but-present braille), 100% → ⣿
-const SPARK_LADDER = ["\u2800", "\u2840", "\u2844", "\u2846", "\u2847", "\u28E7", "\u28F7", "\u28FF", "\u28FF"];
-// Note: we use a 9-slot ladder so that ratio 0 maps to blank, anything >0 maps
-// to at least the first rung (so an active-but-quiet day is still visible).
-
 function lastNDayKeys(n: number): string[] {
   const out: string[] = [];
   const now = new Date();
@@ -303,24 +296,6 @@ function lastNDayKeys(n: number): string[] {
     out.push(d.toISOString().slice(0, 10));
   }
   return out;
-}
-
-export function renderSparkline(
-  byDay: Record<string, { tokensSaved?: number }> | undefined,
-  days = 7,
-): string {
-  const keys = lastNDayKeys(days);
-  const vals = keys.map((k) => byDay?.[k]?.tokensSaved ?? 0);
-  const max = Math.max(...vals, 0);
-  if (max <= 0) return SPARK_LADDER[0]!.repeat(days);
-  return vals
-    .map((v) => {
-      if (v <= 0) return SPARK_LADDER[0]!;
-      // Scale 1..max → rungs 1..8 (skip rung 0 so any activity is visible).
-      const idx = Math.max(1, Math.min(8, Math.ceil((v / max) * 8)));
-      return SPARK_LADDER[idx]!;
-    })
-    .join("");
 }
 
 // Editable list — keep small, keep useful.

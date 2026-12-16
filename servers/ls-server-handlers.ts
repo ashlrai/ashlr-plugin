@@ -2,8 +2,7 @@
  * ls-server-handlers — side-effect module.
  *
  * Importing this file registers the ashlr__ls tool into the shared registry
- * (_tool-base.ts). Used by both the standalone entry point (ls-server.ts)
- * and the router (_router.ts via _router-handlers.ts).
+ * (_tool-base.ts) for the router (_router.ts via _router-handlers.ts).
  */
 
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";

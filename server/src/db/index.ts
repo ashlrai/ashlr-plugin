@@ -12,7 +12,7 @@
 export { getDb, _setDb, _resetDb } from "./connection";
 
 // Users + auth
-export type { User, MagicToken } from "./users";
+export type { User } from "./users";
 export {
   createUser,
   getUserById,
@@ -40,7 +40,6 @@ export {
 } from "./users";
 
 // Stats + usage
-export type { StatsUpload, DailyUsage, LlmCall, LogLlmCallParams, NudgeEventRow } from "./stats";
 export {
   upsertStatsUpload,
   getLatestUpload,
@@ -54,7 +53,6 @@ export {
 } from "./stats";
 
 // Billing + subscriptions + teams
-export type { Subscription, StripeProduct, Team, TeamMember, TeamInvite } from "./billing";
 export {
   setUserTier,
   getSubscriptionByUserId,
@@ -77,20 +75,7 @@ export {
 } from "./billing";
 
 // Genome + key envelopes + personal genomes + policy + audit + webhooks
-export type {
-  Genome,
-  GenomeSection,
-  GenomeConflict,
-  GenomePubkey,
-  KeyEnvelope,
-  PolicyRule,
-  PolicyRules,
-  PolicyPack,
-  PolicyCurrent,
-  AuditEvent,
-  AppendAuditEventParams,
-  QueryAuditEventsParams,
-} from "./genome";
+export type { GenomeSection, PolicyRules } from "./genome";
 export {
   upsertGenome,
   getGenomeById,
@@ -131,23 +116,6 @@ export {
 } from "./genome";
 
 // Admin + status page
-export type {
-  AdminUserRow,
-  OverviewCounts,
-  DailyRevenue,
-  LlmUsageByTier,
-  AdminUserDetail,
-  RecentPayment,
-  HealthCheck,
-  Incident,
-  IncidentUpdate,
-  ToolAdoptionRow,
-  HookLatencyRow,
-  GenomeCompressionTrendRow,
-  WizardFunnelStep,
-  WizardProConversion,
-  OverviewWithDeltas,
-} from "./admin";
 export {
   adminListUsers,
   adminGetRecentSignups,
@@ -184,15 +152,4 @@ export {
   userGetGenomeGrowth,
   userGetCrossMachineTimeline,
   teamGetAggregates,
-} from "./admin";
-
-// Public aggregate stats (marketing counter)
-export type { PublicStats } from "./public-stats";
-
-// Stage 2: user-tier Pro stats types (re-exported for route layer consumers)
-export type {
-  CostPerSessionBucket,
-  GenomeGrowthRow,
-  CrossMachineTimelineRow,
-  TeamAggregates,
 } from "./admin";

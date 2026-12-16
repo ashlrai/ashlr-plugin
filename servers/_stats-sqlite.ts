@@ -573,15 +573,3 @@ export function importStatsFile(s: StatsFile): void {
     }
   }).immediate();
 }
-
-// Re-export shape types so consumers importing from _stats-sqlite get the
-// same surface they'd get from _stats.
-export type {
-  ByDay,
-  ByTool,
-  LifetimeBucket,
-  PerTool,
-  SessionBucket,
-  StatsFile,
-  SummarizationStats,
-} from "./_stats-schema";

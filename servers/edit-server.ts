@@ -15,13 +15,9 @@ import { recordSaving } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
 import { invalidateCached } from "./_read-cache";
 import { appendEdit } from "./_edit-log";
-import { levenshtein as _levenshtein, fuzzyTopLines, findFuzzyMatch } from "./_edit-match";
+import { fuzzyTopLines, findFuzzyMatch } from "./_edit-match";
 import { validateEdit } from "./_edit-validate";
 import { CliError } from "../scripts/lib/cli-errors";
-
-// Re-export levenshtein so tests / other modules that may import it from here
-// continue to work (backwards-compat shim).
-export { _levenshtein as levenshtein };
 
 export interface EditArgs {
   path: string;

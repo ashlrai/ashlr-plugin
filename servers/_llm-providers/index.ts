@@ -33,14 +33,14 @@ import { costForLLM } from "../_pricing.ts";
 import { anthropicProvider, _resetAnthropicAvailabilityCache } from "./anthropic.ts";
 import { onnxProvider } from "./onnx.ts";
 import { DEFAULT_LOCAL_LLM_URL, localProvider, _resetLocalAvailabilityCache } from "./local.ts";
-import { cloudProvider, _resetCloudAvailabilityCache } from "./cloud.ts";
+import { cloudProvider } from "./cloud.ts";
 import type { LlmProvider, ProviderName } from "./types.ts";
 import { safeKeyedFetch, safeTargetLabel } from "../_gateway-target.ts";
 import { home } from "../_home.ts";
 import { sha256Hex } from "../_hash.ts";
 
 export type { LlmProvider, ProviderName };
-export { _resetAnthropicAvailabilityCache, _resetLocalAvailabilityCache, _resetCloudAvailabilityCache };
+export { _resetAnthropicAvailabilityCache, _resetLocalAvailabilityCache };
 
 // ---------------------------------------------------------------------------
 // None provider — signals "no LLM available"; caller falls back to snipCompact

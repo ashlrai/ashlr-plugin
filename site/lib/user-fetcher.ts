@@ -77,5 +77,4 @@ export type {
   GenomeGrowthPoint,
   CrossMachinePoint,
   GenomeInsights,
-  GenomeInsightSection,
 } from "@/lib/api";
