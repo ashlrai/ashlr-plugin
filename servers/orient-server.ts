@@ -14,12 +14,6 @@
  * Savings accounting is per-tool via ~/.ashlr/stats.json, shape-compatible with
  * http-server.ts / efficiency-server.ts (byTool[ashlr__orient]).
  */
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
 import { readFile } from "fs/promises";
 import { join, relative, resolve } from "path";
 import { spawnSync } from "child_process";
@@ -38,7 +32,7 @@ import { recordSaving as recordSavingCore } from "./_stats";
 import { extractKeywords, truncateToUnits, escapeRegExp } from "./_text-helpers";
 import { resolveRg } from "./_rg-text";
 import { safeKeyedFetch } from "./_gateway-target.ts";
-import { describeToolFailure, unknownToolResult } from "./_tool-base";
+import { runStandalone } from "./_tool-base";
 
 // Re-export for callers that historically imported `extractKeywords` from orient-server.
 export { extractKeywords };
@@ -366,70 +360,12 @@ export async function orient(args: OrientArgs): Promise<OrientResult> {
 }
 
 // ---------------------------------------------------------------------------
-// MCP wiring
+// Standalone entry point. The tool metadata and dispatch live in
+// orient-server-handlers.ts (the same module the in-process router loads);
+// runStandalone serves the registry on stdio without the MCP SDK.
 // ---------------------------------------------------------------------------
 
-const server = new Server(
-  { name: "ashlr-orient", version: "0.1.0" },
-  { capabilities: { tools: {} } },
-);
-
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
-      name: "ashlr__orient",
-      description:
-        "Meta-orientation tool. Answers 'how does X work here?' in a single call: " +
-        "runs a project tree scan, derives keywords from your query, discovers relevant " +
-        "files (genome retriever if .ashlrcode/genome/ exists, else ripgrep), snipCompacts " +
-        "them, and asks a local LLM for a ≤600-char synthesis plus a suggested next tool call. " +
-        "Replaces 3-5 round-trips (tree + grep + multiple reads). Read-only.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          query: {
-            type: "string",
-            description:
-              "Question about the codebase: 'how does auth work', 'where is X defined', 'what's the deploy flow'",
-          },
-          dir: {
-            type: "string",
-            description: "Project root (default: process.cwd())",
-          },
-          depth: {
-            type: "string",
-            enum: ["quick", "thorough"],
-            description:
-              "'quick' (1 tool call + 3 reads, ~2s) | 'thorough' (tree + grep + 6 reads, ~4s, default)",
-          },
-        },
-        required: ["query"],
-      },
-    },
-  ],
-}));
-
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  const { name, arguments: args } = req.params;
-  try {
-    if (name !== "ashlr__orient") {
-      return { content: unknownToolResult(name, ["ashlr__orient"]).content, isError: true };
-    }
-    const a = (args ?? {}) as Partial<OrientArgs>;
-    const out = await orient({
-      query: typeof a.query === "string" ? a.query : "",
-      dir: typeof a.dir === "string" ? a.dir : undefined,
-      depth: a.depth === "quick" || a.depth === "thorough" ? a.depth : undefined,
-    });
-    return { content: [{ type: "text", text: out.text }] };
-  } catch (err) {
-    const failure = describeToolFailure("ashlr__orient", err);
-    const message = err instanceof Error ? err.message : String(err);
-    return { content: [{ type: "text", text: failure.expected ? failure.text : `ashlr__orient error: ${message}` }], isError: true };
-  }
-});
-
 if (import.meta.main) {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+  await import("./orient-server-handlers");
+  await runStandalone("ashlr-orient", "0.1.0");
 }

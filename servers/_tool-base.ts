@@ -25,14 +25,15 @@ import { CliError, formatCliError, suggestCommand } from "../scripts/lib/cli-err
 const require = createRequire(import.meta.url);
 
 /**
- * Crash logging, telemetry, the embedding cache, and the MCP SDK are only
- * needed once a tool runs or the stdio server starts. Importing them here
- * would pull stats, sqlite, the embedder, and ~100 ms of SDK/zod module eval
- * into every process that only registers or lists tools (`ashlr-plugin
- * tools`, handler-module unit tests). The cache opener stays synchronous for
- * existing callers. The router always runs under Bun, and Bun can require
- * this .ts file. Node's require cannot. Do not import _tool-base from Node.
- * The async pieces use dynamic import (the SDK loads inside runStandalone).
+ * Crash logging, telemetry, and the embedding cache are only needed once a
+ * tool runs or the stdio server starts. Importing them here would pull
+ * stats, sqlite, and the embedder into every process that only registers or
+ * lists tools (`ashlr-plugin tools`, handler-module unit tests). The cache
+ * opener stays synchronous for existing callers. The router always runs
+ * under Bun, and Bun can require this .ts file. Node's require cannot. Do
+ * not import _tool-base from Node. The async pieces use dynamic import.
+ * (runStandalone is hand-rolled; nothing on the server path imports the MCP
+ * SDK — importing it once cost ~100 ms of zod/ajv eval.)
  */
 type CallDeps = {
   logEvent: typeof import("./_events").logEvent;

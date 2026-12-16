@@ -13,12 +13,6 @@
  * the shared recordSaving from _stats.
  */
 
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
 import { readFile, rename, unlink, writeFile } from "fs/promises";
 import { basename, dirname, join } from "path";
 import { recordSaving } from "./_stats";
@@ -27,7 +21,7 @@ import { clampToCwd } from "./_cwd-clamp";
 import { findFuzzyMatch } from "./_edit-match";
 import { validateEdit } from "./_edit-validate";
 import { CliError } from "../scripts/lib/cli-errors";
-import { describeToolFailure, unknownToolResult } from "./_tool-base";
+import { describeToolFailure, runStandalone } from "./_tool-base";
 import { estimateTokens } from "./_token-measure";
 
 // ---------------------------------------------------------------------------
@@ -392,64 +386,12 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
 }
 
 // ---------------------------------------------------------------------------
-// MCP wiring
+// Standalone entry point. The tool metadata and dispatch live in
+// multi-edit-server-handlers.ts (the same module the in-process router
+// loads); runStandalone serves the registry on stdio without the MCP SDK.
 // ---------------------------------------------------------------------------
 
-const server = new Server(
-  { name: "ashlr-multi-edit", version: "0.1.0" },
-  { capabilities: { tools: {} } },
-);
-
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
-      name: "ashlr__multi_edit",
-      description:
-        "Atomic refactors across files — apply N edits in ONE roundtrip instead of N. " +
-        "Either ALL edits succeed or NONE are written (full rollback on any failure). " +
-        "Reads each target file once and writes it once regardless of how many edits target it. " +
-        "Use this instead of calling ashlr__edit N times for multi-file refactors; saves (N−1) × tool-call overhead and returns one consolidated diff summary.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          edits: {
-            type: "array",
-            description: "Ordered list of edits to apply atomically.",
-            items: {
-              type: "object",
-              properties: {
-                path: { type: "string", description: "Absolute or cwd-relative file path. File must exist." },
-                search: { type: "string", description: "Exact string to find in the file." },
-                replace: { type: "string", description: "String to replace it with." },
-                strict: {
-                  type: "boolean",
-                  description: "Default true: require exactly one match (error if 0 or 2+). Pass false to replace all occurrences.",
-                },
-              },
-              required: ["path", "search", "replace"],
-            },
-          },
-        },
-        required: ["edits"],
-      },
-    },
-  ],
-}));
-
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  const { name, arguments: args } = req.params;
-  try {
-    if (name === "ashlr__multi_edit") {
-      const text = await ashlrMultiEdit((args ?? {}) as unknown as MultiEditArgs);
-      return { content: [{ type: "text", text }] };
-    }
-    return unknownToolResult(name, ["ashlr__multi_edit"]) as { content: unknown[] };
-  } catch (err) {
-    return { content: [{ type: "text", text: multiEditErrorText(err) }], isError: true };
-  }
-});
-
 if (import.meta.main) {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+  await import("./multi-edit-server-handlers");
+  await runStandalone("ashlr-multi-edit", "0.1.0");
 }
