@@ -12,8 +12,14 @@ import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { hasBun, prependBunToPath, resolveBunExecutable } from "./bun-resolve.mjs";
+import { BUN_INSTALL_FIX, hasBun, prependBunToPath, resolveBunExecutable } from "./bun-resolve.mjs";
 import { buildHandshake, wantsHandshake } from "./handshake.mjs";
+
+/** Same shape as scripts/lib/cli-errors.ts, which node cannot import. */
+function fail({ what, why, fix }) {
+  process.stderr.write(`ashlr-plugin: ${what}\n  why: ${why}\n  fix: ${fix}\n`);
+  process.exit(1);
+}
 
 // hasBun() spawns `bun --version`, so probe once and re-probe only after
 // adding ~/.bun/bin to PATH. Each extra probe cost every CLI run a bun start.
@@ -33,20 +39,20 @@ if (wantsHandshake(process.argv.slice(2))) {
   process.exit(0);
 }
 if (!bunAvailable) {
-  process.stderr.write(
-    "ashlr-plugin needs Bun 1.3 or newer, and bun was not found on PATH or in ~/.bun/bin.\n" +
-      "Install it: curl -fsSL https://bun.sh/install | bash   (Windows: irm bun.sh/install.ps1 | iex)\n" +
-      "Then open a new terminal and run ashlr-plugin again.\n",
-  );
-  process.exit(1);
+  fail({
+    what: "ashlr-plugin needs Bun 1.3 or newer, and bun was not found",
+    why: "the CLI runs on Bun; it looked on PATH and in ~/.bun/bin",
+    fix: `${BUN_INSTALL_FIX} and run ashlr-plugin again`,
+  });
 }
 
 const bun = resolveBunExecutable();
 if (!bun) {
-  process.stderr.write(
-    "ashlr-plugin found bun earlier but could not resolve it now — open a new terminal and retry.\n",
-  );
-  process.exit(1);
+  fail({
+    what: "bun answered `bun --version` but its path could not be resolved",
+    why: "PATH changed under this shell, usually during a Bun install or upgrade",
+    fix: "open a new terminal and run ashlr-plugin again; if it repeats, check `which bun`",
+  });
 }
 
 const cli = join(dirname(fileURLToPath(import.meta.url)), "cli.ts");

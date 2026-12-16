@@ -17,6 +17,7 @@
 
 import { spawnSync } from "child_process";
 import { join } from "path";
+import { formatCliError } from "./lib/cli-errors.ts";
 
 interface Args {
   rotateDek: boolean;
@@ -85,6 +86,12 @@ if (import.meta.main) {
   });
   // Surface spawn-level failures (e.g. bun missing from PATH) so the user
   // sees a real diagnostic instead of a silent exit 3.
-  if (res.error) process.stderr.write(`genome-rewrap: spawn failed: ${res.error.message}\n`);
+  if (res.error) {
+    process.stderr.write(formatCliError({
+      what: "could not start bun to run the rewrap",
+      why: res.error.message,
+      fix: "install Bun (curl -fsSL https://bun.sh/install | bash), open a new terminal, then run /ashlr-genome-rewrap again",
+    }, "ashlr genome-rewrap"));
+  }
   process.exit(res.status ?? 3);
 }

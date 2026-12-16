@@ -55,6 +55,7 @@ import {
 import { loadKeypair, unwrapDek } from "../servers/_genome-crypto-v2";
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
 import { home } from "../servers/_home.ts";
+import { exitWithError } from "./lib/cli-errors.ts";
 
 const DEFAULT_API = process.env.ASHLR_API_URL ?? "https://api.ashlr.ai";
 
@@ -376,5 +377,5 @@ export const __internals = {
 if (import.meta.main) {
   run(process.argv.slice(2))
     .then((code) => process.exit(code))
-    .catch((e) => { err(`fatal: ${(e as Error).message}`); process.exit(2); });
+    .catch(exitWithError("ashlr genome-push", 2));
 }

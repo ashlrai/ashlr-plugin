@@ -23,6 +23,7 @@
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { home } from "../servers/_home.ts";
+import { exitWithError } from "./lib/cli-errors.ts";
 
 const DEFAULT_ENDPOINT = "https://api.ashlr.ai/crash-report";
 
@@ -220,8 +221,5 @@ export async function run(argv: string[]): Promise<number> {
 if (import.meta.main) {
   run(process.argv.slice(2))
     .then((code) => process.exit(code))
-    .catch((e) => {
-      err(`fatal: ${(e as Error).message}`);
-      process.exit(3);
-    });
+    .catch(exitWithError("ashlr report-crash", 3));
 }

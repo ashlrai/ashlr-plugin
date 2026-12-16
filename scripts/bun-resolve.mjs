@@ -99,3 +99,7 @@ export function resolveBunExecutable({ includeUserBin = true } = {}) {
   }
   return null;
 }
+
+/** The fix line both node launchers print when bun is missing. */
+export const BUN_INSTALL_FIX =
+  "curl -fsSL https://bun.sh/install | bash   (Windows: irm bun.sh/install.ps1 | iex)  then open a new terminal";
