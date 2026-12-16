@@ -22,9 +22,9 @@
 import { createRequire } from "node:module";
 import { existsSync, statSync } from "fs";
 import { readFile } from "fs/promises";
-import { homedir } from "os";
 import { join } from "path";
 import type { LlmProvider, LlmSummarizeResult } from "./types.ts";
+import { home } from "../_home.ts";
 
 // Matches servers/_tool-base.ts: createRequire keeps optional deps loadable
 // from an ESM module without a static import specifier.
@@ -33,10 +33,6 @@ const nodeRequire = createRequire(import.meta.url);
 // ---------------------------------------------------------------------------
 // Paths
 // ---------------------------------------------------------------------------
-
-function home(): string {
-  return process.env.HOME ?? homedir();
-}
 
 export function modelDir(): string {
   return join(home(), ".ashlr", "models", "distilbart");

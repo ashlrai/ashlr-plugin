@@ -25,7 +25,6 @@
 
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "fs";
-import { homedir } from "os";
 import { dirname, join } from "path";
 
 import type {
@@ -38,13 +37,13 @@ import type {
   SummarizationStats,
 } from "./_stats";
 import { readSessionHint } from "./_stats";
+import { home } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
 // Paths + session id (kept in sync with _stats.ts so both backends can
 // be safely switched at runtime without drift).
 // ---------------------------------------------------------------------------
 
-function home(): string { return process.env.HOME ?? homedir(); }
 /**
  * Path to ~/.ashlr/stats.db. Tests can override via ASHLR_STATS_DB_PATH
  * without touching the module — the env var is re-read on every open so

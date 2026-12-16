@@ -53,7 +53,6 @@ export {
 import { recordRepoSaving } from "./_repo-savings";
 import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync, renameSync } from "fs";
 import { mkdir, readFile, rename, stat, unlink, writeFile } from "fs/promises";
-import { homedir } from "os";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { randomBytes, randomInt } from "crypto";
@@ -66,6 +65,7 @@ import { emitDailyHeartbeat } from "./_telemetry.ts";
 // penalty on the hot path, but the SQLite connection is only opened when a
 // function below actually routes through it (see useSqlite).
 import * as sqliteBackend from "./_stats-sqlite";
+import { home } from "./_home.ts";
 
 /**
  * Backend switch. When `ASHLR_STATS_BACKEND=sqlite`, all exported async
@@ -84,7 +84,6 @@ function useSqlite(): boolean {
 
 function todayKey(): string { return new Date().toISOString().slice(0, 10); }
 
-function home(): string { return process.env.HOME ?? homedir(); }
 export function statsPath(): string { return join(home(), ".ashlr", "stats.json"); }
 function lockPath(): string { return statsPath() + ".lock"; }
 function tempPath(): string { return statsPath() + ".tmp." + process.pid + "." + randomBytes(3).toString("hex"); }

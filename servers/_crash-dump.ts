@@ -16,8 +16,8 @@
  */
 
 import { appendFile, mkdir, readdir, unlink } from "fs/promises";
-import { homedir } from "os";
 import { dirname, join } from "path";
+import { home } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -30,10 +30,6 @@ const KEEP_DAYS = 7;
 // ---------------------------------------------------------------------------
 // Path helpers — resolved lazily so tests overriding $HOME work.
 // ---------------------------------------------------------------------------
-
-function home(): string {
-  return process.env.HOME ?? homedir();
-}
 
 export function crashesDir(): string {
   return join(home(), ".ashlr", "crashes");

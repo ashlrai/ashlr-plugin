@@ -24,10 +24,10 @@
  */
 
 import { existsSync, readFileSync } from "fs";
-import { homedir } from "os";
 import { join } from "path";
 
 import { installHookTimeout, readStdin } from "./pretooluse-common";
+import { homeWithOverride } from "../servers/_home.ts";
 
 if (import.meta.main) installHookTimeout("pretooluse-budget-guard");
 
@@ -73,14 +73,6 @@ function passThrough(context?: string): HookOutput {
       ...(context ? { additionalContext: context } : {}),
     },
   };
-}
-
-function home(): string {
-  return (
-    process.env.ASHLR_HOME_OVERRIDE?.trim() ||
-    process.env.HOME ||
-    homedir()
-  );
 }
 
 function sessionLogPath(homeDir: string): string {
@@ -159,7 +151,7 @@ type BudgetEventKind =
 
 function emitBudgetEvent(event: BudgetEventKind, pct: number): void {
   try {
-    const p = join(home(), ".ashlr", "nudge-events.jsonl");
+    const p = join(homeWithOverride(), ".ashlr", "nudge-events.jsonl");
     const line = JSON.stringify({
       ts: new Date().toISOString(),
       event,
@@ -214,7 +206,7 @@ export function decide(opts: DecideOpts = {}): DecideResult {
     return { action: "pass", pct: 0, usedTokens: 0, budgetTokens: 0, usedUsd: 0, budgetUsd: 0 };
   }
 
-  const homeDir = opts.home ?? home();
+  const homeDir = opts.home ?? homeWithOverride();
   const sessionId = opts.sessionId ?? currentSessionId();
   const totalBytes = readSessionBytes(homeDir, sessionId);
   const usedTokens = bytesToTokens(totalBytes);

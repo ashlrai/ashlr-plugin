@@ -12,8 +12,8 @@
  */
 
 import { existsSync, readFileSync } from "fs";
-import { homedir } from "os";
 import { join } from "path";
+import { home } from "../servers/_home.ts";
 
 interface ProTokenCache {
   valid?: boolean;
@@ -22,10 +22,6 @@ interface ProTokenCache {
 }
 
 const OFFLINE_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
-
-function home(): string {
-  return process.env.HOME ?? homedir();
-}
 
 function cachePath(): string {
   return join(home(), ".ashlr", "pro-token-cache.json");
