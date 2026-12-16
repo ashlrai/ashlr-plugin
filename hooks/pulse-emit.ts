@@ -194,12 +194,13 @@ async function postOtlp(payload: unknown): Promise<void> {
 }
 
 // Drain stdin (hook input JSON), build payload, POST, exit 0.
-const chunks: Buffer[] = [];
-process.stdin.on("data", (c: Buffer) => chunks.push(c));
-process.stdin.on("end", async () => {
+// Bun.stdin, not process.stdin (which loads node:stream), and no shared
+// helper import: imports evaluate before the ENDPOINT exit above, and this
+// hook is a no-op for everyone without an OTLP endpoint.
+void Bun.stdin.text().then(async (text) => {
+  const raw = text.trim();
   let input: HookInput = {};
   try {
-    const raw = Buffer.concat(chunks).toString("utf-8").trim();
     if (raw) input = JSON.parse(raw) as HookInput;
   } catch (e) {
     // best-effort — leave a stderr trace.

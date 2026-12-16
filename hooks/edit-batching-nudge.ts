@@ -31,6 +31,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
+import { readStdin } from "./pretooluse-common";
 
 export const EDIT_TOOL_NAMES = new Set(["Edit", "ashlr__edit"]);
 export const WINDOW_MS = 60_000;
@@ -123,14 +124,6 @@ export function decide(
     };
   }
   return passThrough();
-}
-
-async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin as AsyncIterable<Buffer | string>) {
-    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
-  }
-  return Buffer.concat(chunks).toString("utf-8");
 }
 
 async function main(): Promise<void> {

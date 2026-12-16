@@ -14,6 +14,7 @@
 import { mkdirSync, statSync, renameSync, appendFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
+import { readStdin } from "./pretooluse-common";
 
 if (process.env.ASHLR_SESSION_LOG === "0") process.exit(0);
 
@@ -42,9 +43,7 @@ function sizeOf(v: unknown): number {
   }
 }
 
-const chunks: Buffer[] = [];
-process.stdin.on("data", (c: Buffer) => chunks.push(c));
-process.stdin.on("end", () => {
+void readStdin().then((raw) => {
   try {
     mkdirSync(LOG_DIR, { recursive: true });
   } catch {
@@ -67,7 +66,6 @@ process.stdin.on("end", () => {
     /* file doesn't exist yet */
   }
 
-  const raw = Buffer.concat(chunks).toString("utf-8").trim();
   let tool = "unknown";
   let inSize = 0;
   let outSize = 0;

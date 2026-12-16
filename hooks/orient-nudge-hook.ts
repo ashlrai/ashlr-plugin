@@ -45,6 +45,7 @@ import { homedir } from "os";
 import { dirname, join } from "path";
 
 import { noteHookError } from "./_hook-errors";
+import { readStdin } from "./pretooluse-common";
 
 export const READ_TOOL_NAMES = new Set([
   "Read",
@@ -210,14 +211,6 @@ export function decide(
 
   saveState(path, { pid, events: fresh, lastNudgeAt: state.lastNudgeAt });
   return passThrough();
-}
-
-async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin as AsyncIterable<Buffer | string>) {
-    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
-  }
-  return Buffer.concat(chunks).toString("utf-8");
 }
 
 async function main(): Promise<void> {
