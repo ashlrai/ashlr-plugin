@@ -24,7 +24,7 @@
  * Never throws — callers (esp. SessionStart hook) get a best-effort result.
  */
 
-import { createHash } from "crypto";
+import { sha256Hex } from "../servers/_hash.ts";
 import { spawnSync } from "child_process";
 import {
   existsSync,
@@ -557,7 +557,7 @@ export function cacheDir(home: string = homedir()): string {
 }
 
 export function cachePathFor(dir: string, home: string = homedir()): string {
-  const h = createHash("sha256").update(resolve(dir)).digest("hex");
+  const h = sha256Hex(resolve(dir));
   return join(cacheDir(home), `${h}.json`);
 }
 

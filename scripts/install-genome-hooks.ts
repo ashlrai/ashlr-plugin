@@ -25,6 +25,7 @@
 import { execFileSync } from "child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join, relative, resolve } from "path";
+import { escapeRegExp } from "../servers/_text-helpers.ts";
 
 export const HOOK_MARKER_BEGIN = "# >>> ashlr genome-commit-watcher >>>";
 export const HOOK_MARKER_END = "# <<< ashlr genome-commit-watcher <<<";
@@ -147,7 +148,7 @@ export function installPostCommitHook(args: InstallerArgs): InstallResult {
   } else if (hasMarker) {
     // Replace the marker block (force path).
     const re = new RegExp(
-      `${escapeRegex(HOOK_MARKER_BEGIN)}[\\s\\S]*?${escapeRegex(HOOK_MARKER_END)}\\n?`,
+      `${escapeRegExp(HOOK_MARKER_BEGIN)}[\\s\\S]*?${escapeRegExp(HOOK_MARKER_END)}\\n?`,
       "g",
     );
     next = existing.replace(re, `${block}\n`);
@@ -164,10 +165,6 @@ export function installPostCommitHook(args: InstallerArgs): InstallResult {
     // chmod may fail on Windows — the file is still written.
   }
   return { installed: true, hookPath };
-}
-
-function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 // ---------------------------------------------------------------------------

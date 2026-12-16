@@ -29,6 +29,7 @@ import {
 import { homedir } from "os";
 import { dirname, join, resolve } from "path";
 import { sha256Hex } from "../servers/_hash";
+import { readAshlrConfig } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // 5A Pre-filter constants
@@ -111,25 +112,13 @@ interface PostToolUsePayload {
   tool_response?: unknown;
 }
 
-interface AshlrConfig {
-  genomeAuto?: boolean;
-}
-
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
 function isAutoEnabled(): boolean {
   if (process.env.ASHLR_GENOME_AUTO === "0") return false;
-  const cfgPath = join(homedir(), ".ashlr", "config.json");
-  if (existsSync(cfgPath)) {
-    try {
-      const cfg = JSON.parse(readFileSync(cfgPath, "utf-8")) as AshlrConfig;
-      if (cfg.genomeAuto === false) return false;
-    } catch {
-      /* ignore */
-    }
-  }
+  if (readAshlrConfig(homedir()).genomeAuto === false) return false;
   return true;
 }
 
