@@ -1952,19 +1952,19 @@ describe("ashlr__search_replace_regex · apply", () => {
     expect(await readFile(file)).toEqual(Buffer.from(expected, "utf-8"));
   });
 
-  test("reports and replaces multiple distinct matches in one file", async () => {
+  test("reports and replaces multiple matches on each of two separate lines", async () => {
     const file = join(tmpProj, "settings.txt");
-    await writeFile(file, "first=1; second=22\nthird=333; keep\n");
+    await writeFile(file, "first=1; second=22\n# keep café\r\nthird=333; draft=pending; fourth=4444\n");
 
     const { text } = await ashlrSearchReplaceRegex({
       pattern: "(\\w+)=(\\d+)",
       replacement: "$1:[$2]",
     });
 
-    expect(text).toContain("1 file, 3 replacements");
-    expect(await readFile(file, "utf-8")).toBe(
-      "first:[1]; second:[22]\nthird:[333]; keep\n",
-    );
+    expect(text).toContain("1 file, 4 replacements");
+    expect(await readFile(file)).toEqual(Buffer.from(
+      "first:[1]; second:[22]\n# keep café\r\nthird:[333]; draft=pending; fourth:[4444]\n",
+    ));
   });
 
   test("replaces every match on a single line and preserves unrelated text", async () => {
