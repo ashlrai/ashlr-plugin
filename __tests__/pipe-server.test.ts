@@ -19,7 +19,7 @@ import { timingBudgetMs } from "../scripts/timing-budget.ts";
 // core ashlrPipe() function under test needs no flag. Setting it at module scope
 // leaks process-wide and makes sibling test files that import _router-handlers
 // register a 41st tool, breaking the tool-count assertions. See router-dispatch
-// + product-metadata tests.
+// tests.
 
 import { ashlrPipe, type PipeResult } from "../servers/pipe-server";
 import {

@@ -3,7 +3,7 @@
  *
  * Moved here from hooks/phantom-policy.test.ts: scripts/run-root-tests.ts
  * only walks __tests__, so the file's old location never ran in CI's
- * canonical suite (only the optional fast-check.sh bare `bun test` found it).
+ * canonical suite.
  */
 import { describe, expect, test } from "bun:test";
 import { checkHardLimits } from "../hooks/phantom-policy.ts";

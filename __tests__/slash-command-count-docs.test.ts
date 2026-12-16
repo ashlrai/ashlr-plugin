@@ -1,7 +1,7 @@
 /**
  * Every public "N slash commands" claim equals the number of Markdown files in
- * commands/, the same definition .claude-plugin/plugin.json, product-metadata
- * and the generated site pages use. /goal and /loop are not ashlr-prefixed but
+ * commands/, the same definition .claude-plugin/plugin.json and the generated
+ * site pages use. /goal and /loop are not ashlr-prefixed but
  * are shipped commands, so an ashlr-* only count drifts from the manifest.
  */
 import { describe, expect, test } from "bun:test";
