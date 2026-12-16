@@ -24,6 +24,7 @@ import { spawnSync } from "child_process";
 import { fileURLToPath } from "url";
 
 import { DEFAULT_BENCHMARK_OUT, GREP_PATTERNS, aggregate, bootstrapCI, isEligibleExtension, parseArgs, runBenchmark } from "../scripts/run-benchmark";
+import { resolveRg } from "../servers/_rg-text";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -109,6 +110,36 @@ describe("run-benchmark", () => {
     const samples = result.samples["ashlr__grep"];
     expect(samples.map((sample) => sample.pattern)).toEqual(["interface "]);
     expect(samples[0]!.rawBytes).toBe(Buffer.byteLength(`${file}:1:${declaration}\n`));
+  });
+
+  test("import grep pattern returns exactly the matching lines from a small local fixture", async () => {
+    const repo = makeRepo();
+    const file = join(repo, "imports.ts");
+    const lines = [
+      'import { alpha } from "./alpha";',
+      "const importCount = 1;",
+      '// import { commented } from "./commented";',
+      'import type { Beta } from "./beta";',
+      "export const value = alpha;",
+    ];
+    writeFileSync(file, lines.join("\n") + "\n");
+    gitAddCommit(repo);
+
+    const result = await runBenchmark({ repo, out: join(tmpDir, "r.json"), dryRun: true });
+    const samples = result.samples["ashlr__grep"];
+    expect(samples.map((sample) => sample.pattern)).toEqual(["import "]);
+
+    const expected = [0, 2, 3].map((i) => `${file}:${i + 1}:${lines[i]}\n`).join("");
+    const grep = spawnSync(
+      resolveRg(),
+      ["-n", "--no-heading", "--color", "never", "--", "import ", repo],
+      { encoding: "utf-8" },
+    );
+    expect(grep.status).toBe(0);
+    expect(grep.stdout).toBe(expected);
+    expect(samples[0]!.rawBytes).toBe(Buffer.byteLength(expected));
+    expect(samples[0]!.ashlrBytes).toBe(samples[0]!.rawBytes);
+    expect(samples[0]!.ratio).toBe(1);
   });
 
   test("benchmark documentation and runner include the TODO grep pattern", () => {
