@@ -30,6 +30,7 @@ import {
   probeEnv,
   runProbe,
   runSelftest,
+  selftestUsage,
   type ProbeSpec,
   type RawRun,
 } from "../scripts/selftest.ts";
@@ -263,6 +264,13 @@ describe("evalMcpTranscript", () => {
     expect(tools).toBe(0);
     expect(callErrors.join("; ")).toContain("ashlr__read: tool returned isError");
     expect(callErrors.join("; ")).toContain("ashlr__savings: no response");
+  });
+});
+
+describe("selftestUsage", () => {
+  test("defaults to the direct script invocation and accepts the CLI name", () => {
+    expect(selftestUsage()).toStartWith("usage: bun run scripts/selftest.ts [--json]");
+    expect(selftestUsage("ashlr-plugin selftest")).toStartWith("usage: ashlr-plugin selftest [--json]");
   });
 });
 

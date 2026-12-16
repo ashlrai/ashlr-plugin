@@ -387,10 +387,10 @@ async function main(): Promise<void> {
     case "selftest": {
       // Forward the raw tail (selftest parses its own flags: --json, --only,
       // --keep-tmp, --timeout-ms) so cli.ts never has to mirror its options.
-      const { runSelftest, formatReport, parseSelftestArgs, SELFTEST_USAGE } = await import("./selftest.ts");
+      const { runSelftest, formatReport, parseSelftestArgs, selftestUsage } = await import("./selftest.ts");
       const opts = parseSelftestArgs(process.argv.slice(3));
       if (opts.help) {
-        process.stdout.write(SELFTEST_USAGE);
+        process.stdout.write(selftestUsage("ashlr-plugin selftest"));
         process.exit(0);
       }
       const { report, code } = await runSelftest(opts);
