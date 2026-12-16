@@ -185,6 +185,74 @@
     "module": "./read-server-handlers"
   },
   {
+    "name": "ashlr__grep",
+    "description": "Search instead of native Grep. Uses genome sections, merged PRs and closed issues when available; otherwise ripgrep with LLM summarization for large results. Returns compact relevant chunks.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pattern": {
+          "type": "string",
+          "description": "Query or regex"
+        },
+        "cwd": {
+          "type": "string",
+          "description": "Working directory (default: process.cwd())"
+        },
+        "bypassSummary": {
+          "type": "boolean",
+          "description": "Skip LLM summarization, return rg output as-is (default: false)"
+        },
+        "include_prs": {
+          "type": "boolean",
+          "description": "Include matching merged PRs from the cloud genome. Default: true. Set to false to skip PR retrieval entirely."
+        },
+        "include_issues": {
+          "type": "boolean",
+          "description": "Include matching closed issues from the cloud genome. Default: true. Set to false to skip issue retrieval entirely."
+        },
+        "since_days": {
+          "type": "number",
+          "description": "Optional freshness window — drop PRs / issues older than N days. Default: undefined (no filter)."
+        }
+      },
+      "required": [
+        "pattern"
+      ]
+    },
+    "module": "./grep-server-handlers"
+  },
+  {
+    "name": "ashlr__edit",
+    "description": "Replace one literal match instead of native Edit; returns a compact diff. Strict mode requires one match. Use ashlr__multi_edit for multiple files or ashlr__edit_structural for symbol renames.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Absolute or cwd-relative file path"
+        },
+        "search": {
+          "type": "string",
+          "description": "Exact text to find"
+        },
+        "replace": {
+          "type": "string",
+          "description": "Replacement text"
+        },
+        "strict": {
+          "type": "boolean",
+          "description": "Require exactly one match (default: true)"
+        }
+      },
+      "required": [
+        "path",
+        "search",
+        "replace"
+      ]
+    },
+    "module": "./edit-server-handlers"
+  },
+  {
     "name": "ashlr__flush",
     "description": "Flush all queued ashlr__edit writes to disk immediately and return a summary of what was committed. Use when you need to read a file you just edited, or at the end of a multi-edit sequence.",
     "inputSchema": {
@@ -473,6 +541,28 @@
       ]
     },
     "module": "./notebook-edit-server-handlers"
+  },
+  {
+    "name": "ashlr__write",
+    "description": "Write a file without echoing its contents. Existing files use ashlr__edit for compact full-file replacement; new files return path, byte count and hash.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "filePath": {
+          "type": "string",
+          "description": "Absolute or cwd-relative path to write (`path` is accepted too)"
+        },
+        "content": {
+          "type": "string",
+          "description": "File content to write"
+        }
+      },
+      "required": [
+        "filePath",
+        "content"
+      ]
+    },
+    "module": "./write-server-handlers"
   },
   {
     "name": "ashlr__pipe",
@@ -1176,96 +1266,6 @@
     "module": "./fleet-resources-server-handlers"
   },
   {
-    "name": "ashlr__grep",
-    "description": "Search instead of native Grep. Uses genome sections, merged PRs and closed issues when available; otherwise ripgrep with LLM summarization for large results. Returns compact relevant chunks.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "pattern": {
-          "type": "string",
-          "description": "Query or regex"
-        },
-        "cwd": {
-          "type": "string",
-          "description": "Working directory (default: process.cwd())"
-        },
-        "bypassSummary": {
-          "type": "boolean",
-          "description": "Skip LLM summarization, return rg output as-is (default: false)"
-        },
-        "include_prs": {
-          "type": "boolean",
-          "description": "Include matching merged PRs from the cloud genome. Default: true. Set to false to skip PR retrieval entirely."
-        },
-        "include_issues": {
-          "type": "boolean",
-          "description": "Include matching closed issues from the cloud genome. Default: true. Set to false to skip issue retrieval entirely."
-        },
-        "since_days": {
-          "type": "number",
-          "description": "Optional freshness window — drop PRs / issues older than N days. Default: undefined (no filter)."
-        }
-      },
-      "required": [
-        "pattern"
-      ]
-    },
-    "module": "./grep-server-handlers"
-  },
-  {
-    "name": "ashlr__edit",
-    "description": "Replace one literal match instead of native Edit; returns a compact diff. Strict mode requires one match. Use ashlr__multi_edit for multiple files or ashlr__edit_structural for symbol renames.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string",
-          "description": "Absolute or cwd-relative file path"
-        },
-        "search": {
-          "type": "string",
-          "description": "Exact text to find"
-        },
-        "replace": {
-          "type": "string",
-          "description": "Replacement text"
-        },
-        "strict": {
-          "type": "boolean",
-          "description": "Require exactly one match (default: true)"
-        }
-      },
-      "required": [
-        "path",
-        "search",
-        "replace"
-      ]
-    },
-    "module": "./edit-server-handlers"
-  },
-  {
-    "name": "ashlr__write",
-    "description": "Write a file without echoing its contents. Existing files use ashlr__edit for compact full-file replacement; new files return path, byte count and hash.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "filePath": {
-          "type": "string",
-          "description": "Absolute or cwd-relative path to write (`path` is accepted too)"
-        },
-        "content": {
-          "type": "string",
-          "description": "File content to write"
-        }
-      },
-      "required": [
-        "filePath",
-        "content"
-      ]
-    },
-    "module": "./write-server-handlers"
-  },
-  {
     "name": "ashlr__http",
     "description": "HTTP fetch with compressed output. Readable-extracts main content from HTML, pretty-prints + array-elides JSON, bounded byte cap. Refuses non-http/https schemes and private hosts by default.",
     "inputSchema": {
@@ -1375,6 +1375,49 @@
       }
     },
     "module": "./sql-server-handlers"
+  },
+  {
+    "name": "ashlr__multi_edit",
+    "description": "Apply edits across files atomically instead of separate Edit calls; rolls back on failure and returns one diff summary. Use ashlr__edit for one file or ashlr__edit_structural for symbol renames.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "edits": {
+          "type": "array",
+          "description": "Ordered list of edits to apply atomically.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Absolute or cwd-relative file path. File must exist."
+              },
+              "search": {
+                "type": "string",
+                "description": "Exact string to find in the file."
+              },
+              "replace": {
+                "type": "string",
+                "description": "String to replace it with."
+              },
+              "strict": {
+                "type": "boolean",
+                "description": "Default true: require exactly one match (error if 0 or 2+). Pass false to replace all occurrences."
+              }
+            },
+            "required": [
+              "path",
+              "search",
+              "replace"
+            ]
+          }
+        }
+      },
+      "required": [
+        "edits"
+      ]
+    },
+    "module": "./multi-edit-server-handlers"
   },
   {
     "name": "ashlr__diff_semantic",
@@ -1719,49 +1762,6 @@
       }
     },
     "module": "./fleet-health-server-handlers"
-  },
-  {
-    "name": "ashlr__multi_edit",
-    "description": "Apply edits across files atomically instead of separate Edit calls; rolls back on failure and returns one diff summary. Use ashlr__edit for one file or ashlr__edit_structural for symbol renames.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "edits": {
-          "type": "array",
-          "description": "Ordered list of edits to apply atomically.",
-          "items": {
-            "type": "object",
-            "properties": {
-              "path": {
-                "type": "string",
-                "description": "Absolute or cwd-relative file path. File must exist."
-              },
-              "search": {
-                "type": "string",
-                "description": "Exact string to find in the file."
-              },
-              "replace": {
-                "type": "string",
-                "description": "String to replace it with."
-              },
-              "strict": {
-                "type": "boolean",
-                "description": "Default true: require exactly one match (error if 0 or 2+). Pass false to replace all occurrences."
-              }
-            },
-            "required": [
-              "path",
-              "search",
-              "replace"
-            ]
-          }
-        }
-      },
-      "required": [
-        "edits"
-      ]
-    },
-    "module": "./multi-edit-server-handlers"
   },
   {
     "name": "ashlr__orient",
