@@ -10,8 +10,6 @@
  *   - servers/_genome-id.ts + servers/_genome-crypto.ts — genomeId must be a
  *     safe identifier before it can become a team-keys filename or a URL
  *     path segment (S8707, S7044).
- *   - scripts/find-test-leak.ts — the target test must resolve to a
- *     *.test.ts file inside __tests__/ (S8707).
  *   - scripts/genome-cloud-pull.ts — server-supplied section paths can't
  *     escape the genome cache dir, and malformed genomeIds abort the pull
  *     before any further request (S7044).
@@ -38,7 +36,6 @@ import { join, resolve } from "node:path";
 
 import { SHAPES } from "../scripts/bench-orchestrate.ts";
 import { runCloudPull } from "../scripts/genome-cloud-pull.ts";
-import { resolveTargetTestFile } from "../scripts/find-test-leak.ts";
 import { __internals as resumeInternals } from "../scripts/session-resume.ts";
 import {
   assertGenomeId,
@@ -49,7 +46,6 @@ import { loadKey, saveKey } from "../servers/_genome-crypto.ts";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 const REPO_HOOKS = join(REPO_ROOT, "hooks");
-const TESTS_DIR = join(REPO_ROOT, "__tests__");
 const HOOK_BOOTSTRAP = join(REPO_ROOT, "scripts", "hook-bootstrap.mjs");
 const NODE_BIN = Bun.which("node") ?? "node";
 const posix = process.platform === "win32" ? test.skip : test;
@@ -264,33 +260,6 @@ describe("session-resume --branch argument (S8701)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// S8707 — find-test-leak target must stay inside __tests__/
-// ---------------------------------------------------------------------------
-
-describe("find-test-leak target containment (S8707)", () => {
-  test("rejects paths outside __tests__/ even when they name .test.ts files", () => {
-    for (const bad of [
-      "../package.json",
-      "/etc/hosts",
-      join(tmpdir(), "evil.test.ts"),          // right suffix, wrong tree
-      join(REPO_ROOT, "servers", "_stats.ts"), // inside repo, outside __tests__
-      join(TESTS_DIR, "..", "README.md"),
-      "x\ny.test.ts",
-      undefined,
-      "",
-    ]) {
-      expect(resolveTargetTestFile(bad)).toBeNull();
-    }
-  });
-
-  test("accepts a real test file inside __tests__/", () => {
-    expect(resolveTargetTestFile(join(TESTS_DIR, "cli.test.ts"))).toBe(
-      resolve(join(TESTS_DIR, "cli.test.ts")),
-    );
-  });
-});
-
-// ---------------------------------------------------------------------------
 // S8705 — hook-bootstrap: rejected arguments never reach spawn
 // ---------------------------------------------------------------------------
 
@@ -322,7 +291,7 @@ describe("hook-bootstrap argv at the spawn sink (S8705)", () => {
 
   posix("rejects a hook path outside hooks/ before any spawn", () => {
     const { env, record } = rig("sec-q9-path");
-    const outside = join(REPO_ROOT, "scripts", "find-test-leak.ts");
+    const outside = join(REPO_ROOT, "scripts", "session-resume.ts");
     const result = spawnSync(NODE_BIN, [HOOK_BOOTSTRAP, outside], { encoding: "utf8", env });
     expect(result.status).toBe(0);
     expect(result.stderr).toContain("refusing to run");

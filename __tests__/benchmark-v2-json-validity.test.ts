@@ -49,7 +49,7 @@ describe.each(files)("%s validity", (file) => {
     }
   });
 
-  // Numeric fields each sample kind must carry (mirrors scripts/benchmark-schema.ts).
+  // Numeric fields each sample kind must carry.
   const numericFields: Record<string, string[]> = {
     ashlr__read: ["rawBytes", "rawTokens", "ashlrBytes", "ashlrTokens", "ratio"],
     ashlr__grep: ["rawBytes", "rawTokens", "ashlrBytes", "ashlrTokens", "ratio"],

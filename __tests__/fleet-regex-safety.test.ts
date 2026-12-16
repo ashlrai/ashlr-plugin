@@ -5,30 +5,10 @@ import { join } from "node:path";
 import { redactSecrets } from "../servers/_crash-dump.ts";
 import { fleetAuthor, redactCredValues } from "../scripts/fleet-author.ts";
 import { fleetSpawn } from "../scripts/fleet-spawn.ts";
-import { DISPATCH_LINE, fleetThread } from "../scripts/fleet-thread.ts";
 
-// The two S8786-flagged patterns, kept verbatim to prove the rewrites match identically.
-const OLD_LINE = /^\[?(\d{4}-\d\d-\d\dT[^\s\]]+)\]?\s+([\w.-]+)(?:\s+.*)?$/;
+// The S8786-flagged pattern, kept verbatim to prove the rewrite matches identically.
 const OLD_CRED = /((["']?[\w-]*(?:token|secret|password|api[_-]?key)["']?)\s*[:=]\s*)("(?:[^"\n]*)"|'[^'\n]*'|[^\s,;]+)/gi;
 const redact = redactCredValues;
-const match3 = (line: string, re: RegExp) => {
-  const match = line.match(re);
-  return match ? [match[0], match[1], match[2]] : null;
-};
-
-const heads = ["", "[", "[2026-10-30T12:00:00Z", "[2026-10-30T12:00:00Z]", "2026-10-30T08:02:00-04:00",
-  "2026-10-30T12:00:00.123Z]", "2026-10-30T", "[x]", "2026-10-30", "[]", "[2026-10-30T12:00:00Z]]",
-  "2026-1-30Tx", "12345-10-30T", "[2026-10-30T a"];
-const gaps = ["", " ", "  ", "\t", "x", " ]", "] "];
-const types = ["dispatched", "ev-1", "a.b", "a", "TYPE_", "-x", ".y", "z9", "a_b"];
-const tails = ["", " job=x", "  job=x  extra", " !bang", "\txyz", " ", "  ", " ]", "\r", "x"];
-
-test("dispatch-line regex matches identically to the flagged pattern", () => {
-  for (const head of heads) for (const gap of gaps) for (const type of types) for (const tail of tails) {
-    const line = head + gap + type + tail;
-    expect(match3(line, DISPATCH_LINE)).toEqual(match3(line, OLD_LINE));
-  }
-});
 
 const keys = ["", "'", '"', "x", "ab", "token", "secret", "password", "api_key", "apikey", "api-key",
   "my_token", "x-token", "token_", "tokenx", "xtoken", "secretly", "tokenize", "API_KEY", "Secret",
@@ -86,16 +66,6 @@ test("a long hostile credential line redacts in well under 50ms", () => {
   const start = cpuMs();
   fleetAuthor("", `ERROR ${"x".repeat(200_000)}token=v`, Buffer.alloc(0));
   expect(cpuMs() - start).toBeLessThan(50);
-});
-
-test("long dispatch and jobs text parse in well under 50ms", () => {
-  const id = "RQ-1.test_2";
-  const dispatch = `[2026-10-30T${"z".repeat(200_000)}] ev job=${id}\n` +
-    `2026-10-30T12:00:00Z dispatched job=${id} ${"detail ".repeat(30_000)}`;
-  const start = cpuMs();
-  fleetThread(id, "", dispatch);
-  expect(cpuMs() - start).toBeLessThan(50);
-  expect(match3(dispatch.split("\n")[1]!, DISPATCH_LINE)?.[1]).toBe("2026-10-30T12:00:00Z");
 });
 
 const roots: string[] = [];
