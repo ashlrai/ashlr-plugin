@@ -22,7 +22,7 @@ npm install -g ashlr-plugin
 
 Agents spend their context on tool output. Shorter results leave more room for the task. On the 2026-10-17 reference run, reads were about 75% smaller and greps about 27% smaller per call. That is not a whole-session total. The same run's per-repo means were about 60% on vercel/ai, about 63% on pandas, and about 55% on tokio. Reproduce it with `bun run scripts/run-benchmark.ts --compare`. [Methodology](docs/benchmarks.md).
 
-The local plugin is MIT licensed. No account required. Telemetry is off unless you opt in (`ASHLR_TELEMETRY=on`): opt-in telemetry only. It ships 54 default MCP tools and the full slash-command catalog. The [MCP tool catalog](servers/_tool-catalog.json) also lists the opt-in `ashlr__pipe` tool.
+The local plugin is MIT licensed. Telemetry is off unless you opt in (`ASHLR_TELEMETRY=on`). It ships 54 default MCP tools and the full slash-command catalog. The [MCP tool catalog](servers/_tool-catalog.json) also lists the opt-in `ashlr__pipe` tool.
 
 Agent index: [llms.txt](llms.txt). Runnable reference: [llms-full.txt](llms-full.txt). Rendered docs: [llms.txt](https://plugin.ashlr.ai/llms.txt) and [llms-full.txt](https://plugin.ashlr.ai/llms-full.txt).
 
@@ -248,7 +248,7 @@ Claude Code gets slash commands, hook redirects, and the status line. Codex gets
 
 ### What is Pro?
 
-The local plugin is the free product. Pro ($12/month or $120/year) adds cloud summarization and cross-machine stats. Team ($24/user/month, or $20/user/month billed annually, minimum 3) adds a shared encrypted genome. Prices and limits: [docs/pricing.md](docs/pricing.md).
+The local plugin is the free product: every MCP tool, slash command, the genome scribe loop and the benchmarks, with no account. Pro ($12/month or $120/year, 7-day trial) adds cloud summarization, cross-machine stats, hosted embedding retrieval and a live savings badge. Team ($24/user/month, or $20/user/month billed annually, minimum 3) adds a shared encrypted genome, an org dashboard, policy packs and SSO. Run `/ashlr-upgrade` in Claude Code to upgrade. Prices and limits: [docs/pricing.md](docs/pricing.md).
 
 ## Star
 
@@ -482,14 +482,6 @@ The registered events come from [Claude hooks](hooks/hooks.json) and [Codex hook
 | `SubagentStart` | None registered. | Add response-format guidance. |
 | `SubagentStop` | Roll up sub-agent accounting. | Roll up sub-agent accounting. |
 | `Stop` | Reconcile turn accounting. | Reconcile turn accounting. |
-
-## Free vs Pro
-
-The free tier is the product: 54 MCP tools, the full slash-command catalog, the full genome scribe loop, and every benchmark included. No account required.
-
-Pro ($12/mo, 7-day trial) adds cloud infrastructure for developers who need it: cross-machine stats sync, hosted embedding retrieval, cloud LLM summarizer (no local Ollama required), and a live auto-updating savings badge. Team ($24/user/mo, min 3) adds shared encrypted team genome, org savings dashboard, policy packs, and SSO.
-
-Run `/ashlr-upgrade` to upgrade, or see [plugin.ashlr.ai/docs/pro/pricing](https://plugin.ashlr.ai/docs/pro/pricing) for the full comparison.
 
 ## Architecture
 
