@@ -16,7 +16,7 @@ bun run servers/bench.ts --path /path/to/file.ts --json
 
 ## Reference benchmark runner
 
-`scripts/run-benchmark.ts` is a separate read, grep, and edit benchmark. It defaults to the current repository and writes `docs/benchmarks-v2.json`, so use `--dry-run` to avoid overwriting that artifact when exploring.
+`scripts/run-benchmark.ts` is a separate read, grep, and edit benchmark. It defaults to the current repository and writes `docs/benchmarks-self.json`, so use `--dry-run` to avoid overwriting that artifact when exploring.
 
 ```bash
 bun run scripts/run-benchmark.ts --repo /path/to/repo --dry-run --compare

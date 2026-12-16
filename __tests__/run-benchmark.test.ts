@@ -18,12 +18,12 @@ import {
   rmSync,
   writeFileSync,
 } from "fs";
-import { join } from "path";
+import { join, resolve } from "path";
 import { tmpdir } from "os";
 import { spawnSync } from "child_process";
 import { fileURLToPath } from "url";
 
-import { GREP_PATTERNS, aggregate, bootstrapCI, isEligibleExtension, runBenchmark } from "../scripts/run-benchmark";
+import { DEFAULT_BENCHMARK_OUT, GREP_PATTERNS, aggregate, bootstrapCI, isEligibleExtension, parseArgs, runBenchmark } from "../scripts/run-benchmark";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -895,5 +895,45 @@ describe("run-benchmark: unsupported file extensions", () => {
 
     expect(result.samples["ashlr__read"]).toEqual([]);
     expect(result.samples["ashlr__grep"]).toEqual([]);
+  });
+});
+
+describe("run-benchmark: default output path", () => {
+  test("parseArgs defaults --out to docs/benchmarks-self.json instead of docs/benchmarks-v2.json", () => {
+    const cwd = join(tmpDir, "workspace");
+    const parsed = parseArgs([], cwd);
+    expect(DEFAULT_BENCHMARK_OUT).toBe("docs/benchmarks-self.json");
+    expect(parsed.out).toBe(resolve(cwd, "docs/benchmarks-self.json"));
+    expect(parsed.out).not.toBe(resolve(cwd, "docs/benchmarks-v2.json"));
+
+    const explicit = parseArgs(["--out", "custom/out.json", "--compare", "--dry-run"], cwd);
+    expect(explicit.out).toBe(resolve(cwd, "custom/out.json"));
+    expect(explicit.compare).toBe(true);
+    expect(explicit.dryRun).toBe(true);
+  });
+
+  test("CLI run without --out writes docs/benchmarks-self.json and preserves docs/benchmarks-v2.json", () => {
+    const repo = makeRepo();
+    writeFile(repo, "src/example.ts", 4_000);
+    mkdirSync(join(repo, "docs"), { recursive: true });
+    const sentinel = JSON.stringify({ version: 2, sentinel: "canonical-v2" }, null, 2) + "\n";
+    const v2Path = join(repo, "docs/benchmarks-v2.json");
+    writeFileSync(v2Path, sentinel, "utf-8");
+    gitAddCommit(repo);
+
+    const scriptPath = fileURLToPath(new URL("../scripts/run-benchmark.ts", import.meta.url));
+    const res = spawnSync(process.execPath, ["run", scriptPath], {
+      cwd: repo,
+      encoding: "utf-8",
+      timeout: 15_000,
+    });
+    expect(res.status, res.stderr).toBe(0);
+    expect(readFileSync(v2Path, "utf-8")).toBe(sentinel);
+
+    const selfPath = join(repo, "docs/benchmarks-self.json");
+    expect(existsSync(selfPath)).toBe(true);
+    const written = JSON.parse(readFileSync(selfPath, "utf-8")) as { version: number; repo: { files: number } };
+    expect(written.version).toBe(2);
+    expect(written.repo.files).toBe(2);
   });
 });

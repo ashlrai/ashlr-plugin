@@ -20,7 +20,7 @@ npm install -g ashlr-plugin
 3. Add the [MCP server configuration for your host](#mcp-server), then restart the host so it loads the tools.
 4. Open a project and ask your agent to read a file in it with `ashlr__read`. Run `ashlr-plugin stats --json` to see the local ledger. `lifetime.calls` starts at zero and increases as the plugin records tool use.
 
-Agents spend their context on tool output. Shorter results leave more room for the task. On the 2026-10-17 reference run, reads were about 75% smaller and greps about 27% smaller per call. That is not a whole-session total. The same run's per-repo means were about 60% on vercel/ai, about 63% on pandas, and about 55% on tokio. Reproduce it with `bun run scripts/run-benchmark.ts --compare`. [Methodology](docs/benchmarks.md).
+Agents spend their context on tool output. Shorter results leave more room for the task. On the 2026-10-17 reference run, reads were about 75% smaller and greps about 27% smaller per call. That is not a whole-session total. The same run's per-repo means were about 60% on vercel/ai, about 63% on pandas, and about 55% on tokio. Reproduce it with `bun run scripts/run-benchmark.ts --dry-run --compare`. [Methodology](docs/benchmarks.md).
 
 The local plugin is MIT licensed. Telemetry is off unless you opt in (`ASHLR_TELEMETRY=on`). It ships 54 default MCP tools and the full slash-command catalog. The [MCP tool catalog](servers/_tool-catalog.json) also lists the opt-in `ashlr__pipe` tool.
 
@@ -344,7 +344,7 @@ phantom exec -- codex
 
 # Plugin scripts work the same way
 phantom exec -- bun run scripts/doctor.ts
-phantom exec -- bun run scripts/run-benchmark.ts --validate-tokenizer
+phantom exec -- bun run scripts/run-benchmark.ts --dry-run --validate-tokenizer
 ```
 
 Inside a session:
