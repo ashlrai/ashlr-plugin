@@ -19,6 +19,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "f
 import { extname, join, resolve } from "path";
 
 import { sha8 } from "./_history-tracker";
+import { currentIsoWeek } from "./_stats-schema";
 
 /** A native re-read within this many turns of a compressed result counts as a miss. */
 export const MISS_WINDOW_TURNS = 3;
@@ -41,13 +42,7 @@ export interface RepoMissFile { tools: MissStats; weeks: Record<string, WeekTota
 
 /** ISO week key, e.g. "2026-W43" (UTC). */
 export function isoWeek(ms: number): string {
-  const d = new Date(ms);
-  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  const day = t.getUTCDay() || 7;
-  t.setUTCDate(t.getUTCDate() + 4 - day);
-  const y = t.getUTCFullYear();
-  const wk = Math.ceil(((t.getTime() - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7);
-  return `${y}-W${String(wk).padStart(2, "0")}`;
+  return currentIsoWeek(new Date(ms));
 }
 
 interface Pending { t: string; tool: string; ext: string; turn: number; missed?: boolean }

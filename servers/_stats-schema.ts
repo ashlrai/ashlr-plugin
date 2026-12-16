@@ -1,4 +1,4 @@
-/** Stats shapes, defaults, and legacy migration. */
+/** Stats shapes, defaults, date keys, and legacy migration. */
 export interface PerTool { calls: number; tokensSaved: number }
 export interface ByTool { [k: string]: PerTool }
 export interface ByDay  { [date: string]: { calls: number; tokensSaved: number } }
@@ -108,6 +108,10 @@ export function emptyStats(): StatsFile {
   return { schemaVersion: 2, sessions: {}, lifetime: emptyLifetime() };
 }
 
+/** UTC YYYY-MM-DD for the given timestamp (or now). */
+export function todayKey(nowMs: number = Date.now()): string {
+  return new Date(nowMs).toISOString().slice(0, 10);
+}
 
 /**
  * UTC ISO-week key (e.g. "2026-W21"). Week 01 is the week containing the

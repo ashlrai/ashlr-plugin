@@ -23,6 +23,7 @@ import {
   recordNudgeShown,
 } from "../servers/_nudge-events";
 import { buildStatusLine } from "../scripts/savings-status-line";
+import { currentSessionId } from "../servers/_stats-session";
 
 let home: string;
 const RAW_SID = "test-raw-session-id";
@@ -84,6 +85,26 @@ describe("hashSessionId", () => {
 });
 
 describe("recordNudgeShown", () => {
+  test("uses the same PPID fallback as stats when no session id is set", async () => {
+    const previous = {
+      HOME: process.env.HOME,
+      CLAUDE_SESSION_ID: process.env.CLAUDE_SESSION_ID,
+      ASHLR_SESSION_ID: process.env.ASHLR_SESSION_ID,
+    };
+    process.env.HOME = home;
+    delete process.env.CLAUDE_SESSION_ID;
+    delete process.env.ASHLR_SESSION_ID;
+    try {
+      await recordNudgeShown({ tokenCount: 75_000, home });
+      expect((await readLines())[0]?.sessionId).toBe(hashSessionId(currentSessionId()));
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
   test("writes a jsonl line with the expected shape", async () => {
     const r = await recordNudgeShown({ tokenCount: 75_000, rawSessionId: RAW_SID, home });
     expect(r.wrote).toBe(true);
@@ -254,9 +275,12 @@ describe("status-line integration — nudge_shown fires when nudge renders", () 
       budget: 200,
     });
     expect(line).toContain("/ashlr-upgrade");
-    // Allow async append to land.
-    await new Promise((r) => setTimeout(r, 60));
-    const lines = await readLines();
+    const deadline = performance.now() + 1_000;
+    let lines = await readLines();
+    while (lines.length === 0 && performance.now() < deadline) {
+      await Bun.sleep(10);
+      lines = await readLines();
+    }
     expect(lines.length).toBeGreaterThanOrEqual(1);
     expect(lines[0]!.event).toBe("nudge_shown");
     expect(lines[0]!.tokenCount).toBe(50_000);

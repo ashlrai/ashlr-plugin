@@ -10,6 +10,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 
+import { isoWeek } from "../servers/_miss-tracker";
+import { currentIsoWeek } from "../servers/_stats-schema";
 import {
   buildComparison,
   buildDigestBanner,
@@ -55,6 +57,17 @@ describe("isoWeekKey", () => {
     const w1 = isoWeekKey(new Date("2026-04-20T00:00:00Z"));
     const w2 = isoWeekKey(new Date("2026-04-27T00:00:00Z"));
     expect(w1).not.toBe(w2);
+  });
+
+  test.each([
+    ["2021-01-01T23:59:59Z", "2020-W53", "2020-53"],
+    ["2021-01-04T00:00:00Z", "2021-W01", "2021-01"],
+    ["2024-12-30T00:00:00Z", "2025-W01", "2025-01"],
+  ])("keeps persisted week-key formats at the UTC year boundary for %s", (input, statsKey, digestKey) => {
+    const date = new Date(input);
+    expect(currentIsoWeek(date)).toBe(statsKey);
+    expect(isoWeek(date.getTime())).toBe(statsKey);
+    expect(isoWeekKey(date)).toBe(digestKey);
   });
 });
 

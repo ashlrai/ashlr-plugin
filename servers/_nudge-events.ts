@@ -20,6 +20,7 @@ import { existsSync, readFileSync } from "fs";
 import { dirname, join } from "path";
 import { home as homeDir } from "./_home.ts";
 import { sha256Hex } from "./_hash";
+import { ppidSessionId } from "./_stats-session";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -149,10 +150,7 @@ async function appendJsonl(rec: NudgeEvent, homeOverride?: string): Promise<void
 function rawSessionId(): string {
   const explicit = process.env.CLAUDE_SESSION_ID ?? process.env.ASHLR_SESSION_ID;
   if (explicit && explicit.trim().length > 0) return explicit.trim();
-  const seed = `ppid:${process.ppid ?? "?"}:${process.env.HOME ?? ""}`;
-  let h = 0;
-  for (let i = 0; i < seed.length; i++) h = ((h << 5) - h + seed.charCodeAt(i)) | 0;
-  return `p${(h >>> 0).toString(16)}`;
+  return ppidSessionId();
 }
 
 // ---------------------------------------------------------------------------
