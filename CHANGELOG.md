@@ -19,6 +19,7 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 - CI: the `install smoke (windows)` and `install smoke (macos)` jobs run on schedule and `workflow_dispatch` only, so they no longer hold the merge queue. `affected checks (windows-latest)` and `affected checks (macos-latest)` are set to `if: false` and kept only so the release gate's pinned job inventory stays at 17 jobs. `CI Gate` is unchanged. ([#1408](https://github.com/ashlrai/ashlr-plugin/pull/1408))
 - CI: the GitHub Actions group is bumped (CodeQL init, analyze and upload-sarif, 4.39.5 to 4.39.6). ([#1409](https://github.com/ashlrai/ashlr-plugin/pull/1409))
 - Docs: `server.json` and the fact sheet point at 1.38.13. ([#1407](https://github.com/ashlrai/ashlr-plugin/pull/1407))
+- Errors from the six GitHub tools (`ashlr__pr`, `ashlr__issue`, `ashlr__pr_comment`, `ashlr__pr_approve`, `ashlr__issue_create`, `ashlr__issue_close`) say what happened, why, and the command or argument that fixes it: gh not installed, not signed in, timed out, rate limited or refused, a PR, issue or repo that does not exist, a bad number, mode, repo, close reason or empty field, the `ASHLR_REQUIRE_GH_CONFIRM` guard, and a self-approval. They are logged as caller errors, not crashes. A gh that timed out or could not start used to read `exit null` or `exit undefined`. The standalone `servers/github-server.ts` entry now serves the same registry as the router, so its error text and tool schemas cannot drift.
 
 ### Fixed
 

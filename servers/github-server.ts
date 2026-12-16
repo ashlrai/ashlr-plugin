@@ -2,22 +2,22 @@
 /**
  * ashlr-github MCP server.
  *
- * Exposes two read-only tools that compress GitHub PR / issue API output so
- * reviewer agents don't burn 10-30K tokens on raw `gh` JSON dumps:
+ * Two read-only tools compress GitHub PR / issue API output so reviewer
+ * agents don't burn 10-30K tokens on raw `gh` JSON dumps:
  *
  *   - ashlr__pr     — compact PR header, reviews, unresolved comments, checks
  *   - ashlr__issue  — compact issue header, body, and comment list
  *
- * Never mutates. Shells out to `gh` and times out at 15s per call. Savings
- * are persisted to the shared ~/.ashlr/stats.json.
+ * Four write tools (pr_comment, pr_approve, issue_create, issue_close) post
+ * through the same `gh` runner. Every call shells out to `gh` and times out at
+ * 15s. Savings are persisted to the shared ~/.ashlr/stats.json.
+ *
+ * Failures are thrown as CliError (what, why, fix); the dispatch in
+ * `_tool-base.ts` prefixes the tool name and logs them as `tool_error`, so a
+ * missing gh or a bad PR number is never recorded as a crash. Tool schemas
+ * live in `github-server-handlers.ts`.
  */
 
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
 import { spawnSync } from "child_process";
 
 import { snipCompact } from "@ashlr/core-efficiency/compression";
@@ -25,6 +25,7 @@ import type { Message } from "@ashlr/core-efficiency";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
 import { summarizeIfLarge, PROMPTS } from "./_summarize";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // PR diffs ≥ this size are routed through the LLM summarizer (PROMPTS.diff)
 // with a ~2 KB budget. Smaller diffs pass through unchanged. Chosen to catch
@@ -38,23 +39,22 @@ const PR_DIFF_LLM_BUDGET_BYTES = 2 * 1024;
 // burn memory for no useful render.
 const MAX_GH_JSON_BYTES = 4 * 1024 * 1024;
 
-function safeParseGhJson<T>(raw: string, tool: string, kind: string): T {
+function safeParseGhJson<T>(raw: string, kind: string): T {
   if (raw.length > MAX_GH_JSON_BYTES) {
-    void logEvent("tool_error", {
-      tool,
-      reason: `${kind} payload ${raw.length} bytes exceeds cap`,
+    throw new CliError({
+      what: `${kind} payload too large (${raw.length} bytes, cap ${MAX_GH_JSON_BYTES})`,
+      why: "gh returned more JSON than ashlr will parse in one call",
+      fix: "fetch fewer fields with gh directly, for example: gh pr view <number> --json title,state,body",
     });
-    throw new Error(`${tool}: ${kind} payload too large (${raw.length} bytes, cap ${MAX_GH_JSON_BYTES})`);
   }
   try {
     return JSON.parse(raw) as T;
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    void logEvent("tool_error", {
-      tool,
-      reason: `malformed ${kind} JSON: ${msg}`,
+  } catch {
+    throw new CliError({
+      what: `malformed ${kind} JSON from gh CLI`,
+      why: "gh printed something that is not complete JSON (an interrupted call, or a notice mixed into its output)",
+      fix: "retry once; if it repeats, check `gh --version` and update gh (macOS: brew upgrade gh)",
     });
-    throw new Error(`${tool}: malformed ${kind} JSON from gh CLI`);
   }
 }
 
@@ -76,25 +76,79 @@ async function recordSaving(rawChars: number, compactChars: number, tool: ToolNa
 
 const GH_TIMEOUT_MS = 15_000;
 
-function ghOnPath(): boolean {
-  // Bun.which is cross-platform and avoids shelling out to `sh`.
-  if (typeof (globalThis as { Bun?: { which(b: string): string | null } }).Bun !== "undefined") {
-    return !!(globalThis as { Bun: { which(b: string): string | null } }).Bun.which("gh");
-  }
-  // Fallback for non-Bun runtimes.
-  const which = spawnSync(process.platform === "win32" ? "where" : "which", ["gh"], {
-    encoding: "utf-8",
+function ghMissing(): CliError {
+  return new CliError({
+    what: "gh CLI not found on PATH",
+    why: "ashlr's GitHub tools run the GitHub CLI, and it is not installed where this MCP server can see it",
+    fix: "install it (macOS: brew install gh · Windows: winget install GitHub.cli · other: https://cli.github.com), run `gh auth login`, then restart the host",
   });
-  return which.status === 0 && !!which.stdout.trim();
 }
 
-/** Run `gh` with given args. Throws on non-zero exit or missing binary. */
-function runGh(args: string[], cwd?: string): string {
-  if (!ghOnPath()) {
-    throw new Error(
-      "gh CLI not found on PATH. Install with `brew install gh` (macOS) or see https://cli.github.com",
-    );
+/**
+ * Turn a failed `gh` call into a what/why/fix error. Only the first stderr
+ * line is ever shown, so a token gh might echo cannot leak.
+ */
+export function ghFailure(args: string[], res: { status?: number | null; stderr?: string; error?: Error }): CliError {
+  const stderr = (res.stderr || "").trim();
+  const firstLine = stderr.split("\n")[0] ?? "";
+  const cmd = `gh ${args.slice(0, 2).join(" ")}`;
+  const repoAt = args.indexOf("--repo");
+  const repo = repoAt >= 0 ? args[repoAt + 1] : undefined;
+  const spawnCode = (res.error as { code?: string } | undefined)?.code;
+  if (spawnCode === "ENOENT") return ghMissing();
+  if (res.status == null) {
+    // No exit status: gh was killed at the timeout, or it never started.
+    if (spawnCode && spawnCode !== "ETIMEDOUT") {
+      return new CliError({
+        what: `could not start gh (${spawnCode})`,
+        why: "the operating system refused to run the gh binary found on PATH",
+        fix: "check it runs in a terminal with: gh --version   and reinstall gh if it does not",
+      });
+    }
+    return new CliError({
+      what: `${cmd} timed out after ${GH_TIMEOUT_MS / 1000}s`,
+      why: "GitHub did not answer in time (slow or blocked network, or gh waiting on a prompt)",
+      fix: "check the connection with: gh api user   then retry",
+    });
   }
+  if (/not logged in|authentication required|gh auth login|bad credentials|HTTP 401/i.test(stderr)) {
+    return new CliError({
+      what: "gh is not signed in to GitHub",
+      why: "the GitHub CLI has no valid login for this host",
+      fix: "run `gh auth login` in a terminal (or set GH_TOKEN), confirm with `gh auth status`, then retry",
+    });
+  }
+  if (/rate limit/i.test(stderr)) {
+    return new CliError({
+      what: "GitHub rate limit reached",
+      why: firstLine,
+      fix: "wait for the reset shown by: gh api rate_limit   then retry",
+    });
+  }
+  if (/could not resolve to|not found|HTTP 404|no pull requests found/i.test(stderr)) {
+    const list = `gh ${args[0] === "issue" ? "issue" : "pr"} list${repo ? ` --repo ${repo}` : ""}`;
+    return new CliError({
+      what: `${cmd} found nothing: ${firstLine}`,
+      why: "that number or repo does not exist, or the signed-in gh account cannot see it",
+      fix: `list what exists with: ${list}   and check the account with: gh auth status`,
+    });
+  }
+  if (/HTTP 403|not accessible|permission|must have (push|write|admin)/i.test(stderr)) {
+    return new CliError({
+      what: `${cmd} was refused: ${firstLine}`,
+      why: "the signed-in gh account or token lacks permission for this on the repo",
+      fix: "check the account with `gh auth status`; add repo scope with: gh auth refresh -s repo",
+    });
+  }
+  return new CliError({
+    what: `${cmd} failed: ${firstLine || "exit " + res.status}`,
+    why: "the GitHub CLI returned an error ashlr does not recognise",
+    fix: "run `gh auth status` to confirm the account and network, then retry",
+  });
+}
+
+/** Run `gh` with given args. Throws a CliError on non-zero exit, timeout, or a gh that cannot start. */
+function runGh(args: string[], cwd?: string): string {
   const res = spawnSync("gh", args, {
     encoding: "utf-8",
     timeout: GH_TIMEOUT_MS,
@@ -102,15 +156,7 @@ function runGh(args: string[], cwd?: string): string {
     // Inherit env so gh picks up GH_TOKEN / credential helpers.
     env: process.env,
   });
-  if (res.status !== 0) {
-    const err = (res.stderr || "").trim();
-    // Don't leak a token if gh ever echoed one — just show the first line.
-    const firstLine = err.split("\n")[0] ?? "";
-    if (/not logged in|authentication required/i.test(err)) {
-      throw new Error("gh not authenticated. Run `gh auth login` first.");
-    }
-    throw new Error(`gh ${args[0]} failed: ${firstLine || "exit " + res.status}`);
-  }
+  if (res.status !== 0) throw ghFailure(args, res);
   return res.stdout;
 }
 
@@ -122,7 +168,7 @@ function detectRepo(cwd = process.cwd()): string {
   // Try `gh repo view` first (works even when remote is a short form).
   try {
     const out = runGh(["repo", "view", "--json", "nameWithOwner"], cwd);
-    const parsed = safeParseGhJson<{ nameWithOwner?: string }>(out, "ashlr__pr", "repo view");
+    const parsed = safeParseGhJson<{ nameWithOwner?: string }>(out, "repo view");
     if (parsed.nameWithOwner) return parsed.nameWithOwner;
   } catch { /* fall through */ }
 
@@ -134,9 +180,11 @@ function detectRepo(cwd = process.cwd()): string {
     const m = url.match(/github\.com[:/]([^/]+\/[^/\s]+?)(?:\.git)?$/);
     if (m) return m[1]!;
   }
-  throw new Error(
-    "Could not detect GitHub repo from cwd. Pass `repo: \"owner/name\"` explicitly.",
-  );
+  throw new CliError({
+    what: "could not tell which GitHub repo to use",
+    why: "the working directory has no github.com `origin` remote and `gh repo view` found none",
+    fix: 'pass repo: "owner/name", or run from inside a clone of the repo',
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -433,25 +481,46 @@ const ISSUE_JSON_FIELDS =
 // Guard against argv-injection: `gh` accepts many flag-like positionals
 // (e.g. `--config path`), so we require the strict owner/name shape.
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-function validateRepo(repo: string, tool: string): string {
+function validateRepo(repo: string): string {
   if (!REPO_RE.test(repo)) {
-    throw new Error(`${tool}: repo must match 'owner/name' (got '${repo}')`);
+    throw new CliError({
+      what: `repo '${repo}' is not in owner/name form`,
+      why: "repo is handed to gh as an argument, so only owner/name is accepted (no URL, no flags)",
+      fix: 'pass repo: "owner/name", or omit it to use the repo of the working directory',
+    });
   }
   return repo;
 }
 
+/** A PR or issue number: a positive integer, or an error that says how to find one. */
+function requireNumber(kind: "pr" | "issue", field: string, value: unknown): number {
+  const n = Number(value);
+  if (Number.isInteger(n) && n > 0) return n;
+  throw new CliError({
+    what: `\`${field}\` must be a positive integer (got ${JSON.stringify(value)})`,
+    why: `it is the ${kind === "pr" ? "PR" : "issue"} number from the GitHub URL`,
+    fix: `pass {"${field}": 142} with the real number; list open ones with: gh ${kind} list`,
+  });
+}
+
+function requireMode<M extends string>(mode: string | undefined, allowed: readonly M[]): M {
+  const m = mode ?? allowed[0]!;
+  if ((allowed as readonly string[]).includes(m)) return m as M;
+  throw new CliError({
+    what: `invalid mode '${m}'`,
+    why: `this tool renders ${allowed.join(", ")}`,
+    fix: `pass mode: ${allowed.map((a) => `"${a}"`).join(" or ")}, or omit it for "${allowed[0]}"`,
+  });
+}
+
 export async function ashlrPr(input: { number: number; repo?: string; mode?: string }): Promise<string> {
-  const n = Number(input.number);
-  if (!Number.isFinite(n) || n <= 0) throw new Error("ashlr__pr: `number` must be a positive integer");
-  const mode = (input.mode ?? "summary") as "summary" | "full" | "thread";
-  if (!["summary", "full", "thread"].includes(mode)) {
-    throw new Error(`ashlr__pr: invalid mode '${mode}' (expected summary|full|thread)`);
-  }
-  const repo = validateRepo(input.repo ?? detectRepo(), "ashlr__pr");
+  const n = requireNumber("pr", "number", input.number);
+  const mode = requireMode(input.mode, ["summary", "full", "thread"] as const);
+  const repo = validateRepo(input.repo ?? detectRepo());
 
   const args = ["pr", "view", String(n), "--repo", repo, "--json", PR_JSON_FIELDS];
   const rawJson = runGh(args);
-  const pr = safeParseGhJson<PRData>(rawJson, "ashlr__pr", "pr view");
+  const pr = safeParseGhJson<PRData>(rawJson, "pr view");
 
   let diff: string | undefined;
   let rawTotal = rawJson.length;
@@ -466,16 +535,12 @@ export async function ashlrPr(input: { number: number; repo?: string; mode?: str
 }
 
 export async function ashlrIssue(input: { number: number; repo?: string; mode?: string }): Promise<string> {
-  const n = Number(input.number);
-  if (!Number.isFinite(n) || n <= 0) throw new Error("ashlr__issue: `number` must be a positive integer");
-  const mode = (input.mode ?? "summary") as "summary" | "thread";
-  if (!["summary", "thread"].includes(mode)) {
-    throw new Error(`ashlr__issue: invalid mode '${mode}' (expected summary|thread)`);
-  }
-  const repo = validateRepo(input.repo ?? detectRepo(), "ashlr__issue");
+  const n = requireNumber("issue", "number", input.number);
+  const mode = requireMode(input.mode, ["summary", "thread"] as const);
+  const repo = validateRepo(input.repo ?? detectRepo());
   const args = ["issue", "view", String(n), "--repo", repo, "--json", ISSUE_JSON_FIELDS];
   const rawJson = runGh(args);
-  const iss = safeParseGhJson<IssueData>(rawJson, "ashlr__issue", "issue view");
+  const iss = safeParseGhJson<IssueData>(rawJson, "issue view");
   const compact = renderIssue(iss, mode);
   await recordSaving(rawJson.length, compact.length, "ashlr__issue");
   return compact;
@@ -490,43 +555,46 @@ export async function ashlrIssue(input: { number: number; repo?: string; mode?: 
  * pass `{ confirm: true }` explicitly or we refuse. Future-proofing hatch for
  * environments that want a second-factor (CI, shared terminals, etc).
  */
-function enforceConfirm(tool: ToolName, confirm: unknown): void {
+function enforceConfirm(confirm: unknown): void {
   if (process.env.ASHLR_REQUIRE_GH_CONFIRM === "1" && confirm !== true) {
-    throw new Error(
-      `${tool}: write ops require explicit confirmation when ASHLR_REQUIRE_GH_CONFIRM=1. Pass { confirm: true }.`,
-    );
+    throw new CliError({
+      what: "write refused without confirm: true",
+      why: "ASHLR_REQUIRE_GH_CONFIRM=1 is set, so every GitHub write needs explicit confirmation",
+      fix: "check with the user, then call again with confirm: true (to drop the guard, unset ASHLR_REQUIRE_GH_CONFIRM in the MCP server env)",
+    });
   }
 }
 
-function requireString(tool: ToolName, field: string, value: unknown): string {
+function requireString(field: string, value: unknown): string {
   if (typeof value !== "string" || value.trim() === "") {
-    throw new Error(`${tool}: \`${field}\` is required and must be a non-empty string`);
+    throw new CliError({
+      what: `\`${field}\` is required`,
+      why: "it was missing, empty, or not a string",
+      fix: `pass a non-empty string, for example {"${field}": "..."}`,
+    });
   }
   return value;
 }
 
 /** Resolve `pr: number | "current"` to a concrete PR number using gh. */
-function resolvePrNumber(input: number | string, repo: string, tool: ToolName): number {
-  if (typeof input === "number") {
-    if (!Number.isFinite(input) || input <= 0) {
-      throw new Error(`${tool}: \`pr\` must be a positive integer or "current"`);
-    }
-    return input;
-  }
+function resolvePrNumber(input: number | string, repo: string): number {
   if (input === "current") {
     // gh pr view with no argument uses the current branch; json omits branch ambiguity.
     const out = runGh(["pr", "view", "--repo", repo, "--json", "number,author"]);
-    const parsed = safeParseGhJson<{ number?: number; author?: { login?: string } }>(
-      out,
-      tool,
-      "pr view (current)",
-    );
-    if (typeof parsed.number !== "number") {
-      throw new Error(`${tool}: could not resolve current branch's PR (is there one open?)`);
-    }
-    return parsed.number;
+    const parsed = safeParseGhJson<{ number?: number }>(out, "pr view (current)");
+    if (typeof parsed.number === "number") return parsed.number;
+    throw new CliError({
+      what: `no PR found for the current branch in ${repo}`,
+      why: "`gh pr view` returned no PR number for the checked-out branch",
+      fix: `pass the PR number (list them with: gh pr list --repo ${repo}), or open one with: gh pr create`,
+    });
   }
-  throw new Error(`${tool}: \`pr\` must be a positive integer or "current"`);
+  if (typeof input === "number" && Number.isInteger(input) && input > 0) return input;
+  throw new CliError({
+    what: `\`pr\` must be a positive integer or "current" (got ${JSON.stringify(input)})`,
+    why: "it names the PR to act on",
+    fix: `pass {"pr": 142} with the real number, or {"pr": "current"} for the checked-out branch's PR`,
+  });
 }
 
 /** Resolve the current-viewer's login, used for self-approval check. */
@@ -547,10 +615,10 @@ function currentViewerLogin(tool: ToolName): string | undefined {
 }
 
 /** Fetch `author.login` for a PR — used only for the self-approval guard. */
-function prAuthorLogin(prNum: number, repo: string, tool: ToolName): string | undefined {
+function prAuthorLogin(prNum: number, repo: string): string | undefined {
   try {
     const out = runGh(["pr", "view", String(prNum), "--repo", repo, "--json", "author"]);
-    const parsed = safeParseGhJson<{ author?: { login?: string } }>(out, tool, "pr view (author)");
+    const parsed = safeParseGhJson<{ author?: { login?: string } }>(out, "pr view (author)");
     return parsed.author?.login;
   } catch {
     return undefined;
@@ -567,10 +635,10 @@ export async function ashlrPrComment(input: {
   repo?: string;
   confirm?: boolean;
 }): Promise<string> {
-  enforceConfirm("ashlr__pr_comment", input.confirm);
-  const body = requireString("ashlr__pr_comment", "body", input.body);
-  const repo = validateRepo(input.repo ?? detectRepo(), "ashlr__pr_comment");
-  const prNum = resolvePrNumber(input.pr, repo, "ashlr__pr_comment");
+  enforceConfirm(input.confirm);
+  const body = requireString("body", input.body);
+  const repo = validateRepo(input.repo ?? detectRepo());
+  const prNum = resolvePrNumber(input.pr, repo);
 
   // `gh pr comment <n> --body <body> --repo <repo>` prints the new comment URL on success.
   const out = runGh(["pr", "comment", String(prNum), "--body", body, "--repo", repo]);
@@ -590,19 +658,21 @@ export async function ashlrPrApprove(input: {
   repo?: string;
   confirm?: boolean;
 }): Promise<string> {
-  enforceConfirm("ashlr__pr_approve", input.confirm);
-  const repo = validateRepo(input.repo ?? detectRepo(), "ashlr__pr_approve");
-  const prNum = resolvePrNumber(input.pr, repo, "ashlr__pr_approve");
+  enforceConfirm(input.confirm);
+  const repo = validateRepo(input.repo ?? detectRepo());
+  const prNum = resolvePrNumber(input.pr, repo);
 
   // Self-approval guard: only enforced when we can cheaply determine both
   // viewer and author. GitHub will also reject this server-side, but a
   // caller-side error is faster + clearer.
   const viewer = currentViewerLogin("ashlr__pr_approve");
-  const author = prAuthorLogin(prNum, repo, "ashlr__pr_approve");
+  const author = prAuthorLogin(prNum, repo);
   if (viewer && author && viewer === author) {
-    throw new Error(
-      `ashlr__pr_approve: cannot approve your own PR (#${prNum} authored by ${author})`,
-    );
+    throw new CliError({
+      what: `cannot approve your own PR (#${prNum} authored by ${author})`,
+      why: "GitHub does not accept an approval from the PR's author",
+      fix: "ask another reviewer to approve it, or leave a note with ashlr__pr_comment",
+    });
   }
 
   const args = ["pr", "review", String(prNum), "--approve", "--repo", repo];
@@ -627,10 +697,10 @@ export async function ashlrIssueCreate(input: {
   repo?: string;
   confirm?: boolean;
 }): Promise<string> {
-  enforceConfirm("ashlr__issue_create", input.confirm);
-  const title = requireString("ashlr__issue_create", "title", input.title);
-  const body = requireString("ashlr__issue_create", "body", input.body);
-  const repo = validateRepo(input.repo ?? detectRepo(), "ashlr__issue_create");
+  enforceConfirm(input.confirm);
+  const title = requireString("title", input.title);
+  const body = requireString("body", input.body);
+  const repo = validateRepo(input.repo ?? detectRepo());
 
   const args = ["issue", "create", "--title", title, "--body", body, "--repo", repo];
   if (Array.isArray(input.labels) && input.labels.length) {
@@ -661,12 +731,9 @@ export async function ashlrIssueClose(input: {
   repo?: string;
   confirm?: boolean;
 }): Promise<string> {
-  enforceConfirm("ashlr__issue_close", input.confirm);
-  const n = Number(input.issue);
-  if (!Number.isFinite(n) || n <= 0) {
-    throw new Error("ashlr__issue_close: `issue` must be a positive integer");
-  }
-  const repo = validateRepo(input.repo ?? detectRepo(), "ashlr__issue_close");
+  enforceConfirm(input.confirm);
+  const n = requireNumber("issue", "issue", input.issue);
+  const repo = validateRepo(input.repo ?? detectRepo());
 
   const args = ["issue", "close", String(n), "--repo", repo];
   if (typeof input.comment === "string" && input.comment.trim() !== "") {
@@ -674,9 +741,11 @@ export async function ashlrIssueClose(input: {
   }
   if (typeof input.reason === "string" && input.reason.trim() !== "") {
     if (!["completed", "not_planned"].includes(input.reason)) {
-      throw new Error(
-        `ashlr__issue_close: invalid reason '${input.reason}' (expected completed|not_planned)`,
-      );
+      throw new CliError({
+        what: `invalid reason '${input.reason}'`,
+        why: "GitHub closes an issue as completed or not_planned",
+        fix: 'pass reason: "completed" or "not_planned", or omit it',
+      });
     }
     args.push("--reason", input.reason);
   }
@@ -688,169 +757,11 @@ export async function ashlrIssueClose(input: {
 }
 
 // ---------------------------------------------------------------------------
-// MCP wiring
+// Standalone entry: same registry and dispatch the router uses.
 // ---------------------------------------------------------------------------
 
-const server = new Server(
-  { name: "ashlr-github", version: "0.1.0" },
-  { capabilities: { tools: {} } },
-);
-
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
-      name: "ashlr__pr",
-      description:
-        "Fetch a GitHub PR and return a compact review-ready summary (header, reviews, unresolved comments, status checks). Read-only — never approves, comments, or merges. Saves 60-90% of the tokens a raw `gh pr view` dump would cost.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          number: { type: "number", description: "PR number" },
-          repo:   { type: "string", description: "owner/repo (default: auto-detect from cwd git remote)" },
-          mode:   { type: "string", description: "'summary' (default: decisions + unresolved + checks) | 'full' (adds diff summary) | 'thread' (just comments)" },
-        },
-        required: ["number"],
-      },
-    },
-    {
-      name: "ashlr__issue",
-      description:
-        "Fetch a GitHub issue and return a compact header + body + comment list. In 'thread' mode, each comment is rendered with snipCompact on > 500 char bodies. Read-only.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          number: { type: "number", description: "Issue number" },
-          repo:   { type: "string", description: "owner/repo (default: auto-detect from cwd git remote)" },
-          mode:   { type: "string", description: "'summary' (default) | 'thread' (full comments with snipCompact on each)" },
-        },
-        required: ["number"],
-      },
-    },
-    {
-      name: "ashlr__pr_comment",
-      description:
-        "Post a comment on a GitHub PR. Pass pr:\"current\" to target the PR for the checked-out branch. Returns the new comment URL.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          pr:      { description: "PR number or the string \"current\" to target the current branch's PR", oneOf: [{ type: "number" }, { type: "string", enum: ["current"] }] },
-          body:    { type: "string", description: "Comment body (markdown supported)" },
-          repo:    { type: "string", description: "owner/repo (default: auto-detect from cwd git remote)" },
-          confirm: { type: "boolean", description: "Required when ASHLR_REQUIRE_GH_CONFIRM=1" },
-        },
-        required: ["pr", "body"],
-      },
-    },
-    {
-      name: "ashlr__pr_approve",
-      description:
-        "Approve a GitHub PR with an optional review body. Refuses to approve your own PR. Pass pr:\"current\" to target the PR for the checked-out branch.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          pr:      { description: "PR number or the string \"current\" to target the current branch's PR", oneOf: [{ type: "number" }, { type: "string", enum: ["current"] }] },
-          body:    { type: "string", description: "Optional review comment body" },
-          repo:    { type: "string", description: "owner/repo (default: auto-detect from cwd git remote)" },
-          confirm: { type: "boolean", description: "Required when ASHLR_REQUIRE_GH_CONFIRM=1" },
-        },
-        required: ["pr"],
-      },
-    },
-    {
-      name: "ashlr__issue_create",
-      description:
-        "Create a new GitHub issue with title + body and optional labels/assignees. Returns the new issue number and URL.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          title:     { type: "string", description: "Issue title" },
-          body:      { type: "string", description: "Issue body (markdown supported)" },
-          labels:    { type: "array", items: { type: "string" }, description: "Optional label names to apply" },
-          assignees: { type: "array", items: { type: "string" }, description: "Optional GitHub logins to assign" },
-          repo:      { type: "string", description: "owner/repo (default: auto-detect from cwd git remote)" },
-          confirm:   { type: "boolean", description: "Required when ASHLR_REQUIRE_GH_CONFIRM=1" },
-        },
-        required: ["title", "body"],
-      },
-    },
-    {
-      name: "ashlr__issue_close",
-      description:
-        "Close a GitHub issue with an optional closing comment and reason (completed|not_planned).",
-      inputSchema: {
-        type: "object",
-        properties: {
-          issue:   { type: "number", description: "Issue number" },
-          comment: { type: "string", description: "Optional closing comment" },
-          reason:  { type: "string", enum: ["completed", "not_planned"], description: "Optional close reason" },
-          repo:    { type: "string", description: "owner/repo (default: auto-detect from cwd git remote)" },
-          confirm: { type: "boolean", description: "Required when ASHLR_REQUIRE_GH_CONFIRM=1" },
-        },
-        required: ["issue"],
-      },
-    },
-  ],
-}));
-
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  const { name, arguments: args } = req.params;
-  try {
-    switch (name) {
-      case "ashlr__pr": {
-        const text = await ashlrPr(args as { number: number; repo?: string; mode?: string });
-        return { content: [{ type: "text", text }] };
-      }
-      case "ashlr__issue": {
-        const text = await ashlrIssue(args as { number: number; repo?: string; mode?: string });
-        return { content: [{ type: "text", text }] };
-      }
-      case "ashlr__pr_comment": {
-        const text = await ashlrPrComment(
-          args as { pr: number | string; body: string; repo?: string; confirm?: boolean },
-        );
-        return { content: [{ type: "text", text }] };
-      }
-      case "ashlr__pr_approve": {
-        const text = await ashlrPrApprove(
-          args as { pr: number | string; body?: string; repo?: string; confirm?: boolean },
-        );
-        return { content: [{ type: "text", text }] };
-      }
-      case "ashlr__issue_create": {
-        const text = await ashlrIssueCreate(
-          args as {
-            title: string;
-            body: string;
-            labels?: string[];
-            assignees?: string[];
-            repo?: string;
-            confirm?: boolean;
-          },
-        );
-        return { content: [{ type: "text", text }] };
-      }
-      case "ashlr__issue_close": {
-        const text = await ashlrIssueClose(
-          args as {
-            issue: number;
-            comment?: string;
-            reason?: string;
-            repo?: string;
-            confirm?: boolean;
-          },
-        );
-        return { content: [{ type: "text", text }] };
-      }
-      default:
-        return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
-    }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return { content: [{ type: "text", text: `ashlr error: ${message}` }], isError: true };
-  }
-});
-
 if (import.meta.main) {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+  await import("./github-server-handlers");
+  const { runStandalone } = await import("./_tool-base");
+  await runStandalone("ashlr-github", "0.1.0");
 }

@@ -21,6 +21,8 @@ import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "fs/prom
 import { tmpdir } from "os";
 import { join } from "path";
 
+import { readReplies } from "./_rpc-replies";
+
 interface RpcRequest { jsonrpc: "2.0"; id: number; method: string; params?: unknown }
 
 const INIT = {
@@ -45,7 +47,7 @@ function callTool(id: number, name: string, args: Record<string, unknown>): RpcR
 
 async function rpc(
   reqs: RpcRequest[],
-  opts: { home: string; path: string; cwd?: string } = { home: "", path: "" },
+  opts: { home: string; path: string; cwd?: string; letExit?: boolean } = { home: "", path: "" },
 ): Promise<Array<{ id: number; result?: any; error?: any }>> {
   const input = reqs.map((r) => JSON.stringify(r)).join("\n") + "\n";
   const serverPath = join(import.meta.dir, "..", "servers", "github-server.ts");
@@ -59,12 +61,7 @@ async function rpc(
   });
   proc.stdin.write(input);
   await proc.stdin.end();
-  const out = await new Response(proc.stdout).text();
-  await proc.exited;
-  return out
-    .split("\n")
-    .filter((l) => l.trim())
-    .map((l) => JSON.parse(l));
+  return readReplies(proc, reqs.length, opts.letExit);
 }
 
 // ---------------------------------------------------------------------------
@@ -464,7 +461,8 @@ windowsDescribe("ashlr-github · savings accounting", () => {
           callTool(2, "ashlr__pr", { number: 142, repo: "acme/widgets" }),
           callTool(3, "ashlr__issue", { number: 77, repo: "acme/widgets", mode: "thread" }),
         ],
-        { home, path: pathWith(binDir) },
+        // stats.json is flushed on shutdown, so let the server exit on its own.
+        { home, path: pathWith(binDir), letExit: true },
       );
       const stats = JSON.parse(
         await readFile(join(home, ".ashlr", "stats.json"), "utf-8"),
@@ -788,12 +786,7 @@ windowsDescribe("ashlr write ops · ASHLR_REQUIRE_GH_CONFIRM guard", () => {
       ];
       proc.stdin.write(reqs.map((r) => JSON.stringify(r)).join("\n") + "\n");
       await proc.stdin.end();
-      const out = await new Response(proc.stdout).text();
-      await proc.exited;
-      const lines = out
-        .split("\n")
-        .filter((l) => l.trim())
-        .map((l) => JSON.parse(l));
+      const lines = await readReplies(proc, reqs.length);
       const r = lines[1];
       expect(r.result.isError).toBe(true);
       expect(r.result.content[0].text).toMatch(/ASHLR_REQUIRE_GH_CONFIRM/);
@@ -837,12 +830,7 @@ windowsDescribe("ashlr write ops · ASHLR_REQUIRE_GH_CONFIRM guard", () => {
       ];
       proc.stdin.write(reqs.map((r) => JSON.stringify(r)).join("\n") + "\n");
       await proc.stdin.end();
-      const out = await new Response(proc.stdout).text();
-      await proc.exited;
-      const lines = out
-        .split("\n")
-        .filter((l) => l.trim())
-        .map((l) => JSON.parse(l));
+      const lines = await readReplies(proc, reqs.length);
       const r = lines[1];
       expect(r.result.isError).toBeUndefined();
       expect(r.result.content[0].text).toMatch(/commented on PR #142/);
