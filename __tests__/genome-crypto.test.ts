@@ -16,8 +16,8 @@
  *   12. base32 encode/decode roundtrip
  */
 
-import { describe, it, expect, afterEach } from "bun:test";
-import { stat, rm } from "fs/promises";
+import { describe, it, expect, beforeEach, afterEach } from "bun:test";
+import { mkdtemp, stat, rm } from "fs/promises";
 import { join } from "path";
 import { tmpdir } from "os";
 import { randomBytes } from "crypto";
@@ -27,6 +27,7 @@ import {
   decryptSection,
   serializeBlob,
   parseBlob,
+  keyFilePath,
   loadKey,
   saveKey,
   encodeBase32,
@@ -38,12 +39,19 @@ import {
 // Helpers
 // ---------------------------------------------------------------------------
 
-const keyDir = join(tmpdir(), ".ashlr-test-keys");
+let tmpHome: string;
+let savedHome: string | undefined;
 
-// Override key location for tests — patch env is not needed; we call saveKey/loadKey directly.
+beforeEach(async () => {
+  savedHome = process.env.HOME;
+  tmpHome = await mkdtemp(join(tmpdir(), "ashlr-genome-crypto-"));
+  process.env.HOME = tmpHome;
+});
 
 afterEach(async () => {
-  await rm(keyDir, { recursive: true, force: true }).catch(() => {});
+  if (savedHome === undefined) delete process.env.HOME;
+  else process.env.HOME = savedHome;
+  await rm(tmpHome, { recursive: true, force: true }).catch(() => {});
 });
 
 // ---------------------------------------------------------------------------
@@ -132,19 +140,13 @@ describe("genome-crypto", () => {
   // 8. Key file permissions
   // Windows does not honour POSIX mode bits — stat.mode & 0o077 is meaningless there.
   it.skipIf(process.platform === "win32")("key file is written with mode 0600", async () => {
-    // Write to a tmp path by calling saveKey with a custom ASHLR_HOME indirection.
-    // We call the function directly and verify the file stat.
     const key = generateKey();
-    // saveKey uses homedir() — we must test via the actual path.
-    // Use a temp genome id unique to this test and clean up.
-    const testId = `perm-test-${Date.now()}`;
+    const testId = `perm-test-${randomBytes(4).toString("hex")}`;
     await saveKey(testId, key);
-    const { homedir } = await import("os");
-    const p = join(homedir(), ".ashlr", "team-keys", `${testId}.key`);
+    const p = keyFilePath(testId);
     const s = await stat(p);
     // mode & 0o077 === 0 means no group or other bits set
     expect(s.mode & 0o077).toBe(0);
-    await rm(p, { force: true });
   });
 
   // 9. loadKey returns null for missing file

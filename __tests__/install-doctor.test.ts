@@ -1,25 +1,28 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import inventory from "../.claude-plugin/install-manifest.json";
 import { buildDoctorReport, formatDoctorReport, type DoctorReport } from "../scripts/lib/install-doctor.ts";
 import { buildInstallManifest } from "../scripts/lib/install-manifest.ts";
+import { timingBudgetMs } from "../scripts/timing-budget.ts";
 
 const repo = resolve(import.meta.dir, "..");
-let root: string;
-beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "ashlr-install-doctor-"));
-  for (const dir of ["skills", "commands", "hooks"]) cpSync(join(repo, dir), join(root, dir), { recursive: true });
-});
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+const byName = (r: DoctorReport, name: string) => r.checks.find((c) => c.name === name)!;
 
 test("shipped inventory covers every skill, command and hook and stays current (run bun run doctor:sync)", () => {
   expect(Object.keys(inventory.files).length).toBeGreaterThan(0);
   expect(Object.keys(buildInstallManifest(repo).files).filter(k => k.includes("\\"))).toEqual([]);
   expect(buildInstallManifest(repo)).toEqual(inventory);
 });
-const byName = (r: DoctorReport, name: string) => r.checks.find((c) => c.name === name)!;
+
+describe("install-doctor fixture checks", () => {
+let root: string;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "ashlr-install-doctor-"));
+  for (const dir of ["skills", "commands", "hooks"]) cpSync(join(repo, dir), join(root, dir), { recursive: true });
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 /** A tiny stdio server that answers one JSON-RPC initialize, so the fixture needs no real router. */
 function writeFixture(dir: string, servers: Record<string, unknown>) {
@@ -57,7 +60,7 @@ test("unreachable MCP servers fail within the timeout", async () => {
   writeFixture(root, { gone: { command: "ashlr-no-such-command-here" }, web: { url: "http://127.0.0.1:1/" } });
   const start = Date.now();
   const report = await buildDoctorReport(root, { mcpTimeoutMs: 1500 });
-  expect(Date.now() - start).toBeLessThan(5000);
+  expect(Date.now() - start).toBeLessThan(timingBudgetMs(5000));
   expect(report.ok).toBe(false);
   expect(byName(report, "mcp gone")).toMatchObject({ status: "fail", detail: expect.stringContaining("command not found"), fix: expect.stringContaining("PATH") });
   expect(byName(report, "mcp web")).toMatchObject({ status: "fail", detail: expect.stringContaining("unreachable") });
@@ -93,23 +96,35 @@ test("does not read a hook symlink outside the plugin folder", async () => {
   symlinkSync(join(repo, path), join(root, path));
   expect(byName(await buildDoctorReport(root, { mcpTimeoutMs: 4000 }), "files").detail).toContain(`unreadable: ${path}`);
 });
-test("CLI prints versioned JSON, exits 0 when healthy and 1 on a failure", () => {
+test("CLI prints versioned JSON, exits 0 when healthy and 1 on a failure", async () => {
   writeFixture(root, healthy);
   const home = join(root, "home");
   mkdirSync(home);
-  const run = (...args: string[]) => Bun.spawnSync([process.execPath, join(repo, "scripts/cli.ts"), "doctor", "--root", root, ...args],
-    { cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home, BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" } });
-  const ok = run("--json");
+  const run = async (...args: string[]) => {
+    const proc = Bun.spawn([process.execPath, join(repo, "scripts/cli.ts"), "doctor", "--root", root, ...args], {
+      cwd: home,
+      env: { ...process.env, HOME: home, USERPROFILE: home, BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    return { exitCode, stdout, stderr };
+  };
+  const ok = await run("--json");
   expect(ok.exitCode).toBe(0);
-  expect(JSON.parse(ok.stdout.toString())).toMatchObject({ schema: "ashlr-plugin.doctor.v1", schemaVersion: 1, ok: true });
+  expect(JSON.parse(ok.stdout)).toMatchObject({ schema: "ashlr-plugin.doctor.v1", schemaVersion: 1, ok: true });
   const path = "skills/ashlr-brief/SKILL.md";
   writeFileSync(join(root, path), "old version");
-  const bad = run("--json");
+  const [bad, text] = await Promise.all([run("--json"), run()]);
   expect(bad.exitCode).toBe(1);
-  expect(bad.stderr.toString()).toBe("");
-  expect(JSON.parse(bad.stdout.toString()).checks.find((c: any) => c.name === "files").status).toBe("fail");
-  const text = run();
+  expect(bad.stderr).toBe("");
+  expect(JSON.parse(bad.stdout).checks.find((c: any) => c.name === "files").status).toBe("fail");
   expect(text.exitCode).toBe(1);
-  expect(text.stdout.toString()).toContain("Fix: ");
+  expect(text.stdout).toContain("Fix: ");
   expect(readFileSync(join(root, path), "utf8")).toBe("old version");
+}, 15_000);
 });

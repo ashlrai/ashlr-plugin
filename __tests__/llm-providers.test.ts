@@ -49,7 +49,18 @@ function startOpenAIStub(reply: string): { url: string } {
   );
 }
 
+const ENV_KEYS = [
+  "HOME",
+  "ASHLR_STATS_SYNC",
+  "ANTHROPIC_API_KEY",
+  "ASHLR_LLM_PROVIDER",
+  "ASHLR_LLM_URL",
+  "ASHLR_PRO_TOKEN",
+] as const;
+let savedEnv: Record<string, string | undefined>;
+
 beforeEach(async () => {
+  savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
   tmp = await mkdtemp(join(tmpdir(), "ashlr-providers-"));
   process.env.HOME = tmp;
   process.env.ASHLR_STATS_SYNC = "1";
@@ -70,6 +81,10 @@ afterEach(async () => {
   stopAllStubs();
   _resetAnthropicAvailabilityCache();
   _resetLocalAvailabilityCache();
+  for (const k of ENV_KEYS) {
+    if (savedEnv[k] === undefined) delete process.env[k];
+    else process.env[k] = savedEnv[k];
+  }
   await rm(tmp, { recursive: true, force: true });
 });
 

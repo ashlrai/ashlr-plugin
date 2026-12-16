@@ -11,6 +11,7 @@ import { spawn } from "bun";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
+import { timingBudgetMs } from "../scripts/timing-budget";
 
 interface RpcRequest {
   jsonrpc: "2.0";
@@ -228,14 +229,14 @@ class PersistentServer {
   private pending = new Map<number, (msg: any) => void>();
   private reader: Promise<void>;
 
-  constructor(home: string, cwd?: string) {
+  constructor(home: string, cwd?: string, extraEnv?: Record<string, string>) {
     this.proc = spawn({
       cmd: ["bun", "run", BASH_SERVER_PATH],
       cwd,
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
-      env: { ...process.env, HOME: home },
+      env: { ...process.env, HOME: home, ...(extraEnv ?? {}) },
     });
     this.reader = this.readLoop();
   }
@@ -410,7 +411,7 @@ describe("ashlr-bash · tail mode", () => {
       const t0 = Date.now();
       const r = await s.send(callNamed(3, "ashlr__bash_tail", { id, wait_ms: 0 }));
       const elapsed = Date.now() - t0;
-      expect(elapsed).toBeLessThan(400);
+      expect(elapsed).toBeLessThan(timingBudgetMs(400));
       expect(text(r)).toContain("running");
       await s.send(callNamed(4, "ashlr__bash_stop", { id }));
     } finally { await s.close(); }
@@ -452,22 +453,41 @@ describe("ashlr-bash · tail mode", () => {
 
   test("tail with wait_ms blocks until new output arrives", async () => {
     const s = new PersistentServer(home);
+    const gateFile = join(home, "go");
+    const emitterScript = join(home, "emit-on-gate.mjs");
+    await writeFile(
+      emitterScript,
+      [
+        `import { existsSync } from "node:fs";`,
+        `const gate = ${JSON.stringify(gateFile)};`,
+        `const deadline = Date.now() + 10_000;`,
+        `while (!existsSync(gate) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 15));`,
+        `if (existsSync(gate)) console.log("hi-there");`,
+      ].join("\n"),
+    );
     try {
       await s.send(INIT);
-      const startResp = await s.send(callNamed(2, "ashlr__bash_start", {
-        command: "sleep 0.3 && echo hi-there",
-      }));
+      const command = `${JSON.stringify(process.execPath)} ${JSON.stringify(emitterScript)}`;
+      const startResp = await s.send(callNamed(2, "ashlr__bash_start", { command }));
       const id = text(startResp).match(/id=([a-f0-9]+)/)![1];
-      // Drain the initial "no new output" state.
+      // Drain the initial "no new output" state while the gate is still closed.
       await s.send(callNamed(3, "ashlr__bash_tail", { id, wait_ms: 0 }));
+      const waitMs = timingBudgetMs(2500);
       const t0 = Date.now();
-      const r = await s.send(callNamed(4, "ashlr__bash_tail", { id, wait_ms: 2000 }));
-      const elapsed = Date.now() - t0;
-      const txt = text(r);
-      expect(txt).toContain("hi-there");
-      // Should have returned shortly after the echo, not hung the full 2s.
-      expect(elapsed).toBeLessThan(1800);
-      expect(elapsed).toBeGreaterThan(100);
+      const releaseTimer = setTimeout(() => {
+        void writeFile(gateFile, "go").catch(() => {});
+      }, 150);
+      try {
+        const r = await s.send(callNamed(4, "ashlr__bash_tail", { id, wait_ms: waitMs }));
+        const elapsed = Date.now() - t0;
+        const txt = text(r);
+        expect(txt).toContain("hi-there");
+        // Must have blocked until the gate opened, then returned well before wait_ms.
+        expect(elapsed).toBeGreaterThanOrEqual(100);
+        expect(elapsed).toBeLessThan(waitMs - 200);
+      } finally {
+        clearTimeout(releaseTimer);
+      }
     } finally { await s.close(); }
   });
 
@@ -530,7 +550,7 @@ describe("ashlr-bash · tail mode", () => {
       const command = `sleep 30 & echo $! > ${shellQuote(pidFile)}; wait`;
       const startResp = await s.send(callNamed(2, "ashlr__bash_start", {
         command,
-        timeout_ms: 300,
+        timeout_ms: timingBudgetMs(800),
       }));
       const id = text(startResp).match(/id=([a-f0-9]+)/)![1];
       const wrotePid = await waitFor(async () => {
@@ -599,7 +619,10 @@ describe("ashlr-bash · tail mode", () => {
     expect(persistedEntry.command).toBe("sleep 10");
     expect(typeof persistedEntry.pid).toBe("number");
 
-    // Kill the child before closing the server so no zombie is left around.
+    // Kill the child process group before closing the server so no sleep lingers.
+    if (process.platform !== "win32") {
+      try { process.kill(-persistedEntry.pid, "SIGKILL"); } catch { /* ignore */ }
+    }
     try { process.kill(persistedEntry.pid, "SIGKILL"); } catch { /* ignore */ }
     await s1.close();
 
@@ -702,6 +725,26 @@ describe("ashlr-bash · tail mode", () => {
       }
       expect(txt).toContain("oops");
       expect(txt).toContain("exit 3");
+    } finally { await s.close(); }
+  });
+
+  test.skipIf(process.platform === "win32")("tail reports stderr and exit code even when child exit/close events are dropped", async () => {
+    const s = new PersistentServer(home, undefined, { ASHLR_BASH_SIMULATE_LOST_EXIT: "1" });
+    try {
+      await s.send(INIT);
+      const startResp = await s.send(callNamed(2, "ashlr__bash_start", {
+        command: "echo oops 1>&2; exit 3",
+      }));
+      const id = text(startResp).match(/id=([a-f0-9]+)/)![1];
+      let txt = "";
+      for (let i = 0; i < 10; i++) {
+        const r = await s.send(callNamed(10 + i, "ashlr__bash_tail", { id, wait_ms: 400 }));
+        txt += text(r);
+        if (/exit 3/.test(text(r))) break;
+      }
+      expect(txt).toContain("oops");
+      expect(txt).toContain("exit 3");
+      expect(txt).not.toContain("__ASHLR_BASH_START_");
     } finally { await s.close(); }
   });
 });
