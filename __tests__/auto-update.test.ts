@@ -102,7 +102,6 @@ describe("stamp helpers", () => {
   });
 
   test("alreadyNotifiedToday returns true after writing today's stamp", () => {
-    const today = "2026-04-18";
     writeUpdateStamp("1.10.0", home);
     // Override today to match what writeUpdateStamp wrote
     const stamp = readUpdateStamp(home);

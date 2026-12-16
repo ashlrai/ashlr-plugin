@@ -47,7 +47,6 @@ export {
   checkDailyCap,
   getDailyUsage,
   logLlmCall,
-  getLlmCallsForUser,
   insertNudgeEvents,
   aggregateNudgeEvents,
 } from "./stats";
@@ -59,7 +58,6 @@ export {
   getSubscriptionByUserId,
   userIsTrialEligible,
   getSubscriptionByStripeSubId,
-  getSubscriptionByStripeCustomerId,
   upsertSubscription,
   tryMarkStripeEventProcessed,
   deleteStripeEvent,
@@ -150,9 +148,7 @@ export type {
 } from "./admin";
 export {
   adminListUsers,
-  adminCountUsers,
   adminGetRecentSignups,
-  adminGetOverviewCounts,
   adminGetOverviewWithDeltas,
   adminGetRevenueTimeline,
   adminGetLlmUsageByTier,
@@ -190,7 +186,6 @@ export {
 
 // Public aggregate stats (marketing counter)
 export type { PublicStats } from "./public-stats";
-export { getPublicStats, _resetPublicStatsCache } from "./public-stats";
 
 // Stage 2: user-tier Pro stats types (re-exported for route layer consumers)
 export type {

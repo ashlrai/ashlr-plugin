@@ -23,7 +23,6 @@ import {
   type CostHistogramBucket,
   type GenomeGrowthPoint,
   type CrossMachinePoint,
-  type TeamAggregates,
   type GenomeInsights,
 } from "@/lib/user-fetcher";
 import { Button } from "@/components/ui/button";
@@ -352,7 +351,6 @@ export default function DashboardPage() {
   const [costBuckets, setCostBuckets] = useState<CostHistogramBucket[] | null>(null);
   const [genomeGrowth, setGenomeGrowth] = useState<GenomeGrowthPoint[] | null>(null);
   const [crossMachineTimeline, setCrossMachineTimeline] = useState<CrossMachinePoint[] | null>(null);
-  const [teamAgg, setTeamAgg] = useState<TeamAggregates | null>(null);
   const [genomeInsights, setGenomeInsights] = useState<GenomeInsights | null>(null);
   const [proError, setProError] = useState<string | null>(null);
 
@@ -396,16 +394,6 @@ export default function DashboardPage() {
       setGenomeGrowth(genome.rows);
       setCrossMachineTimeline(timeline.rows);
       setGenomeInsights(insights);
-
-      if (bill.tier === "team") {
-        // org_id not in billing type — team agg endpoint needs orgId, skip if unavailable
-        // Pro Team org aggregates require orgId from billing. Since BillingStatus doesn't
-        // include org_id today, we attempt but swallow 403/404 gracefully.
-        try {
-          // We don't have orgId here, so team aggregates will be fetched only when
-          // the user has org context. For now, leave teamAgg null — the tile won't render.
-        } catch { /* no-op */ }
-      }
     } catch {
       setProError("Some Pro charts failed to load.");
     }
@@ -721,37 +709,13 @@ export default function DashboardPage() {
             {isTeam && (
               <section aria-labelledby="team-heading">
                 <SectionHeading id="team-heading">Team</SectionHeading>
-                {teamAgg ? (
-                  <div className="flex flex-col gap-4">
-                    <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
-                      <KpiTile label="Team tokens saved" value={fmtTokens(teamAgg.total_tokens_saved)} deltaPositive />
-                      <KpiTile label="Team members" value={String(teamAgg.member_count)} />
-                    </div>
-                    {teamAgg.top_tools.length > 0 && (
-                      <Card>
-                        <CardHeader><CardTitle>Team top tools</CardTitle></CardHeader>
-                        <CardContent>
-                          <BarChart
-                            data={teamAgg.top_tools as unknown as Record<string, unknown>[]}
-                            xKey="name"
-                            yKey="calls"
-                            label="Calls"
-                            height={200}
-                            ariaLabel="Team top tools by call count"
-                          />
-                        </CardContent>
-                      </Card>
-                    )}
-                  </div>
-                ) : (
-                  <Card>
-                    <CardContent className="py-4">
-                      <p className="font-mono text-[11px]" style={{ color: "var(--ink-30)" }}>
-                        Team aggregates load once your org ID is available from billing. Try syncing.
-                      </p>
-                    </CardContent>
-                  </Card>
-                )}
+                <Card>
+                  <CardContent className="py-4">
+                    <p className="font-mono text-[11px]" style={{ color: "var(--ink-30)" }}>
+                      Team aggregates load once your org ID is available from billing. Try syncing.
+                    </p>
+                  </CardContent>
+                </Card>
               </section>
             )}
 

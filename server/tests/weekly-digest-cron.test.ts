@@ -11,7 +11,7 @@
  *   7. unsubscribe token is signed (signUnsubscribeToken / verifyUnsubscribeToken roundtrip)
  */
 
-import { describe, it, expect, beforeEach, afterEach, mock, spyOn } from "bun:test";
+import { describe, it, expect, beforeEach, afterEach, spyOn } from "bun:test";
 import { Database } from "bun:sqlite";
 import { _setDb, _resetDb } from "../src/db.js";
 
@@ -231,7 +231,6 @@ describe("signUnsubscribeToken / verifyUnsubscribeToken", () => {
   it("expired token returns null", () => {
     // Sign with a TTL of -1ms (already expired)
     const userId = "user-expired";
-    const expiresAt = Date.now() - 1;
     // Reconstruct a token with a past expiry by calling signUnsubscribeToken
     // with a negative TTL — it should produce an expired token
     const token = signUnsubscribeToken(userId, -1);

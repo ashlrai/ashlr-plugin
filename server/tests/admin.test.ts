@@ -21,7 +21,7 @@
 import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
 import { Database } from "bun:sqlite";
 import app from "../src/index.js";
-import { _setDb, _resetDb, createUser, setUserTier, setUserAdmin, getDb, _resetBroadcastRateLimit } from "../src/db.js";
+import { _setDb, _resetDb, createUser, setUserTier, setUserAdmin, _resetBroadcastRateLimit } from "../src/db.js";
 import { _clearBuckets } from "../src/lib/ratelimit.js";
 import * as stripeLib from "../src/lib/stripe.js";
 
