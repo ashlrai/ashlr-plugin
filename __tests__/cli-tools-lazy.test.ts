@@ -11,12 +11,10 @@ test("cli tools command does not eagerly import every handler module", () => {
   expect(src).toContain("registerLazyTools");
 });
 
-// _tool-base is imported by every handler module and by `ashlr-plugin tools`.
-// A top-level import of the MCP SDK (~100 ms of module eval, mostly zod
-// schemas) taxed all of those callers; the SDK is needed only inside
-// runStandalone, which loads it dynamically.
-test("_tool-base keeps the MCP SDK out of its top-level imports", () => {
+// runStandalone speaks MCP over stdio itself. The SDK (~100 ms of module eval,
+// mostly zod schemas and ajv) was most of the router's cold start, so nothing
+// in _tool-base may import it, statically or dynamically.
+test("_tool-base does not load the MCP SDK", () => {
   const src = readFileSync(join(import.meta.dir, "..", "servers", "_tool-base.ts"), "utf8");
-  expect(src).not.toMatch(/^import[^;]*@modelcontextprotocol/m);
-  expect(src).toContain('import("@modelcontextprotocol/sdk/server/index.js")');
+  expect(src).not.toContain("@modelcontextprotocol");
 });

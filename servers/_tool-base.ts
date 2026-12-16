@@ -344,131 +344,169 @@ export function describeToolFailure(toolName: string, err: unknown): { text: str
   };
 }
 
+/** Protocol revisions this server answers `initialize` with, newest first. */
+const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05", "2024-10-07"];
+
+/** A JSON-RPC failure with its wire code; any other throw becomes -32603. */
+class RpcError extends Error {
+  constructor(readonly code: number, message: string) {
+    super(message);
+  }
+}
+
+type RpcRequest = { id?: string | number | null; method?: unknown; params?: unknown };
+
+/** Run one tool call and shape its result. Handler crashes come back as isError, never as a throw. */
+async function callTool(params: unknown): Promise<unknown> {
+  const p = (params ?? {}) as { name?: unknown; arguments?: unknown };
+  if (typeof p.name !== "string") throw new RpcError(-32602, "Invalid params: `name` must be a string");
+  if (p.arguments != null && (typeof p.arguments !== "object" || Array.isArray(p.arguments))) {
+    throw new RpcError(-32602, "Invalid params: `arguments` must be an object");
+  }
+  const args = (p.arguments ?? {}) as Record<string, unknown>;
+  const tool = getTool(p.name);
+  if (!tool) return unknownToolResult(p.name);
+  const ctx: ToolCallContext = {
+    sessionId: process.env.CLAUDE_SESSION_ID || process.env.ASHLR_SESSION_ID || undefined,
+    env: process.env,
+    host: detectMcpHost(),
+  };
+  // Stats, telemetry, and crash dumps load on the first call, not at startup.
+  // The load is inside the try. A failed import returns isError and uses
+  // no-op logging when those modules themselves failed to load.
+  let deps: CallDeps = NO_CALL_DEPS;
+  try {
+    deps = await loadCallDeps();
+    const dispatchStart = Date.now();
+    const result = (await tool.handler(args, ctx)) as unknown;
+    const dispatchMs = Date.now() - dispatchStart;
+
+    // 1.1 — Emit tool_name on every MCP tool dispatch (opt-in, privacy-safe).
+    // tool.name is the MCP tool name (e.g. "ashlr__grep"). No args/paths logged.
+    if (deps.isTelemetryEnabled()) {
+      deps.recordTelemetryEvent({
+        kind: "tool_call",
+        tool: tool.name,
+        tool_name: tool.name,
+        rawBytes: 0, // byte accounting happens inside each handler
+        compactBytes: 0,
+        fellBack: false,
+        providerUsed: "local",
+        durationMs: dispatchMs,
+      });
+    }
+
+    // Path refusals come back from many handlers as plain text; flag them so
+    // hosts and agents see a failed call, not a successful read of a message.
+    const first = (result as { content?: Array<{ text?: unknown }> })?.content?.[0];
+    if (first && isPathRefusal(first.text)) (result as { isError?: boolean }).isError = true;
+
+    return result;
+  } catch (err) {
+    // Per-handler crash isolation: one handler's throw must not take the
+    // whole router down. A bad path is the caller's error, not a crash:
+    // answer it with a fix and log tool_error. A real crash emits
+    // tool_crashed, writes a redacted on-disk crash dump for post-mortem,
+    // then returns a structured error response.
+    const failure = describeToolFailure(tool.name, err);
+    const msg = err instanceof Error ? err.message : String(err);
+    if (failure.expected) {
+      await deps.logEvent("tool_error", { tool: tool.name, reason: msg }).catch(() => undefined);
+      return { content: [{ type: "text" as const, text: failure.text }], isError: true };
+    }
+    const stack = err instanceof Error ? err.stack : undefined;
+    await deps.logEvent("tool_crashed", {
+      tool: tool.name,
+      reason: msg,
+      extra: stack ? { stack: stack.split("\n").slice(0, 5).join("\n") } : undefined,
+    }).catch(() => undefined);
+    await deps.writeCrashDump({ tool: tool.name, args, error: err });
+    return { content: [{ type: "text" as const, text: failure.text }], isError: true };
+  }
+}
+
 /**
- * Run the current tool registry as a standalone MCP server on stdio. Used by
- * per-server entry points during the v1.12 → v1.13 migration so stale
- * `plugin.json` files keep working. After router migration completes, most
- * callers will go through `_router.ts` instead.
+ * Run the current tool registry as an MCP server on stdio (newline-delimited
+ * JSON-RPC 2.0). Serves initialize, ping, tools/list and tools/call, which is
+ * all this server declares. It is hand-rolled, not the MCP SDK: loading the
+ * SDK (zod schemas plus ajv) cost about 100 ms of the ~150 ms cold start and
+ * nothing here needs its client features. Used by `_router.ts` and by the
+ * per-server entry points that keep stale `plugin.json` files working.
  */
 export async function runStandalone(
   serverName: string,
   serverVersion: string = "1.0.0",
 ): Promise<void> {
-  // The SDK (~100 ms of module eval, mostly zod schemas) loads here — only a
-  // process that actually serves stdio pays for it.
-  const [{ Server }, { StdioServerTransport }, { CallToolRequestSchema, ListToolsRequestSchema }] =
-    await Promise.all([
-      import("@modelcontextprotocol/sdk/server/index.js"),
-      import("@modelcontextprotocol/sdk/server/stdio.js"),
-      import("@modelcontextprotocol/sdk/types.js"),
-    ]);
-  const server = new Server(
-    { name: serverName, version: serverVersion },
-    { capabilities: { tools: {} }, instructions: MCP_EFFICIENCY_INSTRUCTIONS },
-  );
+  const send = (msg: Record<string, unknown>): void => {
+    process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...msg })}\n`);
+  };
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: listTools().map((t) => ({
-      name: t.name,
-      description: t.description,
-      inputSchema: t.inputSchema,
-    })),
-  }));
-
-  // Matches the inline pattern every per-server uses today: TS infers the
-  // object-literal return as a valid variant of the SDK's ServerResult union.
-  server.setRequestHandler(CallToolRequestSchema, async (req) => {
-    const tool = getTool(req.params.name);
-    if (!tool) return unknownToolResult(req.params.name) as { content: unknown[] };
-    const ctx: ToolCallContext = {
-      sessionId:
-        process.env.CLAUDE_SESSION_ID || process.env.ASHLR_SESSION_ID || undefined,
-      env: process.env,
-      host: detectMcpHost(),
-    };
-    // Stats, telemetry, and crash dumps load on the first call, not at startup.
-    // The load is inside the try. A failed import returns isError and uses
-    // no-op logging when those modules themselves failed to load.
-    let deps: CallDeps = NO_CALL_DEPS;
-    try {
-      deps = await loadCallDeps();
-      // SDK's ServerResult is a union that includes a task-based variant; a
-      // typed ToolResult does not widen to the union from a variable, so we
-      // cast at the call site (same effective shape, glob-server-style).
-      const dispatchStart = Date.now();
-      const result = (await tool.handler(req.params.arguments ?? {}, ctx)) as unknown;
-      const dispatchMs = Date.now() - dispatchStart;
-
-      // 1.1 — Emit tool_name on every MCP tool dispatch (opt-in, privacy-safe).
-      // tool.name is the MCP tool name (e.g. "ashlr__grep"). No args/paths logged.
-      if (deps.isTelemetryEnabled()) {
-        deps.recordTelemetryEvent({
-          kind: "tool_call",
-          tool: tool.name,
-          tool_name: tool.name,
-          rawBytes: 0,       // byte accounting happens inside each handler
-          compactBytes: 0,
-          fellBack: false,
-          providerUsed: "local",
-          durationMs: dispatchMs,
-        });
+  const dispatch = async (req: RpcRequest): Promise<unknown> => {
+    switch (req.method) {
+      case "initialize": {
+        const asked = (req.params as { protocolVersion?: unknown } | undefined)?.protocolVersion;
+        return {
+          protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(asked as string)
+            ? asked
+            : SUPPORTED_PROTOCOL_VERSIONS[0],
+          capabilities: { tools: {} },
+          serverInfo: { name: serverName, version: serverVersion },
+          instructions: MCP_EFFICIENCY_INSTRUCTIONS,
+        };
       }
-
-      // Path refusals come back from many handlers as plain text; flag them so
-      // hosts and agents see a failed call, not a successful read of a message.
-      const first = (result as { content?: Array<{ text?: unknown }> })?.content?.[0];
-      if (first && isPathRefusal(first.text)) (result as { isError?: boolean }).isError = true;
-
-      return result as { content: unknown[] };
-    } catch (err) {
-      // Per-handler crash isolation: one handler's throw must not take the
-      // whole router down. A bad path is the caller's error, not a crash:
-      // answer it with a fix and log tool_error. A real crash emits
-      // tool_crashed, writes a redacted on-disk crash dump for post-mortem,
-      // then returns a structured error response.
-      const failure = describeToolFailure(tool.name, err);
-      const msg = err instanceof Error ? err.message : String(err);
-      if (failure.expected) {
-        await deps.logEvent("tool_error", { tool: tool.name, reason: msg }).catch(() => undefined);
-        return { content: [{ type: "text" as const, text: failure.text }], isError: true };
-      }
-      const stack = err instanceof Error ? err.stack : undefined;
-      await deps.logEvent("tool_crashed", {
-        tool: tool.name,
-        reason: msg,
-        extra: stack ? { stack: stack.split("\n").slice(0, 5).join("\n") } : undefined,
-      }).catch(() => undefined);
-      await deps.writeCrashDump({
-        tool: tool.name,
-        args: req.params.arguments ?? {},
-        error: err,
-      });
-      return { content: [{ type: "text" as const, text: failure.text }], isError: true };
+      case "ping":
+        return {};
+      case "tools/list":
+        return { tools: listTools().map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) };
+      case "tools/call":
+        return callTool(req.params);
+      default:
+        throw new RpcError(-32601, "Method not found");
     }
-  });
+  };
 
-  const transport = new StdioServerTransport();
+  const handleLine = (line: string): void => {
+    let req: RpcRequest;
+    try {
+      req = JSON.parse(line);
+    } catch {
+      return; // not JSON: nothing to answer, and no id to answer to
+    }
+    if (!req || typeof req !== "object" || typeof req.method !== "string") return; // a response or junk
+    const id = req.id;
+    if (id === undefined || id === null) return; // notification: no reply
+    dispatch(req)
+      .then(
+        (result) => send({ id, result }),
+        (err) => {
+          const code = err instanceof RpcError ? err.code : -32603;
+          send({ id, error: { code, message: err instanceof Error ? err.message : String(err) } });
+        },
+      );
+  };
+
   // Warm the per-call deps (events/crash-dump/telemetry) in the background so
   // the first tools/call does not pay their dynamic imports on the hot path.
   // A failed warm-up is retried by the call path's own loadCallDeps().
   void loadCallDeps().catch(() => undefined);
-  const onStdinEnd = () => {
-    // EOF means the host is gone. Close MCP resources, then exit even if a
-    // handler left background timers or connections alive. Bound cleanup too.
-    const deadline = setTimeout(() => process.exit(0), 3_000);
-    deadline.unref();
-    // Give already-buffered requests a bounded grace period to flush replies
-    // before closing the transport (some clients send a batch then EOF).
-    setTimeout(() => {
-      void server.close().finally(() => process.exit(0));
-    }, 2_000);
-  };
-  process.stdin.once("end", onStdinEnd);
-  try {
-    await server.connect(transport);
-    if (process.stdin.readableEnded) onStdinEnd();
-  } catch (err) {
-    process.stdin.off("end", onStdinEnd);
-    throw err;
-  }
+
+  let buf = "";
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (chunk: string) => {
+    buf += chunk;
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (line) handleLine(line);
+    }
+  });
+  // EOF means the host is gone. Exit even if a handler left background timers
+  // or connections alive. Already-buffered requests get a bounded grace period
+  // to flush their replies (some clients send a batch then EOF); it also lets
+  // the debounced stats flush land before exit.
+  process.stdin.once("end", () => {
+    setTimeout(() => process.exit(0), 2_000);
+  });
+  process.stdin.resume();
 }
