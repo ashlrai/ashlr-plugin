@@ -142,6 +142,32 @@ describe("run-benchmark", () => {
     expect(samples[0]!.ratio).toBe(1);
   });
 
+  test("records zero grep samples when a tracked source file has no matches", async () => {
+    const repo = makeRepo();
+    const file = join(repo, "values.ts");
+    writeFile(repo, "values.ts", 3_000);
+    gitAddCommit(repo);
+
+    const grep = spawnSync(
+      resolveRg(),
+      ["-n", "--no-heading", "--color", "never", "--", "TODO", repo],
+      { encoding: "utf-8" },
+    );
+    expect(grep.status).toBe(1);
+    expect(grep.stdout).toBe("");
+
+    const out = join(tmpDir, "no-matches.json");
+    const result = await runBenchmark({ repo, out, dryRun: false });
+    expect(result.samples["ashlr__read"].map((sample) => sample.path)).toEqual([file]);
+    expect(result.samples["ashlr__grep"]).toEqual([]);
+
+    const written = JSON.parse(readFileSync(out, "utf-8"));
+    expect(written.samples["ashlr__grep"]).toEqual([]);
+    expect(written.aggregate["ashlr__grep"]).toEqual({
+      mean: 1, p50: 1, p90: 1, confidenceInterval: { lo: 1, hi: 1 },
+    });
+  });
+
   test("benchmark documentation and runner include the TODO grep pattern", () => {
     const docs = readFileSync(fileURLToPath(new URL("../docs/benchmarks.md", import.meta.url)), "utf-8");
     const list = docs.match(/\*\*Grep patterns:\*\*[\s\S]*?```json\s*\n([^\n]+)\n```/);
