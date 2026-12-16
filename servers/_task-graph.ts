@@ -285,6 +285,71 @@ function findCycle(nodes: TaskNode[]): string[] | null {
 }
 
 // ---------------------------------------------------------------------------
+// Sequencing
+// ---------------------------------------------------------------------------
+
+/**
+ * Topological sort — Kahn's algorithm with a stable input-order tiebreaker, so
+ * ready nodes always dequeue in the order they were declared. Used both as a
+ * render ordering and as the runner's deterministic dispatch tiebreaker.
+ * Unknown dep ids are ignored; on a cycle (the validator should have rejected
+ * it already) the leftover nodes append in input order.
+ */
+export function topoSort(nodes: readonly TaskNode[]): TaskNode[] {
+  const byId = new Map<string, TaskNode>();
+  const indegree = new Map<string, number>();
+  const inputOrder = new Map<string, number>();
+
+  nodes.forEach((n, i) => {
+    byId.set(n.id, n);
+    inputOrder.set(n.id, i);
+    if (!indegree.has(n.id)) indegree.set(n.id, 0);
+  });
+
+  // Build adjacency list + indegrees from deps (deps point INTO a node).
+  const successors = new Map<string, string[]>();
+  for (const n of nodes) {
+    const deps = Array.isArray(n.deps) ? n.deps : [];
+    indegree.set(n.id, deps.filter((d) => byId.has(d)).length);
+    for (const d of deps) {
+      if (!byId.has(d)) continue;
+      const list = successors.get(d) ?? [];
+      list.push(n.id);
+      successors.set(d, list);
+    }
+  }
+
+  const ready: string[] = [];
+  for (const [id, deg] of indegree) if (deg === 0) ready.push(id);
+  ready.sort((a, b) => (inputOrder.get(a) ?? 0) - (inputOrder.get(b) ?? 0));
+
+  const out: TaskNode[] = [];
+  const visited = new Set<string>();
+
+  while (ready.length > 0) {
+    const id = ready.shift()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    const n = byId.get(id);
+    if (n) out.push(n);
+    for (const s of successors.get(id) ?? []) {
+      const prev = indegree.get(s) ?? 0;
+      const next = prev - 1;
+      indegree.set(s, next);
+      if (next === 0 && !visited.has(s)) ready.push(s);
+    }
+    ready.sort((a, b) => (inputOrder.get(a) ?? 0) - (inputOrder.get(b) ?? 0));
+  }
+
+  // Cycle fallback — validator should have rejected this, but be defensive.
+  if (out.length < nodes.length) {
+    for (const n of nodes) if (!visited.has(n.id)) out.push(n);
+  }
+
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // YAML serialization (minimal, fit-for-purpose)
 // ---------------------------------------------------------------------------
 //

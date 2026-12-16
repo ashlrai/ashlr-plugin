@@ -41,6 +41,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSy
 import { homedir } from "os";
 import { dirname, join } from "path";
 import { sha256Hex } from "../servers/_hash";
+import { proTokenPath } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -167,7 +168,7 @@ export function writeCursor(cwd: string, c: CloudCursorFile): void {
 
 function readProToken(home: string): string {
   try {
-    return readFileSync(join(home, ".ashlr", "pro-token"), "utf-8").trim();
+    return readFileSync(proTokenPath(home), "utf-8").trim();
   } catch {
     return "";
   }

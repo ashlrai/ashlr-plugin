@@ -18,8 +18,9 @@
 
 import { renameSync, statSync } from "fs";
 import { readFile, writeFile, mkdir } from "fs/promises";
-import { join, dirname } from "path";
+import { dirname } from "path";
 import { home as homeDir } from "./_home.ts";
+import { proTokenPath as proTokenPathFor, proTokenCachePath as proTokenCachePathFor } from "./_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -54,16 +55,12 @@ export function isProAssumeEnabled(env: NodeJS.ProcessEnv = process.env): boolea
 // Paths
 // ---------------------------------------------------------------------------
 
-function ashlrDir(homeOverride?: string): string {
-  return join(homeOverride ?? homeDir(), ".ashlr");
-}
-
 export function proTokenPath(homeOverride?: string): string {
-  return join(ashlrDir(homeOverride), "pro-token");
+  return proTokenPathFor(homeOverride ?? homeDir());
 }
 
 export function proTokenCachePath(homeOverride?: string): string {
-  return join(ashlrDir(homeOverride), "pro-token-cache.json");
+  return proTokenCachePathFor(homeOverride ?? homeDir());
 }
 
 // ---------------------------------------------------------------------------

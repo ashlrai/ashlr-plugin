@@ -24,7 +24,6 @@
  */
 
 import { existsSync, readFileSync } from "fs";
-import { join } from "path";
 
 import {
   generateKeyPair,
@@ -34,7 +33,7 @@ import {
   type StoredKeypair,
 } from "../servers/_genome-crypto-v2";
 import { exitWithError, formatCliError, type CliErrorParts } from "./lib/cli-errors.ts";
-import { home as homeDir } from "../servers/_home.ts";
+import { proTokenPath } from "../servers/_pro.ts";
 
 const NAME = "ashlr genome-keygen";
 
@@ -55,10 +54,6 @@ export const accountLookupFailed = (status: number): CliErrorParts => ({
 
 const DEFAULT_API = process.env.ASHLR_API_URL ?? "https://api.ashlr.ai";
 const ALG = "x25519-v1";
-
-function proTokenPath(): string {
-  return join(homeDir(), ".ashlr", "pro-token");
-}
 
 function readProToken(): string | null {
   const path = proTokenPath();

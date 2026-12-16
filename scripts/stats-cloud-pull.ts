@@ -27,17 +27,14 @@ import { join } from "path";
 import { statsSkipMessage } from "./lib/cli-errors.ts";
 import { userHome } from "./lib/user-home.ts";
 import { resolveProToken } from "./stats-cloud-sync.ts";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Paths + types
 // ---------------------------------------------------------------------------
 
-function ashlrDir(): string {
-  return join(userHome(), ".ashlr");
-}
-
 export function cachePath(): string {
-  return join(ashlrDir(), "stats-aggregate-cache.json");
+  return join(ashlrDir(userHome()), "stats-aggregate-cache.json");
 }
 
 export interface AggregateData {
@@ -86,7 +83,7 @@ export function isCacheValid(cache: AggregateCache | null): boolean {
 
 function writeCache(data: AggregateData): void {
   try {
-    mkdirSync(ashlrDir(), { recursive: true });
+    mkdirSync(ashlrDir(userHome()), { recursive: true });
     const payload: AggregateCache = {
       fetchedAt: new Date().toISOString(),
       data,

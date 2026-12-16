@@ -20,7 +20,7 @@
  * can ride v1.32 once we verify engagement with the text version.)
  */
 
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import {
@@ -30,6 +30,7 @@ import {
 import { readStreaks } from "../servers/_streaks.ts";
 import { costFor } from "../servers/_pricing.ts";
 import { formatTokens } from "../servers/_text-helpers.ts";
+import { hasProToken } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -80,13 +81,7 @@ export function digestResumePath(homeDir: string = homedir()): string {
  * Same check used by the status-line.
  */
 export function isProUser(homeDir: string = homedir()): boolean {
-  try {
-    const path = join(homeDir, ".ashlr", "pro-token");
-    const st = statSync(path);
-    return st.isFile() && st.size > 0;
-  } catch {
-    return false;
-  }
+  return hasProToken(homeDir);
 }
 
 // ---------------------------------------------------------------------------

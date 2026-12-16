@@ -34,7 +34,6 @@ import { populateGenomeEmbeddings } from "./_genome-embed-populator";
 import { currentSessionId } from "./_stats";
 import {
   EMBED_HIT_THRESHOLD,
-  projectHash,
   readCorpusDocCount,
   recordEmbedCalibration,
   computeCorpusTier,
@@ -42,7 +41,7 @@ import {
   type CorpusTier,
 } from "./_embed-calibration";
 import { homeWithOverride } from "./_home.ts";
-import { sha256Hex } from "./_hash";
+import { projectHash, sha256Hex } from "./_hash.ts";
 
 // ---------------------------------------------------------------------------
 // Stale-detection counters (in-process, per session)

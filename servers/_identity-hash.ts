@@ -30,6 +30,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { home } from "./_home.ts";
 import { sha256Hex } from "./_hash";
+import { proTokenCachePath } from "./_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Paths
@@ -37,10 +38,6 @@ import { sha256Hex } from "./_hash";
 
 export function machineIdPath(homeDir: string = home()): string {
   return join(homeDir, ".ashlr", "machine-id");
-}
-
-function proTokenCachePath(homeDir: string = home()): string {
-  return join(homeDir, ".ashlr", "pro-token-cache.json");
 }
 
 // ---------------------------------------------------------------------------

@@ -19,10 +19,11 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "path";
 import { spawnSync } from "child_process";
 import { createDecipheriv } from "crypto";
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
-import { sha256Hex } from "../servers/_hash";
+import { projectHash } from "../servers/_hash.ts";
+import { ashlrDir, proTokenPath } from "../servers/_ashlr-config.ts";
 
 const API_URL = process.env["ASHLR_API_URL"] ?? "https://api.ashlr.ai";
-const ASHLR_DIR = join(homedir(), ".ashlr");
+const ASHLR_DIR = ashlrDir(homedir());
 
 // ---------------------------------------------------------------------------
 // URL canonicalization — must match Phase 7B.4 server-side rules exactly.
@@ -58,14 +59,6 @@ export function canonicalizeRepoUrl(raw: string): string {
   url = url.replace(/\/+$/, "");
 
   return url;
-}
-
-// ---------------------------------------------------------------------------
-// Internal helpers
-// ---------------------------------------------------------------------------
-
-function projectHash(canonUrl: string): string {
-  return sha256Hex(canonUrl).slice(0, 8);
 }
 
 interface GenomeFindResponse {
@@ -210,7 +203,7 @@ export async function runCloudPull(opts?: {
     // Read pro-token
     let token: string;
     try {
-      const tokenPath = join(home, ".ashlr", "pro-token");
+      const tokenPath = proTokenPath(home);
       token = readFileSync(tokenPath, "utf-8").trim();
     } catch {
       return; // no token file → silent exit

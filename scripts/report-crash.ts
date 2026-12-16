@@ -23,16 +23,11 @@
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { home } from "../servers/_home.ts";
+import { crashesDir } from "../servers/_crash-dump.ts";
+import { proTokenPath } from "../servers/_pro.ts";
 import { exitWithError } from "./lib/cli-errors.ts";
 
 const DEFAULT_ENDPOINT = "https://api.ashlr.ai/crash-report";
-
-function crashesDir(): string {
-  return join(home(), ".ashlr", "crashes");
-}
-function proTokenFile(): string {
-  return join(home(), ".ashlr", "pro-token");
-}
 
 interface CrashRecord {
   ts: string;
@@ -194,7 +189,7 @@ export async function run(argv: string[]): Promise<number> {
     return 3;
   }
 
-  const tokenPath = proTokenFile();
+  const tokenPath = proTokenPath(home());
   const proToken = existsSync(tokenPath)
     ? (readFileSync(tokenPath, "utf-8").trim() || null)
     : null;

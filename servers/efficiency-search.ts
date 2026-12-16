@@ -13,8 +13,8 @@ import { resolveRg, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text"
 import { getEmbeddingCache } from "./_tool-base";
 import { embed, upsertCorpus } from "./_embedding-model";
 import { populateGenomeEmbeddings } from "./_genome-embed-populator";
-import { BM25_CORPUS_MIN, EMBED_HIT_THRESHOLD, projectHash, readCorpusDocCount, recordEmbedCalibration } from "./_embed-calibration";
-import { sha256Hex } from "./_hash";
+import { BM25_CORPUS_MIN, EMBED_HIT_THRESHOLD, readCorpusDocCount, recordEmbedCalibration } from "./_embed-calibration";
+import { projectHash, sha256Hex } from "./_hash.ts";
 
 /**
  * Estimate total matches by shelling out to `rg -c` (count-only, small

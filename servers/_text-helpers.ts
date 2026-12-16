@@ -71,6 +71,20 @@ export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** Strip ANSI SGR (color/style) escape sequences from a string. */
+export function stripAnsi(s: string): string {
+  return s.replace(/\x1b\[[0-9;]*m/g, "");
+}
+
+/**
+ * Visible width of a string: codepoint count after stripping ANSI escapes.
+ * Naive — one codepoint = one column, which is right for the ASCII+glyph
+ * status-line/box usage in this codebase.
+ */
+export function visibleWidth(s: string): number {
+  return Array.from(stripAnsi(s)).length;
+}
+
 /**
  * Compact token count for status lines, banners and digests:
  * 999 → "999", 1234 → "1.2K", 1_234_567 → "1.2M".

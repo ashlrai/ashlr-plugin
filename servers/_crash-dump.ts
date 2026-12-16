@@ -31,8 +31,8 @@ const KEEP_DAYS = 7;
 // Path helpers — resolved lazily so tests overriding $HOME work.
 // ---------------------------------------------------------------------------
 
-export function crashesDir(): string {
-  return join(home(), ".ashlr", "crashes");
+export function crashesDir(homeDir: string = home()): string {
+  return join(homeDir, ".ashlr", "crashes");
 }
 
 function crashFilePath(date = new Date()): string {

@@ -31,6 +31,7 @@ import { spawnSync } from "child_process";
 import { buildDigestBanner, priorWeekKey, weekDayKeys } from "../servers/_weekly-digest.ts";
 import { readStreaks } from "../servers/_streaks.ts";
 import { formatTokens } from "../servers/_text-helpers.ts";
+import { lastNDayKeys } from "./lib/day-keys.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -285,16 +286,6 @@ function sparkline(values: number[]): string {
       return c.brightGreen(glyph);
     })
     .join("");
-}
-
-function lastNDayKeys(n: number, now: Date = new Date()): string[] {
-  const out: string[] = [];
-  for (let i = n - 1; i >= 0; i--) {
-    const d = new Date(now);
-    d.setUTCDate(d.getUTCDate() - i);
-    out.push(d.toISOString().slice(0, 10));
-  }
-  return out;
 }
 
 // ---------------------------------------------------------------------------

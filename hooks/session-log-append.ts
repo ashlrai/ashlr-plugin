@@ -13,16 +13,16 @@
 
 import { mkdirSync, statSync, renameSync, appendFileSync } from "fs";
 import { homedir } from "os";
-import { join } from "path";
+import { dirname } from "path";
+import { sessionLogPath } from "../servers/_ashlr-config.ts";
 import { readStdin } from "./pretooluse-common";
 
 if (process.env.ASHLR_SESSION_LOG === "0") process.exit(0);
 
-const LOG_DIR = join(
+const LOG_FILE = sessionLogPath(
   process.env.HOME ?? process.env.USERPROFILE ?? homedir(),
-  ".ashlr",
 );
-const LOG_FILE = join(LOG_DIR, "session-log.jsonl");
+const LOG_DIR = dirname(LOG_FILE);
 const ROTATED_1 = LOG_FILE + ".1";
 const ROTATED_2 = LOG_FILE + ".2";
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB

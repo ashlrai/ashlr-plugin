@@ -20,6 +20,8 @@
  * into the model's context window, so the input price is the right
  * counterfactual).
  */
+import { proTokenPath } from "./_ashlr-config.ts";
+
 export interface ModelPrice {
   /** USD per 1M input tokens. */
   inUsd: number;
@@ -186,9 +188,8 @@ export function getActiveSummarizerModel(homeOverride?: string): string {
   try {
     const { existsSync, statSync } = require("fs") as typeof import("fs");
     const { homedir } = require("os") as typeof import("os");
-    const { join } = require("path") as typeof import("path");
     const home = homeOverride ?? process.env["HOME"] ?? homedir();
-    const tokenPath = join(home, ".ashlr", "pro-token");
+    const tokenPath = proTokenPath(home);
     if (existsSync(tokenPath) && statSync(tokenPath).size > 0) {
       return "haiku-4.5";
     }

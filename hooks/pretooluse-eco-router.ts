@@ -26,10 +26,11 @@
  */
 
 import { appendFileSync, mkdirSync } from "fs";
-import { dirname, join } from "path";
+import { dirname } from "path";
 
 import { installHookTimeout, readStdin } from "./pretooluse-common";
 import { homeWithOverride } from "../servers/_home.ts";
+import { nudgeEventsPath } from "../servers/_ashlr-config.ts";
 
 if (import.meta.main) installHookTimeout("pretooluse-eco-router");
 
@@ -67,7 +68,7 @@ function passThrough(): HookOutput {
 
 function emitRedirectEvent(): void {
   try {
-    const p = join(homeWithOverride(), ".ashlr", "nudge-events.jsonl");
+    const p = nudgeEventsPath(homeWithOverride());
     mkdirSync(dirname(p), { recursive: true });
     const line = JSON.stringify({
       ts: new Date().toISOString(),

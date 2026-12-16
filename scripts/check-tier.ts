@@ -12,8 +12,8 @@
  */
 
 import { existsSync, readFileSync } from "fs";
-import { join } from "path";
 import { home } from "../servers/_home.ts";
+import { proTokenCachePath } from "../servers/_pro.ts";
 
 interface ProTokenCache {
   valid?: boolean;
@@ -23,12 +23,8 @@ interface ProTokenCache {
 
 const OFFLINE_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 
-function cachePath(): string {
-  return join(home(), ".ashlr", "pro-token-cache.json");
-}
-
 function readCache(): ProTokenCache | null {
-  const p = cachePath();
+  const p = proTokenCachePath(home());
   if (!existsSync(p)) return null;
   try {
     return JSON.parse(readFileSync(p, "utf-8")) as ProTokenCache;

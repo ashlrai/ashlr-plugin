@@ -10,32 +10,17 @@
  *   Exits 0 always. Emits "no activity recorded yet" when log is absent.
  */
 
-import { existsSync, readFileSync } from "fs";
 import { basename } from "path";
 import { homedir } from "os";
-import { join } from "path";
 import { formatTokens } from "../servers/_text-helpers.ts";
+import { sessionLogPath } from "../servers/_ashlr-config.ts";
+import { parseSessionLogLines, readJsonlLines, type SessionLogRecord } from "./lib/session-log.ts";
 
 // ---------------------------------------------------------------------------
 // Schema
 // ---------------------------------------------------------------------------
 
-interface LogRecord {
-  ts: string;
-  agent: string;
-  event: string;
-  tool: string;
-  cwd: string;
-  session: string;
-  input_size: number;
-  output_size: number;
-  // session_end extras
-  calls?: number;
-  tokens_saved?: number;
-  started_at?: string;
-  // fallback/escalate/noop extras (from _events.ts)
-  reason?: string;
-}
+type LogRecord = SessionLogRecord;
 
 // ---------------------------------------------------------------------------
 // Options
@@ -50,49 +35,6 @@ export interface BuildReportOpts {
   windowHours?: number;
   /** Injected now in ms — tests pin this. */
   now?: number;
-}
-
-// ---------------------------------------------------------------------------
-// JSONL reader
-// ---------------------------------------------------------------------------
-
-function readLines(path: string, limit?: number): string[] {
-  try {
-    if (!existsSync(path)) return [];
-    const raw = readFileSync(path, "utf-8");
-    const lines = raw.split("\n").filter((l) => l.trim().length > 0);
-    return limit ? lines.slice(0, limit) : lines;
-  } catch {
-    return [];
-  }
-}
-
-function parseRecords(lines: string[]): LogRecord[] {
-  const out: LogRecord[] = [];
-  for (const line of lines) {
-    try {
-      const r = JSON.parse(line) as Partial<LogRecord>;
-      // Require at minimum ts + event to be parseable.
-      if (typeof r.ts !== "string" || typeof r.event !== "string") continue;
-      out.push({
-        ts: r.ts,
-        agent: r.agent ?? "unknown",
-        event: r.event,
-        tool: r.tool ?? "unknown",
-        cwd: r.cwd ?? "",
-        session: r.session ?? "",
-        input_size: typeof r.input_size === "number" ? r.input_size : 0,
-        output_size: typeof r.output_size === "number" ? r.output_size : 0,
-        calls: r.calls,
-        tokens_saved: r.tokens_saved,
-        started_at: r.started_at,
-        reason: r.reason,
-      });
-    } catch {
-      // skip malformed lines silently
-    }
-  }
-  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -497,11 +439,11 @@ export function buildReport(opts: BuildReportOpts = {}): string {
   const windowHours = opts.windowHours ?? 24;
   const windowMs = windowHours * 60 * 60 * 1000;
 
-  const logPath = join(home, ".ashlr", "session-log.jsonl");
-  const rotatedPath = join(home, ".ashlr", "session-log.jsonl.1");
+  const logPath = sessionLogPath(home);
+  const rotatedPath = logPath + ".1";
 
-  const lines1 = readLines(rotatedPath, opts.limitLines);
-  const lines2 = readLines(logPath, opts.limitLines);
+  const lines1 = readJsonlLines(rotatedPath, opts.limitLines);
+  const lines2 = readJsonlLines(logPath, opts.limitLines);
   const allLines = [...lines1, ...lines2];
 
   if (allLines.length === 0) {
@@ -516,7 +458,7 @@ export function buildReport(opts: BuildReportOpts = {}): string {
     ].join("\n");
   }
 
-  const records = parseRecords(allLines);
+  const records = parseSessionLogLines(allLines);
   const agg = aggregate(records, windowMs, now);
 
   const parts: string[] = [

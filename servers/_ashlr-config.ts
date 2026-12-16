@@ -8,7 +8,7 @@
  * migrating here changes no behavior.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "fs";
 import { join } from "path";
 
 /** `join(home, ".ashlr")` — the plugin's per-user state directory. */
@@ -19,6 +19,41 @@ export function ashlrDir(home: string): string {
 /** Path to `~/.ashlr/config.json`. */
 export function ashlrConfigPath(home: string): string {
   return join(home, ".ashlr", "config.json");
+}
+
+/** Path to `~/.ashlr/pro-token`. */
+export function proTokenPath(home: string): string {
+  return join(ashlrDir(home), "pro-token");
+}
+
+/** Path to `~/.ashlr/pro-token-cache.json`. */
+export function proTokenCachePath(home: string): string {
+  return join(ashlrDir(home), "pro-token-cache.json");
+}
+
+/** Path to `~/.ashlr/session-log.jsonl`. */
+export function sessionLogPath(home: string): string {
+  return join(ashlrDir(home), "session-log.jsonl");
+}
+
+/** Path to `~/.ashlr/nudge-events.jsonl`. */
+export function nudgeEventsPath(home: string): string {
+  return join(ashlrDir(home), "nudge-events.jsonl");
+}
+
+/** Path to `~/.ashlr/nudge-session-state.json`. */
+export function nudgeSessionStatePath(home: string): string {
+  return join(ashlrDir(home), "nudge-session-state.json");
+}
+
+/** True when `~/.ashlr/pro-token` exists and is non-empty. Never throws. */
+export function hasProToken(home: string): boolean {
+  try {
+    const st = statSync(proTokenPath(home));
+    return st.isFile() && st.size > 0;
+  } catch {
+    return false;
+  }
 }
 
 /** Read `~/.ashlr/config.json`, returning {} on any error. */

@@ -11,9 +11,12 @@
  *   Exits 0 always.
  */
 
-import { existsSync, readdirSync, readFileSync } from "fs";
+import { existsSync, readdirSync } from "fs";
 import { join } from "path";
 import { home as homeDir } from "../servers/_home.ts";
+import { ashlrDir, sessionLogPath } from "../servers/_ashlr-config.ts";
+import { crashesDir } from "../servers/_crash-dump.ts";
+import { readJsonlLines } from "./lib/session-log.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -202,15 +205,6 @@ export function normalizeMessage(msg: string): string {
 // Aggregation
 // ---------------------------------------------------------------------------
 
-function readLines(filePath: string): string[] {
-  if (!existsSync(filePath)) return [];
-  try {
-    return readFileSync(filePath, "utf8").split("\n");
-  } catch {
-    return [];
-  }
-}
-
 function aggregateErrors(lines: RawLogLine[], windowMs: number, now: number): ErrorsReportData {
   const cutoff = now - windowMs;
 
@@ -361,39 +355,39 @@ export function buildErrorsReport(opts: ErrorsReportOptions = {}): string {
   const now = opts.now ?? Date.now();
   const windowMs = windowHours * 3_600_000;
 
-  const ashlrDir = join(home, ".ashlr");
-  const logPath = join(ashlrDir, "ashlr.log");
-  const logPath1 = join(ashlrDir, "ashlr.log.1");
-  const sessionLogPath = join(ashlrDir, "session-log.jsonl");
-  const crashesDir = join(ashlrDir, "crashes");
+  const dir = ashlrDir(home);
+  const logPath = join(dir, "ashlr.log");
+  const logPath1 = join(dir, "ashlr.log.1");
+  const sessionLog = sessionLogPath(home);
+  const crashes = crashesDir(home);
 
   // Collect raw lines from all sources
   const rawLines: RawLogLine[] = [];
 
   // ashlr.log + rotated .1
   for (const p of [logPath1, logPath]) {
-    for (const line of readLines(p)) {
+    for (const line of readJsonlLines(p)) {
       const parsed = parseLogLine(line);
       if (parsed) rawLines.push(parsed);
     }
   }
 
   // session-log.jsonl tool_error events
-  for (const line of readLines(sessionLogPath)) {
+  for (const line of readJsonlLines(sessionLog)) {
     const parsed = parseSessionLogLine(line);
     if (parsed) rawLines.push(parsed);
   }
 
   // crashes/*.jsonl — one record per handler crash (written by _tool-base.ts)
-  if (existsSync(crashesDir)) {
+  if (existsSync(crashes)) {
     let files: string[] = [];
     try {
-      files = readdirSync(crashesDir).filter((f) => f.endsWith(".jsonl"));
+      files = readdirSync(crashes).filter((f) => f.endsWith(".jsonl"));
     } catch {
       files = [];
     }
     for (const f of files) {
-      for (const line of readLines(join(crashesDir, f))) {
+      for (const line of readJsonlLines(join(crashes, f))) {
         const parsed = parseCrashDumpLine(line);
         if (parsed) rawLines.push(parsed);
       }

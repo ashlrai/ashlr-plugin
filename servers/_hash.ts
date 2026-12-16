@@ -5,3 +5,8 @@ import { createHash } from "node:crypto";
 export function sha256Hex(input: string | Uint8Array): string {
   return createHash("sha256").update(input).digest("hex");
 }
+
+/** Stable 8-char project hash from an absolute cwd path or canonical id. */
+export function projectHash(input: string): string {
+  return sha256Hex(input).slice(0, 8);
+}

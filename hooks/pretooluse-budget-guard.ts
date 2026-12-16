@@ -24,10 +24,11 @@
  */
 
 import { existsSync, readFileSync } from "fs";
-import { join } from "path";
+import { dirname } from "path";
 
 import { installHookTimeout, readStdin } from "./pretooluse-common";
 import { homeWithOverride } from "../servers/_home.ts";
+import { sessionLogPath, nudgeEventsPath } from "../servers/_ashlr-config.ts";
 
 if (import.meta.main) installHookTimeout("pretooluse-budget-guard");
 
@@ -73,10 +74,6 @@ function passThrough(context?: string): HookOutput {
       ...(context ? { additionalContext: context } : {}),
     },
   };
-}
-
-function sessionLogPath(homeDir: string): string {
-  return join(homeDir, ".ashlr", "session-log.jsonl");
 }
 
 /** Derive current session ID using the same strategy as session-log-append.ts */
@@ -151,7 +148,7 @@ type BudgetEventKind =
 
 function emitBudgetEvent(event: BudgetEventKind, pct: number): void {
   try {
-    const p = join(homeWithOverride(), ".ashlr", "nudge-events.jsonl");
+    const p = nudgeEventsPath(homeWithOverride());
     const line = JSON.stringify({
       ts: new Date().toISOString(),
       event,
@@ -159,7 +156,6 @@ function emitBudgetEvent(event: BudgetEventKind, pct: number): void {
     });
     try {
       const { appendFileSync, mkdirSync } = require("fs");
-      const { dirname } = require("path");
       mkdirSync(dirname(p), { recursive: true });
       appendFileSync(p, line + "\n", "utf-8");
     } catch { /* best-effort */ }

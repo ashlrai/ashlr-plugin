@@ -105,16 +105,3 @@ export function activityIndicator(msSinceActive: number, cap: Capability): strin
 export function renderContextPressure(pct: number, cap: Capability): string {
   return cellsToAnsi(contextPressureCells(pct, cap));
 }
-
-// ---------------------------------------------------------------------------
-// Width helper (kept here — it only matters for CLI output)
-// ---------------------------------------------------------------------------
-
-/**
- * Visible character width of a rendered string — strips ANSI escapes. Used
- * by the status line to enforce its 80-column budget regardless of color.
- */
-export function visibleWidth(s: string): number {
-  const stripped = s.replace(/\x1b\[[0-9;]*m/g, "");
-  return Array.from(stripped).length;
-}

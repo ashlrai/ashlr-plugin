@@ -24,8 +24,8 @@ import {
   renderSparkline,
   sweepFactor,
   valuesToRamp,
-  visibleWidth,
 } from "../scripts/ui-animation";
+import { visibleWidth } from "../servers/_text-helpers.ts";
 
 describe("detectCapability", () => {
   test("NO_COLOR disables truecolor and animation", () => {

@@ -17,10 +17,12 @@
 import { randomUUID } from "crypto";
 import { appendFile, mkdir, readFile, rename, stat, writeFile } from "fs/promises";
 import { existsSync, readFileSync } from "fs";
-import { dirname, join } from "path";
+import { dirname } from "path";
 import { home as homeDir } from "./_home.ts";
 import { sha256Hex } from "./_hash";
 import { ppidSessionId } from "./_stats-session";
+import { proTokenPath } from "./_pro.ts";
+import { nudgeEventsPath as nudgeEventsPathFor, nudgeSessionStatePath } from "./_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -49,15 +51,11 @@ function home(override?: string): string {
 }
 
 export function nudgeEventsPath(homeOverride?: string): string {
-  return join(home(homeOverride), ".ashlr", "nudge-events.jsonl");
+  return nudgeEventsPathFor(home(homeOverride));
 }
 
 function sessionStatePath(homeOverride?: string): string {
-  return join(home(homeOverride), ".ashlr", "nudge-session-state.json");
-}
-
-function proTokenPath(homeOverride?: string): string {
-  return join(home(homeOverride), ".ashlr", "pro-token");
+  return nudgeSessionStatePath(home(homeOverride));
 }
 
 // ---------------------------------------------------------------------------

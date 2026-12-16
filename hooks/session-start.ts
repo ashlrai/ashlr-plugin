@@ -33,7 +33,7 @@ import { formatBaseline, scan } from "../scripts/baseline-scan";
 import { greet as sessionGreet } from "../scripts/session-greet";
 import { initSessionBucket } from "../servers/_stats";
 import { cwdLooksLikePluginRoot } from "../servers/_cwd-clamp";
-import { readAshlrConfig, writeAshlrConfig } from "../servers/_ashlr-config.ts";
+import { proTokenCachePath, readAshlrConfig, writeAshlrConfig } from "../servers/_ashlr-config.ts";
 import {
   isFirstRun,
   writeStamp,
@@ -741,7 +741,7 @@ function loadProTokenFromKeychain(): void {
 async function detectTierForSync(): Promise<Tier> {
   try {
     const home = process.env.ASHLR_HOME_OVERRIDE?.trim() || homedir();
-    const cachePath = join(home, ".ashlr", "pro-token-cache.json");
+    const cachePath = proTokenCachePath(home);
     if (!existsSync(cachePath)) return "free";
     const c = JSON.parse(readFileSync(cachePath, "utf-8")) as {
       valid?: boolean;

@@ -27,7 +27,9 @@ import { existsSync, readFileSync, statSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { c } from "./ui.ts";
-import { formatTokens } from "../servers/_text-helpers.ts";
+import { formatTokens, visibleWidth } from "../servers/_text-helpers.ts";
+import { lastNDayKeys } from "./lib/day-keys.ts";
+import { hasProToken } from "../servers/_ashlr-config.ts";
 import { maybeSyncToCloud, recordNudgeShown } from "../servers/_nudge-events.ts";
 import { candidateSessionIds } from "../servers/_stats-session.ts";
 import { costFor, costForSummarizer } from "../servers/_pricing.ts";
@@ -40,7 +42,6 @@ import {
   renderContextPressure,
   renderHeartbeat,
   renderSparkline as renderAnimatedSparkline,
-  visibleWidth,
 } from "./ui-animation.ts";
 
 // ---------------------------------------------------------------------------
@@ -164,21 +165,6 @@ function formatCost(tokens: number): string {
 }
 
 /**
- * True when the user appears to be on Pro / Team (a local `~/.ashlr/pro-token`
- * file is written by the upgrade flow once activation succeeds). Best-effort —
- * a missing or empty file means "assume free". Never throws.
- */
-function hasProToken(home: string): boolean {
-  try {
-    const path = join(home, ".ashlr", "pro-token");
-    const st = statSync(path);
-    return st.isFile() && st.size > 0;
-  } catch {
-    return false;
-  }
-}
-
-/**
  * Milestone tracking. Persisted in a separate JSON file from stats.json so
  * this agent can stay out of Agent 1's stats-schema lane. Flags are flipped
  * exactly once — subsequent renders read the flag and skip the celebration.
@@ -291,17 +277,6 @@ function celebrateFirstCall(
 const SPARK_LADDER = ["\u2800", "\u2840", "\u2844", "\u2846", "\u2847", "\u28E7", "\u28F7", "\u28FF", "\u28FF"];
 // Note: we use a 9-slot ladder so that ratio 0 maps to blank, anything >0 maps
 // to at least the first rung (so an active-but-quiet day is still visible).
-
-function lastNDayKeys(n: number): string[] {
-  const out: string[] = [];
-  const now = new Date();
-  for (let i = n - 1; i >= 0; i--) {
-    const d = new Date(now);
-    d.setUTCDate(d.getUTCDate() - i);
-    out.push(d.toISOString().slice(0, 10));
-  }
-  return out;
-}
 
 export function renderSparkline(
   byDay: Record<string, { tokensSaved?: number }> | undefined,

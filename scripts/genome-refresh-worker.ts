@@ -27,8 +27,7 @@ import { stat } from "fs/promises";
 import { homedir } from "os";
 import { join, dirname, resolve, isAbsolute } from "path";
 
-import { genomeExists } from "@ashlr/core-efficiency/genome";
-import { refreshGenomeAfterEdit } from "../servers/_genome-live";
+import { findGenomeRoot, refreshGenomeAfterEdit } from "../servers/_genome-live";
 import { PENDING_FILE_NAME } from "../hooks/posttooluse-genome-refresh";
 
 // ---------------------------------------------------------------------------
@@ -113,20 +112,6 @@ export function clearPendingFile(home: string): void {
 // ---------------------------------------------------------------------------
 // Genome root resolution
 // ---------------------------------------------------------------------------
-
-const MAX_WALK = 8;
-
-/** Walk up from `startDir` to find a directory containing .ashlrcode/genome/. */
-export function findGenomeRoot(startDir: string): string | null {
-  let current = startDir;
-  for (let i = 0; i <= MAX_WALK; i++) {
-    if (genomeExists(current)) return current;
-    const parent = dirname(current);
-    if (parent === current) return null;
-    current = parent;
-  }
-  return null;
-}
 
 /** Group file paths by their genome root. Paths with no genome root are dropped. */
 export function groupByGenomeRoot(

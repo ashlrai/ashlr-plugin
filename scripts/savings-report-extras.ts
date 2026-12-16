@@ -14,6 +14,7 @@
 import { existsSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { join, basename } from "path";
+import { sessionLogPath } from "../servers/_ashlr-config.ts";
 import type { LifetimeBucket } from "../servers/_stats.ts";
 import {
   CALIBRATION_PATH,
@@ -118,8 +119,7 @@ interface LogRecord {
 
 function readLogLines(home: string): string[] {
   const lines: string[] = [];
-  for (const fname of ["session-log.jsonl.1", "session-log.jsonl"]) {
-    const p = join(home, ".ashlr", fname);
+  for (const p of [sessionLogPath(home) + ".1", sessionLogPath(home)]) {
     if (!existsSync(p)) continue;
     try {
       lines.push(

@@ -6,7 +6,6 @@
  */
 
 import { home as homeDir } from "./_home.ts";
-import { sha256Hex } from "./_hash";
 
 /**
  * Cosine similarity threshold for a cache hit to prepend results.
@@ -79,11 +78,6 @@ export function computeWarmThreshold(corpusSize: number): number {
   // warm: linear gradient
   const raw = WARM_THRESHOLD_START - (corpusSize - WARM_CORPUS_MIN) * 0.003;
   return Math.max(WARM_THRESHOLD_END, raw);
-}
-
-/** Stable 8-char project hash from absolute cwd path. */
-export function projectHash(cwd: string): string {
-  return sha256Hex(cwd).slice(0, 8);
 }
 
 export function readCorpusDocCount(): number {

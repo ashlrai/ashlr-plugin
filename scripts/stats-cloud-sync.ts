@@ -33,21 +33,14 @@ import { statsSkipMessage } from "./lib/cli-errors.ts";
 import { userHome } from "./lib/user-home.ts";
 
 import { readStats } from "../servers/_stats.ts";
+import { ashlrDir, proTokenPath, readAshlrConfig } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Paths
 // ---------------------------------------------------------------------------
 
-function ashlrDir(): string {
-  return join(userHome(), ".ashlr");
-}
-
 export function cursorPath(): string {
-  return join(ashlrDir(), "stats-sync-cursor.json");
-}
-
-export function proTokenPath(): string {
-  return join(ashlrDir(), "pro-token");
+  return join(ashlrDir(userHome()), "stats-sync-cursor.json");
 }
 
 /**
@@ -56,16 +49,10 @@ export function proTokenPath(): string {
  * the user's current setting). Default is therefore OFF.
  */
 export function readLeaderboardOptIn(): boolean | undefined {
-  try {
-    const cfg = JSON.parse(readFileSync(join(ashlrDir(), "config.json"), "utf-8")) as {
-      leaderboard?: unknown;
-    };
-    if (cfg.leaderboard === "public") return true;
-    if (cfg.leaderboard === "off") return false;
-    return undefined;
-  } catch {
-    return undefined;
-  }
+  const cfg = readAshlrConfig(userHome());
+  if (cfg.leaderboard === "public") return true;
+  if (cfg.leaderboard === "off") return false;
+  return undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -77,7 +64,7 @@ export function resolveProToken(): string | null {
   const env = process.env["ASHLR_PRO_TOKEN"];
   if (env && env.trim().length > 0) return env.trim();
   try {
-    const p = proTokenPath();
+    const p = proTokenPath(userHome());
     if (!existsSync(p)) return null;
     const tok = readFileSync(p, "utf-8").trim();
     return tok.length > 0 ? tok : null;
@@ -124,7 +111,7 @@ export function readCursor(): SyncCursor | null {
 
 function writeCursor(cursor: SyncCursor): void {
   try {
-    mkdirSync(ashlrDir(), { recursive: true });
+    mkdirSync(ashlrDir(userHome()), { recursive: true });
     writeFileSync(cursorPath(), JSON.stringify(cursor));
   } catch {
     /* best-effort */

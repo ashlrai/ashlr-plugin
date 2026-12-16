@@ -9,9 +9,10 @@
  */
 
 import { appendFile, mkdir } from "fs/promises";
-import { dirname, join } from "path";
+import { dirname } from "path";
 import { currentSessionId } from "./_stats";
 import { home } from "./_home.ts";
+import { sessionLogPath } from "./_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -56,7 +57,7 @@ export interface EventPayload {
 // ---------------------------------------------------------------------------
 
 function logPath(): string {
-  return join(home(), ".ashlr", "session-log.jsonl");
+  return sessionLogPath(home());
 }
 
 // ---------------------------------------------------------------------------

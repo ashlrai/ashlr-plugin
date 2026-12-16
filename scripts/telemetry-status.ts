@@ -17,9 +17,10 @@ import { join } from "path";
 import { isTelemetryEnabled, readTelemetryBuffer } from "../servers/_telemetry";
 import { readHookTimingsDetailed } from "./hook-timing-reader.ts";
 import { home as homeDir } from "../servers/_home.ts";
+import { ashlrDir, sessionLogPath } from "../servers/_ashlr-config.ts";
 
 const HOME = homeDir();
-const ASHLR_DIR = join(HOME, ".ashlr");
+const ASHLR_DIR = ashlrDir(HOME);
 
 // ---------------------------------------------------------------------------
 // LLM provider detection
@@ -123,7 +124,7 @@ function readGenomeStats(): { sections: string; fireRate: string } {
   // Fire rate from last 50 ashlr__grep calls in session-log.jsonl
   let fireRate = "—";
   try {
-    const logPath = join(ASHLR_DIR, "session-log.jsonl");
+    const logPath = sessionLogPath(HOME);
     if (existsSync(logPath)) {
       const lines = readFileSync(logPath, "utf-8")
         .split("\n")
@@ -185,7 +186,7 @@ export function readConversionRatio(
 
   // Conversions from session-log.jsonl (event === "tool_called_after_block")
   try {
-    const logPath = join(homeDir, ".ashlr", "session-log.jsonl");
+    const logPath = sessionLogPath(homeDir);
     if (existsSync(logPath)) {
       const lines = readFileSync(logPath, "utf-8").split("\n").filter((l) => l.trim());
       for (const line of lines) {

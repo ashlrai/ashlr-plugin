@@ -55,15 +55,14 @@ import {
 import { loadKeypair, unwrapDek } from "../servers/_genome-crypto-v2";
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
 import { home } from "../servers/_home.ts";
+import { ashlrDir, proTokenPath } from "../servers/_ashlr-config.ts";
 import { exitWithError } from "./lib/cli-errors.ts";
 
 const DEFAULT_API = process.env.ASHLR_API_URL ?? "https://api.ashlr.ai";
 
-function ashlrDir(): string { return join(home(), ".ashlr"); }
-function proTokenPath(): string { return join(ashlrDir(), "pro-token"); }
-function clientIdPath(): string { return join(ashlrDir(), "client-id"); }
+function clientIdPath(): string { return join(ashlrDir(home()), "client-id"); }
 function vclockPath(genomeId: string): string {
-  return join(ashlrDir(), "genome-vclock", `${genomeId}.json`);
+  return join(ashlrDir(home()), "genome-vclock", `${genomeId}.json`);
 }
 
 function err(m: string): void { process.stderr.write(m + "\n"); }
@@ -266,11 +265,11 @@ export async function run(argv: string[]): Promise<number> {
     return 0;
   }
 
-  if (!existsSync(proTokenPath())) {
+  if (!existsSync(proTokenPath(home()))) {
     if (!args.quiet) err("No Ashlr Pro token. Run /ashlr-upgrade first.");
     return 0;
   }
-  const token = readFileSync(proTokenPath(), "utf-8").trim();
+  const token = readFileSync(proTokenPath(home()), "utf-8").trim();
   if (!token) return 0;
 
   // Identify caller. userId from /user/me so we know which member-keys file to load.

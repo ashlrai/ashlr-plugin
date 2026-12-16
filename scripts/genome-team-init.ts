@@ -41,6 +41,7 @@ import {
 } from "../servers/_genome-crypto-v2";
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
 import { home } from "../servers/_home.ts";
+import { proTokenPath } from "../servers/_ashlr-config.ts";
 import { accountLookupFailed, notSignedIn } from "./genome-keygen.ts";
 import { exitWithError, formatCliError, type CliErrorParts } from "./lib/cli-errors.ts";
 
@@ -52,7 +53,6 @@ function fail(parts: CliErrorParts): void {
 
 const DEFAULT_API = process.env.ASHLR_API_URL ?? "https://api.ashlr.ai";
 
-function proTokenPath(): string { return join(home(), ".ashlr", "pro-token"); }
 function cloudIdPath(cwd: string): string {
   return join(cwd, ".ashlrcode", "genome", ".cloud-id");
 }
@@ -142,11 +142,11 @@ export async function run(argv: string[]): Promise<number> {
   }
 
   // Prereq: pro-token.
-  if (!existsSync(proTokenPath())) {
+  if (!existsSync(proTokenPath(home()))) {
     fail(notSignedIn("you are not signed in to Ashlr on this machine"));
     return 2;
   }
-  const token = readFileSync(proTokenPath(), "utf-8").trim();
+  const token = readFileSync(proTokenPath(home()), "utf-8").trim();
   if (!token) { fail(notSignedIn("the stored Ashlr sign-in is empty")); return 2; }
 
   // Prereq: identify caller, confirm team + admin role.

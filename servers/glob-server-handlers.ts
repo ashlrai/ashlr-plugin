@@ -14,6 +14,7 @@ import { Glob } from "bun";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
 import { summarizeIfLarge, PROMPTS } from "./_summarize";
+import { isGitRepo } from "./_git.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -36,18 +37,6 @@ interface GlobOptions {
 // ---------------------------------------------------------------------------
 // Git helpers
 // ---------------------------------------------------------------------------
-
-function isGitRepo(abs: string): boolean {
-  try {
-    const res = spawnSync("git", ["-C", abs, "rev-parse", "--is-inside-work-tree"], {
-      encoding: "utf-8",
-      timeout: 2000,
-    });
-    return res.status === 0 && (res.stdout || "").trim() === "true";
-  } catch {
-    return false;
-  }
-}
 
 function listGitFiles(abs: string): string[] | null {
   const res = spawnSync(
