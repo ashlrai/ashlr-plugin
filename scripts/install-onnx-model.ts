@@ -22,12 +22,8 @@
 
 import { mkdir, writeFile } from "fs/promises";
 import { existsSync, statSync } from "fs";
-import { homedir } from "os";
 import { join } from "path";
-
-function home(): string {
-  return process.env.HOME ?? homedir();
-}
+import { home } from "../servers/_home.ts";
 
 const MODEL_DIR = join(home(), ".ashlr", "models", "distilbart");
 

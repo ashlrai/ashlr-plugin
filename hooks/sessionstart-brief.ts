@@ -22,10 +22,10 @@
  */
 
 import { existsSync, readFileSync } from "fs";
-import { homedir } from "os";
 import { join } from "path";
 
 import { noteHookError } from "./_hook-errors";
+import { home } from "../servers/_home.ts";
 
 interface BriefConfig {
   level?: "off" | "lite" | "standard" | "concise";
@@ -61,10 +61,6 @@ function findRepoRoot(start: string): string | null {
     cur = parent;
   }
   return null;
-}
-
-function home(): string {
-  return process.env.HOME ?? homedir();
 }
 
 /** Resolve the active level: project file wins over user file when present. */

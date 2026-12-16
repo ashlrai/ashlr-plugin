@@ -21,14 +21,11 @@
  */
 
 import { existsSync, readFileSync, readdirSync } from "fs";
-import { homedir } from "os";
 import { join } from "path";
+import { home } from "../servers/_home.ts";
 
 const DEFAULT_ENDPOINT = "https://api.ashlr.ai/crash-report";
 
-function home(): string {
-  return process.env.HOME ?? homedir();
-}
 function crashesDir(): string {
   return join(home(), ".ashlr", "crashes");
 }

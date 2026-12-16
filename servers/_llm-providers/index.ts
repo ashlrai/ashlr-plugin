@@ -26,7 +26,6 @@
 import { createHash } from "crypto";
 import { existsSync } from "fs";
 import { mkdir, readFile, stat, writeFile } from "fs/promises";
-import { homedir } from "os";
 import { dirname, join } from "path";
 
 import { logEvent } from "../_events.ts";
@@ -38,6 +37,7 @@ import { DEFAULT_LOCAL_LLM_URL, localProvider, _resetLocalAvailabilityCache } fr
 import { cloudProvider, _resetCloudAvailabilityCache } from "./cloud.ts";
 import type { LlmProvider, ProviderName } from "./types.ts";
 import { safeKeyedFetch, safeTargetLabel } from "../_gateway-target.ts";
+import { home } from "../_home.ts";
 
 export type { LlmProvider, ProviderName };
 export { _resetAnthropicAvailabilityCache, _resetLocalAvailabilityCache, _resetCloudAvailabilityCache };
@@ -116,7 +116,6 @@ const LLM_FALLBACK_FOOTER =
   "    /ashlr-ollama-setup           (local, free, no key)\n" +
   "    ASHLR_LLM_URL=http://…/v1     (any OpenAI-compatible endpoint)";
 
-function home(): string { return process.env.HOME ?? homedir(); }
 function cacheDir(): string { return join(home(), ".ashlr", "summary-cache"); }
 
 function sha256(s: string): string {

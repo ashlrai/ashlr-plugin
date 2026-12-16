@@ -30,7 +30,6 @@ import {
   readFileSync,
   writeFileSync,
 } from "fs";
-import { homedir } from "os";
 import { dirname, join } from "path";
 import { randomBytes } from "crypto";
 import { spawnSync } from "child_process";
@@ -41,10 +40,10 @@ import {
   wrapDek,
 } from "../servers/_genome-crypto-v2";
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
+import { home } from "../servers/_home.ts";
 
 const DEFAULT_API = process.env.ASHLR_API_URL ?? "https://api.ashlr.ai";
 
-function home(): string { return process.env.HOME ?? homedir(); }
 function proTokenPath(): string { return join(home(), ".ashlr", "pro-token"); }
 function cloudIdPath(cwd: string): string {
   return join(cwd, ".ashlrcode", "genome", ".cloud-id");

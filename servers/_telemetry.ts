@@ -32,10 +32,10 @@
  */
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
-import { homedir } from "os";
 import { dirname, join } from "path";
 import { existsSync as fsExistsSync, readFileSync as fsReadFileSync } from "fs";
 import { randomBytes } from "crypto";
+import { home } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -169,10 +169,6 @@ export interface TelemetryRecord {
 // ---------------------------------------------------------------------------
 // Path helpers (resolved at call-time so tests overriding $HOME work)
 // ---------------------------------------------------------------------------
-
-function home(): string {
-  return process.env.HOME ?? homedir();
-}
 
 export function telemetryBufferPath(homeDir: string = home()): string {
   return join(homeDir, ".ashlr", "telemetry-buffer.jsonl");

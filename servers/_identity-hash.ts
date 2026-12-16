@@ -27,16 +27,12 @@
 
 import { createHash, randomUUID } from "crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import { homedir } from "os";
 import { dirname, join } from "path";
+import { home } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
 // Paths
 // ---------------------------------------------------------------------------
-
-function home(): string {
-  return process.env.HOME ?? homedir();
-}
 
 export function machineIdPath(homeDir: string = home()): string {
   return join(homeDir, ".ashlr", "machine-id");

@@ -33,6 +33,7 @@
 import { existsSync, readFileSync, mkdirSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
+import { home } from "../servers/_home.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -110,10 +111,6 @@ function parseArgs(argv: string[]): CliArgs {
 // ---------------------------------------------------------------------------
 // Log reader
 // ---------------------------------------------------------------------------
-
-function home(): string {
-  return process.env.HOME ?? homedir();
-}
 
 function sessionLogPath(): string {
   return join(home(), ".ashlr", "session-log.jsonl");

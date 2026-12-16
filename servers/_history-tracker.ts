@@ -20,8 +20,8 @@
  */
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "fs";
-import { homedir } from "os";
 import { dirname, join } from "path";
+import { homeWithOverride } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -79,15 +79,11 @@ export interface AnnotatedEntry extends HistoryEntry {
 // Path helpers
 // ---------------------------------------------------------------------------
 
-function home(): string {
-  return process.env.ASHLR_HOME_OVERRIDE?.trim() || process.env.HOME || homedir();
-}
-
-export function historyDir(homeDir: string = home()): string {
+export function historyDir(homeDir: string = homeWithOverride()): string {
   return join(homeDir, ".ashlr", "session-history");
 }
 
-export function historyPath(sessionId: string, homeDir: string = home()): string {
+export function historyPath(sessionId: string, homeDir: string = homeWithOverride()): string {
   return join(historyDir(homeDir), `${sessionId}.jsonl`);
 }
 
@@ -132,7 +128,7 @@ export function sha8(content: string): string {
  * Read the current session turn count from the history file.
  * Turn = number of entries already written (0-indexed).
  */
-export function readCurrentTurn(sessionId: string, homeDir: string = home()): number {
+export function readCurrentTurn(sessionId: string, homeDir: string = homeWithOverride()): number {
   try {
     const p = historyPath(sessionId, homeDir);
     if (!existsSync(p)) return 0;
@@ -162,7 +158,7 @@ export function recordResult(
   tool: string,
   content: string,
   sessionId: string = resolveSessionId(),
-  homeDir: string = home(),
+  homeDir: string = homeWithOverride(),
   now: number = Date.now(),
 ): void {
   if (process.env.ASHLR_SESSION_LOG === "0") return;
@@ -197,7 +193,7 @@ export function recordResult(
  */
 export function readHistory(
   sessionId: string = resolveSessionId(),
-  homeDir: string = home(),
+  homeDir: string = homeWithOverride(),
 ): HistoryEntry[] {
   try {
     const p = historyPath(sessionId, homeDir);
@@ -261,7 +257,7 @@ export function annotateHistory(
  */
 export function staleByteTotal(
   sessionId: string = resolveSessionId(),
-  homeDir: string = home(),
+  homeDir: string = homeWithOverride(),
 ): { staleBytes: number; staleResults: number; sessionTurnCount: number } {
   try {
     const entries = readHistory(sessionId, homeDir);
