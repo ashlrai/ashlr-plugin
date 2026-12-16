@@ -27,6 +27,7 @@ import { existsSync } from "fs";
 import { join, dirname } from "path";
 
 import { noteHookError } from "./_hook-errors";
+import { readCurrentSession } from "../servers/_stats";
 import { home as homeDir } from "../servers/_home.ts";
 
 interface SubagentStopPayload {
@@ -211,17 +212,14 @@ async function main(): Promise<void> {
     const agentId = payload.agent_id ?? null;
     const agentType = payload.agent_type ?? null;
 
-    // Read subagent session stats.
+    // Read subagent session stats. Static import (top of file), as in
+    // stop-accounting.ts: the old dynamic import built its path from
+    // CLAUDE_PLUGIN_ROOT / CODEX_PLUGIN_ROOT or from
+    // import.meta.url.replace("file://", ""), which keeps %20 escapes and
+    // yields "/C:/..." on Windows, so any install path with a space logged
+    // zero totals for every subagent.
     let summary: SubagentSummary = { tokensSaved: 0, calls: 0, topTool: null };
     try {
-      const statsPath = join(
-        process.env.CLAUDE_PLUGIN_ROOT ?? process.env.CODEX_PLUGIN_ROOT ?? join(dirname(import.meta.url.replace("file://", "")), ".."),
-        "servers",
-        "_stats",
-      );
-      const { readCurrentSession } = await import(statsPath) as {
-        readCurrentSession: (id?: string) => Promise<{ tokensSaved: number; calls: number; byTool: Record<string, { calls: number }> }>;
-      };
       const sess = await readCurrentSession(subagentSessionId ?? undefined);
       let topTool: string | null = null;
       let topCalls = 0;
@@ -245,8 +243,9 @@ async function main(): Promise<void> {
     // 2. Fire-and-forget genome consolidation.
     if (process.env.ASHLR_GENOME_AUTO !== "0") {
       try {
-        const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? process.env.CODEX_PLUGIN_ROOT ?? join(dirname(import.meta.url.replace("file://", "")), "..");
-        const consolidateTs = join(pluginRoot, "scripts", "genome-auto-consolidate.ts");
+        // import.meta.dir is a decoded filesystem path, so this resolves for
+        // install paths with spaces and on Windows (same bug as above).
+        const consolidateTs = join(import.meta.dir, "..", "scripts", "genome-auto-consolidate.ts");
         if (existsSync(consolidateTs)) {
           Bun.spawn(["bun", "run", consolidateTs, "--dir", process.cwd()], {
             stdin: "ignore",

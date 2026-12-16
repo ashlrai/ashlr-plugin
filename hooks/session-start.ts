@@ -112,14 +112,6 @@ export function buildActivationNotice(
 
 export const SCAN_BUDGET_MS = 2000;
 
-/**
- * Ensure the plugin's dependencies are installed.
- * Claude Code clones the plugin but does not run `bun install`, so on first
- * session we detect the missing node_modules and bootstrap them silently.
- * Idempotent: no-op when deps are already present.
- *
- * Runs in the background so the SessionStart hook never blocks the agent.
- */
 const SEMVER_DIR_RE = /^[0-9]+\.[0-9]+\.[0-9]+$/;
 
 /**
@@ -185,6 +177,14 @@ export function cleanupStalePluginVersions(
   }
 }
 
+/**
+ * Ensure the plugin's dependencies are installed.
+ * Claude Code clones the plugin but does not run `bun install`, so on first
+ * session we detect the missing node_modules and bootstrap them silently.
+ * Idempotent: no-op when deps are already present.
+ *
+ * Runs in the background so the SessionStart hook never blocks the agent.
+ */
 export function ensureDepsInstalled(pluginRoot?: string): void {
   const root = pluginRoot ?? (process.env.CLAUDE_PLUGIN_ROOT || join(import.meta.dir, ".."));
   // Cheap check (existsSync is sub-ms): if deps are present, no-op.

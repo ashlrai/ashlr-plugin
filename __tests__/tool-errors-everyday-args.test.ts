@@ -182,7 +182,9 @@ describe("ashlr__bash", () => {
   });
 
   test("a timeout says how to give the command more time", async () => {
-    const out = await ashlrBash({ command: "sleep 5", timeout_ms: 200 });
+    // `sleep 1` outlives the 200ms timeout 5x; the child is killed at 200ms
+    // either way, and staying under 2s keeps test-sleep-budget green.
+    const out = await ashlrBash({ command: "sleep 1", timeout_ms: 200 });
     expect(out).toContain("timed out after 200ms (killed)");
     expect(out).toContain("\n  fix: pass a larger timeout_ms (up to 600000), or run it in the background with ashlr__bash_start");
   });
