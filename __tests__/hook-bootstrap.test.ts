@@ -289,6 +289,39 @@ describe("scripts/hook-bootstrap.mjs --group", () => {
     expect(JSON.parse(result.stdout).hookSpecificOutput.additionalContext).toBe("after");
   });
 
+  it("--if-env opens when ANY comma-separated variable is set and non-empty", () => {
+    const gated = hook("group-or-gate", ctx("gated ran"));
+    const payload = { hook_event_name: "PostToolUse", tool_name: "Read" };
+    const baseEnv: Record<string, string | undefined> = { ...process.env, HOME: SANDBOX_HOME, USERPROFILE: SANDBOX_HOME };
+    const spawn = (env: Record<string, string | undefined>) =>
+      spawnSync(NODE_BIN, [HOOK_BOOTSTRAP, "--group", "--if-env", "ASHLR_GATE_A,ASHLR_GATE_B", gated], {
+        encoding: "utf8",
+        input: JSON.stringify(payload),
+        env,
+      });
+    // Neither set → hook never starts.
+    const none = { ...baseEnv };
+    delete none.ASHLR_GATE_A;
+    delete none.ASHLR_GATE_B;
+    const closed = spawn(none);
+    expect(closed.status).toBe(0);
+    expect(closed.stdout).toBe("");
+    // First set, second unset → opens.
+    const envA: Record<string, string | undefined> = { ...baseEnv, ASHLR_GATE_A: "1" };
+    delete envA.ASHLR_GATE_B;
+    expect(JSON.parse(spawn(envA).stdout).hookSpecificOutput.additionalContext).toBe("gated ran");
+    // Second set, first unset → opens.
+    const envB: Record<string, string | undefined> = { ...baseEnv, ASHLR_GATE_B: "1" };
+    delete envB.ASHLR_GATE_A;
+    expect(JSON.parse(spawn(envB).stdout).hookSpecificOutput.additionalContext).toBe("gated ran");
+    // A list with one malformed member drops only that hook.
+    const bad = hook("group-or-bad", ctx("bad"));
+    const always = hook("group-or-after", ctx("after"));
+    const result = runGroup(["--if-env", "OK_NAME,BAD;NAME", bad, always], payload);
+    expect(result.stderr).toContain("invalid --if-env name");
+    expect(JSON.parse(result.stdout).hookSpecificOutput.additionalContext).toBe("after");
+  });
+
   it("every hook sees the same stdin payload", () => {
     const echo = hook(
       "group-echo",

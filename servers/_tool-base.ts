@@ -436,6 +436,7 @@ async function callTool(params: unknown): Promise<unknown> {
 export async function runStandalone(
   serverName: string,
   serverVersion: string = "1.0.0",
+  opts: { onClientReady?: () => void } = {},
 ): Promise<void> {
   const send = (msg: Record<string, unknown>): void => {
     process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...msg })}\n`);
@@ -465,6 +466,15 @@ export async function runStandalone(
     }
   };
 
+  let clientReadyFired = false;
+  const fireClientReady = (): void => {
+    if (clientReadyFired) return;
+    clientReadyFired = true;
+    // Defer past the replies already queued this chunk: a pipelined
+    // initialize+initialized write must not let the callback beat the reply.
+    queueMicrotask(() => opts.onClientReady?.());
+  };
+
   const handleLine = (line: string): void => {
     let req: RpcRequest;
     try {
@@ -474,7 +484,12 @@ export async function runStandalone(
     }
     if (!req || typeof req !== "object" || typeof req.method !== "string") return; // a response or junk
     const id = req.id;
-    if (id === undefined || id === null) return; // notification: no reply
+    if (id === undefined || id === null) {
+      // `notifications/initialized` means the host got our initialize reply —
+      // the one idle window a background warm can use without delaying it.
+      if (req.method === "notifications/initialized") fireClientReady();
+      return; // notification: no reply
+    }
     dispatch(req)
       .then(
         (result) => send({ id, result }),
