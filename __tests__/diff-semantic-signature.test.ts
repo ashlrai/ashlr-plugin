@@ -10,6 +10,7 @@ import { spawn, spawnSync } from "bun";
 import { mkdtemp, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
+import { readReplies } from "./_rpc-replies";
 
 const SERVER = join(import.meta.dir, "../servers/diff-semantic-server.ts");
 
@@ -41,14 +42,9 @@ async function semanticDiff(cwd: string, home: string): Promise<string> {
     env: { ...process.env, HOME: home, USERPROFILE: home },
   });
   proc.stdin.write(msgs.map((m) => JSON.stringify(m)).join("\n") + "\n");
-  await proc.stdin.end();
-  const out = await new Response(proc.stdout).text();
-  await proc.exited;
-  const reply = out
-    .split("\n")
-    .filter((l) => l.trim())
-    .map((l) => JSON.parse(l))
-    .find((m) => m.id === 2);
+  proc.stdin.flush();
+  const replies = await readReplies(proc, msgs.length);
+  const reply = replies.find((m) => m.id === 2);
   return reply.result.content[0].text as string;
 }
 

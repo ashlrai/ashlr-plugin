@@ -12,6 +12,7 @@
 import { readFile, writeFile } from "fs/promises";
 import { recordSaving } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -87,16 +88,32 @@ export async function ashlrNotebookEdit(input: NotebookEditArgs): Promise<Notebo
   const { notebookPath, cellIndex, newSource, cellType } = input;
 
   if (typeof notebookPath !== "string" || notebookPath.length === 0) {
-    throw new Error("ashlr__notebook_edit: notebookPath must be a non-empty string");
+    throw new CliError({
+      what: "notebookPath must be a non-empty string",
+      why: "ashlr__notebook_edit needs the path to the .ipynb file to edit",
+      fix: 'pass notebookPath, for example ashlr__notebook_edit {"notebookPath": "analysis.ipynb", "cellIndex": 0, "newSource": "..."}',
+    });
   }
   if (!Number.isInteger(cellIndex)) {
-    throw new Error("ashlr__notebook_edit: cellIndex must be an integer");
+    throw new CliError({
+      what: "cellIndex must be an integer",
+      why: `cells are addressed by zero-based integer index (got ${String(cellIndex)})`,
+      fix: 'pass a zero-based integer cellIndex, for example {"cellIndex": 0} (inspect cells with ashlr__read)',
+    });
   }
   if (typeof newSource !== "string") {
-    throw new Error("ashlr__notebook_edit: newSource must be a string");
+    throw new CliError({
+      what: "newSource must be a string",
+      why: "replacement cell content must be provided as a string",
+      fix: 'pass newSource as a string, for example {"newSource": "print(1)"}',
+    });
   }
   if (cellType !== undefined && cellType !== "code" && cellType !== "markdown") {
-    throw new Error("ashlr__notebook_edit: cellType must be code or markdown");
+    throw new CliError({
+      what: `cellType must be code or markdown (got ${JSON.stringify(cellType)})`,
+      why: 'ashlr__notebook_edit supports "code" and "markdown" cell types only',
+      fix: 'pass cellType: "code" or "markdown", or omit cellType to keep the cell\'s current type',
+    });
   }
 
   const clamp = clampToCwd(notebookPath, "ashlr__notebook_edit");
@@ -110,19 +127,35 @@ export async function ashlrNotebookEdit(input: NotebookEditArgs): Promise<Notebo
   try {
     nb = JSON.parse(raw) as NotebookJson;
   } catch {
-    throw new Error(`ashlr__notebook_edit: failed to parse notebook JSON at ${notebookPath}`);
+    throw new CliError({
+      what: `failed to parse notebook JSON at ${notebookPath}`,
+      why: "the file is not valid JSON, so its cells cannot be updated safely",
+      fix: `locate the syntax error with: python3 -m json.tool "${notebookPath}" > /dev/null   (or inspect it with ashlr__read {"path": ${JSON.stringify(notebookPath)}})`,
+    });
   }
 
   if (!Array.isArray(nb.cells)) {
-    throw new Error(`ashlr__notebook_edit: notebook has no 'cells' array: ${notebookPath}`);
+    throw new CliError({
+      what: `notebook has no 'cells' array: ${notebookPath}`,
+      why: "the JSON object is missing the top-level 'cells' array required by the .ipynb format",
+      fix: `inspect the file with ashlr__read {"path": ${JSON.stringify(notebookPath)}} and confirm it is a valid Jupyter notebook`,
+    });
   }
 
   const totalCells = nb.cells.length;
 
   if (cellIndex < 0 || cellIndex >= totalCells) {
-    throw new Error(
-      `ashlr__notebook_edit: cellIndex ${cellIndex} out of range (notebook has ${totalCells} cells)`,
-    );
+    throw new CliError({
+      what: `cellIndex ${cellIndex} out of range (notebook has ${totalCells} cell${totalCells === 1 ? "" : "s"})`,
+      why:
+        totalCells === 0
+          ? "this notebook has no cells yet, so no existing cell can be replaced"
+          : `valid zero-based indices for this notebook are 0..${totalCells - 1}`,
+      fix:
+        totalCells === 0
+          ? `inspect or initialize the notebook with ashlr__read {"path": ${JSON.stringify(notebookPath)}}`
+          : `pass a cellIndex between 0 and ${totalCells - 1} (inspect cells with ashlr__read {"path": ${JSON.stringify(notebookPath)}})`,
+    });
   }
 
   const cell = nb.cells[cellIndex]!;

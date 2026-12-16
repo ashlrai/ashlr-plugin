@@ -11,6 +11,7 @@ import { spawn } from "bun";
 import { mkdtempSync, readFileSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join, resolve } from "path";
+import { readReplies } from "./_rpc-replies";
 
 import { initGenome, loadPendingProposals, loadMutations } from "@ashlr/core-efficiency/genome";
 import {
@@ -193,13 +194,8 @@ async function rpc(
     env: { ...process.env },
   });
   proc.stdin.write(input);
-  await proc.stdin.end();
-  const out = await new Response(proc.stdout).text();
-  await proc.exited;
-  return out
-    .split("\n")
-    .filter((l) => l.trim())
-    .map((l) => JSON.parse(l));
+  proc.stdin.flush();
+  return readReplies(proc, reqs.length);
 }
 
 const INIT = {

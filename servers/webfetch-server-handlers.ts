@@ -13,7 +13,7 @@ import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-bas
 import { confidenceBadge, confidenceTier, summarizeIfLarge, PROMPTS } from "./_summarize";
 import { recordSavingAccurate } from "./_accounting";
 import { logEvent } from "./_events";
-import { safeFetch, compressHtml, compressJson } from "./_http-helpers";
+import { safeFetch, compressHtml, compressJson, wrapFetchError } from "./_http-helpers";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -53,23 +53,26 @@ function extractTitle(html: string): string | null {
 
 export async function doWebFetch(args: WebFetchArgs): Promise<string> {
   const { url, prompt, maxBytes = 100_000 } = args;
+  const timeoutMs = 20_000;
 
   const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), 20_000);
+  let timedOut = false;
+  const t = setTimeout(() => { timedOut = true; ctl.abort(); }, timeoutMs);
   let res: Response;
+  let buf: ArrayBuffer;
   try {
     res = await safeFetch(url, {
       headers: { "user-agent": "ashlr-plugin/0.9.2 (+https://plugin.ashlr.ai)" },
       signal: ctl.signal,
     });
+    buf = await res.arrayBuffer();
   } catch (err) {
+    throw wrapFetchError(url, err, { timedOut, timeoutMs, tool: "ashlr__webfetch" });
+  } finally {
     clearTimeout(t);
-    throw new Error(`fetch failed: ${(err as Error).message}`);
   }
-  clearTimeout(t);
 
   const ct = res.headers.get("content-type") ?? "";
-  const buf = await res.arrayBuffer();
   const rawText = new TextDecoder().decode(buf);
   const rawBytes = rawText.length;
 

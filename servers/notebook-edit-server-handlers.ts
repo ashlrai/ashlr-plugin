@@ -2,7 +2,7 @@
  * notebook-edit-server-handlers — registers ashlr__notebook_edit into the shared tool registry.
  */
 
-import { registerTool, toErrorResult, type ToolCallContext, type ToolResult } from "./_tool-base";
+import { describeToolFailure, registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { ashlrNotebookEdit, formatNotebookEditResult, type NotebookEditArgs } from "./notebook-edit-server";
 
 registerTool({
@@ -28,7 +28,9 @@ registerTool({
       const result = await ashlrNotebookEdit(args as unknown as NotebookEditArgs);
       return { content: [{ type: "text", text: formatNotebookEditResult(result) }] };
     } catch (err) {
-      return toErrorResult("ashlr__notebook_edit error", err);
+      const failure = describeToolFailure("ashlr__notebook_edit", err);
+      if (failure.expected) return { content: [{ type: "text", text: failure.text }], isError: true };
+      throw err;
     }
   },
 });

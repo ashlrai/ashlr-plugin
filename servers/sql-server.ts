@@ -14,19 +14,14 @@
  */
 
 import type postgres from "postgres";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
 import { Database } from "bun:sqlite";
 import { readdirSync, statSync } from "fs";
 import { isAbsolute, join, resolve } from "path";
 import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_summarize";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
-import type { ToolResult } from "./_tool-base";
+import { describeToolFailure, type ToolResult } from "./_tool-base";
+import { CliError, exitWithError } from "../scripts/lib/cli-errors";
 
 type SqlRow = Record<string, unknown>;
 type PostgresFactory = (url: string, options?: postgres.Options<{}>) => postgres.Sql<{}>;
@@ -113,6 +108,67 @@ function classify(spec: string): Conn {
 function redactUrl(url: string): string {
   // Replace the password component (between `:` and `@` after the scheme) with `***`.
   return url.replace(/^([a-z]+:\/\/[^:/@]+):[^@/]*@/i, "$1:***@");
+}
+
+function redactMessageSecrets(msg: string, conn: Conn): string {
+  let clean = msg.replace(/([a-z]+:\/\/[^:/@\s]+):[^@/\s]*@/gi, "$1:***@");
+  if (conn.raw !== conn.display && conn.raw.length > 0) {
+    clean = clean.replaceAll(conn.raw, conn.display);
+  }
+  return clean;
+}
+
+/** Turn a SQLite or Postgres driver error into an actionable what/why/fix CliError. */
+export function classifySqlError(conn: { kind: Kind; raw: string; display: string }, err: unknown): CliError {
+  if (err instanceof CliError) return err;
+  const rawMsg = err instanceof Error ? err.message : String(err);
+  const firstLine = (redactMessageSecrets(rawMsg, conn).split("\n")[0] ?? "").slice(0, 240) || "query failed";
+  const engine = conn.kind === "postgres" ? "Postgres" : "SQLite";
+  const schemaCall =
+    conn.kind === "sqlite"
+      ? `ashlr__sql {"schema": true, "connection": ${JSON.stringify(conn.raw)}}`
+      : 'ashlr__sql {"schema": true}';
+
+  if (/no such (table|column)|relation .* does not exist|column .* does not exist/i.test(firstLine)) {
+    return new CliError({
+      what: firstLine,
+      why: `the table or column named in the query does not exist in ${conn.display}`,
+      fix: `list tables and columns with ${schemaCall}`,
+    });
+  }
+  if (/syntax error|incomplete input/i.test(firstLine)) {
+    return new CliError({
+      what: firstLine,
+      why: `${engine} rejected the SQL syntax`,
+      fix: `fix the SQL syntax (quote reserved identifiers with double quotes) or inspect the schema with ${schemaCall}`,
+    });
+  }
+  if (/ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ETIMEDOUT|connection refused|connect E/i.test(firstLine)) {
+    return new CliError({
+      what: `could not connect to ${conn.display}: ${firstLine}`,
+      why: "the database server refused the connection or the host/port could not be reached",
+      fix: 'check that the database is running and test with: psql "$DATABASE_URL" -c "SELECT 1"   (or check connection / DATABASE_URL)',
+    });
+  }
+  if (/password authentication failed|role .* does not exist|database .* does not exist|28P01|28000/i.test(firstLine)) {
+    return new CliError({
+      what: `authentication or database error on ${conn.display}: ${firstLine}`,
+      why: "Postgres rejected the username, password, or database name",
+      fix: 'check the credentials in DATABASE_URL (or connection) and verify with: psql "$DATABASE_URL" -c "SELECT 1"',
+    });
+  }
+  if (/SQLITE_BUSY|SQLITE_READONLY|SQLITE_CANTOPEN|database is locked|readonly database|unable to open database/i.test(firstLine)) {
+    return new CliError({
+      what: firstLine,
+      why: `SQLite could not open or write ${conn.display} (missing parent folder, locked by another process, or read-only permissions)`,
+      fix: `check the file and folder permissions with: ls -ld "${conn.raw}"   and ensure no other process holds a write lock`,
+    });
+  }
+  return new CliError({
+    what: firstLine,
+    why: `${engine} returned an error while running the query against ${conn.display}`,
+    fix: `inspect tables with ${schemaCall} or verify the query and connection`,
+  });
 }
 
 function autoDetectConnection(cwd: string): Conn | null {
@@ -311,9 +367,11 @@ async function loadPostgresDriver(): Promise<PostgresFactory> {
     }
     return factory;
   } catch {
-    throw new Error(
-      "Postgres driver not installed. Run `bun add postgres` in the plugin directory.",
-    );
+    throw new CliError({
+      what: "Postgres driver not installed",
+      why: "the optional 'postgres' package could not be loaded from this plugin install",
+      fix: "install it in the plugin directory with: bun add postgres   (or reinstall: npm install -g ashlr-plugin@latest)",
+    });
   }
 }
 
@@ -389,7 +447,17 @@ async function runPostgres(
     const queryPromise = sql.unsafe<SqlRow[]>(text);
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const timeoutPromise = new Promise<never>((_, reject) => {
-      timeoutId = setTimeout(() => reject(new Error("Query timeout (60s)")), 60_000);
+      timeoutId = setTimeout(
+        () =>
+          reject(
+            new CliError({
+              what: "Query timeout (60s)",
+              why: "Postgres did not finish the query within the 60-second safety cap",
+              fix: 'inspect the query plan with ashlr__sql {"query": "...", "explain": true} or narrow it with a WHERE / LIMIT clause',
+            }),
+          ),
+        60_000,
+      );
     });
     const result = await Promise.race([queryPromise, timeoutPromise]).finally(() => {
       if (timeoutId !== undefined) clearTimeout(timeoutId);
@@ -422,27 +490,54 @@ export interface SqlArgs {
 function optString(obj: Record<string, unknown>, key: string): string | undefined {
   const v = obj[key];
   if (v === undefined) return undefined;
-  if (typeof v !== "string") throw new Error(`ashlr__sql: '${key}' must be a string.`);
+  if (typeof v !== "string") {
+    throw new CliError({
+      what: `'${key}' must be a string`,
+      why: `ashlr__sql expects a string for '${key}'`,
+      fix:
+        key === "connection"
+          ? 'pass a string URL or SQLite path, for example ashlr__sql {"connection": "app.db", "query": "SELECT 1"}'
+          : 'pass a SQL string, for example ashlr__sql {"query": "SELECT 1"}',
+    });
+  }
   return v;
 }
 
 function optBoolean(obj: Record<string, unknown>, key: string): boolean | undefined {
   const v = obj[key];
   if (v === undefined) return undefined;
-  if (typeof v !== "boolean") throw new Error(`ashlr__sql: '${key}' must be a boolean.`);
+  if (typeof v !== "boolean") {
+    throw new CliError({
+      what: `'${key}' must be a boolean`,
+      why: `ashlr__sql expects true or false for '${key}'`,
+      fix: `pass a boolean, for example ashlr__sql {"${key}": true}`,
+    });
+  }
   return v;
 }
 
 function optNumber(obj: Record<string, unknown>, key: string): number | undefined {
   const v = obj[key];
   if (v === undefined) return undefined;
-  if (typeof v !== "number") throw new Error(`ashlr__sql: '${key}' must be a number.`);
+  if (typeof v !== "number") {
+    throw new CliError({
+      what: `'${key}' must be a number`,
+      why: `ashlr__sql expects a positive integer for '${key}'`,
+      fix: 'pass a number, for example ashlr__sql {"query": "SELECT 1", "limit": 50}',
+    });
+  }
   return v;
 }
 
 export function parseSqlArgs(raw: unknown): SqlArgs {
   if (raw === undefined || raw === null) return {};
-  if (!isRecord(raw)) throw new Error("ashlr__sql: arguments must be an object.");
+  if (!isRecord(raw)) {
+    throw new CliError({
+      what: "arguments must be an object",
+      why: "ashlr__sql expects a JSON object of named parameters",
+      fix: 'pass an object, for example ashlr__sql {"query": "SELECT 1"} or ashlr__sql {"schema": true}',
+    });
+  }
   return {
     query: optString(raw, "query"),
     connection: optString(raw, "connection"),
@@ -460,7 +555,11 @@ export async function ashlrSql(input: SqlArgs): Promise<string> {
   const query = (input.query ?? "").trim();
 
   if (!schema && query.length === 0) {
-    throw new Error("ashlr__sql: 'query' is required (or set schema:true to introspect).");
+    throw new CliError({
+      what: "'query' is required (or set schema:true to introspect)",
+      why: "neither a SQL statement nor schema:true was provided",
+      fix: 'pass a query, e.g. ashlr__sql {"query": "SELECT 1"}, or list tables with ashlr__sql {"schema": true}',
+    });
   }
 
   // Resolve connection.
@@ -468,22 +567,30 @@ export async function ashlrSql(input: SqlArgs): Promise<string> {
     ? classify(input.connection)
     : autoDetectConnection(process.cwd());
   if (!conn) {
-    throw new Error(
-      "No connection found. Pass `connection` (postgres://… or path/to/file.db), or set $DATABASE_URL, or run from a directory containing a *.db / *.sqlite file.",
-    );
+    throw new CliError({
+      what: "no database connection found",
+      why: "no connection argument was passed, $DATABASE_URL is unset, and no *.db or *.sqlite file was found in the current directory",
+      fix: 'pass {"connection": "path/to/file.db"} or {"connection": "postgres://..."}, or set DATABASE_URL in your shell or MCP env',
+    });
   }
 
   if (conn.kind === "mysql" || conn.kind === "mssql") {
-    throw new Error(
-      `${conn.kind} is not supported in ashlr v0.2. Track support at https://github.com/ashlrai/ashlr-plugin/issues`,
-    );
+    throw new CliError({
+      what: `${conn.kind} is not supported`,
+      why: "ashlr__sql supports SQLite (*.db, *.sqlite, :memory:) and Postgres (postgres://) only",
+      fix: `run ${conn.kind} queries via ashlr__bash using your native CLI, or track support at https://github.com/ashlrai/ashlr-plugin/issues`,
+    });
   }
 
   let runOut: { result: QueryResult; elapsedSec: number };
-  if (conn.kind === "sqlite") {
-    runOut = runSqlite(conn.raw, query, { explain, schema });
-  } else {
-    runOut = await runPostgres(conn.raw, query, { explain, schema });
+  try {
+    if (conn.kind === "sqlite") {
+      runOut = runSqlite(conn.raw, query, { explain, schema });
+    } else {
+      runOut = await runPostgres(conn.raw, query, { explain, schema });
+    }
+  } catch (err) {
+    throw classifySqlError(conn, err);
   }
 
   // EXPLAIN: emit the plan as a single text block per row, no table chrome.
@@ -569,39 +676,18 @@ export async function callSqlTool(args: unknown): Promise<ToolResult> {
     const text = await ashlrSql(parseSqlArgs(args));
     return { content: [{ type: "text", text }] };
   } catch (err) {
-    // Short, clean error — never the driver's full stack.
-    const message = err instanceof Error ? err.message : String(err);
-    const firstLine = (message.split("\n")[0] ?? "").slice(0, 400);
-    return { content: [{ type: "text", text: `ashlr__sql error: ${firstLine}` }], isError: true };
+    // Actionable what/why/fix without driver stacks or password leaks.
+    const { text } = describeToolFailure("ashlr__sql", err);
+    return { content: [{ type: "text", text }], isError: true };
   }
 }
 
-const server = new Server(
-  { name: "ashlr-sql", version: "0.2.0" },
-  { capabilities: { tools: {} } },
-);
-
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
-      name: "ashlr__sql",
-      description:
-        "Run SQL against SQLite or Postgres and get a compact, token-dense text result. Replaces the typical 3-4 Bash calls (psql / sqlite3 + parse stdout) with one tool call. Supports SELECT, DDL, DML, EXPLAIN, and a schema-introspection mode.",
-      inputSchema: SQL_INPUT_SCHEMA,
-    },
-  ],
-}));
-
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  const { name, arguments: args } = req.params;
-  if (name === "ashlr__sql") {
-    const res = await callSqlTool(args);
-    return { content: res.content, ...(res.isError ? { isError: true } : {}) };
-  }
-  return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
-});
+// ---------------------------------------------------------------------------
+// Standalone entry: same registry and dispatch the router uses.
+// ---------------------------------------------------------------------------
 
 if (import.meta.main) {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+  await import("./sql-server-handlers");
+  const { runStandalone } = await import("./_tool-base");
+  await runStandalone("ashlr-sql", "0.2.0").catch(exitWithError("ashlr-sql", 1));
 }
