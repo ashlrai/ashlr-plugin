@@ -1,8 +1,8 @@
 /** Record fleet requests for controller review; never execute them. */
 import { closeSync, fsyncSync, lstatSync, mkdirSync, writeSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
 import { join, parse, relative, resolve, sep } from "node:path";
+import { defaultFleetRoot } from "../scripts/lib/fleet-common";
 import { registerTool } from "./_tool-base";
 import { openVerifiedFleetWrite } from "./_fleet-write-custody";
 
@@ -26,7 +26,7 @@ const inputSchema = {
 };
 
 /** Internal root injection is for fixtures only; callers cannot choose paths. */
-export function fleetIntent(args: unknown, root = join(homedir(), ".ashlr", "fleet")) {
+export function fleetIntent(args: unknown, root = defaultFleetRoot()) {
   if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("invalid fleet intent");
   const value = args as Record<string, unknown>;
   const action = value.action;

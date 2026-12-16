@@ -28,6 +28,13 @@ export function readAshlrConfig(home: string): Record<string, unknown> {
   return isPlainObject(parsed) ? parsed : {};
 }
 
+/** The genome auto-pipeline gate: ASHLR_GENOME_AUTO=0 or { "genomeAuto": false } disables it. */
+export function genomeAutoEnabled(home: string): boolean {
+  if (process.env.ASHLR_GENOME_AUTO === "0") return false;
+  if (readAshlrConfig(home).genomeAuto === false) return false;
+  return true;
+}
+
 /** Write a partial update into `~/.ashlr/config.json` (merge, not replace). */
 export function writeAshlrConfig(patch: Record<string, unknown>, home: string): void {
   try {
