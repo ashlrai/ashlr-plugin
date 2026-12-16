@@ -10,7 +10,6 @@ import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { jsonText } from "./lib/json-output.ts";
 import { debugEnabled, formatCliError, formatError, REINSTALL_FIX, suggestCommand } from "./lib/cli-errors.ts";
-import { buildCodexDoctorReport, formatCodexDoctorText } from "./lib/codex-doctor.ts";
 import { home as homeDir } from "../servers/_home.ts";
 
 const STATS_PATH = join(homedir(), ".ashlr", "stats.json");
@@ -254,7 +253,8 @@ function runCodexLifecycle(name: "codex-start" | "codex-resume" | "codex-end", f
   process.stdout.write(`[ashlr] ${payload.command}: ${payload.next}\n`);
 }
 
-function runCodexDoctor(flags: JsonFlagMap): void {
+async function runCodexDoctor(flags: JsonFlagMap): Promise<void> {
+  const { buildCodexDoctorReport, formatCodexDoctorText } = await import("./lib/codex-doctor.ts");
   const report = buildCodexDoctorReport(repoRootFromCli());
   if (flags.json) {
     process.stdout.write(jsonText("codex-doctor", report));
@@ -362,7 +362,7 @@ async function main(): Promise<void> {
       runCodexLifecycle(subcommand, flags);
       break;
     case "codex-doctor":
-      runCodexDoctor(flags);
+      await runCodexDoctor(flags);
       break;
     case "doctor": {
       if (flags.root === true) {

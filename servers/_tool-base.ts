@@ -16,12 +16,6 @@
  */
 
 import { createRequire } from "node:module";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
 
 import type { ContextDb } from "./_embedding-cache";
 import { detectMcpHost, type McpHost } from "./_mcp-host";
@@ -31,12 +25,14 @@ import { CliError, formatCliError, suggestCommand } from "../scripts/lib/cli-err
 const require = createRequire(import.meta.url);
 
 /**
- * Crash logging, telemetry, and the embedding cache are only needed once a
- * tool runs. Importing them here would pull stats, sqlite, and the embedder
- * into initialize. The cache opener stays synchronous for existing callers.
- * The router always runs under Bun, and Bun can require this .ts file.
- * Node's require cannot. Do not import _tool-base from Node.
- * The async pieces use dynamic import.
+ * Crash logging, telemetry, the embedding cache, and the MCP SDK are only
+ * needed once a tool runs or the stdio server starts. Importing them here
+ * would pull stats, sqlite, the embedder, and ~100 ms of SDK/zod module eval
+ * into every process that only registers or lists tools (`ashlr-plugin
+ * tools`, handler-module unit tests). The cache opener stays synchronous for
+ * existing callers. The router always runs under Bun, and Bun can require
+ * this .ts file. Node's require cannot. Do not import _tool-base from Node.
+ * The async pieces use dynamic import (the SDK loads inside runStandalone).
  */
 type CallDeps = {
   logEvent: typeof import("./_events").logEvent;
@@ -330,6 +326,14 @@ export async function runStandalone(
   serverName: string,
   serverVersion: string = "1.0.0",
 ): Promise<void> {
+  // The SDK (~100 ms of module eval, mostly zod schemas) loads here — only a
+  // process that actually serves stdio pays for it.
+  const [{ Server }, { StdioServerTransport }, { CallToolRequestSchema, ListToolsRequestSchema }] =
+    await Promise.all([
+      import("@modelcontextprotocol/sdk/server/index.js"),
+      import("@modelcontextprotocol/sdk/server/stdio.js"),
+      import("@modelcontextprotocol/sdk/types.js"),
+    ]);
   const server = new Server(
     { name: serverName, version: serverVersion },
     { capabilities: { tools: {} }, instructions: MCP_EFFICIENCY_INSTRUCTIONS },
@@ -416,6 +420,10 @@ export async function runStandalone(
   });
 
   const transport = new StdioServerTransport();
+  // Warm the per-call deps (events/crash-dump/telemetry) in the background so
+  // the first tools/call does not pay their dynamic imports on the hot path.
+  // A failed warm-up is retried by the call path's own loadCallDeps().
+  void loadCallDeps().catch(() => undefined);
   const onStdinEnd = () => {
     // EOF means the host is gone. Close MCP resources, then exit even if a
     // handler left background timers or connections alive. Bound cleanup too.
