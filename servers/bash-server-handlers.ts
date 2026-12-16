@@ -16,8 +16,6 @@ import {
   ashlrBashList,
 } from "./bash-server";
 
-const ERR_PREFIX = "ashlr__bash error";
-
 registerTool({
   name: "ashlr__bash",
   description:
@@ -38,7 +36,7 @@ registerTool({
       const text = await ashlrBash(args);
       return { content: [{ type: "text", text }] };
     } catch (err) {
-      return toErrorResult(ERR_PREFIX, err);
+      return toErrorResult("ashlr__bash error", err);
     }
   },
 });
@@ -62,7 +60,7 @@ registerTool({
       const text = await ashlrBashStart(args);
       return { content: [{ type: "text", text }] };
     } catch (err) {
-      return toErrorResult(ERR_PREFIX, err);
+      return toErrorResult("ashlr__bash_start error", err);
     }
   },
 });
@@ -86,7 +84,7 @@ registerTool({
       const text = await ashlrBashTail(args);
       return { content: [{ type: "text", text }] };
     } catch (err) {
-      return toErrorResult(ERR_PREFIX, err);
+      return toErrorResult("ashlr__bash_tail error", err);
     }
   },
 });
@@ -109,7 +107,7 @@ registerTool({
       const text = await ashlrBashStop(args);
       return { content: [{ type: "text", text }] };
     } catch (err) {
-      return toErrorResult(ERR_PREFIX, err);
+      return toErrorResult("ashlr__bash_stop error", err);
     }
   },
 });
@@ -124,7 +122,7 @@ registerTool({
       const text = await ashlrBashList();
       return { content: [{ type: "text", text }] };
     } catch (err) {
-      return toErrorResult(ERR_PREFIX, err);
+      return toErrorResult("ashlr__bash_list error", err);
     }
   },
 });

@@ -7,13 +7,14 @@
  */
 
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
-import { readdirSync, lstatSync } from "fs";
+import { readdirSync, lstatSync, statSync } from "fs";
 import { join, relative } from "path";
 import { spawnSync } from "child_process";
 import { Glob } from "bun";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
 import { summarizeIfLarge, PROMPTS } from "./_summarize";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -169,9 +170,26 @@ function formatOutput(matches: string[], pattern: string, limit: number): string
 // ---------------------------------------------------------------------------
 
 export async function ashlrGlob(input: GlobOptions): Promise<string> {
+  if (typeof input.pattern !== "string" || input.pattern.trim() === "") {
+    throw new CliError({
+      what: "'pattern' is required",
+      why: "ashlr__glob matches file paths against a glob and none was given",
+      fix: 'pass a glob, for example ashlr__glob {"pattern": "**/*.ts"}',
+    });
+  }
   const clamp = clampToCwd(input.cwd, "ashlr__glob");
   if (!clamp.ok) return clamp.message;
   const cwd = clamp.abs;
+  // A missing or non-folder cwd used to answer "0 matches", which reads as
+  // "no such files" rather than "wrong folder".
+  const isDir = (() => { try { return statSync(cwd).isDirectory(); } catch { return false; } })();
+  if (!isDir) {
+    throw new CliError({
+      what: `cwd ${cwd} is not a folder`,
+      why: "ashlr__glob searches under cwd, and nothing at that path can be walked (missing, or a file)",
+      fix: 'omit cwd to search the project root, or list what is there with ashlr__ls {"path": "."} and pass an existing folder',
+    });
+  }
   // Slice(0, -1) drops a match and NaN lies about the applied bound — clamp.
   const limit =
     typeof input.limit === "number" && Number.isFinite(input.limit)

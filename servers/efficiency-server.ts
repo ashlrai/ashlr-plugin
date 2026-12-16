@@ -26,7 +26,7 @@ import { ashlrRead, ashlrEdit, flushPending, type EditArgs } from "./efficiency-
 import { ashlrGrep } from "./efficiency-search";
 import { renderSavings } from "./efficiency-savings";
 import { costFor } from "./_pricing";
-import { describeToolFailure } from "./_tool-base";
+import { describeToolFailure, unknownToolResult } from "./_tool-base";
 export { ashlrRead, ashlrEdit } from "./efficiency-files";
 export { ashlrGrep } from "./efficiency-search";
 export { SAVINGS_BANNER, renderSavings } from "./efficiency-savings";
@@ -131,7 +131,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
         };
       }
       default:
-        return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
+        return { content: unknownToolResult(name, ["ashlr__read", "ashlr__grep", "ashlr__edit", "ashlr__flush", "ashlr__savings"]).content, isError: true };
     }
   } catch (err) {
     // A caller's mistake (bad path, no match, refused write) answers with the

@@ -310,13 +310,19 @@ describe("ashlr-bash · tool arguments", () => {
         call(7, { command: "echo valid-cwd", cwd: null, compact: false }),
       ], { home, serverPath });
       const byId = new Map(responses.map((response) => [response.id, response.result]));
-      expect(byId.get(2)?.content[0].text).toBe("ashlr__bash error: 'command' is required");
-      for (const id of [3, 4]) {
-        expect(byId.get(id)?.isError).toBe(true);
-        expect(byId.get(id)?.content[0].text).toBe("ashlr__bash error: cwd must be a string");
-      }
-      expect(byId.get(5)?.content[0].text).toBe("[tail] unknown id: 42");
-      expect(byId.get(6)?.content[0].text).toBe("[stop] unknown id: 42");
+      // Each refusal is an isError result in what/why/fix form under the called tool's name.
+      const refusal = (id: number, tool: string, what: string, fix: string) => {
+        const r = byId.get(id);
+        expect(r?.isError).toBe(true);
+        const t = r?.content[0].text as string;
+        expect(t).toStartWith(`${tool}: ${what}\n  why: `);
+        expect(t).toContain(`\n  fix: ${fix}`);
+      };
+      refusal(2, "ashlr__bash", "'command' is required", "pass it as a string");
+      refusal(3, "ashlr__bash", "cwd must be a string", "pass a folder path");
+      refusal(4, "ashlr__bash_start", "cwd must be a string", "pass a folder path");
+      refusal(5, "ashlr__bash_tail", "no background session with id 42", "list live sessions with ashlr__bash_list");
+      refusal(6, "ashlr__bash_stop", "no background session with id 42", "list live sessions with ashlr__bash_list");
       expect(byId.get(7)?.content[0].text).toContain("exit 0");
     } finally {
       await rm(home, { recursive: true, force: true });

@@ -16,7 +16,9 @@
  */
 
 import { readFile, writeFile } from "fs/promises";
-import { existsSync } from "fs";
+import { existsSync, statSync } from "fs";
+import { dirname } from "path";
+import { CliError } from "../scripts/lib/cli-errors";
 import { recordSaving } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
 import { ashlrEdit, type EditResult } from "./edit-server";
@@ -55,6 +57,13 @@ export async function ashlrWrite(input: WriteArgs): Promise<WriteResult> {
   // Case 1: file exists — delegate to ashlrEdit (full-file replace).
   // ashlrEdit internally calls recordSaving, so we don't double-record.
   if (existsSync(abs)) {
+    if (statSync(abs).isDirectory()) {
+      throw new CliError({
+        what: `${abs} is a folder, not a file`,
+        why: "ashlr__write replaces or creates one file, and a folder is already at that path",
+        fix: `pass a file path inside it, for example ashlr__write {"filePath": ${JSON.stringify(`${filePath.replace(/[\\/]+$/, "")}/new-file.txt`)}, "content": "..."}`,
+      });
+    }
     const existingContent = await readFile(abs, "utf-8");
     // Full-file replace: search = entire existing content, replace = new content.
     const editResult = await ashlrEdit({
@@ -67,6 +76,14 @@ export async function ashlrWrite(input: WriteArgs): Promise<WriteResult> {
   }
 
   // Case 2: new file — write it and return compact ack.
+  const parent = dirname(abs);
+  if (!existsSync(parent)) {
+    throw new CliError({
+      what: `folder ${parent} does not exist`,
+      why: "ashlr__write creates the file but not missing parent folders",
+      fix: `create it first with ashlr__bash {"command": ${JSON.stringify(`mkdir -p "${parent}"`)}}, then retry the write`,
+    });
+  }
   await writeFile(abs, content, "utf-8");
 
   const sha8 = sha256Hex(content).slice(0, 8);
