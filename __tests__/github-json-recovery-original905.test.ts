@@ -4,6 +4,8 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 
+import { readReplies } from "./_rpc-replies";
+
 interface RpcRequest { jsonrpc: "2.0"; id: number; method: string; params?: unknown }
 
 const INIT = {
@@ -33,9 +35,7 @@ async function rpc(reqs: RpcRequest[], opts: { home: string; path: string }): Pr
   });
   proc.stdin.write(input);
   await proc.stdin.end();
-  const out = await new Response(proc.stdout).text();
-  await proc.exited;
-  return out.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+  return readReplies(proc, reqs.length);
 }
 
 function bunDir(): string {
@@ -90,7 +90,7 @@ describeIfNotWin("original 905 recovery", () => {
         comments: [],
       };
       const binDir = await installSequencedGh(work, ["{this-is-not-valid-json", JSON.stringify(valid)]);
-      const [, bad, good] = await rpc(
+      const responses = await rpc(
         [
           INIT,
           callTool(2, "ashlr__issue", { number: 5, repo: "acme/widgets" }),
@@ -98,6 +98,10 @@ describeIfNotWin("original 905 recovery", () => {
         ],
         { home, path: pathWith(binDir) },
       );
+      // Replies are matched by JSON-RPC id: the failed call logs before it
+      // answers, so it can reach stdout after the call that followed it.
+      const bad = responses.find((r) => r.id === 2);
+      const good = responses.find((r) => r.id === 3);
       // First parse fails with a structured error...
       expect(bad.result.isError).toBe(true);
       expect(bad.result.content[0].text).toMatch(/malformed .* JSON/i);
