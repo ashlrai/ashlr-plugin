@@ -11,7 +11,6 @@ import { readdirSync, lstatSync, statSync } from "fs";
 import { join, relative } from "path";
 import { spawnSync } from "child_process";
 import { Glob } from "bun";
-import { isGitRepo } from "./_git";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
 import { summarizeIfLarge, PROMPTS } from "./_summarize";
@@ -188,12 +187,9 @@ export async function ashlrGlob(input: GlobOptions): Promise<string> {
 
   const deadline = Date.now() + TIMEOUT_MS;
 
-  let candidates: string[];
-  if (isGitRepo(cwd)) {
-    candidates = listGitFiles(cwd) ?? walkFs(cwd, deadline);
-  } else {
-    candidates = walkFs(cwd, deadline);
-  }
+  // listGitFiles returns null outside a work tree, so a single spawn both
+  // probes the repo and lists candidates; the fs walk is the fallback.
+  const candidates = listGitFiles(cwd) ?? walkFs(cwd, deadline);
 
   // readdirSync order is filesystem-arbitrary — sort for a deterministic slice.
   let matches = matchPaths(pattern, candidates).sort((a, b) => a.localeCompare(b));

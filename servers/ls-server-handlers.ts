@@ -55,21 +55,22 @@ function listDir(rootAbs: string): Entry[] {
     });
   }
 
-  const git = spawnSync("git", ["-C", rootAbs, "rev-parse", "--is-inside-work-tree"], {
-    encoding: "utf-8",
-  });
-  if (git.status === 0 && git.stdout.trim() === "true") {
+  // One git call does the whole probe: it exits non-zero outside a work tree
+  // (the same signal the old `rev-parse --is-inside-work-tree` pre-check
+  // produced) and lists tracked + non-ignored untracked paths in a single
+  // spawn. -z keeps filenames with newlines as one record. Same command as
+  // tree-server and glob-server use.
+  const git = spawnSync(
+    "git",
+    ["-C", rootAbs, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    { encoding: "utf-8", timeout: 5000, maxBuffer: 50 * 1024 * 1024 },
+  );
+  if (git.status === 0) {
     const set = new Set<string>();
-    const collectTopLevel = (args: string[]): void => {
-      const result = spawnSync("git", ["-C", rootAbs, ...args], { encoding: "utf-8" });
-      if (result.status !== 0) return;
-      for (const line of result.stdout.split("\n")) {
-        const first = line.split("/")[0];
-        if (first) set.add(first);
-      }
-    };
-    collectTopLevel(["ls-files"]);
-    collectTopLevel(["ls-files", "--others", "--exclude-standard"]);
+    for (const line of git.stdout.split("\0")) {
+      const first = line.split("/")[0];
+      if (first) set.add(first);
+    }
     if (set.size > 0) {
       names = Array.from(set);
     } else {

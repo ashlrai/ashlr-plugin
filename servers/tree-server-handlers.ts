@@ -10,7 +10,6 @@ import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-bas
 import { existsSync, readdirSync, statSync, lstatSync, readFileSync } from "fs";
 import { dirname, join, sep, basename } from "path";
 import { spawnSync } from "child_process";
-import { isGitRepo } from "./_git";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
 import { CliError } from "../scripts/lib/cli-errors";
@@ -424,7 +423,7 @@ export async function ashlrTree(input: TreeOptions): Promise<string> {
   };
 
   let rootNode: Node | null = null;
-  const gitFiles = isGitRepo(rootAbs) ? listGitFiles(rootAbs) : null;
+  const gitFiles = listGitFiles(rootAbs);
   if (gitFiles) {
     rootNode = buildFromGitFiles(rootAbs, gitFiles, ctx);
   } else {
