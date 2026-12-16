@@ -36,7 +36,7 @@
 import type { TaskGraph, TaskNode } from "../servers/_task-graph.ts";
 import { runTaskGraph } from "./orchestrate-run.ts";
 import { join } from "path";
-import { exitWithError } from "./lib/cli-errors.ts";
+import { CliError, exitWithError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // CLI parsing
@@ -56,7 +56,10 @@ function parseArgs(argv: readonly string[]): CliArgs {
       const v = argv[++i];
       const n = Number.parseInt(v ?? "", 10);
       if (!Number.isFinite(n) || n < 1) {
-        throw new Error(`--iterations expects a positive integer, got: ${v}`);
+        throw new CliError({
+          what: `--iterations expects a positive integer, got: ${v}`,
+          fix: "pass a whole number of 1 or more, e.g. --iterations 20",
+        });
       }
       iterations = n;
     } else if (a === "--json") {
@@ -268,9 +271,11 @@ async function runAll(iterations: number): Promise<BenchReport> {
   // Make sure we never accidentally hit the real-LLM path. Bench is
   // stub-only by contract.
   if (process.env["ASHLR_ORCHESTRATE_REAL_LLM"] === "1") {
-    throw new Error(
-      "ASHLR_ORCHESTRATE_REAL_LLM=1 is set — bench refuses to run with real LLM dispatch enabled.",
-    );
+    throw new CliError({
+      what: "ASHLR_ORCHESTRATE_REAL_LLM=1 is set — bench refuses to run with real LLM dispatch enabled.",
+      why: "the benchmark measures stub dispatch only and must never spend real LLM calls",
+      fix: "unset ASHLR_ORCHESTRATE_REAL_LLM (or set it to 0), then rerun",
+    });
   }
   // Silence telemetry emit (no http) — leave consent off for the bench.
   delete process.env["ASHLR_TELEMETRY_OPT_IN"];

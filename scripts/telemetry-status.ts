@@ -6,7 +6,6 @@
  *   - LLM provider that would be selected right now
  *   - Embedding cache: total entries + last-100 hit rate
  *   - Genome: sections present + last-50 grep fire-rate
- *   - Block→ashlr conversion ratio (24h rolling)
  *
  * Contract: always exit 0. No external dependencies beyond the ashlr data
  * files already present on disk. Falls back to "—" for any missing data.
@@ -15,7 +14,6 @@
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { isTelemetryEnabled, readTelemetryBuffer } from "../servers/_telemetry";
-import { readHookTimingsDetailed } from "./hook-timing-reader.ts";
 import { home as homeDir } from "../servers/_home.ts";
 
 const HOME = homeDir();
@@ -174,58 +172,6 @@ export function readGenomeStats(
 }
 
 // ---------------------------------------------------------------------------
-// Block→ashlr conversion ratio (24h)
-// ---------------------------------------------------------------------------
-
-export function readConversionRatio(
-  homeDir: string = HOME,
-  nowMs: number = Date.now(),
-): string {
-  const windowMs = 24 * 60 * 60 * 1000;
-  const cutoff = nowMs - windowMs;
-  let blocks = 0;
-  let converted = 0;
-
-  // Blocks from hook-timings.jsonl (outcome === "block")
-  const timingRead = readHookTimingsDetailed({
-    path: join(homeDir, ".ashlr", "hook-timings.jsonl"),
-    sinceMs: cutoff,
-  });
-  for (const r of timingRead.rows) {
-    const ts = typeof r.ts === "string" ? Date.parse(r.ts) : 0;
-    if (Number.isFinite(ts) && ts >= cutoff && r.outcome === "block") blocks++;
-  }
-
-  // Conversions from session-log.jsonl (event === "tool_called_after_block")
-  try {
-    const logPath = join(homeDir, ".ashlr", "session-log.jsonl");
-    if (existsSync(logPath)) {
-      const lines = readFileSync(logPath, "utf-8").split("\n").filter((l) => l.trim());
-      for (const line of lines) {
-        try {
-          const r = JSON.parse(line) as { ts?: string; event?: string };
-          const ts = typeof r.ts === "string" ? Date.parse(r.ts) : 0;
-          if (Number.isFinite(ts) && ts >= cutoff && r.event === "tool_called_after_block") {
-            converted++;
-          }
-        } catch {
-          // skip
-        }
-      }
-    }
-  } catch {
-    // ignore
-  }
-
-  if (timingRead.coverage === "partial") {
-    return "— unavailable (partial hook-timing coverage; 24h)";
-  }
-  if (blocks === 0 && converted === 0) return "— (no data yet)";
-  const rate = blocks > 0 ? Math.round((converted / blocks) * 100) : 0;
-  return `${blocks} blocks / ${converted} converted = ${rate}% (24h)`;
-}
-
-// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
@@ -253,7 +199,6 @@ async function main(): Promise<void> {
   const provider = detectLlmProvider();
   const { totalEntries, last100HitRate } = readEmbedCacheStats();
   const { sections, fireRate } = readGenomeStats();
-  const conversionRatio = readConversionRatio();
   const optInStatus = readOptInTelemetryStatus();
 
   const embedStr = totalEntries > 0
@@ -267,7 +212,6 @@ async function main(): Promise<void> {
     `  llm-provider:   ${provider}`,
     `  embed-cache:    ${embedStr}`,
     `  genome:         ${genomeStr}`,
-    `  block→ashlr:    ${conversionRatio}`,
     `  opt-in telemetry: ${optInStatus}`,
     "",
   ].join("\n"));

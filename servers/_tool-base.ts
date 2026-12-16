@@ -519,9 +519,16 @@ export async function runStandalone(
   // EOF means the host is gone. Exit even if a handler left background timers
   // or connections alive. Already-buffered requests get a bounded grace period
   // to flush their replies (some clients send a batch then EOF); it also lets
-  // the debounced stats flush land before exit.
-  process.stdin.once("end", () => {
+  // the debounced stats flush land before exit. A stdin read error (EIO,
+  // ECONNRESET when the host dies or a Windows pipe is torn down) means the
+  // same thing; without a listener it would crash as an unhandled 'error'.
+  let shuttingDown = false;
+  const shutdown = (): void => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     setTimeout(() => process.exit(0), 2_000);
-  });
+  };
+  process.stdin.once("end", shutdown);
+  process.stdin.on("error", shutdown);
   process.stdin.resume();
 }

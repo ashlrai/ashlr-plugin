@@ -541,6 +541,88 @@ describe("ashlr-bash · tail mode", () => {
     }
   });
 
+  // The session child is a /bin/sh wrapper (lost-exit trailer). SIGTERM kills
+  // the wrapper even when the user's command ignores it, so stop has to look
+  // at the process group, not the wrapper pid, before deciding not to escalate.
+  test.skipIf(process.platform === "win32")("stop escalates to SIGKILL when the command ignores SIGTERM", async () => {
+    const s = new PersistentServer(home);
+    const pidFile = join(home, "shell.pid");
+    let shellPid = 0;
+    try {
+      await s.send(INIT);
+      const command = `trap '' TERM; echo $$ > ${shellQuote(pidFile)}; while :; do sleep 0.1; done`;
+      const startResp = await s.send(callNamed(2, "ashlr__bash_start", { command }));
+      const id = text(startResp).match(/id=([a-f0-9]+)/)![1];
+      const wrotePid = await waitFor(async () => {
+        try {
+          shellPid = Number((await readFile(pidFile, "utf-8")).trim());
+          return shellPid > 0;
+        } catch {
+          return false;
+        }
+      });
+      expect(wrotePid).toBe(true);
+
+      const stopResp = await s.send(callNamed(3, "ashlr__bash_stop", { id }));
+      expect(text(stopResp)).toContain("stopped");
+      const shellExited = await waitFor(() => !pidIsAlive(shellPid), timingBudgetMs(1000));
+      expect(shellExited).toBe(true);
+    } finally {
+      if (shellPid > 0) {
+        try { process.kill(shellPid, "SIGKILL"); } catch { /* ignore */ }
+      }
+      await s.close();
+    }
+  });
+
+  test.skipIf(process.platform === "win32")("stop accepts lowercase and SIG-less signal names", async () => {
+    const s = new PersistentServer(home);
+    const pids: number[] = [];
+    try {
+      await s.send(INIT);
+      let reqId = 2;
+      for (const signal of ["sigterm", "term", " SigInt "]) {
+        const pidFile = join(home, `child-${reqId}.pid`);
+        const command = `sleep 30 & echo $! > ${shellQuote(pidFile)}; wait`;
+        const startResp = await s.send(callNamed(reqId++, "ashlr__bash_start", { command }));
+        const id = text(startResp).match(/id=([a-f0-9]+)/)![1];
+        let childPid = 0;
+        const wrotePid = await waitFor(async () => {
+          try {
+            childPid = Number((await readFile(pidFile, "utf-8")).trim());
+            return childPid > 0;
+          } catch {
+            return false;
+          }
+        });
+        expect(wrotePid).toBe(true);
+        pids.push(childPid);
+
+        const stopResp = await s.send(callNamed(reqId++, "ashlr__bash_stop", { id, signal }));
+        expect(text(stopResp)).toContain("stopped");
+        expect(await waitFor(() => !pidIsAlive(childPid), timingBudgetMs(1000))).toBe(true);
+      }
+    } finally {
+      for (const pid of pids) {
+        try { process.kill(pid, "SIGKILL"); } catch { /* ignore */ }
+      }
+      await s.close();
+    }
+  });
+
+  test("stop refuses an unknown signal name without touching the session", async () => {
+    const s = new PersistentServer(home);
+    try {
+      await s.send(INIT);
+      const startResp = await s.send(callNamed(2, "ashlr__bash_start", { command: "sleep 30" }));
+      const id = text(startResp).match(/id=([a-f0-9]+)/)![1];
+      const bad = text(await s.send(callNamed(3, "ashlr__bash_stop", { id, signal: "SIGBOGUS" })));
+      expect(bad).toContain("unknown signal: SIGBOGUS");
+      expect(text(await s.send(callNamed(4, "ashlr__bash_list", {})))).toContain(id);
+      expect(text(await s.send(callNamed(5, "ashlr__bash_stop", { id })))).toContain("stopped");
+    } finally { await s.close(); }
+  });
+
   test.skipIf(process.platform === "win32")("start timeout terminates child processes in the session process group", async () => {
     const s = new PersistentServer(home);
     const pidFile = join(home, "timeout-child.pid");
@@ -745,6 +827,27 @@ describe("ashlr-bash · tail mode", () => {
       expect(txt).toContain("oops");
       expect(txt).toContain("exit 3");
       expect(txt).not.toContain("__ASHLR_BASH_START_");
+    } finally { await s.close(); }
+  });
+
+  // Exit/close dropped AND the wrapper killed before it can print the trailer:
+  // only the pipe-end path is left to finish the call, and it used to wait
+  // for a pending signal that never came.
+  test.skipIf(process.platform === "win32")("ashlr__bash returns when exit events are dropped and the wrapper dies without a trailer", async () => {
+    const s = new PersistentServer(home, undefined, { ASHLR_BASH_SIMULATE_LOST_EXIT: "1" });
+    try {
+      await s.send(INIT);
+      const reply = s.send(callNamed(2, "ashlr__bash", {
+        command: "echo before; kill -KILL $PPID; sleep 0.2",
+        timeout_ms: 2000,
+      }));
+      const hung = Symbol("hung");
+      const r = await Promise.race([
+        reply,
+        new Promise((resolve) => setTimeout(() => resolve(hung), timingBudgetMs(6000))),
+      ]);
+      expect(r).not.toBe(hung);
+      expect(text(r)).toContain("before");
     } finally { await s.close(); }
   });
 });

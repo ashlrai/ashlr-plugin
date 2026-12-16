@@ -336,6 +336,15 @@ export function _isAccountingSuppressed(): boolean {
 }
 
 /**
+ * Per-repo weekly savings for /ashlr savings self-tuning (separate file;
+ * global stats unchanged). Loaded on demand and best-effort: a failed import
+ * must not break recordSaving's never-throws contract.
+ */
+async function recordRepoSavingSafe(tokensSaved: number): Promise<void> {
+  try { (await import("./_repo-savings")).recordRepoSaving(tokensSaved); } catch { /* ignore */ }
+}
+
+/**
  * Record a tokens-saved event. Safe under concurrency. Returns the delta
  * applied (useful for callers that want to surface a "[compact saved N]"
  * note inline). Never throws.
@@ -349,14 +358,15 @@ export async function recordSaving(
   // ashlr__pipe sets this flag around intermediate ctx calls so they don't
   // double-count. The pipe records ONE aggregate saving after execution.
   if (_suppressAccounting.getStore()) return 0;
-  // Per-repo weekly savings for /ashlr savings self-tuning (separate file; global stats unchanged).
-  (await import("./_repo-savings")).recordRepoSaving(Math.max(0, Math.ceil(((Number.isFinite(rawBytes) && rawBytes > 0 ? rawBytes : 0) - (Number.isFinite(compactBytes) && compactBytes > 0 ? compactBytes : 0)) / 4)));
-  if (useSqlite()) return (await sqliteBackend()).recordSaving(rawBytes, compactBytes, toolName, opts);
   // Defensive: raw and compact must be finite non-negative numbers. If
   // caller passes garbage, zero out rather than record NaN into lifetime.
   const rawSafe = Number.isFinite(rawBytes) && rawBytes >= 0 ? rawBytes : 0;
   const compactSafe = Number.isFinite(compactBytes) && compactBytes >= 0 ? compactBytes : 0;
   const saved = Math.max(0, Math.ceil((rawSafe - compactSafe) / 4));
+  if (useSqlite()) {
+    await recordRepoSavingSafe(saved);
+    return (await sqliteBackend()).recordSaving(rawBytes, compactBytes, toolName, opts);
+  }
   // `rawTok` is the counterfactual token count — tokens that *would have*
   // been sent if the plugin hadn't intercepted. Used as the denominator
   // for the % savings display.
@@ -368,6 +378,7 @@ export async function recordSaving(
     if (firstActiveToday) heartbeatToday = today;
     return { result: saved, updated: s };
   });
+  await recordRepoSavingSafe(saved);
   // Bump the daily saving streak (gated internally to once per day).
   // Fire-and-forget + best-effort — streak tracking must never break accounting.
   try { (await import("./_streaks.ts")).bumpStreak(); } catch { /* ignore */ }

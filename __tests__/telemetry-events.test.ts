@@ -57,27 +57,6 @@ import { logEvent } from "../servers/_events";
 // ---------------------------------------------------------------------------
 
 describe("new event kinds — JSONL round-trip", () => {
-  test("tool_called_after_block writes correct fields", async () => {
-    const logPath = join(home, ".ashlr", "session-log.jsonl");
-    await logEvent("tool_called_after_block", {
-      tool: "ashlr__grep",
-      extra: {
-        nativeToolBlocked: "Grep",
-        blockTs: 1234567890000,
-        latencyMs: 3200,
-        pattern: "foo",
-      },
-    });
-    const records = await readLog(logPath);
-    expect(records.length).toBe(1);
-    const r = records[0]!;
-    expect(r.event).toBe("tool_called_after_block");
-    expect(r.tool).toBe("ashlr__grep");
-    expect(r.nativeToolBlocked).toBe("Grep");
-    expect(typeof r.latencyMs).toBe("number");
-    expect(r.pattern).toBe("foo");
-  });
-
   test("genome_route_taken writes correct fields", async () => {
     const logPath = join(home, ".ashlr", "session-log.jsonl");
     await logEvent("genome_route_taken", {
@@ -152,7 +131,6 @@ describe("new event kinds — JSONL round-trip", () => {
   test("all events have ts/agent/event/tool/cwd/session fields", async () => {
     const logPath = join(home, ".ashlr", "session-log.jsonl");
     for (const kind of [
-      "tool_called_after_block",
       "genome_route_taken",
       "embed_cache_hit",
       "embed_cache_miss",
@@ -160,7 +138,7 @@ describe("new event kinds — JSONL round-trip", () => {
       await logEvent(kind, { tool: "ashlr__grep" });
     }
     const records = await readLog(logPath);
-    expect(records.length).toBe(4);
+    expect(records.length).toBe(3);
     for (const r of records) {
       for (const field of ["ts", "agent", "event", "tool", "cwd", "session"]) {
         expect(field in r).toBe(true);
