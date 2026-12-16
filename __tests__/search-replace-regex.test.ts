@@ -5078,6 +5078,20 @@ describe("ashlr__search_replace_regex · capture groups", () => {
     expect(await readFile(file)).toEqual(Buffer.from(expected, "utf-8"));
   });
 
+  test("writes a literal ${TOKEN} once per match", async () => {
+    const file = join(tmpProj, "placeholder.txt");
+    await writeFile(file, "before TOKENTOKEN after\r\nkeep ${OTHER}\nTOKEN");
+
+    const result = await ashlrSearchReplaceRegex({
+      pattern: "TOKEN",
+      replacement: "${TOKEN}",
+      roots: [file],
+    });
+
+    expect(result.text).toContain("1 file written, 3 total replacements");
+    expect(await readFile(file, "utf-8")).toBe("before ${TOKEN}${TOKEN} after\r\nkeep ${OTHER}\n${TOKEN}");
+  });
+
   test("inserts a literal $' via $$' instead of expanding it to the text after the match", async () => {
     const file = join(tmpProj, "literal-dollar-quote.txt");
     // `$'` is JS's "text after the match" token; `$$'` must yield the two
