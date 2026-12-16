@@ -1,6 +1,6 @@
 /** Read-only fleet state with bounded, link-resistant file reads. */
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { defaultFleetRoot } from "../scripts/lib/fleet-common";
 import { checkFleetSchema, fleetSource, readBoundedText, readRunsText, runsRootFor, stripFleetEnvelope, type FleetDeps } from "./_fleet-source";
 import { registerTool } from "./_tool-base";
 
@@ -26,7 +26,7 @@ export function readFleetJobsText(root: string, runsRoot = runsRootFor(root)): s
  * When every fleet file is absent, state comes from the ~/.ashlr-runs router
  * queue (queue/slots.json, HOLD, metrics/jobs.jsonl, queue/dispatch-events.log)
  * plus the queue/run/ job split into live, ghost and held. */
-export function fleetState(root = join(homedir(), ".ashlr", "fleet"), runsRoot = runsRootFor(root), deps: FleetDeps = {}) {
+export function fleetState(root = defaultFleetRoot(), runsRoot = runsRootFor(root), deps: FleetDeps = {}) {
   const errors: Record<string, string> = {};
   function read(name: typeof FILES[number]): unknown {
     try {

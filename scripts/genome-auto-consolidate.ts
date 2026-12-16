@@ -31,7 +31,7 @@ import {
 } from "fs";
 import { homedir } from "os";
 import { anthropicBaseUrl, openaiBaseUrl } from "../servers/_base-urls.ts";
-import { readAshlrConfig } from "../servers/_ashlr-config.ts";
+import { genomeAutoEnabled } from "../servers/_ashlr-config.ts";
 import { dirname, join, resolve } from "path";
 import { summarizeIfLarge as _summarizeIfLargeImpl, PROMPTS, type SummarizeResult, type SummarizeOpts } from "../servers/_summarize";
 import { safeKeyedFetch } from "../servers/_gateway-target.ts";
@@ -134,9 +134,7 @@ export function parseArgs(argv: string[]): { dir?: string } {
 // ---------------------------------------------------------------------------
 
 function isAutoEnabled(): boolean {
-  if (process.env.ASHLR_GENOME_AUTO === "0") return false;
-  if (readAshlrConfig(homedir()).genomeAuto === false) return false;
-  return true;
+  return genomeAutoEnabled(homedir());
 }
 
 // ---------------------------------------------------------------------------

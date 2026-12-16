@@ -103,6 +103,44 @@ export function parsePayload(raw: string): PreToolUsePayload | null {
   }
 }
 
+export interface PostToolUseOutput {
+  hookSpecificOutput: {
+    hookEventName: "PostToolUse";
+    additionalContext?: string;
+  };
+}
+
+/** `{ hookSpecificOutput: { hookEventName: "PostToolUse" } }` — the no-op answer. */
+export function postToolUsePassThrough(): PostToolUseOutput {
+  return { hookSpecificOutput: { hookEventName: "PostToolUse" } };
+}
+
+/**
+ * Shared stdio entry point for the PostToolUse hooks: read the payload from
+ * stdin, run `decide`, print the output. A bad payload or a throwing decide
+ * degrade to a bare pass-through — hooks never throw. `onDecideError` lets a
+ * hook still note the failure (orient-nudge reports to _hook-errors).
+ */
+export async function runPostToolUseHook<P>(
+  decide: (payload: P) => PostToolUseOutput,
+  onDecideError?: (error: unknown) => void,
+): Promise<void> {
+  let payload = {} as P;
+  try {
+    const raw = await readStdin();
+    if (raw.trim()) payload = JSON.parse(raw) as P;
+  } catch {
+    process.stdout.write(JSON.stringify(postToolUsePassThrough()));
+    return;
+  }
+  try {
+    process.stdout.write(JSON.stringify(decide(payload)));
+  } catch (error) {
+    onDecideError?.(error);
+    process.stdout.write(JSON.stringify(postToolUsePassThrough()));
+  }
+}
+
 /** Absolute path to the plugin root, derived from the calling hook's URL. */
 export function pluginRootFrom(moduleUrl: string): string {
   return resolve(dirname(fileURLToPath(moduleUrl)), "..");

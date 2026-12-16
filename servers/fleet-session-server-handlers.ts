@@ -1,6 +1,5 @@
 /** Read-only job inspection. Job metadata never supplies a file path to open. */
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { defaultFleetRoot } from "../scripts/lib/fleet-common";
 import { jobChildren } from "./_job-lifecycle";
 import { readFleetJobsText, readFleetText } from "./fleet-state-server-handlers";
 import { registerTool } from "./_tool-base";
@@ -18,7 +17,7 @@ function failure(error: unknown): string {
   return error instanceof SyntaxError ? "invalid" : error instanceof Error && ["unsafe", "too_large", "invalid"].includes(error.message) ? error.message : "unavailable";
 }
 
-export function fleetSession(jobId: string, root = join(homedir(), ".ashlr", "fleet"), offset?: number) {
+export function fleetSession(jobId: string, root = defaultFleetRoot(), offset?: number) {
   if (typeof jobId !== "string" || !JOB_ID.test(jobId)) throw new Error("invalid job_id");
   if (offset !== undefined && (!Number.isSafeInteger(offset) || offset < 0)) throw new Error("invalid offset");
   let nextOffset = offset ?? 0, reset = false, hasMore = false;

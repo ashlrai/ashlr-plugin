@@ -1,7 +1,7 @@
 /** Read-only event feed; cursors track physical lines independently per source. */
 import { constants, lstatSync, openSync, fstatSync, readSync, closeSync } from "node:fs";
-import { homedir } from "node:os";
 import { join, resolve, parse, relative, sep } from "node:path";
+import { defaultAshlrRoot } from "../scripts/lib/fleet-common";
 import { registerTool } from "./_tool-base";
 
 const FILES = ["dispatch-events.log", "metrics/jobs.jsonl"] as const;
@@ -59,7 +59,7 @@ function event(line: string, source: FleetEvent["source"], number: number): Flee
   return { source, line: number, type, timestamp: string("timestamp", "ts", "time") ?? null, job_id: string("job_id", "job", "id") ?? null };
 }
 /** Fixed ~/.ashlr layout in production; root injection is only for fixtures. */
-export function fleetEvents(args: { cursor?: string; limit?: number } = {}, root = join(homedir(), ".ashlr")) {
+export function fleetEvents(args: { cursor?: string; limit?: number } = {}, root = defaultAshlrRoot()) {
   const offsets = positions(args.cursor), limit = args.limit ?? 200;
   if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new Error("limit must be an integer from 1 to 200");
   const events: FleetEvent[] = [], errors: Record<string, string> = {};

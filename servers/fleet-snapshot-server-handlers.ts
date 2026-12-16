@@ -1,7 +1,6 @@
 /** Fleet snapshot deltas and governed direction surface; no caller-selected paths. */
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { fleetDirection } from "../scripts/fleet-direction";
+import { defaultFleetRoot } from "../scripts/lib/fleet-common";
 import { fleetSnapshot } from "../scripts/fleet-snapshot";
 import { primaryProjectRoot } from "./_cwd-clamp";
 import { registerTool } from "./_tool-base";
@@ -31,7 +30,7 @@ const directionSchema = {
 };
 
 /** Root injection is internal only; MCP callers pass a cursor, never paths. */
-export function fleetSnapshotCall(args: unknown, root = join(homedir(), ".ashlr", "fleet")) {
+export function fleetSnapshotCall(args: unknown, root = defaultFleetRoot()) {
   if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("invalid fleet snapshot arguments");
   const value = args as Record<string, unknown>;
   if (Object.keys(value).some(key => key !== "cursor")) throw new Error("invalid fleet snapshot arguments");

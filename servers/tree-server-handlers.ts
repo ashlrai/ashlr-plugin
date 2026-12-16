@@ -10,6 +10,7 @@ import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-bas
 import { existsSync, readdirSync, statSync, lstatSync, readFileSync } from "fs";
 import { dirname, join, sep, basename } from "path";
 import { spawnSync } from "child_process";
+import { isGitRepo } from "./_git";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
 import { CliError } from "../scripts/lib/cli-errors";
@@ -64,18 +65,6 @@ function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
-}
-
-function isGitRepo(abs: string): boolean {
-  try {
-    const res = spawnSync("git", ["-C", abs, "rev-parse", "--is-inside-work-tree"], {
-      encoding: "utf-8",
-      timeout: 2000,
-    });
-    return res.status === 0 && (res.stdout || "").trim() === "true";
-  } catch {
-    return false;
-  }
 }
 
 function listGitFiles(abs: string): string[] | null {

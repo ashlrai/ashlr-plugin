@@ -1,14 +1,14 @@
 /** Read-only fleet browser view; the job names a fixed artifact directory, never a path. */
 import { lstatSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { fleetBrowserView } from "../scripts/fleet-browser-view";
+import { defaultAshlrRoot } from "../scripts/lib/fleet-common";
 import { registerTool } from "./_tool-base";
 
 const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
 /** Root injection is internal only; MCP callers pass a job id, never paths. */
-export function fleetBrowserCall(args: unknown, root = join(homedir(), ".ashlr")) {
+export function fleetBrowserCall(args: unknown, root = defaultAshlrRoot()) {
   if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("invalid fleet browser arguments");
   const value = args as Record<string, unknown>;
   if (Object.keys(value).some(key => !["job", "cursor", "limit"].includes(key))) throw new Error("invalid fleet browser arguments");
