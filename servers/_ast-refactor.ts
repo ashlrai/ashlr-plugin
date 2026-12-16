@@ -19,10 +19,7 @@ export type {
   RenameInFileOptions,
   RenameInFileResult,
 } from "./_ast-refactor/file-local-rename";
-export {
-  planRenameInFile,
-  planRenameFromParsed,
-} from "./_ast-refactor/file-local-rename";
+export { planRenameInFile } from "./_ast-refactor/file-local-rename";
 
 export type {
   CrossFileRenameOptions,

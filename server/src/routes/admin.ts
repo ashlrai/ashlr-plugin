@@ -23,7 +23,6 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { authMiddleware, requireAdmin } from "../lib/auth.js";
 import {
-  adminGetOverviewCounts,
   adminGetOverviewWithDeltas,
   adminGetRecentSignups,
   adminGetRecentPayments,

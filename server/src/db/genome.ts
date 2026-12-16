@@ -122,16 +122,6 @@ export interface QueryAuditEventsParams {
   offset?: number;
 }
 
-export interface WebhookEvent {
-  id: string;
-  event_type: string;
-  genome_id: string | null;
-  commit_sha: string | null;
-  processed_at: string;
-  status: string;
-  error: string | null;
-}
-
 // ---------------------------------------------------------------------------
 // Genome CRUD
 // ---------------------------------------------------------------------------

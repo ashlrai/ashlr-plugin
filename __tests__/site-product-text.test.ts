@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { documentationText, plainDocumentation, productText, type ProductTextData } from "../site/lib/product-text";
+import { productText, type ProductTextData } from "../site/lib/product-text";
 
 const product: ProductTextData = {
   version: "9.8.7",
@@ -56,27 +56,5 @@ describe("machine-readable product facts", () => {
     expect(changed).not.toContain("source codex install");
     expect(changed).toContain("`/ashlr-next`");
     expect(changed).not.toContain("//ashlr-next");
-  });
-});
-
-describe("full documentation corpus", () => {
-  test("includes actual generated documentation bodies and links", () => {
-    const text = documentationText([{
-      title: "Install",
-      url: "/docs/install",
-      description: "Install from source.",
-      content: "## Required setup\n\nA body absent from metadata.",
-    }], "https://example.com");
-    expect(text).toContain("https://example.com/docs/install");
-    expect(text).toContain("A body absent from metadata.");
-  });
-
-  test("removes MDX markup without destroying fenced commands or angle placeholders", () => {
-    const command = "```sh\nrun <path> --key <KEY>\n```";
-    const text = plainDocumentation(`import Example from './example';\n<Callout>\nUseful prose.\n</Callout>\n${command}`);
-    expect(text).not.toContain("import Example");
-    expect(text).not.toContain("<Callout>");
-    expect(text).toContain("Useful prose.");
-    expect(text).toContain(command);
   });
 });

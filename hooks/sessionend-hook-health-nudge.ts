@@ -177,7 +177,7 @@ export function tailJsonl<T = Record<string, unknown>>(
 }
 
 // ---------------------------------------------------------------------------
-// Session-start resolver — reuses stats.json (same as sessionend-savings-nudge)
+// Session-start resolver — reads stats.json
 // ---------------------------------------------------------------------------
 
 interface StatsBucket {

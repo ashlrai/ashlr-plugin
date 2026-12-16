@@ -365,7 +365,6 @@ router.get("/auth/github/callback", async (c) => {
   let githubId: string;
   let githubLogin: string;
   let githubEmail: string | null;
-  let githubName: string | null;
   try {
     const userRes = await fetch("https://api.github.com/user", {
       headers: {
@@ -379,12 +378,10 @@ router.get("/auth/github/callback", async (c) => {
       id: number;
       login: string;
       email: string | null;
-      name: string | null;
     };
     githubId    = String(userJson.id);
     githubLogin = userJson.login;
     githubEmail = userJson.email;
-    githubName  = userJson.name;
   } catch {
     return c.html(
       `<html><body><h1>Sign-in failed</h1><p>Could not fetch GitHub profile. Please try again.</p></body></html>`,
