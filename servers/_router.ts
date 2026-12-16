@@ -72,6 +72,12 @@ async function main(): Promise<void> {
   await runStandalone("ashlr-router", VERSION);
 }
 
-if (import.meta.main) {
-  main().catch(exitWithError("ashlr-router", 1));
+/**
+ * Start the router on this process's stdio. `scripts/mcp-entrypoint.ts` calls
+ * this in-process, so a host launch runs one bun process instead of two.
+ */
+export function startRouter(): Promise<void> {
+  return main().catch(exitWithError("ashlr-router", 1));
 }
+
+if (import.meta.main) void startRouter();
