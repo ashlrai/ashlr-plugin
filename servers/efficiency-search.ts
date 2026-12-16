@@ -1,5 +1,4 @@
 /** Genome-aware search, embedding retrieval, and ripgrep fallback. */
-import { resolveRg } from "./_efficiency-shared";
 import { runWithTimeout } from "./_run-with-timeout";
 import { formatGenomeForPrompt, genomeExists } from "@ashlr/core-efficiency";
 import { retrieveCached } from "./_genome-cache";
@@ -10,7 +9,7 @@ import { findParentGenome } from "../scripts/genome-link";
 import { getCalibrationMultiplier } from "../scripts/read-calibration";
 import { recordSaving, currentSessionId } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
-import { rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
+import { resolveRg, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
 import { getEmbeddingCache } from "./_tool-base";
 import { embed, upsertCorpus } from "./_embedding-model";
 import { populateGenomeEmbeddings } from "./_genome-embed-populator";

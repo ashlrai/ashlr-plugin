@@ -39,6 +39,7 @@ import {
 } from "fs";
 import { homedir } from "os";
 import { join } from "path";
+import { percentile } from "../scripts/hook-timings-report";
 
 // ---------------------------------------------------------------------------
 // Thresholds + windows
@@ -296,17 +297,6 @@ export interface RegressionFinding {
 export interface RegressionNudgeResult {
   nudgeText: string | null;
   findings: RegressionFinding[];
-}
-
-function percentile(sorted: number[], p: number): number {
-  if (sorted.length === 0) return 0;
-  if (sorted.length === 1) return sorted[0]!;
-  const idx = (p / 100) * (sorted.length - 1);
-  const lo = Math.floor(idx);
-  const hi = Math.ceil(idx);
-  if (lo === hi) return sorted[lo]!;
-  const frac = idx - lo;
-  return Math.round(sorted[lo]! + frac * (sorted[hi]! - sorted[lo]!));
 }
 
 export function buildRegressionNudge(findings: RegressionFinding[]): string {

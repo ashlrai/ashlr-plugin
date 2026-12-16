@@ -5,7 +5,6 @@
  * otherwise. Uses _embed-calibration for threshold constants and A/B logging.
  */
 
-import { resolveRg } from "./_efficiency-shared";
 import { spawnSync } from "child_process";
 import { createHash, randomInt } from "crypto";
 import { readdirSync, statSync } from "fs";
@@ -26,7 +25,7 @@ import { getCalibrationMultiplier } from "../scripts/read-calibration";
 import { recordSaving } from "./_stats";
 import { logGenomeCompressionRatioEvent } from "./_telemetry";
 import { clampToCwd, primaryProjectRoot } from "./_cwd-clamp";
-import { rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
+import { resolveRg, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
 import { budgetScale, tunedDetail } from "./_tuner";
 import { extname } from "path";
 import { homedir } from "os";

@@ -40,11 +40,12 @@
  */
 
 import { readFile, rename, writeFile } from "fs/promises";
-import { accessSync, realpathSync, statSync } from "fs";
+import { realpathSync, statSync } from "fs";
 import { spawnSync } from "child_process";
 import { extname, normalize as pathNormalize, relative, resolve as pathResolve, sep } from "path";
 import { minimatch } from "minimatch";
 import { clampToCwd, primaryProjectRoot } from "./_cwd-clamp";
+import { resolveRg } from "./_rg-text";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -108,32 +109,6 @@ const BINARY_EXTS = new Set([
 
 /** Cap per-file scanning at this byte count for the null-byte sniff. */
 const SNIFF_BYTES = 512;
-
-// ---------------------------------------------------------------------------
-// rg resolver (duplicated from rename-file-server; see note there)
-// ---------------------------------------------------------------------------
-
-function resolveRg(): string {
-  const candidates = [
-    "/opt/homebrew/bin/rg",
-    "/usr/local/bin/rg",
-    "/usr/bin/rg",
-    "/opt/homebrew/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/path/rg",
-    "/opt/homebrew/lib/node_modules/@openai/codex/bin/rg",
-  ];
-  const bun = (globalThis as { Bun?: { which(bin: string): string | null } }).Bun;
-  const fromBun = bun ? bun.which("rg") : null;
-  if (fromBun) return fromBun;
-  for (const p of candidates) {
-    try {
-      accessSync(p);
-      return p;
-    } catch {
-      // keep trying
-    }
-  }
-  return "rg";
-}
 
 // ---------------------------------------------------------------------------
 // Regex validation

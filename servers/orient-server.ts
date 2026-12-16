@@ -20,7 +20,6 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { statSync } from "fs";
 import { readFile } from "fs/promises";
 import { join, relative, resolve } from "path";
 import { spawnSync } from "child_process";
@@ -37,6 +36,7 @@ import { scan, formatBaseline, listFiles } from "../scripts/baseline-scan";
 import { readFileSync } from "fs";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { STOPWORDS, extractKeywords, truncateToUnits } from "./_text-helpers";
+import { resolveRg } from "./_rg-text";
 import { safeKeyedFetch } from "./_gateway-target.ts";
 
 // Re-export for callers that historically imported `extractKeywords` from orient-server.
@@ -74,21 +74,11 @@ interface DiscoveredFile {
   rawBytes: number;
 }
 
-function rgBinary(): string {
-  const viaBun = (globalThis as { Bun?: { which(b: string): string | null } }).Bun;
-  const found = viaBun?.which("rg") ?? null;
-  if (found) return found;
-  for (const p of ["/opt/homebrew/bin/rg", "/usr/local/bin/rg", "/usr/bin/rg"]) {
-    try { statSync(p); return p; } catch { /* ignore */ }
-  }
-  return "rg";
-}
-
 function grepCandidates(dir: string, keywords: string[], cap: number): string[] {
   if (keywords.length === 0) return [];
   // Build a single alternation pattern; case-insensitive.
   const pattern = keywords.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-  const res = spawnSync(rgBinary(), ["-l", "-i", "--max-count=1", pattern, dir], {
+  const res = spawnSync(resolveRg(), ["-l", "-i", "--max-count=1", pattern, dir], {
     encoding: "utf-8",
     timeout: 5_000,
     maxBuffer: 8 * 1024 * 1024,
