@@ -5,6 +5,9 @@
  * the MCP dispatch shows them (`describeToolFailure`).
  * `github-server.test.ts` covers the same tools end to end over stdio.
  */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { describeToolFailure } from "../servers/_tool-base";
@@ -143,18 +146,23 @@ describe("gh failures", () => {
 });
 
 describe("argument errors (rejected before gh runs)", () => {
-  // An empty PATH proves none of these reach gh: a gh call would fail with
-  // "gh CLI not found" instead of the argument message.
+  // A PATH holding only an empty directory proves none of these reach gh: a gh
+  // call would fail with "gh CLI not found" instead of the argument message.
+  // It must not be "": on Linux an empty PATH makes the spawn fall back to the
+  // default search path (/usr/bin), where CI runners ship a real gh.
+  let emptyBin: string;
   let savedPath: string | undefined;
   let savedConfirm: string | undefined;
   beforeEach(() => {
     savedPath = process.env.PATH;
     savedConfirm = process.env.ASHLR_REQUIRE_GH_CONFIRM;
-    process.env.PATH = "";
+    emptyBin = mkdtempSync(join(tmpdir(), "ashlr-nogh-"));
+    process.env.PATH = emptyBin;
     delete process.env.ASHLR_REQUIRE_GH_CONFIRM;
   });
   afterEach(() => {
     process.env.PATH = savedPath;
+    rmSync(emptyBin, { recursive: true, force: true });
     if (savedConfirm === undefined) delete process.env.ASHLR_REQUIRE_GH_CONFIRM;
     else process.env.ASHLR_REQUIRE_GH_CONFIRM = savedConfirm;
   });
