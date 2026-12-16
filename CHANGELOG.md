@@ -10,8 +10,8 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ### Removed
 
-- `scripts/embed-tune.ts --apply` (and `--config`): it wrote `embedThreshold` to `~/.ashlr/config.json`, which nothing reads. Set `ASHLR_EMBED_THRESHOLD` instead.
-- Stale notes in `docs/`: the pre-launch legal checklist, the Pro positioning note, the pasted install prompt, the router migration guide and the multi-turn design note.
+- `scripts/embed-tune.ts --apply` (and `--config`): it wrote `embedThreshold` to `~/.ashlr/config.json`, which nothing reads. Set `ASHLR_EMBED_THRESHOLD` instead. ([#1429](https://github.com/ashlrai/ashlr-plugin/pull/1429))
+- Stale notes in `docs/`: the pre-launch legal checklist, the Pro positioning note, the pasted install prompt, the router migration guide and the multi-turn design note. ([#1429](https://github.com/ashlrai/ashlr-plugin/pull/1429))
 
 ### Changed
 
@@ -21,7 +21,7 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ### Fixed
 
-- Docs: the embedding-threshold guide, a broken `AGENTS.md` link in the Copilot instructions, and a blog post that named a `/ashlr-genome-conflicts` command that does not exist.
+- Docs: the embedding-threshold guide, a broken `AGENTS.md` link in the Copilot instructions, and a blog post that named a `/ashlr-genome-conflicts` command that does not exist. ([#1429](https://github.com/ashlrai/ashlr-plugin/pull/1429))
 - The `Secret-shape scan` scans diffs that git treats as binary (a NUL byte, or `-diff` or `binary` in `.gitattributes`) with `git diff --text --no-textconv`. Before, such a path printed "Binary files differ", the scanner saw nothing and the job passed. ([#1410](https://github.com/ashlrai/ashlr-plugin/pull/1410))
 
 ## [1.38.13] - 2026-12-14
