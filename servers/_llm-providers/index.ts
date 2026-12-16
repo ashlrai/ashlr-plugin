@@ -97,7 +97,6 @@ export async function selectProvider(
 // ---------------------------------------------------------------------------
 
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
-const PROMPT_VERSION = 1;
 
 // One-shot guard so `[ashlr] WARN: local LLM unreachable` only prints once
 // per process, not on every summarize call when the misconfiguration persists.
@@ -117,10 +116,6 @@ const LLM_FALLBACK_FOOTER =
   "    ASHLR_LLM_URL=http://…/v1     (any OpenAI-compatible endpoint)";
 
 function cacheDir(): string { return join(home(), ".ashlr", "summary-cache"); }
-
-function sha256(s: string): string {
-  return createHash("sha256").update(s).digest("hex");
-}
 
 async function readCache(path: string): Promise<string | null> {
   if (!existsSync(path)) return null;
@@ -224,8 +219,11 @@ export async function summarizeIfLarge(
     };
   }
 
-  // Cache check
-  const cacheKey = sha256(opts.toolName + "::" + PROMPT_VERSION + "::" + rawText);
+  // A tool can use different instructions for the same output (e.g. bash vs. git diff).
+  const cacheKey = createHash("sha256")
+    .update(JSON.stringify([opts.toolName, opts.systemPrompt]))
+    .update(rawText)
+    .digest("hex");
   const cachePath = join(cacheDir(), `${cacheKey}.txt`);
   const cached = await readCache(cachePath);
   if (cached) {

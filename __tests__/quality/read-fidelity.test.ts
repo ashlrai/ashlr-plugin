@@ -305,8 +305,8 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
         return Response.json({ choices: [{ message: { content: ["Retries a call.", ...markers].join("\n") } }] });
       },
     });
-    const run = (systemPrompt: string, input: string) =>
-      summarizeIfLarge(input, {
+    const run = (systemPrompt: string) =>
+      summarizeIfLarge(source, {
         toolName: "ashlr__read",
         systemPrompt,
         thresholdBytes: 1,
@@ -314,7 +314,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       });
 
     try {
-      const withContract = await run(prompt, source);
+      const withContract = await run(prompt);
       expect(withContract.summarized).toBe(true);
       expect(withContract.fellBack).toBe(false);
       expect(withContract.text).toStartWith(
@@ -323,10 +323,9 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       expect(withContract.text).not.toContain("FIXMEUP");
 
       // Negative control: dropping FIXME from the contract drops the markers.
-      // The input differs so the summary cache cannot replay the first result.
       const withoutFixme = prompt.replace("FIXME|", "");
       expect(withoutFixme).not.toBe(prompt);
-      const withoutContract = await run(withoutFixme, `${source}\n// end`);
+      const withoutContract = await run(withoutFixme);
       expect(withoutContract.summarized).toBe(true);
       expect(withoutContract.text).not.toContain("FIXME: backoff");
     } finally {
@@ -634,7 +633,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
         return Response.json({ choices: [{ message: { content: ["Parses input.", ...kept].join("\n") } }] });
       },
     });
-    const run = (systemPrompt: string, input = source) => summarizeIfLarge(input, {
+    const run = (systemPrompt: string) => summarizeIfLarge(source, {
       toolName: "ashlr__read",
       systemPrompt,
       thresholdBytes: 1,
@@ -652,10 +651,9 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       expect(withContract.text).not.toContain("DEPRECATEDS");
 
       // Negative control: without the DEPRECATED clause the marker is not preserved.
-      // The input differs so the summary cache cannot replay the first result.
       const weakenedPrompt = prompt.replace("|DEPRECATED|", "|");
       expect(weakenedPrompt).not.toMatch(deprecatedContract);
-      const withoutContract = await run(weakenedPrompt, `${source}\n// end`);
+      const withoutContract = await run(weakenedPrompt);
       expect(withoutContract.summarized).toBe(true);
       expect(withoutContract.wasCached).toBe(false);
       expect(withoutContract.fellBack).toBe(false);
@@ -687,7 +685,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
         return Response.json({ choices: [{ message: { content: ["Exports a limit.", ...kept].join("\n") } }] });
       },
     });
-    const run = (systemPrompt: string, input = source) => summarizeIfLarge(input, {
+    const run = (systemPrompt: string) => summarizeIfLarge(source, {
       toolName: "ashlr__read",
       systemPrompt,
       thresholdBytes: 1,
@@ -701,8 +699,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       expect(withContract.text).not.toContain("3: // NOTED");
 
       // Negative control: without the NOTE clause the marker is not preserved.
-      // The input differs so the summary cache cannot replay the first result.
-      const withoutContract = await run(prompt.replace("|NOTE|", "|"), `${source}\n// end`);
+      const withoutContract = await run(prompt.replace("|NOTE|", "|"));
       expect(withoutContract.text).not.toContain("NOTE: limit mirrors");
     } finally {
       server.stop();
@@ -900,7 +897,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
         return Response.json({ choices: [{ message: { content: ["Exports a registry.", ...kept].join("\n") } }] });
       },
     });
-    const run = (systemPrompt: string, input = source) => summarizeIfLarge(input, {
+    const run = (systemPrompt: string) => summarizeIfLarge(source, {
       toolName: "ashlr__read",
       systemPrompt,
       thresholdBytes: 1,
@@ -914,8 +911,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       expect(withContract.text).not.toContain("3: // WARNINGS");
 
       // Negative control: without the WARNING clause the marker is not preserved.
-      // The input differs so the summary cache cannot replay the first result.
-      const withoutContract = await run(prompt.replace("|WARNING|", "|"), `${source}\n// end`);
+      const withoutContract = await run(prompt.replace("|WARNING|", "|"));
       expect(withoutContract.text).not.toContain("WARNING: registry is shared");
     } finally {
       server.stop();
@@ -1180,7 +1176,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
         return Response.json({ choices: [{ message: { content: ["Interpolates a template.", ...kept].join("\n") } }] });
       },
     });
-    const run = (systemPrompt: string, input = source) => summarizeIfLarge(input, {
+    const run = (systemPrompt: string) => summarizeIfLarge(source, {
       toolName: "ashlr__read",
       systemPrompt,
       thresholdBytes: 1,
@@ -1194,8 +1190,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       expect(withContract.text).not.toContain("SAFETYCHECK");
 
       // Negative control: without the SAFETY clause the marker is not preserved.
-      // The input differs so the summary cache cannot replay the first result.
-      const withoutContract = await run(prompt.replace("|SAFETY", ""), `${source}\n// end`);
+      const withoutContract = await run(prompt.replace("|SAFETY", ""));
       expect(withoutContract.text).not.toContain("SAFETY: the template is interpolated");
     } finally {
       server.stop();
@@ -1508,10 +1503,8 @@ describe("PROMPTS.read — WARNING and DEPRECATED markers together", () => {
     });
 
     try {
-      // The summary cache is keyed on input, so vary the source per run.
-      let runs = 0;
       const run = (systemPrompt: string) =>
-        summarizeIfLarge(`${source}\n// run ${runs++}`, {
+        summarizeIfLarge(source, {
           toolName: "ashlr__read",
           systemPrompt,
           thresholdBytes: 1,
