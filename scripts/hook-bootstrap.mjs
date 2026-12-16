@@ -89,6 +89,8 @@ const CONTROL_CHARS = /[\x00-\x1f\x7f]/;
 // `--if-env` names a plain environment variable; anything else drops its hook.
 // Declared up here: runGroup() runs at top level before later consts exist.
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+/** Weakest to strictest: when hooks disagree, the strictest PreToolUse decision wins. */
+const DECISION_RANK = ["allow", "ask", "deny"];
 // Every hook spawn uses the same fixed argv prefix: `bun run -- <hook>`.
 // The `--` ends bun's own option parsing, so validated arguments after it
 // can only ever reach the hook as data.
@@ -299,6 +301,9 @@ async function runGroup(args) {
   const contexts = [];
   const plain = [];
   let merged = null;
+  let decision = null; // strictest PreToolUse permissionDecision across hooks
+  const decisionReasons = [];
+  let updatedInput = null;
   let blocking = null;
   let failure = 0;
   for (const r of results) {
@@ -326,6 +331,20 @@ async function runGroup(args) {
     if (hookSpecificOutput && typeof hookSpecificOutput.additionalContext === "string" && hookSpecificOutput.additionalContext) {
       contexts.push(hookSpecificOutput.additionalContext);
     }
+    if (hookSpecificOutput && typeof hookSpecificOutput.permissionDecision === "string") {
+      const rank = (d) => DECISION_RANK.indexOf(d);
+      const d = hookSpecificOutput.permissionDecision;
+      if (decision === null || rank(d) > rank(decision)) {
+        decision = d;
+        decisionReasons.length = 0;
+      }
+      if (d === decision && typeof hookSpecificOutput.permissionDecisionReason === "string") {
+        decisionReasons.push(hookSpecificOutput.permissionDecisionReason);
+      }
+    }
+    if (hookSpecificOutput?.updatedInput && typeof hookSpecificOutput.updatedInput === "object") {
+      updatedInput = { ...(updatedInput ?? {}), ...hookSpecificOutput.updatedInput };
+    }
     if (hookSpecificOutput && !event && typeof hookSpecificOutput.hookEventName === "string") {
       merged.__event = hookSpecificOutput.hookEventName;
     }
@@ -333,7 +352,7 @@ async function runGroup(args) {
 
   if (blocking) process.exit(2);
 
-  if (merged === null && contexts.length === 0) {
+  if (merged === null && contexts.length === 0 && decision === null && updatedInput === null) {
     // Every hook printed plain text (or nothing): keep it as plain text.
     if (plain.length > 0) process.stdout.write(plain.join("\n\n") + "\n");
     process.exit(failure);
@@ -342,8 +361,14 @@ async function runGroup(args) {
   // Mixed output: plain text joins the JSON's context so nothing is lost.
   const allContext = [...contexts, ...plain];
   const output = { ...top };
-  if (allContext.length > 0) {
-    output.hookSpecificOutput = { hookEventName: event || __event, additionalContext: allContext.join("\n\n") };
+  if (allContext.length > 0 || decision !== null || updatedInput !== null) {
+    output.hookSpecificOutput = { hookEventName: event || __event };
+    if (allContext.length > 0) output.hookSpecificOutput.additionalContext = allContext.join("\n\n");
+    if (decision !== null) {
+      output.hookSpecificOutput.permissionDecision = decision;
+      if (decisionReasons.length > 0) output.hookSpecificOutput.permissionDecisionReason = decisionReasons.join("\n\n");
+    }
+    if (updatedInput !== null) output.hookSpecificOutput.updatedInput = updatedInput;
   }
   process.stdout.write(JSON.stringify(output));
   process.exit(failure);
