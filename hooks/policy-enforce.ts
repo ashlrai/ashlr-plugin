@@ -19,9 +19,7 @@
 
 import { tmpdir } from "os";
 import { join } from "path";
-import { minimatch } from "minimatch";
 import { flushHookTimings, installHookTimeout, recordHookTiming } from "./pretooluse-common";
-import { noteHookError } from "./_hook-errors";
 
 if (import.meta.main) installHookTimeout("policy-enforce");
 
@@ -118,7 +116,7 @@ async function fetchPolicy(): Promise<PolicyRules | null> {
   } catch (e) {
     // Network error — fail open (allow) to avoid blocking all tools, but
     // surface the failure: silent policy bypass is a security concern.
-    noteHookError("policy-enforce", "fetch-policy", e);
+    (await import("./_hook-errors")).noteHookError("policy-enforce", "fetch-policy", e);
     return cached?.rules ?? null;
   }
 }
@@ -181,6 +179,10 @@ if (!rules) {
   // No policy or fetch failed — allow
   await exit(0);
 }
+
+// Loaded here, not at the top: most installs have no policy token and exit
+// above without ever matching a glob.
+const { minimatch } = await import("minimatch");
 
 // Deny takes highest precedence
 for (const rule of rules!.deny) {

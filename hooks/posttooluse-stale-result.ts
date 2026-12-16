@@ -44,8 +44,6 @@ import {
   STALE_BYTES_NUDGE_THRESHOLD,
 } from "../servers/_history-tracker";
 import { observeToolCall } from "../servers/_miss-tracker";
-import { tuneRepo } from "../servers/_tuner";
-import { logPreCompactionNudgeEvent } from "../servers/_telemetry";
 import { readStdin } from "./pretooluse-common";
 import { homeWithOverride } from "../servers/_home.ts";
 // logMultiTurnStaleEvent removed in v1.30 (1.5) — multi_turn_stale_estimate was never populated.
@@ -273,7 +271,8 @@ export function decide(
     toolName, payload.tool_input, history.length, sessionId, homeDir,
     process.cwd(), contentBytes, now,
   );
-  if (missOutcome) tuneRepo(homeDir);
+  // Rare paths: load the tuner and telemetry modules only when they run.
+  if (missOutcome) (require("../servers/_tuner") as typeof import("../servers/_tuner")).tuneRepo(homeDir);
 
   // Record this result in the history JSONL; mirror it in memory.
   const entry = recordResult(toolName, content, sessionId, homeDir, now, history.length);
@@ -299,7 +298,7 @@ function nudges(history: HistoryEntry[], sessionId: string, homeDir: string, now
         const pct = Math.min(100, Math.round((estimatedTokens / AUTOCOMPACT_TOKEN_CEILING) * 100));
         markPrecompactNudgeFired(sessionId, homeDir);
         try {
-          logPreCompactionNudgeEvent({ cumulativeBytes, estimatedTokens, pct });
+          (require("../servers/_telemetry") as typeof import("../servers/_telemetry")).logPreCompactionNudgeEvent({ cumulativeBytes, estimatedTokens, pct });
         } catch {
           // Telemetry never blocks.
         }
