@@ -32,7 +32,7 @@ bun run test
 bun run bench -- --repo . --dry-run
 ```
 
-Run setup in each new worktree to install the locked dependencies and smoke-test MCP tool registration. Use `bun run test` for the plugin rather than plain `bun test` because the wrapper prepares derived docs and checks that every test file reported back. The root `bun run check` adds tool-count validation and checks in `server/`, `site/`, and `vscode/`. Each package has separate dependencies. Use Node.js 26 when working on the site.
+Run setup in each new worktree to install the locked dependencies and smoke-test MCP tool registration. Use `bun run test` for the plugin rather than plain `bun test` because the wrapper prepares derived docs (restoring `site/lib/docs.generated.json` when done) and checks that every test file reported back. The root `bun run check` adds tool-count validation and checks in `server/`, `site/`, and `vscode/`. Each package has separate dependencies; restore `site/lib/docs.generated.json` (`git checkout -- site/lib/docs.generated.json`) after `bun run check` before committing. Use Node.js 26 when working on the site.
 
 ## Agents work here too
 

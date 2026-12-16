@@ -5,7 +5,7 @@ description: How tests are organized, how to run them, and what CI runs before a
 
 ## Test runner
 
-ashlr uses [Bun's built-in test runner](https://bun.sh/docs/cli/test). Plugin tests live under `__tests__/` (about 550 files). The optional Pro backend in `server/` and the end-to-end suite in `integration/` have their own tests and dependency trees.
+ashlr uses [Bun's built-in test runner](https://bun.sh/docs/cli/test). Plugin tests live under `__tests__/` (about 600 files). The optional Pro backend in `server/` and the end-to-end suite in `integration/` have their own tests and dependency trees.
 
 ## Run the plugin suite
 
@@ -16,7 +16,7 @@ bun run test
 
 Use `bun run test`, not plain `bun test`. The wrapper (`scripts/run-root-tests.ts`):
 
-- prepares the derived docs that some tests read (`scripts/prepare-root-test-docs.ts`)
+- prepares the derived docs that some tests read (`scripts/prepare-root-test-docs.ts`) and restores `site/lib/docs.generated.json` when done so the working tree stays clean
 - runs every file in isolated workers (`--parallel=4`), and on CI scales Bun's 5-second default timeout for slow shared runners
 - checks a JUnit report from the run, so every test file has to report back. A child process that exits 0 early cannot pass for a finished suite. On success it prints a `ROOT_TEST_COMPLETION` line.
 

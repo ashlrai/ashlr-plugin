@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
-import { prepareRootTestDocs } from "../scripts/prepare-root-test-docs";
+import { prepareRootTestDocs, rootTestChildEnv, withPreparedRootTestDocs } from "../scripts/prepare-root-test-docs";
 import { generatedFiles, ROOT, syncSite } from "../site/scripts/freshness";
 
 const temporary: string[] = [];
@@ -67,4 +67,46 @@ test("coverage workflow prepares the corpus before its direct bun test call", ()
   const run = workflow.indexOf("bun test --parallel");
   expect(prepare).toBeGreaterThan(-1);
   expect(run).toBeGreaterThan(prepare);
+});
+
+test("rootTestChildEnv disables ANSI color injection and keeps stats sync enabled", () => {
+  const env = rootTestChildEnv({ PATH: "/usr/bin", FORCE_COLOR: "1" });
+  expect(env.ASHLR_STATS_SYNC).toBe("1");
+  expect(env.NO_COLOR).toBe("1");
+  expect(env.FORCE_COLOR).toBeUndefined();
+  expect(env.PATH).toBe("/usr/bin");
+});
+
+test("withPreparedRootTestDocs updates the corpus during the run and restores prior content afterward", async () => {
+  const root = fixture();
+  const target = join(root, "site/lib/docs.generated.json");
+  const stale = '{"stale":true}\n';
+  writeFileSync(target, stale);
+
+  const generated = generatedFiles(root).get("site/lib/docs.generated.json");
+  if (generated === undefined) throw new Error("Expected generated docs corpus");
+
+  let observedDuringRun = "";
+  const result = await withPreparedRootTestDocs(async () => {
+    observedDuringRun = readFileSync(target, "utf8");
+    return "ok";
+  }, root);
+  expect(result).toBe("ok");
+  expect(observedDuringRun).toBe(generated);
+  expect(readFileSync(target, "utf8")).toBe(stale);
+
+  // Also restores when the run rejects.
+  await expect(withPreparedRootTestDocs(async () => {
+    expect(readFileSync(target, "utf8")).toBe(generated);
+    throw new Error("boom");
+  }, root)).rejects.toThrow("boom");
+  expect(readFileSync(target, "utf8")).toBe(stale);
+
+  // Removes the file afterward if it did not exist beforehand.
+  rmSync(target);
+  expect(existsSync(target)).toBe(false);
+  await withPreparedRootTestDocs(async () => {
+    expect(readFileSync(target, "utf8")).toBe(generated);
+  }, root);
+  expect(existsSync(target)).toBe(false);
 });
