@@ -55,7 +55,7 @@ import {
 import { loadKeypair, unwrapDek } from "../servers/_genome-crypto-v2";
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
 import { home } from "../servers/_home.ts";
-import { exitWithError } from "./lib/cli-errors.ts";
+import { accountLookupFailed, apiCallFailed, exitWithError, formatCliError, type CliErrorParts } from "./lib/cli-errors.ts";
 
 const DEFAULT_API = process.env.ASHLR_API_URL ?? "https://api.ashlr.ai";
 
@@ -67,6 +67,7 @@ function vclockPath(genomeId: string): string {
 }
 
 function err(m: string): void { process.stderr.write(m + "\n"); }
+function fail(parts: CliErrorParts): void { process.stderr.write(formatCliError(parts, "ashlr genome-push")); }
 function out(m: string): void { process.stdout.write(m + "\n"); }
 
 // ---------------------------------------------------------------------------
@@ -262,12 +263,12 @@ export async function run(argv: string[]): Promise<number> {
 
   const genomeId = readCloudId(args.cwd);
   if (!genomeId) {
-    if (!args.quiet) err("No .cloud-id in this repo. Run /ashlr-genome-team-init first.");
+    if (!args.quiet) fail({ what: "this repo has no team genome", why: "no .ashlrcode/genome/.cloud-id was found", fix: "run /ashlr-genome-team-init in this repo first" });
     return 0;
   }
 
   if (!existsSync(proTokenPath())) {
-    if (!args.quiet) err("No Ashlr Pro token. Run /ashlr-upgrade first.");
+    if (!args.quiet) fail({ what: "not signed in to Ashlr", why: "team genome push needs the Pro token that sign-in stores in ~/.ashlr/pro-token", fix: "run /ashlr-upgrade to sign in, then run this again" });
     return 0;
   }
   const token = readFileSync(proTokenPath(), "utf-8").trim();
@@ -276,21 +277,21 @@ export async function run(argv: string[]): Promise<number> {
   // Identify caller. userId from /user/me so we know which member-keys file to load.
   const me = await api<{ userId: string }>("GET", `${args.endpoint}/user/me`, token);
   if (me.status !== 200 || !me.body) {
-    if (!args.quiet) err(`Couldn't identify caller (HTTP ${me.status}).`);
+    if (!args.quiet) fail(accountLookupFailed(me.status));
     return 2;
   }
   const userId = me.body.userId;
 
   const keypair = loadKeypair(userId);
   if (!keypair) {
-    if (!args.quiet) err("No local member keypair. Run /ashlr-genome-keygen first.");
+    if (!args.quiet) fail({ what: "no local team keypair on this machine", why: "pushes are encrypted with a team key that is unwrapped using your keypair", fix: "run /ashlr-genome-keygen, then ask a team admin to run /ashlr-genome-rewrap" });
     return 2;
   }
 
   // Acquire lock early so concurrent pushes serialize cleanly.
   const lockFd = acquireLock(args.cwd);
   if (lockFd === null) {
-    if (!args.quiet) err("Another push is already in progress for this repo. Try again in a moment.");
+    if (!args.quiet) fail({ what: "another push is already running for this repo", why: "pushes take a lock so two of them cannot overwrite each other", fix: "wait a minute and run /ashlr-genome-push again; if none is running, delete the stale .ashlrcode/genome/.push.lock" });
     return 1;
   }
 
@@ -301,22 +302,22 @@ export async function run(argv: string[]): Promise<number> {
     );
     if (env.status !== 200 || !env.body) {
       if (env.status === 404) {
-        if (!args.quiet) err("No key envelope on file for you — ask an admin to /ashlr-genome-rewrap for you.");
-      } else if (!args.quiet) err(`Envelope fetch failed: HTTP ${env.status}`);
+        if (!args.quiet) fail({ what: "no team key is stored for you yet", why: "an admin has not wrapped the team key for your keypair", fix: "ask a team admin to run /ashlr-genome-rewrap, then run /ashlr-genome-push" });
+      } else if (!args.quiet) fail(apiCallFailed("could not fetch your team key", env.status, "/ashlr-genome-push"));
       return 2;
     }
     let dek: Buffer;
     try {
       dek = unwrapDek(env.body.wrappedDek, keypair.privateKey);
-    } catch (e) {
-      if (!args.quiet) err(`Couldn't unwrap the team DEK — wrong key? (${(e as Error).message})`);
+    } catch {
+      if (!args.quiet) fail({ what: "could not unwrap the team key with your local keypair", why: "the stored envelope was made for a different key than the one on this machine", fix: "run /ashlr-genome-keygen --force, then ask a team admin to run /ashlr-genome-rewrap" });
       return 2;
     }
 
     // Enumerate + encrypt sections.
     const sections = enumerateSections(args.cwd);
     if (sections.length === 0) {
-      if (!args.quiet) err("No genome sections to push (empty .ashlrcode/genome/).");
+      if (!args.quiet) fail({ what: "nothing to push", why: "the genome folder .ashlrcode/genome/ has no sections", fix: "run /ashlr-genome-init to build one, then /ashlr-genome-push" });
       return 0;
     }
 
@@ -342,7 +343,7 @@ export async function run(argv: string[]): Promise<number> {
       { sections: payloadSections, clientId },
     );
     if (push.status !== 200) {
-      if (!args.quiet) err(`Push failed: HTTP ${push.status}${push.body?.error ? ` — ${push.body.error}` : ""}`);
+      if (!args.quiet) fail(apiCallFailed("could not push the genome", push.status, "/ashlr-genome-push", push.body?.error));
       return 2;
     }
 

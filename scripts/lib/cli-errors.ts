@@ -43,6 +43,30 @@ export function pluginRootNotFound(): CliError {
   });
 }
 
+/** Shared by the team-genome commands: no Pro token on this machine. */
+export const notSignedIn = (what: string): CliErrorParts => ({
+  what,
+  why: "team genome commands need the Pro token that sign-in stores in ~/.ashlr/pro-token",
+  fix: "run /ashlr-upgrade to sign in, then run this again",
+});
+
+/** Shared by the team-genome commands: /user/me did not return an account. */
+export const accountLookupFailed = (status: number): CliErrorParts => ({
+  what: `could not look up your Ashlr account (HTTP ${status})`,
+  why: status === 401 ? "the stored Pro token has expired or was revoked" : "the Ashlr API is unreachable or returned an error",
+  fix: status === 401 ? "run /ashlr-upgrade to sign in again" : "check your connection and retry in a minute",
+});
+
+/** A cloud call came back with a non-OK status. `retry` is the command to run again. */
+export function apiCallFailed(what: string, status: number, retry: string, detail?: string): CliErrorParts {
+  const auth = status === 401 || status === 403;
+  return {
+    what: `${what} (HTTP ${status}${detail ? `: ${detail}` : ""})`,
+    why: auth ? "the stored Pro token was rejected or lacks access to this team" : "the Ashlr API is unreachable or returned an error",
+    fix: auth ? `run /ashlr-upgrade to sign in again, then: ${retry}` : `check your connection, then retry: ${retry}`,
+  };
+}
+
 /** `name` is the program the user ran, for example "ashlr genome-init". */
 export function formatCliError({ what, why, fix }: CliErrorParts, name = "ashlr-plugin"): string {
   return `${name}: ${what}\n` + (why ? `  why: ${why}\n` : "") + `  fix: ${fix}\n`;
