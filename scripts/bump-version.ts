@@ -3,7 +3,7 @@
 //
 // Writes <new-version> into the public-facing manifests that must always agree
 // (package.json, .claude-plugin/plugin.json, .claude-plugin/marketplace.json,
-// .codex-plugin/plugin.json).
+// .codex-plugin/plugin.json, server.json).
 // Does NOT touch git, tags, or the CHANGELOG — release sequencing stays human/CI
 // controlled. Sub-workspaces (server/, site/, vscode/) version independently and
 // are intentionally excluded.
@@ -22,14 +22,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 // SemVer with optional pre-release/build metadata (e.g. 1.34.0, 1.34.0-rc.1).
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
-/** Read a JSON manifest, preserving 2-space indentation on write. */
-function readJson(rel: string): { path: string; data: any } {
-  const path = join(ROOT, rel);
-  return { path, data: JSON.parse(readFileSync(path, "utf8")) };
-}
-
-function writeJson(path: string, data: unknown): void {
-  writeFileSync(path, JSON.stringify(data, null, 2) + "\n");
+function readJson(file: string): { file: string; data: any } {
+  return { file, data: JSON.parse(readFileSync(join(ROOT, file), "utf8")) };
 }
 
 export function bumpVersion(version: string): string[] {
@@ -37,32 +31,25 @@ export function bumpVersion(version: string): string[] {
     throw new Error(`invalid SemVer: "${version}" (expected e.g. 1.34.0)`);
   }
 
-  const touched: string[] = [];
-
-  const pkg = readJson("package.json");
-  pkg.data.version = version;
-  writeJson(pkg.path, pkg.data);
-  touched.push("package.json");
-
-  const plugin = readJson(".claude-plugin/plugin.json");
-  plugin.data.version = version;
-  writeJson(plugin.path, plugin.data);
-  touched.push(".claude-plugin/plugin.json");
-
-  const codexPlugin = readJson(".codex-plugin/plugin.json");
-  codexPlugin.data.version = version;
-  writeJson(codexPlugin.path, codexPlugin.data);
-  touched.push(".codex-plugin/plugin.json");
-
+  const plugins = ["package.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"].map(readJson);
+  const registry = readJson("server.json");
   const mkt = readJson(".claude-plugin/marketplace.json");
+
+  const packages = registry.data.packages;
+  if (!Array.isArray(packages) || !packages.length) {
+    throw new Error("server.json must declare at least one package");
+  }
+  for (const manifest of [...plugins, registry]) manifest.data.version = version;
+  for (const pkg of packages) pkg.version = version;
   if (mkt.data.metadata) mkt.data.metadata.version = version;
   if (Array.isArray(mkt.data.plugins)) {
     for (const p of mkt.data.plugins) p.version = version;
   }
-  writeJson(mkt.path, mkt.data);
-  touched.push(".claude-plugin/marketplace.json");
-
-  return touched;
+  const manifests = [...plugins, mkt, registry];
+  for (const { file, data } of manifests) {
+    writeFileSync(join(ROOT, file), JSON.stringify(data, null, 2) + "\n");
+  }
+  return manifests.map(({ file }) => file);
 }
 
 if (import.meta.main) {

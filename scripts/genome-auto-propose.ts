@@ -37,16 +37,9 @@ import { dirname, join, resolve } from "path";
 const STDOUT_DUMP_SIZE_THRESHOLD = 50 * 1024;
 
 /** Path segments that indicate generated / vendored / tooling dirs. */
-const FILTERED_PATH_SEGMENTS = [
-  "node_modules/",
-  "dist/",
-  "build/",
-  ".next/",
-  ".cache/",
-  "coverage/",
-  ".git/",
-  ".ashlrcode/",
-];
+const FILTERED_PATH_SEGMENTS = new Set([
+  "node_modules", "dist", "build", ".next", ".cache", "coverage", ".git", ".ashlrcode",
+]);
 
 /** How many recent proposals to check for content dedup (tail window). */
 const RECENT_DEDUP_WINDOW = 5;
@@ -292,10 +285,6 @@ function buildRationale(toolName: string, text: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Core
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
 // 5A Pre-filter helpers
 // ---------------------------------------------------------------------------
 
@@ -333,10 +322,9 @@ export function looksLikeStdoutDump(text: string): boolean {
  * Returns true if the source path of the proposal should be filtered out
  * (generated dirs, vendored code, genome internals).
  */
-export function isFilteredPath(sourcePath: string | undefined): boolean {
-  if (!sourcePath) return false;
-  const normalized = sourcePath.replace(/\\/g, "/");
-  return FILTERED_PATH_SEGMENTS.some((seg) => normalized.includes(seg));
+export function isFilteredPath(sourcePath: unknown): boolean {
+  return typeof sourcePath === "string" &&
+    sourcePath.split(/[\\/]/).some(segment => FILTERED_PATH_SEGMENTS.has(segment));
 }
 
 /**
@@ -439,11 +427,8 @@ export function runPropose(
   }
 
   // 2. Path filter: source path contains generated/vendored directories.
-  const sourcePath =
-    typeof (payload.tool_input as Record<string, unknown> | undefined)?.path === "string"
-      ? (payload.tool_input as Record<string, string>).path
-      : undefined;
-  if (isFilteredPath(sourcePath)) {
+  const input = payload.tool_input as Record<string, unknown> | undefined;
+  if (isFilteredPath(input?.file_path) || isFilteredPath(input?.path) || isFilteredPath(input?.cwd)) {
     stats.proposalsFiltered += 1;
     note("[ashlr:genome-propose] filtered: path in excluded dir\n");
     return { wrote: false, reason: "filtered-path" };

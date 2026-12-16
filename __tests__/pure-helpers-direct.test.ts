@@ -28,6 +28,7 @@ describe("levenshtein", () => {
     expect(levenshtein("kitten", "sitting")).toBe(3);
     expect(levenshtein("flaw", "lawn")).toBe(2);
     expect(levenshtein("a", "b")).toBe(1);
+    expect(levenshtein("kitten", "sitting", 2)).toBe(2);
   });
 
   test("is symmetric", () => {
@@ -66,6 +67,10 @@ describe("fuzzyTopLines", () => {
 
   test("empty content yields no candidates", () => {
     expect(fuzzyTopLines("anything", "")).toEqual([]);
+  });
+
+  test("a long unrelated line does not outrank a near match", () => {
+    expect(fuzzyTopLines("target", "targeX\n" + "x".repeat(4000))[0]?.lineNo).toBe(1);
   });
 });
 

@@ -46,7 +46,7 @@ describe("read summary prompt SAFETY marker request", () => {
     expect(PROMPTS.read).toMatch(SAFETY_MARKER_CLAUSE);
   });
 
-  test("offline provider call receives a system prompt requesting SAFETY", async () => {
+  test("the provider receives the SAFETY prompt and cache reuse requires the same instructions", async () => {
     const source = [
       "// SAFETY: caller holds the replica lock.",
       "export function refresh() { return load(); }",
@@ -65,12 +65,13 @@ describe("read summary prompt SAFETY marker request", () => {
     );
 
     try {
-      const result = await summarizeIfLarge(source, {
+      const opts = {
         toolName: "ashlr__read",
         systemPrompt: PROMPTS.read,
         thresholdBytes: 1,
         endpointOverride: "http://127.0.0.1:1/v1",
-      });
+      };
+      const result = await summarizeIfLarge(source, opts);
 
       // Fresh HOME means an empty summary cache: the prompt assertion below
       // can only hold because the provider call actually happened.
@@ -81,6 +82,18 @@ describe("read summary prompt SAFETY marker request", () => {
       expect(systemPrompt).toBe(PROMPTS.read);
       expect(systemPrompt).toMatch(SAFETY_MARKER_CLAUSE);
       expect(systemPrompt).toContain("SAFETY");
+
+      const revised = { ...opts, systemPrompt: PROMPTS.read + " Include the module name." };
+      fetchStub.mockResolvedValueOnce(Response.json({
+        choices: [{ message: { content: "Replica module: refreshes the replica." } }],
+      }));
+      const fresh = await summarizeIfLarge(source, revised);
+      expect(fresh.wasCached).toBe(false);
+      expect(fresh.text).toContain("Replica module:");
+      const replay = await summarizeIfLarge(source, revised);
+      expect(replay.wasCached).toBe(true);
+      expect(replay.text).toBe(fresh.text);
+      expect(fetchStub).toHaveBeenCalledTimes(2);
     } finally {
       fetchStub.mockRestore();
     }
