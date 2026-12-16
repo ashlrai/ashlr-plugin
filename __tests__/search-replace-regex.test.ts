@@ -6691,6 +6691,25 @@ describe("ashlr__search_replace_regex · flags", () => {
     expect(await readFile(file, "utf-8")).toBe("Tart Tart Tart eclair Tart\n");
   });
 
+  test("iu flags fold a Kelvin sign and preserve adjacent Unicode bytes", async () => {
+    const file = join(tmpProj, "unicode-case-fold.txt");
+    const original = Buffer.from("e\u0301KΩ👩🏽‍💻\r\n前ＫΩ後");
+    const expected = Buffer.from("e\u0301完了✅👩🏽‍💻\r\n前ＫΩ後");
+    await writeFile(file, original);
+
+    // U+212A folds to ASCII k with both flags. Fullwidth Ｋ stays distinct.
+    const args = { pattern: "kΩ", replacement: "完了✅", flags: "iu", roots: [file] };
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 1 replacement");
+    expect(await readFile(file)).toEqual(original);
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 1 replacement");
+    expect(result.originalBytes).toBe(original.length);
+    expect(result.newBytes).toBe(expected.length);
+    expect(await readFile(file)).toEqual(expected);
+  });
+
   test("m flag makes ^ match per-line", async () => {
     const src = join(tmpProj, "src");
     await mkdir(src, { recursive: true });
