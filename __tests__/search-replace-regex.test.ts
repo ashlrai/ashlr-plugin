@@ -6755,6 +6755,27 @@ describe("ashlr__search_replace_regex · flags", () => {
     expect(await readFile(file)).toEqual(expected);
   });
 
+  test("iu flags match both cases of a Deseret letter next to other Unicode text", async () => {
+    const file = join(tmpProj, "deseret-case-fold.txt");
+    const capital = "\u{10400}";
+    const lowercase = "\u{10428}";
+    const otherLetter = "\u{10429}";
+    const original = Buffer.from(`e\u0301${lowercase}👩🏽‍💻\r\n前${capital}${otherLetter}後`);
+    const expected = Buffer.from(`e\u0301完了🌸👩🏽‍💻\r\n前完了🌸${otherLetter}後`);
+    await writeFile(file, original);
+
+    const args = { pattern: capital, replacement: "完了🌸", flags: "iu", roots: [file] };
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 2 replacements");
+    expect(await readFile(file)).toEqual(original);
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 2 replacements");
+    expect(result.originalBytes).toBe(original.length);
+    expect(result.newBytes).toBe(expected.length);
+    expect(await readFile(file)).toEqual(expected);
+  });
+
   test("an anchored case-sensitive pattern leaves lines that differ only in case unchanged", async () => {
     const file = join(tmpProj, "builds.txt");
     const original = Buffer.from("café\r\nBuild-17\nBUILD-42");
