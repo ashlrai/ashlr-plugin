@@ -27,7 +27,6 @@ import { createCipheriv, createDecipheriv, randomBytes } from "crypto";
 import { readFile, writeFile, mkdir, chmod } from "fs/promises";
 import { existsSync } from "fs";
 import { dirname, join, resolve } from "path";
-import { homedir } from "os";
 import { assertGenomeId } from "./_genome-id.ts";
 import { home as homeDir } from "./_home.ts";
 

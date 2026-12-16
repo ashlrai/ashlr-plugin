@@ -19,7 +19,6 @@ import {
   readFileSync,
   writeFileSync,
 } from "fs";
-import { homedir } from "os";
 import { dirname, join } from "path";
 import { home as homeDir } from "../servers/_home.ts";
 

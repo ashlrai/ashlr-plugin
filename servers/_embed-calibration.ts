@@ -90,7 +90,6 @@ export function readCorpusDocCount(): number {
   try {
     const { readFileSync, existsSync } = require("fs") as typeof import("fs");
     const { join } = require("path") as typeof import("path");
-    const { homedir } = require("os") as typeof import("os");
     const p = join(homeDir(), ".ashlr", "embed-corpus.json");
     if (!existsSync(p)) return 0;
     const raw = readFileSync(p, "utf-8");
@@ -111,7 +110,6 @@ export async function recordEmbedCalibration(record: {
   threshold: number;
 }): Promise<void> {
   try {
-    const { homedir } = await import("os");
     const { appendFile, mkdir } = await import("fs/promises");
     const { dirname, join } = await import("path");
     const path = join(homeDir(), ".ashlr", "embed-calibration.jsonl");

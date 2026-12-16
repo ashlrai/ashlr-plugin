@@ -18,7 +18,6 @@
 
 import { renameSync, statSync } from "fs";
 import { readFile, writeFile, mkdir } from "fs/promises";
-import { homedir } from "os";
 import { join, dirname } from "path";
 import { home as homeDir } from "./_home.ts";
 

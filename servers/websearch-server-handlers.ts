@@ -70,7 +70,7 @@ function dedupeByDomain(results: SearchResult[]): SearchResult[] {
 }
 
 export async function ashlrWebsearch(args: WebSearchArgs): Promise<string> {
-  const { query, maxResults = 5, summarize: doSummarize = true } = args;
+  const { query } = args;
 
   // -------------------------------------------------------------------------
   // Native WebSearch invocation.

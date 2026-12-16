@@ -12,7 +12,6 @@
  */
 
 import { existsSync, readdirSync, readFileSync } from "fs";
-import { homedir } from "os";
 import { join } from "path";
 import { home as homeDir } from "../servers/_home.ts";
 
