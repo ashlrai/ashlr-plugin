@@ -35,7 +35,8 @@ import "./orient-server-handlers";
 import "./tree-server-handlers";
 import "./glob-server-handlers";
 import { logEvent } from "./_events";
-import { getTool } from "./_tool-base";
+import { getTool, toErrorResult } from "./_tool-base";
+import { CliError } from "../scripts/lib/cli-errors";
 import { extractKeywords } from "./_text-helpers";
 import { routeQuestion, type RouteDecision, type RoutedTool } from "./_ask-router";
 
@@ -46,6 +47,15 @@ export type { RouteDecision, RoutedTool };
 // ---------------------------------------------------------------------------
 // Dispatch
 // ---------------------------------------------------------------------------
+
+/** Arguments each routed tool takes: `target` is the extracted path or pattern, else the question. */
+const ASK_ARGS: Record<string, (target: string, question: string, cwd?: string) => Record<string, unknown>> = {
+  ashlr__read: (target) => ({ path: target }),
+  ashlr__grep: (target, _q, cwd) => ({ pattern: target, cwd }),
+  ashlr__glob: (target, _q, cwd) => ({ pattern: target, cwd }),
+  ashlr__tree: (_t, _q, cwd) => ({ path: cwd }),
+  ashlr__orient: (_t, question, cwd) => ({ query: question, dir: cwd }),
+};
 
 export async function askHandler(input: { question: string; cwd?: string }): Promise<string> {
   const { question, cwd } = input;
@@ -65,50 +75,18 @@ export async function askHandler(input: { question: string; cwd?: string }): Pro
     env: process.env,
   };
 
-  let result: string;
-  switch (decision.tool) {
-    case "ashlr__read": {
-      const toolH = getTool("ashlr__read");
-      if (!toolH) throw new Error("ashlr__read not registered");
-      const r = await toolH.handler({ path: decision.extracted ?? question }, ctx);
-      result = r.content.map((c) => c.text).join("\n");
-      break;
-    }
-    case "ashlr__grep": {
-      const toolH = getTool("ashlr__grep");
-      if (!toolH) throw new Error("ashlr__grep not registered");
-      const r = await toolH.handler({ pattern: decision.extracted ?? question, cwd }, ctx);
-      result = r.content.map((c) => c.text).join("\n");
-      break;
-    }
-    case "ashlr__orient": {
-      const toolH = getTool("ashlr__orient");
-      if (!toolH) throw new Error("ashlr__orient not registered");
-      const r = await toolH.handler({ query: question, dir: cwd }, ctx);
-      result = r.content.map((c) => c.text).join("\n");
-      break;
-    }
-    case "ashlr__tree": {
-      const toolH = getTool("ashlr__tree");
-      if (!toolH) throw new Error("ashlr__tree not registered");
-      const r = await toolH.handler({ path: cwd }, ctx);
-      result = r.content.map((c) => c.text).join("\n");
-      break;
-    }
-    case "ashlr__glob": {
-      const toolH = getTool("ashlr__glob");
-      if (!toolH) throw new Error("ashlr__glob not registered");
-      const r = await toolH.handler({ pattern: decision.extracted ?? question, cwd }, ctx);
-      result = r.content.map((c) => c.text).join("\n");
-      break;
-    }
-    default: {
-      const toolH = getTool("ashlr__orient");
-      if (!toolH) throw new Error("ashlr__orient not registered");
-      const r = await toolH.handler({ query: question, dir: cwd }, ctx);
-      result = r.content.map((c) => c.text).join("\n");
-    }
+  // Anything the router cannot place goes to orient.
+  const target = decision.tool in ASK_ARGS ? decision.tool : "ashlr__orient";
+  const toolH = getTool(target);
+  if (!toolH) {
+    throw new CliError({
+      what: `${target} is not registered`,
+      why: `ashlr__ask routed this question to ${target}, and this MCP server did not load that tool (a partial or out-of-date install)`,
+      fix: `call ${target === "ashlr__orient" ? "ashlr__grep" : "ashlr__orient"} directly for this question; the user can run /ashlr-doctor, then /ashlr-update and restart the host`,
+    });
   }
+  const r = await toolH.handler(ASK_ARGS[target]!(decision.extracted ?? question, question, cwd), ctx);
+  const result = r.content.map((c) => c.text).join("\n");
 
   return `${trace}\n${result}`;
 }
@@ -163,8 +141,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
     });
     return { content: [{ type: "text", text }] };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return { content: [{ type: "text", text: `ashlr__ask error: ${message}` }], isError: true };
+    return { content: toErrorResult("ashlr__ask error", err).content, isError: true };
   }
 });
 
