@@ -30,6 +30,7 @@ import { recordNudgeClicked, maybeSyncToCloud as maybeSyncNudgeEvents } from "..
 import { validateProToken } from "../servers/_pro.ts";
 import { PLAINTEXT_FALLBACK_WARNING, storeProToken } from "../servers/_pro-token-keychain.ts";
 import { exitWithError } from "./lib/cli-errors.ts";
+import { setTimeout as sleep } from "node:timers/promises";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -305,7 +306,7 @@ async function openBrowser(url: string): Promise<void> {
     // noticeably later than POSIX `open` / `xdg-open`, so we wait longer
     // there to avoid a false "Opened checkout" message.
     const settleMs = process.platform === "win32" ? 500 : 50;
-    await new Promise((resolve) => setTimeout(resolve, settleMs));
+    await sleep(settleMs);
     if (!errored) {
       ok("Opened checkout in your browser. Complete payment to activate Pro.");
     }
@@ -643,10 +644,6 @@ async function pollActivation(token: string): Promise<boolean> {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
-}
 
 function printActivationSuccess(
   tier: string,

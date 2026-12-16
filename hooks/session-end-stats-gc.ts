@@ -22,6 +22,7 @@ import { join } from "path";
 import { currentSessionId, dropSessionBucket } from "../servers/_stats";
 import { maybeSyncToCloud as maybeSyncNudgeEvents, recordNudgeDismissedIfPending } from "../servers/_nudge-events";
 import { maybeCloudSync } from "../scripts/stats-cloud-sync.ts";
+import { home as homeDir } from "../servers/_home.ts";
 
 const DEADLINE_MS = 800;
 
@@ -65,7 +66,7 @@ async function main(): Promise<void> {
         tokens_saved: dropped.tokensSaved,
         started_at: dropped.startedAt,
       };
-      const logPath = join(process.env.HOME ?? homedir(), ".ashlr", "session-log.jsonl");
+      const logPath = join(homeDir(), ".ashlr", "session-log.jsonl");
       try { await appendFile(logPath, JSON.stringify(summary) + "\n"); } catch { /* best-effort */ }
     }
   } catch { /* GC is decoration — never break session-end */ }

@@ -11,6 +11,7 @@ import { fileURLToPath } from "url";
 import { jsonText } from "./lib/json-output.ts";
 import { debugEnabled, formatCliError, formatError, REINSTALL_FIX, suggestCommand } from "./lib/cli-errors.ts";
 import { buildCodexDoctorReport, formatCodexDoctorText } from "./lib/codex-doctor.ts";
+import { home as homeDir } from "../servers/_home.ts";
 
 const STATS_PATH = join(homedir(), ".ashlr", "stats.json");
 
@@ -319,7 +320,7 @@ async function runGenomeRefresh(flags: JsonFlagMap): Promise<void> {
     dryRun: flags["dry-run"] === true,
     quiet: flags.json === true || flags.quiet === true,
     debounceMs: Number.isFinite(debounceRaw) ? debounceRaw : 0,
-    home: process.env.ASHLR_HOME_OVERRIDE ?? process.env.HOME ?? homedir(),
+    home: process.env.ASHLR_HOME_OVERRIDE ?? homeDir(),
   });
   if (flags.json) {
     process.stdout.write(jsonText("genome-refresh", { ok: true, command: "genome-refresh", worker, summary }));

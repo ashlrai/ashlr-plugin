@@ -20,6 +20,7 @@
 import { existsSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
+import { home as homeDir } from "../servers/_home.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -65,7 +66,7 @@ export interface TuneResult {
 // ---------------------------------------------------------------------------
 
 function defaultCalibPath(): string {
-  return join(process.env.HOME ?? homedir(), ".ashlr", "embed-calibration.jsonl");
+  return join(homeDir(), ".ashlr", "embed-calibration.jsonl");
 }
 
 // ---------------------------------------------------------------------------

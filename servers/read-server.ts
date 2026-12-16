@@ -62,6 +62,7 @@ import { schedulePrefetch, type PrefetchTier } from "./_prefetch";
 import { resolveLanguage } from "./_ast-languages";
 import { renderAstSkeleton } from "./_ast-skeleton";
 import { isProSync } from "./_pro";
+import { homeWithOverride } from "./_home.ts";
 
 /**
  * Minimum content byte-length before AST skeleton rendering is attempted.
@@ -178,7 +179,7 @@ export async function ashlrRead(input: { path: string; bypassSummary?: boolean; 
   // Self-tuning: per-repo detail level for ashlr__read on this extension (undefined = unchanged).
   const tunedBytes = tunedThreshold(
     "ashlr__read", extname(abs).toLowerCase(), DEFAULT_THRESHOLD_BYTES,
-    process.env.ASHLR_HOME_OVERRIDE?.trim() || process.env.HOME || homedir(),
+    homeWithOverride(),
   );
   const summarized = await summarizeIfLarge(summarizeInput, {
     toolName: "ashlr__read",

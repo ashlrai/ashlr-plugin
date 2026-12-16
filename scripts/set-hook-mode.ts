@@ -22,12 +22,13 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { homedir } from "os";
 import { dirname, join } from "path";
 import { formatCliError } from "./lib/cli-errors.ts";
+import { home as homeDir } from "../servers/_home.ts";
 
 export type HookMode = "redirect" | "nudge" | "off";
 
 const VALID_MODES: HookMode[] = ["redirect", "nudge", "off"];
 
-function configPath(home: string = process.env.HOME ?? homedir()): string {
+function configPath(home: string = homeDir()): string {
   return join(home, ".ashlr", "config.json");
 }
 

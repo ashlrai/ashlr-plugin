@@ -25,6 +25,7 @@ import { join } from "path";
 
 import { noteHookError } from "./_hook-errors";
 import { currentSessionId, readCurrentSession } from "../servers/_stats";
+import { home as homeDir } from "../servers/_home.ts";
 
 interface LogEntry {
   ts?: string;
@@ -96,7 +97,7 @@ async function main(): Promise<void> {
     const sessionId = typeof payload.session_id === "string" && payload.session_id
       ? payload.session_id
       : currentSessionId();
-    const logPath = join(process.env.HOME ?? homedir(), ".ashlr", "session-log.jsonl");
+    const logPath = join(homeDir(), ".ashlr", "session-log.jsonl");
 
     // Read session stats.
     let tokensSaved = 0;
