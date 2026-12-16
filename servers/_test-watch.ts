@@ -30,11 +30,11 @@
 import { spawn, type ChildProcess } from "child_process";
 import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync, watch, writeFileSync, type FSWatcher } from "fs";
 import { writeFile, readFile, mkdir, readdir, unlink } from "fs/promises";
-import { homedir } from "os";
 import { join, sep } from "path";
 import { randomBytes } from "crypto";
 import { registerExternalSessions, type ExternalSession } from "./bash-server";
 import { pidAlive } from "./_pid-alive";
+import { home as homeDir } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -54,7 +54,7 @@ const IGNORE_DIRS = new Set([
 ]);
 
 // Prefer $HOME when explicitly set (matches the rest of the ashlr codebase).
-const ASHLR_HOME = process.env.HOME ?? homedir();
+const ASHLR_HOME = homeDir();
 const WATCH_DIR = join(ASHLR_HOME, ".ashlr", "test-watch-sessions");
 
 // ---------------------------------------------------------------------------

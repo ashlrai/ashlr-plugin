@@ -31,7 +31,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import { homedir } from "os";
+import { homeWithOverride } from "../servers/_home.ts";
 import { dirname, join } from "path";
 
 import {
@@ -253,7 +253,7 @@ export function decide(
 
   const homeDir =
     opts.home ??
-    (process.env.ASHLR_HOME_OVERRIDE?.trim() || process.env.HOME || homedir());
+    homeWithOverride();
   const sessionId = opts.sessionId ?? resolveSessionId();
   const now = opts.now ?? Date.now();
 

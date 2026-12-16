@@ -14,11 +14,11 @@
 
 import { createHash } from "crypto";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "fs";
-import { homedir } from "os";
 import { join } from "path";
 import { anthropicBaseUrl } from "./_base-urls.ts";
 import { estimateTokensFromString } from "@ashlr/core-efficiency";
 import { safeKeyedFetch } from "./_gateway-target.ts";
+import { home as homeDir } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
 // Estimate (synchronous, always available)
@@ -51,7 +51,7 @@ interface CacheShape {
 const MAX_CACHE_ENTRIES = 500;
 
 function cachePath(): string {
-  return join(process.env.HOME ?? homedir(), ".ashlr", "token-measure-cache.json");
+  return join(homeDir(), ".ashlr", "token-measure-cache.json");
 }
 
 function loadCache(): CacheShape {

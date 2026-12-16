@@ -33,6 +33,7 @@ import {
   isLargeDiffCommand,
   DIFF_LLM_THRESHOLD_BYTES,
 } from "./_bash-summarizers-registry.js";
+import { home as homeDir } from "./_home.ts";
 
 /**
  * Resolve the shell to use for executing commands.
@@ -499,7 +500,7 @@ const SESSIONS = new Map<string, Session>();
 // Prefer $HOME when explicitly set (matches the rest of the ashlr codebase).
 // On Windows `homedir()` reads USERPROFILE, which causes tests that set HOME
 // to leak into the real user profile; honoring $HOME keeps behavior uniform.
-const ASHLR_HOME = process.env.HOME ?? homedir();
+const ASHLR_HOME = homeDir();
 const SESSIONS_PATH = join(ASHLR_HOME, ".ashlr", "bash-sessions.json");
 const MAX_SESSIONS = 16;
 const MAX_CUMULATIVE_BYTES = 50 * 1024 * 1024;

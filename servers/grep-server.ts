@@ -30,7 +30,7 @@ import { clampToCwd, primaryProjectRoot } from "./_cwd-clamp";
 import { rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
 import { budgetScale, tunedDetail } from "./_tuner";
 import { extname } from "path";
-import { homedir } from "os";
+import { homeWithOverride } from "./_home.ts";
 import { getEmbeddingCache } from "./_tool-base";
 import { embed, upsertCorpus } from "./_embedding-model";
 import { populateGenomeEmbeddings } from "./_genome-embed-populator";
@@ -517,7 +517,7 @@ export async function ashlrGrep(input: {
   // Self-tuning: per-repo detail level for ashlr__grep on this target's extension.
   const tuneScale = budgetScale(
     tunedDetail("ashlr__grep", extname(cwd).toLowerCase() || "(none)",
-      process.env.ASHLR_HOME_OVERRIDE?.trim() || process.env.HOME || homedir(), process.cwd()),
+      homeWithOverride(), process.cwd()),
   );
   const truncated = truncateRgText(raw, rgStopReason(res), tuneScale);
   const summarized = await summarizeIfLarge(truncated, {

@@ -53,7 +53,7 @@ async function readText(abs: string, reportedPath: string): Promise<string> {
     throw err;
   }
 }
-import { homedir } from "os";
+import { homeWithOverride } from "./_home.ts";
 import { logEvent } from "./_events";
 import { recordSaving } from "./_stats";
 import { clampToCwd, primaryProjectRoot } from "./_cwd-clamp";
@@ -178,7 +178,7 @@ export async function ashlrRead(input: { path: string; bypassSummary?: boolean; 
   // Self-tuning: per-repo detail level for ashlr__read on this extension (undefined = unchanged).
   const tunedBytes = tunedThreshold(
     "ashlr__read", extname(abs).toLowerCase(), DEFAULT_THRESHOLD_BYTES,
-    process.env.ASHLR_HOME_OVERRIDE?.trim() || process.env.HOME || homedir(),
+    homeWithOverride(),
   );
   const summarized = await summarizeIfLarge(summarizeInput, {
     toolName: "ashlr__read",

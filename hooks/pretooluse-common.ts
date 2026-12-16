@@ -9,9 +9,9 @@
  */
 
 import { existsSync, readFileSync, realpathSync, statSync } from "fs";
-import { homedir } from "os";
 import { resolve, dirname, join, sep } from "path";
 import { fileURLToPath } from "url";
+import { home as homeDir } from "../servers/_home.ts";
 
 // Keep synchronous APIs while loading optional code only on the path using it.
 function timingLedger(): typeof import("./_hook-timing-ledger") {
@@ -213,7 +213,7 @@ function normalizeMode(v: unknown): HookMode | null {
  * This helper was ported from the retired hooks/tool-redirect.ts so the
  * settings-based opt-out keeps working after that hook is removed.
  */
-export function isRedirectEnabled(home: string = process.env.HOME ?? homedir()): boolean {
+export function isRedirectEnabled(home: string = homeDir()): boolean {
   try {
     const settingsPath = join(home, ".ashlr", "settings.json");
     if (!existsSync(settingsPath)) return true;
@@ -255,7 +255,7 @@ function getPerHookOverride(hookKey: string, home: string): HookMode | null {
  * Resolve the active hook mode. Never throws — on any read/parse error we
  * fall through to the default ("redirect").
  */
-export function getHookMode(home: string = process.env.HOME ?? homedir()): HookMode {
+export function getHookMode(home: string = homeDir()): HookMode {
   const envMode = normalizeMode(process.env.ASHLR_HOOK_MODE);
   if (envMode) return envMode;
   if (process.env.ASHLR_MCP_HOST === "codex-cli") {
@@ -298,7 +298,7 @@ export function getHookMode(home: string = process.env.HOME ?? homedir()): HookM
  */
 export function getHookModeFor(
   hookKey: string,
-  home: string = process.env.HOME ?? homedir(),
+  home: string = homeDir(),
 ): HookMode {
   const envMode = normalizeMode(process.env.ASHLR_HOOK_MODE);
   if (envMode) return envMode;
@@ -324,7 +324,7 @@ export function getHookModeFor(
  * other diagnostic surfaces should use this function so the UI reflects
  * the user's current configuration without requiring a Claude Code restart.
  */
-export function getConfiguredHookMode(home: string = process.env.HOME ?? homedir()): HookMode {
+export function getConfiguredHookMode(home: string = homeDir()): HookMode {
   try {
     const cfgPath = join(home, ".ashlr", "config.json");
     if (existsSync(cfgPath)) {
@@ -676,7 +676,7 @@ export function fileSize(filePath: string): number | null {
 
 /** Resolve the timings log path at call time so tests overriding HOME work. */
 function hookTimingsPath(): string {
-  return join(process.env.HOME ?? homedir(), ".ashlr", "hook-timings.jsonl");
+  return join(homeDir(), ".ashlr", "hook-timings.jsonl");
 }
 
 function timingsEnabled(): boolean {
