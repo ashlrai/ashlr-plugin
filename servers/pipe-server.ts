@@ -77,16 +77,28 @@ export interface PipeResult {
 // Deadline helper
 // ---------------------------------------------------------------------------
 
-function makeDeadline(ms: number): Promise<never> {
-  return new Promise((_, reject) =>
+function makeDeadline(ms: number): { promise: Promise<never>; cancel: () => void } {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const promise = new Promise<never>((_, reject) => {
     // Using the raw global setTimeout here is intentional — this is the
     // internal timeout mechanism, NOT user-supplied code. The deny-list
     // blocks "setTimeout" only in user expressions (expr).
-    (globalThis as unknown as { setTimeout: (fn: () => void, ms: number) => void }).setTimeout(
+    timer = (
+      globalThis as unknown as { setTimeout: (fn: () => void, ms: number) => ReturnType<typeof setTimeout> }
+    ).setTimeout(
       () => reject(new Error(`ashlr__pipe: timed out after ${ms}ms`)),
       ms,
-    ),
-  );
+    );
+  });
+  return {
+    promise,
+    cancel: () => {
+      if (timer !== undefined) {
+        globalThis.clearTimeout(timer);
+        timer = undefined;
+      }
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -249,11 +261,14 @@ export async function ashlrPipe(args: PipeArgs, ctx: ToolCallContext): Promise<P
   const { proxy, getIntermediate } = buildCtx(ctx);
 
   let rawValue: unknown;
+  const deadline = makeDeadline(timeoutMs);
   try {
-    rawValue = await Promise.race([fn(proxy), makeDeadline(timeoutMs)]);
+    rawValue = await Promise.race([fn(proxy), deadline.promise]);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     throw new Error(msg);
+  } finally {
+    deadline.cancel();
   }
 
   // --- Serialize return value ---

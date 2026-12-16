@@ -63,6 +63,15 @@ function logPath(): string {
 // Public API
 // ---------------------------------------------------------------------------
 
+const pendingEvents = new Set<Promise<void>>();
+
+/** Wait for any in-flight best-effort logEvent writes to settle before exit. */
+export function _drainEvents(): Promise<void> {
+  return pendingEvents.size === 0
+    ? Promise.resolve()
+    : Promise.all(pendingEvents).then(() => undefined);
+}
+
 /**
  * Append a single observability event to the session log.
  *
@@ -77,33 +86,42 @@ export async function logEvent(
 ): Promise<void> {
   if (process.env.ASHLR_SESSION_LOG === "0") return;
 
-  try {
-    const record: Record<string, unknown> = {
-      ts: new Date().toISOString(),
-      agent: "ashlr-mcp",
-      event,
-      tool: payload.tool,
-      cwd: process.cwd(),
-      session: currentSessionId(),
-    };
+  const task = (async () => {
+    try {
+      const record: Record<string, unknown> = {
+        ts: new Date().toISOString(),
+        agent: "ashlr-mcp",
+        event,
+        tool: payload.tool,
+        cwd: process.cwd(),
+        session: currentSessionId(),
+      };
 
-    if (payload.reason !== undefined) {
-      record.reason = payload.reason;
-    }
-
-    if (payload.extra) {
-      for (const [k, v] of Object.entries(payload.extra)) {
-        record[k] = v;
+      if (payload.reason !== undefined) {
+        record.reason = payload.reason;
       }
+
+      if (payload.extra) {
+        for (const [k, v] of Object.entries(payload.extra)) {
+          record[k] = v;
+        }
+      }
+
+      const line = JSON.stringify(record) + "\n";
+      const path = logPath();
+
+      // Ensure the directory exists (best-effort; may already exist).
+      await mkdir(dirname(path), { recursive: true }).catch(() => undefined);
+      await appendFile(path, line, "utf-8");
+    } catch {
+      // Never propagate — this is observability, not a critical path.
     }
+  })();
 
-    const line = JSON.stringify(record) + "\n";
-    const path = logPath();
-
-    // Ensure the directory exists (best-effort; may already exist).
-    await mkdir(dirname(path), { recursive: true }).catch(() => undefined);
-    await appendFile(path, line, "utf-8");
-  } catch {
-    // Never propagate — this is observability, not a critical path.
+  pendingEvents.add(task);
+  try {
+    await task;
+  } finally {
+    pendingEvents.delete(task);
   }
 }

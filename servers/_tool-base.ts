@@ -36,15 +36,20 @@ const require = createRequire(import.meta.url);
  */
 type CallDeps = {
   logEvent: typeof import("./_events").logEvent;
+  drainEvents: typeof import("./_events")._drainEvents;
+  drainStats: typeof import("./_stats")._drainWrites;
   writeCrashDump: typeof import("./_crash-dump").writeCrashDump;
   recordTelemetryEvent: typeof import("./_telemetry").recordTelemetryEvent;
   isTelemetryEnabled: typeof import("./_telemetry").isTelemetryEnabled;
 };
 
 let callDepsPromise: Promise<CallDeps> | null = null;
+let loadedCallDeps: CallDeps | null = null;
 
 const NO_CALL_DEPS: CallDeps = {
   logEvent: async () => {},
+  drainEvents: async () => {},
+  drainStats: async () => {},
   writeCrashDump: async () => {},
   recordTelemetryEvent: () => {},
   isTelemetryEnabled: () => false,
@@ -54,17 +59,22 @@ function loadCallDeps(): Promise<CallDeps> {
   if (!callDepsPromise) {
     callDepsPromise = (async () => {
       try {
-        const [events, crash, telemetry] = await Promise.all([
+        const [events, stats, crash, telemetry] = await Promise.all([
           import("./_events"),
+          import("./_stats"),
           import("./_crash-dump"),
           import("./_telemetry"),
         ]);
-        return {
+        const deps: CallDeps = {
           logEvent: events.logEvent,
+          drainEvents: events._drainEvents,
+          drainStats: stats._drainWrites,
           writeCrashDump: crash.writeCrashDump,
           recordTelemetryEvent: telemetry.recordTelemetryEvent,
           isTelemetryEnabled: telemetry.isTelemetryEnabled,
         };
+        loadedCallDeps = deps;
+        return deps;
       } catch (err) {
         callDepsPromise = null;
         throw err;
@@ -420,20 +430,103 @@ export async function runStandalone(
   });
 
   const transport = new StdioServerTransport();
+  // Track in-flight JSON-RPC requests and stdout writes so stdin EOF exits
+  // promptly once all buffered requests have replied and drained observability
+  // writes, rather than stalling every short-lived session on a fixed sleep.
+  let stdinEnded = false;
+  let shuttingDown = false;
+  let shutdownScheduled = false;
+  let eofFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+  const pendingRequestIds = new Map<string | number, number>();
+  let pendingSends = 0;
+
+  const trackInbound = (msg: unknown) => {
+    const rec = msg as { id?: unknown; method?: unknown } | null;
+    if (rec && typeof rec.method === "string" && (typeof rec.id === "string" || typeof rec.id === "number")) {
+      pendingRequestIds.set(rec.id, (pendingRequestIds.get(rec.id) ?? 0) + 1);
+    }
+  };
+
+  const resolveOutbound = (msg: unknown) => {
+    const rec = msg as { id?: unknown } | null;
+    if (rec && (typeof rec.id === "string" || typeof rec.id === "number")) {
+      const remaining = (pendingRequestIds.get(rec.id) ?? 0) - 1;
+      if (remaining > 0) pendingRequestIds.set(rec.id, remaining);
+      else pendingRequestIds.delete(rec.id);
+    }
+  };
+
+  const shutdownNow = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    if (eofFallbackTimer) {
+      clearTimeout(eofFallbackTimer);
+      eofFallbackTimer = null;
+    }
+    // Bound cleanup even if a handler left background timers or connections alive.
+    const deadline = setTimeout(() => process.exit(0), 3_000);
+    deadline.unref();
+    const drain = loadedCallDeps
+      ? Promise.all([loadedCallDeps.drainEvents(), loadedCallDeps.drainStats()]).catch(() => undefined)
+      : Promise.resolve();
+    void drain.finally(() => server.close().finally(() => process.exit(0)));
+  };
+
+  const maybeShutdown = () => {
+    if (!stdinEnded || shuttingDown || shutdownScheduled) return;
+    if (pendingRequestIds.size > 0 || pendingSends > 0) return;
+    shutdownScheduled = true;
+    // Defer one macrotask turn so any synchronously dispatched requests from the
+    // final stdin chunk or fire-and-forget post-reply callbacks settle first.
+    setImmediate(() => {
+      shutdownScheduled = false;
+      if (stdinEnded && !shuttingDown && pendingRequestIds.size === 0 && pendingSends === 0) {
+        shutdownNow();
+      }
+    });
+  };
+
+  const origSend = transport.send.bind(transport);
+  transport.send = (message) => {
+    pendingSends++;
+    return origSend(message).finally(() => {
+      pendingSends--;
+      if (Array.isArray(message)) {
+        for (const item of message) resolveOutbound(item);
+      } else {
+        resolveOutbound(message);
+      }
+      maybeShutdown();
+    });
+  };
+
+  const origStart = transport.start.bind(transport);
+  transport.start = () => {
+    const origOnMessage = transport.onmessage;
+    if (origOnMessage) {
+      transport.onmessage = (message) => {
+        if (Array.isArray(message)) {
+          for (const item of message) trackInbound(item);
+        } else {
+          trackInbound(message);
+        }
+        return origOnMessage(message);
+      };
+    }
+    return origStart();
+  };
+
   // Warm the per-call deps (events/crash-dump/telemetry) in the background so
   // the first tools/call does not pay their dynamic imports on the hot path.
   // A failed warm-up is retried by the call path's own loadCallDeps().
   void loadCallDeps().catch(() => undefined);
   const onStdinEnd = () => {
-    // EOF means the host is gone. Close MCP resources, then exit even if a
-    // handler left background timers or connections alive. Bound cleanup too.
-    const deadline = setTimeout(() => process.exit(0), 3_000);
-    deadline.unref();
-    // Give already-buffered requests a bounded grace period to flush replies
-    // before closing the transport (some clients send a batch then EOF).
-    setTimeout(() => {
-      void server.close().finally(() => process.exit(0));
-    }, 2_000);
+    if (stdinEnded) return;
+    stdinEnded = true;
+    // Hard cap in case an in-flight request never produces a response after EOF.
+    eofFallbackTimer = setTimeout(shutdownNow, 15_000);
+    eofFallbackTimer.unref();
+    maybeShutdown();
   };
   process.stdin.once("end", onStdinEnd);
   try {

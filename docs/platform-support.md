@@ -13,7 +13,7 @@ The full run uses GitHub-hosted runners by label. GitHub moves each `-latest` la
 | Check | `ubuntu-latest` | `macos-latest` | `windows-latest` |
 |---|---|---|---|
 | Registered MCP tool count (`bun run smoke:tools`) | yes | yes | yes |
-| `bun run typecheck` | yes | yes | yes |
+| `bun run typecheck` | yes (`fast checks`) | — | — |
 | Unit tests (`bun run test`) | yes | yes | yes |
 | Real-time counters smoke (`scripts/smoke-realtime.ts`) | yes | yes | yes |
 | Cross-platform smoke (`scripts/smoke-cross-platform.ts`) | yes | yes | yes |
@@ -22,7 +22,7 @@ The full run uses GitHub-hosted runners by label. GitHub moves each `-latest` la
 | `integration/` suite | yes | — | — |
 | MCP server smoke (`integration-windows`) | — | — | yes |
 
-The Linux checks run in one `linux checks` job. The macOS and Windows jobs, and the Windows MCP server smoke, start only after that job passes. The smoke spawns the MCP entrypoint and checks that `ashlr__read`, `ashlr__grep` and `ashlr__savings` answer. The `integration/` suite runs on Linux only because it spawns the backend server, which is deployed on Linux. The benchmark refresh job runs on the daily schedule only.
+The Linux checks run in one `linux checks` job. The Linux, macOS and Windows suites, the Windows MCP server smoke, and the install smokes start in parallel. The smoke spawns the MCP entrypoint and checks that `ashlr__read`, `ashlr__grep` and `ashlr__savings` answer. The `integration/` suite runs on Linux only because it spawns the backend server, which is deployed on Linux. The benchmark refresh job runs on the daily schedule only.
 
 ---
 
@@ -36,7 +36,7 @@ ripgrep must be on `PATH`. Install guidance per platform:
 | macOS | `brew install ripgrep` |
 | Windows | `winget install BurntSushi.ripgrep.MSVC` or `choco install ripgrep` |
 
-CI installs ripgrep in each job that needs it: `apt-get` on Linux, `brew` on macOS and `choco` on Windows. CI does not use `winget`, because it needs a store source agreement that breaks in CI.
+CI checks whether `rg` is already on `PATH` and only installs ripgrep when missing: `apt-get` on Linux, `brew` (with `HOMEBREW_NO_AUTO_UPDATE=1`) on macOS and `choco` on Windows. CI does not use `winget`, because it needs a store source agreement that breaks in CI.
 
 ---
 
@@ -111,13 +111,13 @@ The daily Windows jobs still run `git config --global core.autocrlf false` befor
 
 ## Cache Keys
 
-Node module caches are keyed by `runner.os` to prevent cross-platform cache poisoning:
+Node module caches are keyed by `runner.os` and `runner.arch` to prevent cross-platform cache poisoning, and include both `package.json` and `bun.lock` so exact cache hits skip `bun install --frozen-lockfile`:
 
 ```yaml
-key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+key: bun-root-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock') }}
 ```
 
-Without the `runner.os` prefix, a Linux-built `node_modules` cache could be restored on Windows, causing native module mismatches. The `linux checks` job uses its own `bun-linux-all-…` key, because it also caches the `server/`, `site/`, `vscode/` and `integration/` dependencies.
+Without the `runner.os` and `runner.arch` prefix, a Linux-built `node_modules` cache could be restored on Windows or another architecture, causing native module mismatches. The `linux checks` job uses its own `bun-linux-all-…` key, because it also caches the `server/`, `site/`, `vscode/` and `integration/` dependencies.
 
 ---
 

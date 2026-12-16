@@ -53,7 +53,7 @@ jobs:
         run: echo 'Canonical full validation selected'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 0 || 1 }}
           persist-credentials: false
       - id: classify
         name: Classify changes
@@ -102,16 +102,16 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
-          key: bun-fast-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          key: bun-root-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock') }}
       - name: Install root deps
-        if: steps.classify.outputs.code == 'true'
+        if: steps.classify.outputs.code == 'true' && steps.cache.outputs.cache-hit != 'true'
         run: bun install --frozen-lockfile
       - name: Save node_modules cache
         if: success() && steps.classify.outputs.code == 'true' && steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
-          key: bun-fast-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          key: bun-root-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock') }}
       - name: Typecheck
         if: steps.classify.outputs.code == 'true'
         run: bun run typecheck
@@ -140,6 +140,7 @@ jobs:
         with:
           bun-version: 1.4.4
       - name: Cache node_modules
+        id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -148,17 +149,27 @@ jobs:
             site/node_modules
             vscode/node_modules
             integration/node_modules
-          key: bun-linux-all-${{ runner.arch }}-${{ hashFiles('bun.lock', 'server/bun.lock', 'site/bun.lock', 'vscode/bun.lock', 'integration/bun.lock') }}
+          key: bun-linux-all-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock', 'server/package.json', 'server/bun.lock', 'site/package.json', 'site/bun.lock', 'vscode/package.json', 'vscode/bun.lock', 'integration/package.json', 'integration/bun.lock') }}
       - name: Install ripgrep
-        run: sudo apt-get install -y ripgrep
+        run: |
+          if command -v rg >/dev/null 2>&1; then
+            rg --version
+          else
+            sudo apt-get update && sudo apt-get install -y ripgrep
+          fi
       - name: Install deps (root, server, site, vscode, integration)
+        if: steps.cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          bun install --frozen-lockfile
-          (cd server && bun install --frozen-lockfile)
-          (cd site && bun install --frozen-lockfile)
-          (cd vscode && bun install --frozen-lockfile)
-          (cd integration && bun install --frozen-lockfile)
+          pids=()
+          bun install --frozen-lockfile & pids+=($!)
+          (cd server && bun install --frozen-lockfile) & pids+=($!)
+          (cd site && bun install --frozen-lockfile) & pids+=($!)
+          (cd vscode && bun install --frozen-lockfile) & pids+=($!)
+          (cd integration && bun install --frozen-lockfile) & pids+=($!)
+          rc=0
+          for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+          exit "$rc"
       - name: Assert registered MCP tool count
         if: ${{ !cancelled() }}
         run: bun run smoke:tools
@@ -202,9 +213,10 @@ jobs:
           ASHLR_DISABLE_CLOUD_LLM: "1"
 
   # ---------------------------------------------------------------------------
-  # other-os: typecheck, unit tests and smoke on macOS and Windows, one job per
-  # OS. Full runs start these alongside Linux so CI Gate waits on all results
-  # without making one platform wait for another.
+  # other-os: unit tests and smoke on macOS and Windows, one job per OS.
+  # Full runs start these alongside Linux so CI Gate waits on all results
+  # without making one platform wait for another. fast checks already runs
+  # typecheck.
   # ---------------------------------------------------------------------------
   other-os:
     name: checks (${{ matrix.os }})
@@ -221,28 +233,41 @@ jobs:
         shell: bash
         run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
       - name: Cache node_modules
+        id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
-          # Include OS in cache key so Windows/mac don't share native modules.
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          # Include OS and arch in cache key so Windows/mac/Linux never share native modules.
+          key: bun-root-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock') }}
       - name: Install ripgrep (macOS)
         if: runner.os == 'macOS'
-        run: brew install ripgrep
+        run: |
+          if command -v rg >/dev/null 2>&1; then
+            rg --version
+          else
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install ripgrep
+          fi
       - name: Install ripgrep (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         # Chocolatey is always preinstalled on windows-latest and doesn't
         # need the msstore source agreement that breaks `winget install` in
         # CI (see https://github.com/microsoft/winget-cli/issues/4403).
-        run: choco install ripgrep -y --no-progress
-      - run: bun install --frozen-lockfile
-      - name: Typecheck
-        run: bun run typecheck
+        run: |
+          if (Get-Command rg -ErrorAction SilentlyContinue) {
+            rg --version
+          } else {
+            choco install ripgrep -y --no-progress
+          }
+      - name: Install root deps
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bun install --frozen-lockfile
       - name: Unit tests
         if: ${{ !cancelled() }}
         run: bun run test
@@ -279,19 +304,27 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 0 || 1 }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
       - name: Cache node_modules
+        id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          key: bun-root-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock') }}
       - name: Install ripgrep
-        run: sudo apt-get install -y ripgrep
-      - run: bun install --frozen-lockfile
+        run: |
+          if command -v rg >/dev/null 2>&1; then
+            rg --version
+          else
+            sudo apt-get update && sudo apt-get install -y ripgrep
+          fi
+      - name: Install root deps
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bun install --frozen-lockfile
       - name: Run benchmark
         run: bun run scripts/run-benchmark.ts --repo . --out docs/benchmarks-self.json
       - name: Upload benchmark data
@@ -379,6 +412,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Disable CRLF auto-conversion
         shell: bash
         run: git config --global core.autocrlf false
@@ -386,14 +421,21 @@ jobs:
         with:
           bun-version: 1.4.4
       - name: Cache node_modules
+        id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          key: bun-root-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock') }}
       - name: Install ripgrep
         shell: pwsh
-        run: choco install ripgrep -y --no-progress
+        run: |
+          if (Get-Command rg -ErrorAction SilentlyContinue) {
+            rg --version
+          } else {
+            choco install ripgrep -y --no-progress
+          }
       - name: Install root deps
+        if: steps.cache.outputs.cache-hit != 'true'
         run: bun install --frozen-lockfile
       - name: Bounded Windows diagnostics (not release qualification)
         if: github.event_name == 'workflow_dispatch' && inputs.validation_scope == 'windows-diagnostics'
@@ -570,16 +612,28 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
+      - name: Restore npm cache
+        id: npm_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-smoke-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock') }}
+          restore-keys: npm-smoke-${{ runner.os }}-${{ runner.arch }}-
       - name: Install this commit
         run: bun scripts/install-smoke.ts commit
       - name: Install published release
         if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: bun scripts/install-smoke.ts release
+      - name: Save npm cache
+        if: success() && steps.npm_cache.outcome == 'success' && steps.npm_cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-smoke-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock') }}
 
   install-smoke-windows:
     name: install smoke (windows)
-    needs: [fast]
-    if: ${{ always() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -589,6 +643,12 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
+      - name: Cache npm cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/AppData/Local/npm-cache
+          key: npm-smoke-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock') }}
+          restore-keys: npm-smoke-${{ runner.os }}-${{ runner.arch }}-
       - name: Install this commit
         run: bun scripts/install-smoke.ts commit
       - name: Install published release
@@ -597,8 +657,7 @@ jobs:
 
   install-smoke-macos:
     name: install smoke (macos)
-    needs: [fast]
-    if: ${{ always() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 10
     steps:
@@ -608,6 +667,12 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
+      - name: Cache npm cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-smoke-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock') }}
+          restore-keys: npm-smoke-${{ runner.os }}-${{ runner.arch }}-
       - name: Install this commit
         run: bun scripts/install-smoke.ts commit
       - name: Install published release

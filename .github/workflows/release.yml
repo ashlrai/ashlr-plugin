@@ -89,15 +89,10 @@ jobs:
           node-version: 22
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: latest
-      - name: Cache node_modules
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: node_modules
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-      - name: Install ripgrep
-        run: sudo apt-get install -y ripgrep
-      - run: bun install --frozen-lockfile
+          bun-version: 1.4.4
+      # qualify already verified full cross-platform CI (typecheck and Linux,
+      # macOS and Windows root test completion receipts) on this exact tag.
+      # version:check uses only Node builtins so root node_modules is unneeded.
       - name: Check version manifests match tag
         shell: bash
         run: |
@@ -110,11 +105,6 @@ jobs:
             exit 1
           fi
           bun run version:check
-      - run: bun run typecheck
-      - name: Run tests
-        run: bun run test
-        env:
-          ASHLR_STATS_SYNC: "1"
       - name: Extract CHANGELOG notes for this version
         id: notes
         shell: bash
@@ -132,11 +122,13 @@ jobs:
       # The .vsix is attached to the GitHub release as a downloadable asset.
       # -----------------------------------------------------------------------
       - name: Cache vscode node_modules
+        id: vscode_cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: vscode/node_modules
-          key: bun-vscode-${{ runner.os }}-${{ hashFiles('vscode/bun.lock') }}
+          key: bun-vscode-nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vscode/package.json', 'vscode/bun.lock') }}
       - name: Install VS Code extension deps
+        if: steps.vscode_cache.outputs.cache-hit != 'true'
         run: cd vscode && bun install --frozen-lockfile
       - name: Build VS Code extension
         run: cd vscode && bun run build
@@ -164,11 +156,13 @@ jobs:
       # Exports the Next.js site and zips .next/static for the release.
       # -----------------------------------------------------------------------
       - name: Cache site node_modules
+        id: site_cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: site/node_modules
-          key: bun-site-${{ runner.os }}-${{ hashFiles('site/bun.lock') }}
+          key: bun-site-nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('site/package.json', 'site/bun.lock') }}
       - name: Install site deps
+        if: steps.site_cache.outputs.cache-hit != 'true'
         run: cd site && bun install --frozen-lockfile
       - name: Build site static export
         id: site_build
@@ -226,8 +220,8 @@ jobs:
 
   # npm publish through trusted publishing (OIDC): no NPM_TOKEN. Runs on a
   # v*.*.* tag push or a dispatch for an existing tag (validated by the
-  # release job), after the release job has checked the tag against
-  # package.json and run the tests.
+  # release job), after qualify has verified full CI on the exact tag and the
+  # release job has checked the tag against package.json.
   # Register on npmjs.com: owner ashlrai, repo ashlr-plugin, workflow
   # release.yml, no environment.
   npm-publish:

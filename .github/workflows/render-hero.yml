@@ -25,9 +25,17 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: latest
+          bun-version: 1.4.4
+
+      - name: Cache video node_modules
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: video/node_modules
+          key: bun-video-nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('video/package.json', 'video/bun.lock') }}
 
       - name: Install video deps
+        if: steps.cache.outputs.cache-hit != 'true'
         working-directory: video
         run: bun install --frozen-lockfile
 
