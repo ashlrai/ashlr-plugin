@@ -18,7 +18,6 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { existsSync, statSync } from "fs";
-import { glob } from "fs/promises";
 import { join, isAbsolute } from "path";
 import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_summarize";
 import { recordSaving as recordSavingCore } from "./_stats";
@@ -151,7 +150,7 @@ async function resolvePath(input: string, cwd: string): Promise<string[]> {
   // Detect glob characters.
   if (/[*?\[]/.test(input)) {
     const results: string[] = [];
-    for await (const f of glob(input, { cwd })) {
+    for await (const f of new Bun.Glob(input).scan({ cwd })) {
       results.push(join(cwd, f));
     }
     return results;
