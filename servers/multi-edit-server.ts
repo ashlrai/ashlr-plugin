@@ -26,6 +26,8 @@ import { refreshGenomeAfterEdit } from "./_genome-live";
 import { clampToCwd } from "./_cwd-clamp";
 import { findFuzzyMatch } from "./_edit-match";
 import { validateEdit } from "./_edit-validate";
+import { CliError } from "../scripts/lib/cli-errors";
+import { describeToolFailure, unknownToolResult } from "./_tool-base";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -131,10 +133,24 @@ const FUZZY_SIZE_LIMIT = 2 * 1024 * 1024; // 2 MB
 // Core logic
 // ---------------------------------------------------------------------------
 
+/**
+ * Text for a failed batch. Bad input, bad paths and refusals get the shared
+ * what/why/fix shape; anything else keeps its raw message (it already names
+ * the tool, e.g. a write failure with its rollback note).
+ */
+export function multiEditErrorText(err: unknown): string {
+  const failure = describeToolFailure("ashlr__multi_edit", err);
+  if (failure.expected) return failure.text;
+  return err instanceof Error ? err.message : String(err);
+}
+
 export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
   const { edits } = input;
   if (!Array.isArray(edits) || edits.length === 0) {
-    throw new Error("ashlr__multi_edit: 'edits' must be a non-empty array");
+    throw new CliError({
+      what: "'edits' must be a non-empty array",
+      fix: 'pass edits: [{"path": "src/a.ts", "search": "old", "replace": "new"}, ...]',
+    });
   }
 
   // Validate fields + clamp each path to cwd before any FS I/O. Fail-fast so
@@ -142,8 +158,15 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
   const clampedPaths: string[] = [];
   for (let i = 0; i < edits.length; i++) {
     const e = edits[i]!;
-    if (!e.path) throw new Error(`ashlr__multi_edit: edit[${i}] missing 'path'`);
-    if (!e.search) throw new Error(`ashlr__multi_edit: edit[${i}] missing 'search'`);
+    for (const field of ["path", "search"] as const) {
+      if (!e[field]) {
+        throw new CliError({
+          what: `edit[${i}] missing '${field}'`,
+          why: "every edit needs a file path and the exact text to find; nothing was changed",
+          fix: `give edit[${i}] a non-empty '${field}' and resend the whole batch`,
+        });
+      }
+    }
     const clamp = clampToCwd(e.path, "ashlr__multi_edit");
     if (!clamp.ok) throw new Error(clamp.message);
     clampedPaths.push(clamp.abs);
@@ -159,6 +182,9 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
     try {
       content = await readFile(abs, "utf-8");
     } catch (err) {
+      // A missing or unreadable file keeps its fs code and path so the caller
+      // gets the shared what/why/fix text (describeToolFailure).
+      if ((err as { code?: unknown } | null)?.code) throw err;
       const msg = err instanceof Error ? err.message : String(err);
       throw new Error(`ashlr__multi_edit: cannot read ${e.path}: ${msg}`);
     }
@@ -214,14 +240,18 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
       }
 
       // Rollback: working map is already in-memory only, nothing written yet.
-      throw new Error(
-        `ashlr__multi_edit: edit[${i}] search string not found in ${e.path}`,
-      );
+      throw new CliError({
+        what: `edit[${i}] search string not found in ${e.path}`,
+        why: "the file has no exact copy of that text (whitespace and indentation must match); no file was changed",
+        fix: `re-read the span with ashlr__read {"path": "${e.path}"}, copy the text exactly into edit[${i}].search, and resend the batch`,
+      });
     }
     if (strict && count > 1) {
-      throw new Error(
-        `ashlr__multi_edit: edit[${i}] search matched ${count} times in ${e.path}; pass strict:false to replace all, or widen context to a unique span`,
-      );
+      throw new CliError({
+        what: `edit[${i}] search matched ${count} times in ${e.path}`,
+        why: "strict mode edits exactly one occurrence, and the target is ambiguous; no file was changed",
+        fix: `add surrounding lines to edit[${i}].search until it is unique, or set strict:false on that edit to replace every occurrence`,
+      });
     }
 
     // Use slice/concat (strict) or split/join (non-strict) to treat `e.replace`
@@ -265,10 +295,11 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
         const rel = abs.startsWith(process.cwd()) ? abs.slice(process.cwd().length + 1) : abs;
         displayPath = rel || abs;
       } catch { /* use abs */ }
-      throw new Error(
-        `ashlr__multi_edit: refused — edit introduces a syntax error in ${displayPath} ` +
-          `(${validation.detail}); set ASHLR_EDIT_VALIDATE=warn to override`,
-      );
+      throw new CliError({
+        what: `refused — edit introduces a syntax error in ${displayPath} (${validation.detail}); no file was changed`,
+        why: "ASHLR_EDIT_VALIDATE=block rejects edits that make a file fail to parse",
+        fix: "correct the replacement text and resend the batch, or set ASHLR_EDIT_VALIDATE=warn to write it with a warning",
+      });
     }
 
     // Warn mode: collect for summary but still write.
@@ -409,10 +440,9 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
       const text = await ashlrMultiEdit((args ?? {}) as unknown as MultiEditArgs);
       return { content: [{ type: "text", text }] };
     }
-    return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
+    return unknownToolResult(name, ["ashlr__multi_edit"]) as { content: unknown[] };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return { content: [{ type: "text", text: message }], isError: true };
+    return { content: [{ type: "text", text: multiEditErrorText(err) }], isError: true };
   }
 });
 

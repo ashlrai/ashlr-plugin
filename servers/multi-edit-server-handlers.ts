@@ -3,7 +3,7 @@
  */
 
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
-import { ashlrMultiEdit, type MultiEditArgs } from "./multi-edit-server";
+import { ashlrMultiEdit, multiEditErrorText, type MultiEditArgs } from "./multi-edit-server";
 
 registerTool({
   name: "ashlr__multi_edit",
@@ -37,11 +37,8 @@ registerTool({
       const text = await ashlrMultiEdit((args ?? {}) as unknown as MultiEditArgs);
       return { content: [{ type: "text", text }] };
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      // multi-edit returns the raw message (no prefix) so callers see the
-      // underlying tool's diagnostic verbatim — distinct from the tool-prefixed
-      // shape of other handlers.
-      return { content: [{ type: "text", text: message }], isError: true };
+      // A failed batch is answered here (nothing was written), never as a crash.
+      return { content: [{ type: "text", text: multiEditErrorText(err) }], isError: true };
     }
   },
 });
