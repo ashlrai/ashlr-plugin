@@ -27,12 +27,12 @@ One entry runs `hook-bootstrap.mjs --group`, which starts every hook below as it
 
 ### PreToolUse
 
-Claude Code fires an entry only for the tools its matcher names. The budget guard has no matcher, so it sees every call.
+One `--group` entry runs `hook-bootstrap.mjs`, which routes each hook by its `--match` tool filter and skips hooks whose `--if-env` variable is unset before starting Bun. The budget guard has no tool matcher, so when a budget env var is set it sees every call.
 
 | Matcher | Hook | What it does |
 |---|---|---|
-| (every tool) | `hooks/pretooluse-budget-guard.ts` | Warns at 80% and 95% of the `ASHLR_SESSION_BUDGET_*` cap and blocks at 100%. |
-| `Edit`, `Write`, `Bash`, `MultiEdit` and the ashlr edit tools | `hooks/policy-enforce.ts` | Applies a Team policy pack. Does nothing without `ASHLR_PRO_TOKEN`. |
+| (every tool; `--if-env ASHLR_SESSION_BUDGET_USD,ASHLR_SESSION_BUDGET_TOKENS`) | `hooks/pretooluse-budget-guard.ts` | Warns at 80% and 95% of the `ASHLR_SESSION_BUDGET_*` cap and blocks at 100%. |
+| `Edit`, `Write`, `Bash`, `MultiEdit` and the ashlr edit tools (`--if-env ASHLR_PRO_TOKEN`) | `hooks/policy-enforce.ts` | Applies a Team policy pack. Skipped when `ASHLR_PRO_TOKEN` is unset. |
 | `Read` | `hooks/pretooluse-read.ts` | Redirects to `ashlr__read`. |
 | `Grep` | `hooks/pretooluse-grep.ts` | Redirects to `ashlr__grep`. |
 | `Edit`, `Write`, `MultiEdit` | `hooks/pretooluse-edit.ts` | Redirects to `ashlr__edit`. |
@@ -44,7 +44,7 @@ Claude Code fires an entry only for the tools its matcher names. The budget guar
 | `Bash` | `hooks/pretooluse-bash.ts` | Suggests `ashlr__bash`. Never blocks. |
 | `Glob` | `hooks/pretooluse-glob.ts` | Suggests `ashlr__glob`. Never blocks. |
 | `WebFetch` | `hooks/pretooluse-webfetch.ts` | Suggests `ashlr__webfetch`. Never blocks. |
-| `Task` | `hooks/pretooluse-eco-router.ts` | With `ASHLR_ECO=1`, sends question-shaped Task calls to the `ashlr:ashlr:explore` agent. |
+| `Task` (`--if-env ASHLR_ECO`) | `hooks/pretooluse-eco-router.ts` | With `ASHLR_ECO=1`, sends question-shaped Task calls to the `ashlr:ashlr:explore` agent. |
 
 The redirect hooks deny the native call and name the ashlr tool to use when `ASHLR_HOOK_MODE=redirect`, the default. Paths outside the working directory and paths inside the plugin folder are never redirected. `ASHLR_HOOK_MODE=nudge`, or `"hookMode": "nudge"` in `~/.ashlr/config.json`, turns every redirect into a suggestion. See [Permissions](/docs/getting-started/permissions).
 
@@ -67,6 +67,8 @@ One `--group` entry starts these hooks in parallel. Each keeps its own tool filt
 | `hooks/posttooluse-stale-result.ts` | Tracks read and grep results so stale ones can be flagged, and elides output the session has already seen. |
 
 ### SubagentStop, Stop and SessionEnd
+
+`SessionEnd` runs its two hooks in parallel through one `--group` entry.
 
 | Event | Hook | What it does |
 |---|---|---|

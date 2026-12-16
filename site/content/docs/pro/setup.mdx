@@ -5,33 +5,27 @@ description: How to get a Pro token, configure ASHLR_PRO_TOKEN, and verify what 
 
 ## Get a token
 
+Run `/ashlr-upgrade` inside Claude Code to sign in (GitHub or email) and complete checkout — it stores your token automatically at `~/.ashlr/pro-token` (and in your OS keychain or `~/.ashlr/env` when enabled).
+
+You can also start from the web:
+
 1. Go to [plugin.ashlr.ai/pricing](/pricing)
 2. Click "Upgrade" on the Pro plan
-3. Complete checkout — your token is emailed immediately and available in the dashboard
+3. Complete checkout — your token is available after sign-in
 
 ## Configure the token
 
-Add it to your shell profile or set it via `/ashlr-settings`:
+`/ashlr-upgrade` saves the token for you. To configure it manually in a shell profile or host MCP environment:
 
 ```sh
-export ASHLR_PRO_TOKEN=ashlr_pro_...
+export ASHLR_PRO_TOKEN="<your-token>"
 ```
 
-Or via the skill:
-
-```
-/ashlr-settings proToken ashlr_pro_...
-```
-
-The token is read from the environment variable first, then from `~/.ashlr/settings.json`.
+Token lookup checks `ASHLR_PRO_TOKEN`, your OS keychain / `~/.ashlr/env`, and `~/.ashlr/pro-token`.
 
 ## Verify
 
-Run `/ashlr-status` — you should see:
-
-```
-Pro: active  ·  cloud LLM: available  ·  sync: enabled
-```
+Run `/ashlr-doctor` inside Claude Code (or `bun run scripts/doctor.ts` from a checkout) and check the `pro status` and `cloud` lines.
 
 ## What you get
 
@@ -41,9 +35,9 @@ Once the token is active, the following features activate automatically:
 
 **Cross-machine stats sync** — `~/.ashlr/stats.json` is synced to the Pro backend after each session. Your lifetime savings follow you across machines.
 
-**Live auto-updating badge** — The savings badge at `.ashlrcode/badge.svg` is regenerated from cloud stats on each `git push`. The badge URL never goes stale.
+**Live auto-updating badge** — Served directly from `https://api.ashlr.ai/u/<userId>/badge.svg`, reflecting your synced stats without manually regenerating a file.
 
-**Leaderboard** — Opt-in: your anonymous savings rank is published at `plugin.ashlr.ai/leaderboard`.
+**Leaderboard** — Opt-in (via `/ashlr-leaderboard`): your GitHub handle and totals are published at [plugin.ashlr.ai/community](/community).
 
 ## Team tokens
 

@@ -40,7 +40,7 @@ Changes to hook-driven toggles (`attribution`, `editBatchingNudge`) take effect 
 If the user hasn't installed the status line yet, the settings file won't have a `statusLine.command` entry. Run:
 
 ```bash
-bun run ~/.claude/plugins/ashlr-plugin/scripts/install-status-line.ts
+bun run "${CLAUDE_PLUGIN_ROOT}/scripts/install-status-line.ts"
 ```
 
 That writes a safe, idempotent entry into `~/.claude/settings.json` pointing at `scripts/savings-status-line.ts`. A timestamped backup is made before any write.

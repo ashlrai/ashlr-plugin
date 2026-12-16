@@ -200,7 +200,7 @@ an opt-out window.
 | Feature | Free | Pro | Team |
 |---------|------|-----|------|
 | MCP tools (54 total) | All | All | All |
-| Slash commands (31 total) | All | All | All |
+| Slash commands (39 total) | All | All | All |
 | Genome scribe loop | Yes | Yes | Yes |
 | TF-IDF retrieval | Yes | Yes | Yes |
 | Local Ollama semantic search | Yes | Yes | Yes |

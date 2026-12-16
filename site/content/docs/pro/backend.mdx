@@ -9,9 +9,7 @@ The ashlr Pro backend is a lightweight cloud layer that sits alongside the local
 
 ### Stats sync
 
-After each Claude Code session ends (detected via process exit hook), the local `~/.ashlr/stats.json` is POST'd to `api.ashlr.ai/v1/stats`. The backend merges it with the cloud copy using last-write-wins on the session bucket level (sessions are keyed by ID, so merges are safe).
-
-Cross-machine reads pull the merged lifetime stats on startup.
+After each Claude Code session ends (or periodically during active use), local savings counters are POST'd to `https://api.ashlr.ai/stats/sync`. Cross-machine reads pull the merged lifetime view from `GET /stats/aggregate`.
 
 ### Cloud LLM summarizer
 
@@ -25,7 +23,7 @@ Genome diffs on PRs: a GitHub Action (provided as a template) pulls the genome a
 
 ### Auto-updating badge
 
-On each `git push` (via a post-receive hook or GitHub Action), the badge generator reads the cloud stats for the repo's `origin` URL and writes a fresh `badge.svg` to the branch. The badge URL points to the raw GitHub file — it updates without any CDN layer.
+The server renders a live SVG badge at `GET /u/:userId/badge.svg` (with optional `metric=tokens|dollars|calls` and `style=pill|flat|card` query parameters) from synced stats.
 
 ## Security
 
@@ -36,7 +34,7 @@ On each `git push` (via a post-receive hook or GitHub Action), the badge generat
 
 ## Self-hosting
 
-The Pro backend is not open-source in v1.x. Enterprise customers can request an on-prem deployment — contact [support@ashlr.ai](mailto:support@ashlr.ai).
+The optional Pro backend lives under `server/` in this MIT-licensed repository (see [`server/README.md`](https://github.com/ashlrai/ashlr-plugin/blob/main/server/README.md) and [`docs/deploy.md`](https://github.com/ashlrai/ashlr-plugin/blob/main/docs/deploy.md)). Enterprise customers who want a managed or on-prem deployment can contact [support@ashlr.ai](mailto:support@ashlr.ai).
 
 ## Related
 

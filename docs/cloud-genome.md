@@ -40,7 +40,7 @@ The cloud genome supplements local genomes — it never replaces them. If `.ashl
 | `~/.ashlr/genome-key` | Per-user master genome decryption key, mode `0o600`. Fetched once from `GET /user/genome-key` and cached locally. |
 | `~/.ashlr/genome-cloud-pull.log` | Pull log: timestamps, section counts, errors |
 
-`<projectHash>` is a SHA-256 of the canonical repo URL (e.g. `github.com/owner/repo`), truncated to 16 hex chars.
+`<projectHash>` is a SHA-256 of the canonical repo URL (e.g. `https://github.com/owner/repo`), truncated to 8 hex chars (`scripts/genome-cloud-pull.ts`).
 
 ---
 
@@ -144,7 +144,7 @@ This is useful if you are on a slow connection, working offline, or want to forc
 
 ## When `ashlr__grep` consults the cloud cache
 
-The retrieval order in `servers/_genome-cache.ts:findParentGenome`:
+The local ancestor walk lives in `scripts/genome-link.ts:findParentGenome`, and the cloud-cache lookup lives in `scripts/genome-cloud-sync.ts`:
 
 1. Walk up from `cwd` looking for `.ashlrcode/genome/`. If found, use it — done.
 2. Compute `projectHash` from the git remote of `cwd`.
