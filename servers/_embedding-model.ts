@@ -39,8 +39,8 @@
  */
 
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "fs";
-import { homedir } from "os";
 import { join } from "path";
+import { home as defaultHome } from "./_home.ts";
 import { safeKeyedFetch } from "./_gateway-target.ts";
 
 // ---------------------------------------------------------------------------
@@ -55,7 +55,7 @@ const MAX_TOKENS = 2048;
 
 /** IDF corpus path. */
 const corpusPath = (): string =>
-  join(homedir(), ".ashlr", "embed-corpus.json");
+  join(defaultHome(), ".ashlr", "embed-corpus.json");
 
 /** Minimum document frequency count before IDF kicks in (avoids div-by-0 on tiny corpus). */
 const MIN_DF = 1;
@@ -95,7 +95,7 @@ function readCorpusFromDisk(): Corpus {
 
 function atomicWriteCorpus(c: Corpus): void {
   const path = corpusPath();
-  const dir = join(homedir(), ".ashlr");
+  const dir = join(defaultHome(), ".ashlr");
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(c), "utf-8");

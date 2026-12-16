@@ -32,8 +32,8 @@
  */
 
 import { existsSync, readFileSync, mkdirSync, renameSync, writeFileSync, statSync } from "fs";
-import { homedir } from "os";
 import { dirname, join } from "path";
+import { home as defaultHome } from "./_home.ts";
 
 import { loadManifest, sectionPath } from "@ashlr/core-efficiency";
 import type { ContextDb } from "./_embedding-cache";
@@ -55,7 +55,7 @@ interface WatermarkFile {
 }
 
 function watermarkPath(home?: string): string {
-  return join(home ?? homedir(), ".ashlr", "embed-watermark.json");
+  return join(home ?? defaultHome(), ".ashlr", "embed-watermark.json");
 }
 
 function readWatermark(home?: string): WatermarkFile {
