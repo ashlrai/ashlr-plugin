@@ -26,6 +26,7 @@ import { ashlrRead, ashlrEdit, flushPending, type EditArgs } from "./efficiency-
 import { ashlrGrep } from "./efficiency-search";
 import { renderSavings } from "./efficiency-savings";
 import { costFor } from "./_pricing";
+import { describeToolFailure } from "./_tool-base";
 export { ashlrRead, ashlrEdit, flushPending, type EditArgs, type EditResult } from "./efficiency-files";
 export { ashlrGrep } from "./efficiency-search";
 export { SAVINGS_BANNER, renderColoredBanner, renderSavings } from "./efficiency-savings";
@@ -133,8 +134,12 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
         return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
     }
   } catch (err) {
+    // A caller's mistake (bad path, no match, refused write) answers with the
+    // shared what/why/fix text. A real crash keeps the legacy `ashlr error:`
+    // line — this standalone server writes no crash dump to point at.
+    const failure = describeToolFailure(typeof name === "string" ? name : "ashlr", err);
     const message = err instanceof Error ? err.message : String(err);
-    return { content: [{ type: "text", text: `ashlr error: ${message}` }], isError: true };
+    return { content: [{ type: "text", text: failure.expected ? failure.text : `ashlr error: ${message}` }], isError: true };
   }
 });
 

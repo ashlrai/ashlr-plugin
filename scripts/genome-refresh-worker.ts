@@ -30,6 +30,7 @@ import { join, dirname, resolve, isAbsolute } from "path";
 import { genomeExists } from "@ashlr/core-efficiency/genome";
 import { refreshGenomeAfterEdit } from "../servers/_genome-live";
 import { PENDING_FILE_NAME } from "../hooks/posttooluse-genome-refresh";
+import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -363,9 +364,7 @@ if (import.meta.main) {
   run(args)
     .then(() => process.exit(0))
     .catch((err) => {
-      process.stderr.write(
-        `[genome-refresh-worker] fatal: ${err instanceof Error ? err.message : String(err)}\n`,
-      );
+      process.stderr.write(formatError(err, debugEnabled(), "ashlr genome-refresh"));
       process.exit(1);
     });
 }

@@ -17,6 +17,7 @@ import { spawn } from "bun";
 import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
+import { exitWithError } from "./lib/cli-errors.ts";
 
 const ROOT = join(import.meta.dir, "..");
 export const CATALOG_PATH = join(ROOT, "servers", "_tool-catalog.json");
@@ -195,8 +196,5 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  main().catch((err) => {
-    process.stderr.write(`${err instanceof Error ? err.stack ?? err.message : String(err)}\n`);
-    process.exit(1);
-  });
+  main().catch(exitWithError("ashlr gen-tool-catalog", 1));
 }

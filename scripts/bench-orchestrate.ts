@@ -36,6 +36,7 @@
 import type { TaskGraph, TaskNode } from "../servers/_task-graph.ts";
 import { runTaskGraph } from "./orchestrate-run.ts";
 import { join } from "path";
+import { exitWithError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // CLI parsing
@@ -376,10 +377,7 @@ const main = async (): Promise<void> => {
 
 // Only run when invoked directly (not when imported by tests).
 if (import.meta.main) {
-  main().catch((err) => {
-    process.stderr.write(`bench-orchestrate failed: ${err instanceof Error ? err.message : String(err)}\n`);
-    process.exit(1);
-  });
+  main().catch(exitWithError("ashlr bench-orchestrate", 1));
 }
 
 export { parseArgs, runAll, formatTable, SHAPES, REAL_LLM_WARNING };

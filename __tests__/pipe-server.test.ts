@@ -91,8 +91,8 @@ describe("ashlr__pipe · handler error isolation", () => {
         expect(response.result.isError).toBe(true);
         expect(response.result.content).toHaveLength(1);
         expect(response.result.content[0].type).toBe("text");
-        expect(response.result.content[0].text).toStartWith("ashlr__pipe error: ");
-        expect(response.result.content[0].text.length).toBeGreaterThan("ashlr__pipe error: ".length);
+        expect(response.result.content[0].text).toStartWith("ashlr__pipe: ");
+        expect(response.result.content[0].text).toContain("\n  fix: ");
         if (id === 14) expect(response.result.content[0].text).toContain(runtimeError);
       }
 
@@ -1101,9 +1101,7 @@ describe("ashlr__pipe · ctx.bash gating", () => {
       const ctx = makeCtx(home);
       // Expression calls ctx.bash — no ASHLR_PIPE_ALLOW_BASH set.
       const expr = `await ctx.bash({ command: "echo hi" }); return "done";`;
-      await expect(ashlrPipe({ expr }, ctx)).rejects.toThrow(
-        "ctx.bash is disabled; set ASHLR_PIPE_ALLOW_BASH=1 to enable shell access in pipes",
-      );
+      await expect(ashlrPipe({ expr }, ctx)).rejects.toThrow("ctx.bash is not enabled");
     } finally {
       if (prev === undefined) delete process.env.ASHLR_PIPE_ALLOW_BASH;
       else process.env.ASHLR_PIPE_ALLOW_BASH = prev;
@@ -1116,7 +1114,7 @@ describe("ashlr__pipe · ctx.bash gating", () => {
     try {
       const ctx = makeCtx(home);
       const expr = `await ctx.bash({ command: "echo hi" }); return "done";`;
-      await expect(ashlrPipe({ expr }, ctx)).rejects.toThrow("ctx.bash is disabled");
+      await expect(ashlrPipe({ expr }, ctx)).rejects.toThrow("ctx.bash is not enabled");
     } finally {
       if (prev === undefined) delete process.env.ASHLR_PIPE_ALLOW_BASH;
       else process.env.ASHLR_PIPE_ALLOW_BASH = prev;
