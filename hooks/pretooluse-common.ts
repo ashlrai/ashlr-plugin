@@ -942,26 +942,6 @@ export async function flushHookTimings(): Promise<void> {
 }
 
 /**
- * Wrap a hook's main function in timing instrumentation. The callback returns
- * the hook's outcome classification so the timings log distinguishes
- * "took 2ms and did nothing" from "took 300ms and blocked the call".
- */
-export async function withHookTiming<T>(
-  hookName: string,
-  fn: () => Promise<{ value: T; outcome: HookOutcome; tool?: string }>,
-): Promise<T> {
-  const start = Date.now();
-  try {
-    const { value, outcome, tool } = await fn();
-    recordHookTiming({ hook: hookName, tool, durationMs: Date.now() - start, outcome });
-    return value;
-  } catch (err) {
-    recordHookTiming({ hook: hookName, durationMs: Date.now() - start, outcome: "error" });
-    throw err;
-  }
-}
-
-/**
  * Install a top-level safety timeout for a hook. If the hook hasn't exited
  * within `timeoutMs`, log a timeout event and force-exit 0 so the user's
  * tool call isn't blocked indefinitely.
