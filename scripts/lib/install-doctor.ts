@@ -47,11 +47,14 @@ function installChecks(root: string, plugin: ReturnType<typeof readJson>): Docto
   // Compare against the shipped inventory, never one inferred from damaged files.
   const problems: string[] = [];
   const total = Object.keys(inventory.files).length;
+  // Resolved once, not once per file. A missing root fails each file lookup below.
+  let rootPrefix = "";
+  try { rootPrefix = realpathSync(root) + sep; } catch { /* per-file realpath reports it */ }
   for (const [path, expected] of Object.entries(inventory.files)) {
     let status: string | undefined;
     try {
       // Do not follow an installed symlink outside the selected plugin tree.
-      if (!realpathSync(join(root, path)).startsWith(realpathSync(root) + sep)) status = "unreadable";
+      if (!realpathSync(join(root, path)).startsWith(rootPrefix)) status = "unreadable";
       else if (fileDigest(join(root, path)) !== expected) status = "stale";
     } catch (error) {
       status = (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "unreadable";

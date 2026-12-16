@@ -9,7 +9,6 @@ import { homedir } from "os";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { jsonText } from "./lib/json-output.ts";
-import { buildCodexDoctorReport, formatCodexDoctorText } from "./lib/codex-doctor.ts";
 
 const STATS_PATH = join(homedir(), ".ashlr", "stats.json");
 
@@ -165,8 +164,12 @@ async function runMcp(): Promise<void> {
 }
 
 async function runTools(flags: Record<string, string | boolean>): Promise<void> {
-  await import("../servers/_router-handlers");
+  // Same source as the stdio router: the generated catalog, not 40 eagerly
+  // imported handler modules (about 140 ms). __tests__/router-lazy-handshake
+  // keeps the catalog and the handlers in step.
+  const { registerLazyTools } = await import("../servers/_lazy-tools");
   const { listTools } = await import("../servers/_tool-base");
+  registerLazyTools();
   const tools = listTools()
     .map((tool) => ({ name: tool.name, description: tool.description }))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -203,7 +206,8 @@ function runCodexLifecycle(name: "codex-start" | "codex-resume" | "codex-end", f
   process.stdout.write(`[ashlr] ${payload.command}: ${payload.next}\n`);
 }
 
-function runCodexDoctor(flags: JsonFlagMap): void {
+async function runCodexDoctor(flags: JsonFlagMap): Promise<void> {
+  const { buildCodexDoctorReport, formatCodexDoctorText } = await import("./lib/codex-doctor.ts");
   const report = buildCodexDoctorReport(repoRootFromCli());
   if (flags.json) {
     process.stdout.write(jsonText("codex-doctor", report));
@@ -305,7 +309,7 @@ async function main(): Promise<void> {
       runCodexLifecycle(subcommand, flags);
       break;
     case "codex-doctor":
-      runCodexDoctor(flags);
+      await runCodexDoctor(flags);
       break;
     case "doctor": {
       if (flags.root === true) usage();

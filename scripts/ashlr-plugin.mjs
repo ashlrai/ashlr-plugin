@@ -15,7 +15,9 @@ import { fileURLToPath } from "node:url";
 import { hasBun, prependBunToPath, resolveBunExecutable } from "./bun-resolve.mjs";
 import { buildHandshake, wantsHandshake } from "./handshake.mjs";
 
-if (!hasBun()) prependBunToPath();
+// Locate bun by file lookup only. Running `bun --version` first cost a whole
+// extra process start on every command.
+if (!resolveBunExecutable({ includeUserBin: false })) prependBunToPath();
 
 // Companion handshake (docs/ashlr-handshake.md): answered here, before the
 // bun check, so a machine without bun still gets an answer saying so.
@@ -26,7 +28,8 @@ if (wantsHandshake(process.argv.slice(2))) {
   process.stdout.write(`${JSON.stringify(buildHandshake(version, { bun: hasBun(), phantom }))}\n`);
   process.exit(0);
 }
-if (!hasBun()) {
+const bun = resolveBunExecutable();
+if (!bun) {
   process.stderr.write(
     "ashlr-plugin needs Bun 1.3 or newer, and bun was not found on PATH or in ~/.bun/bin.\n" +
       "Install it: curl -fsSL https://bun.sh/install | bash   (Windows: irm bun.sh/install.ps1 | iex)\n" +
@@ -35,16 +38,13 @@ if (!hasBun()) {
   process.exit(1);
 }
 
-const bun = resolveBunExecutable();
-if (!bun) {
-  process.stderr.write(
-    "ashlr-plugin found bun earlier but could not resolve it now — open a new terminal and retry.\n",
-  );
-  process.exit(1);
-}
-
 const cli = join(dirname(fileURLToPath(import.meta.url)), "cli.ts");
 const child = spawn(bun, ["run", "--", cli, ...process.argv.slice(2)], { stdio: "inherit", env: process.env });
+
+child.on("error", (err) => {
+  process.stderr.write(`ashlr-plugin could not start bun (${err.message}). Reinstall it: curl -fsSL https://bun.sh/install | bash\n`);
+  process.exit(1);
+});
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
