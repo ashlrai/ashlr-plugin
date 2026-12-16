@@ -79,9 +79,6 @@ if (mode === "nudge" || outOfScope) {
   await exit(0, "ok", tool);
 }
 
-// Track G: record block for posttooluse-correlate (best-effort, never throws).
-const { recordBlock } = await import("./_recent-blocks");
-recordBlock({ ts: Date.now(), toolName: "Grep", pattern: payload!.pattern });
 // JSON.stringify so Windows path backslashes (search_path) and any
 // special characters in the pattern are escaped properly.
 const argsJson = payload!.search_path

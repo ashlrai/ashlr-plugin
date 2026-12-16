@@ -24,7 +24,7 @@
  *
  * Design:
  *   - Synchronous append to ~/.ashlr/telemetry-buffer.jsonl (same pattern as
- *     _recent-blocks.ts — atomic for lines < PIPE_BUF).
+ *     hooks/session-log-append.ts — atomic for lines < PIPE_BUF).
  *   - Capped at MAX_BUFFER_LINES (5000). Oldest entries evicted when exceeded.
  *   - Eviction is lazy (checked on write) using atomic rename to avoid blocking
  *     the hot path most of the time.
