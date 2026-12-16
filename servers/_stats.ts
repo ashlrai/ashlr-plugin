@@ -289,6 +289,12 @@ async function withSerializedWrite<T>(fn: (s: StatsFile) => Promise<{ result: T;
         _debounceTimer = setTimeout(() => {
           writeQueue = writeQueue.then(() => flushToDisk());
         }, DEBOUNCE_MS);
+        // The debounce coalesces writes in the long-lived MCP server, whose
+        // stdin keeps the loop alive until it fires. A hook or CLI process
+        // has nothing else pending: without unref it sat idle for the full
+        // DEBOUNCE_MS before exiting. The exit handlers above write whatever
+        // is still pending.
+        _debounceTimer.unref?.();
       } catch (e) {
         rejectOuter(e);
       }

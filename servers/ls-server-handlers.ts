@@ -55,30 +55,24 @@ function listDir(rootAbs: string): Entry[] {
     });
   }
 
-  const git = spawnSync("git", ["-C", rootAbs, "rev-parse", "--is-inside-work-tree"], {
-    encoding: "utf-8",
-  });
-  if (git.status === 0 && git.stdout.trim() === "true") {
+  // One git process answers both "is this a work tree" (exit status) and
+  // "which entries are not ignored". `-z` keeps non-ASCII names unquoted.
+  const git = spawnSync(
+    "git",
+    ["-C", rootAbs, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    { encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  if (git.status === 0) {
     const set = new Set<string>();
-    const collectTopLevel = (args: string[]): void => {
-      const result = spawnSync("git", ["-C", rootAbs, ...args], { encoding: "utf-8" });
-      if (result.status !== 0) return;
-      for (const line of result.stdout.split("\n")) {
-        const first = line.split("/")[0];
-        if (first) set.add(first);
-      }
-    };
-    collectTopLevel(["ls-files"]);
-    collectTopLevel(["ls-files", "--others", "--exclude-standard"]);
-    if (set.size > 0) {
-      names = Array.from(set);
-    } else {
-      // Fallback for an empty index (fresh repo / all files ignored). Exclude
-      // ".git" so the fallback can't leak the repo internals the git-aware
-      // path never lists. A thrown fs error keeps its code + path so the
-      // caller sees the shared permission/missing-path fix text.
-      names = readdirSync(rootAbs).filter((n) => n !== ".git");
+    for (const file of git.stdout.split("\0")) {
+      const first = file.split("/")[0];
+      if (first) set.add(first);
     }
+    // An empty listing (fresh repo / all files ignored) falls back to the
+    // directory itself, minus ".git" so the fallback can't leak the repo
+    // internals the git-aware path never lists. A thrown fs error keeps its
+    // code + path so the caller sees the shared permission/missing-path fix text.
+    names = set.size > 0 ? Array.from(set) : readdirSync(rootAbs).filter((n) => n !== ".git");
   } else {
     names = readdirSync(rootAbs);
   }

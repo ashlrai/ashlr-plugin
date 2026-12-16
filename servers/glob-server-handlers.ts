@@ -38,18 +38,11 @@ interface GlobOptions {
 // Git helpers
 // ---------------------------------------------------------------------------
 
-function isGitRepo(abs: string): boolean {
-  try {
-    const res = spawnSync("git", ["-C", abs, "rev-parse", "--is-inside-work-tree"], {
-      encoding: "utf-8",
-      timeout: 2000,
-    });
-    return res.status === 0 && (res.stdout || "").trim() === "true";
-  } catch {
-    return false;
-  }
-}
-
+/**
+ * Tracked and untracked-but-not-ignored files, or null when `abs` is not in a
+ * git work tree. `ls-files` fails there by itself, so no separate
+ * `rev-parse --is-inside-work-tree` process is needed.
+ */
 function listGitFiles(abs: string): string[] | null {
   const res = spawnSync(
     "git",
@@ -199,12 +192,7 @@ export async function ashlrGlob(input: GlobOptions): Promise<string> {
 
   const deadline = Date.now() + TIMEOUT_MS;
 
-  let candidates: string[];
-  if (isGitRepo(cwd)) {
-    candidates = listGitFiles(cwd) ?? walkFs(cwd, deadline);
-  } else {
-    candidates = walkFs(cwd, deadline);
-  }
+  const candidates = listGitFiles(cwd) ?? walkFs(cwd, deadline);
 
   // readdirSync order is filesystem-arbitrary — sort for a deterministic slice.
   let matches = matchPaths(pattern, candidates).sort((a, b) => a.localeCompare(b));

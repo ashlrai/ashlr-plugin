@@ -13,8 +13,10 @@
  *   bun run scripts/baseline-scan.ts --no-cache      # bypass cache
  *
  * Cache: ~/.ashlr/baselines/<sha256(cwd)>.json
- *   - Invalidated when newest mtime in cwd > cached newestMtime
+ *   - Invalidated when a probe path (package.json, src/, hooks/, ...) is
+ *     newer than the cached newestMtime
  *   - Invalidated when > 24h old
+ *   - The git line is never cached: it is read again on every hit
  *
  * File walk:
  *   - In a git repo: `git ls-files` (cheap + free gitignore handling)
@@ -627,19 +629,17 @@ export function scan(opts: ScanOpts = {}): Baseline {
   const cap = opts.cap ?? FILE_CAP;
   const cachePath = cachePathFor(dir, home);
 
-  // Cache check: read cache, then verify newest mtime hasn't moved.
+  // Cache check: reuse the file walk while no probe path is newer than the
+  // cached newestMtime. Git state moves without touching those paths (a
+  // commit, a branch switch), so that line is always read fresh.
   if (!opts.noCache) {
     const c = readCache(cachePath);
-    if (c.fresh && c.baseline) {
-      // Cheap mtime probe: if any of the cached "tracked" files has changed
-      // beyond the cached newestMtime, invalidate.
-      const probe = quickNewestMtimeProbe(dir, c.baseline.newestMtime);
-      if (!probe.invalidated) {
-        return {
-          ...c.baseline,
-          cache: { cached: true, ageMs: c.ageMs },
-        };
-      }
+    if (c.fresh && c.baseline && probeNewestMtime(dir) <= c.baseline.newestMtime + 1) {
+      return {
+        ...c.baseline,
+        git: detectGit(dir),
+        cache: { cached: true, ageMs: c.ageMs },
+      };
     }
   }
 
@@ -655,7 +655,10 @@ export function scan(opts: ScanOpts = {}): Baseline {
   if (viaGit) runtime.notes.push("walk: git ls-files");
   else runtime.notes.push("walk: readdir");
 
-  const newest = newestMtime(dir, files);
+  // The probe paths count toward the stamp the cache is checked against.
+  // newestMtime() samples only the first 500 files, so in a larger repo a
+  // probe path outside that sample was always "newer" and the cache never hit.
+  const newest = Math.max(newestMtime(dir, files), probeNewestMtime(dir));
 
   const baseline: Baseline = {
     generatedAt: new Date().toISOString(),
@@ -680,27 +683,25 @@ export function scan(opts: ScanOpts = {}): Baseline {
   return baseline;
 }
 
-function quickNewestMtimeProbe(
-  dir: string,
-  cachedNewest: number,
-): { invalidated: boolean } {
-  // Cheap: check mtime of a handful of conventional roots
-  const probes = [
-    "package.json",
-    "Cargo.toml",
-    "pyproject.toml",
-    "src",
-    "hooks",
-    "scripts",
-    ".ashlrcode/genome",
-  ];
-  for (const p of probes) {
+/** Conventional roots whose mtime moves when a project's shape changes. */
+const PROBE_PATHS = [
+  "package.json",
+  "Cargo.toml",
+  "pyproject.toml",
+  "src",
+  "hooks",
+  "scripts",
+  ".ashlrcode/genome",
+];
+
+/** Newest mtime among the probe paths: seven stats, the whole cache-hit check. */
+function probeNewestMtime(dir: string): number {
+  let max = 0;
+  for (const p of PROBE_PATHS) {
     const s = safeStat(join(dir, p));
-    if (s && s.mtimeMs > cachedNewest + 1) {
-      return { invalidated: true };
-    }
+    if (s && s.mtimeMs > max) max = s.mtimeMs;
   }
-  return { invalidated: false };
+  return max;
 }
 
 // ---------- formatting ----------

@@ -198,6 +198,50 @@ describe("scan: cache", () => {
     expect(second.cache.cached).toBe(false);
   });
 
+  test("a repo larger than the 500-file mtime sample still hits the cache", () => {
+    // newestMtime() samples the first 500 files. A probe path outside that
+    // sample (package.json here) used to look newer than the cached stamp on
+    // every run, so the cache never hit and each session start rescanned.
+    // `git ls-files` sorts by path, which puts all of a/ ahead of package.json.
+    expect(spawnSync("git", ["init", "-q"], { cwd: projectDir }).status).toBe(0);
+    const old = (Date.now() - 3_600_000) / 1000;
+    for (let i = 0; i < 520; i++) {
+      const rel = `a/f${String(i).padStart(4, "0")}.ts`;
+      write(rel, "x\n");
+      utimesSync(join(projectDir, rel), old, old);
+    }
+    write("package.json", "{}");
+    const first = scan({ dir: projectDir, home: homeDir });
+    expect(first.cache.cached).toBe(false);
+    expect(first.fileCount).toBe(521);
+    const second = scan({ dir: projectDir, home: homeDir });
+    expect(second.cache.cached).toBe(true);
+    expect(second.fileCount).toBe(521);
+  });
+
+  test("a cache hit still reports the current git state", () => {
+    const git = (...args: string[]) => {
+      const r = spawnSync("git", args, { cwd: projectDir, encoding: "utf-8" });
+      if (r.status !== 0) throw new Error(`git ${args[0]} failed: ${r.stderr}`);
+    };
+    git("init", "-q", "-b", "main");
+    for (const [k, v] of [["user.email", "t@t.t"], ["user.name", "t"], ["commit.gpgsign", "false"]]) git("config", k!, v!);
+    write("a.ts", "x\n");
+    git("add", ".");
+    git("commit", "-q", "-m", "first");
+    const first = scan({ dir: projectDir, home: homeDir });
+    expect(first.cache.cached).toBe(false);
+    expect(first.git).toMatchObject({ branch: "main", lastSubject: "first", uncommitted: 0 });
+
+    git("checkout", "-q", "-b", "feature");
+    git("commit", "-q", "--allow-empty", "-m", "second");
+    write("b.txt", "untracked");
+    const second = scan({ dir: projectDir, home: homeDir });
+    expect(second.cache.cached).toBe(true);
+    expect(second.git).toMatchObject({ branch: "feature", lastSubject: "second", uncommitted: 1 });
+    expect(formatBaseline(second)).toContain("git:     feature · 1 uncommitted · last: 'second'");
+  });
+
   test("--no-cache bypasses cache", () => {
     write("a.ts", "x");
     scan({ dir: projectDir, home: homeDir });
