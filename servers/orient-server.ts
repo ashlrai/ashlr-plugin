@@ -35,7 +35,7 @@ import {
 import { scan, formatBaseline, listFiles } from "../scripts/baseline-scan";
 import { readFileSync } from "fs";
 import { recordSaving as recordSavingCore } from "./_stats";
-import { extractKeywords, truncateToUnits } from "./_text-helpers";
+import { extractKeywords, truncateToUnits, escapeRegExp } from "./_text-helpers";
 import { resolveRg } from "./_rg-text";
 import { safeKeyedFetch } from "./_gateway-target.ts";
 
@@ -77,7 +77,7 @@ interface DiscoveredFile {
 function grepCandidates(dir: string, keywords: string[], cap: number): string[] {
   if (keywords.length === 0) return [];
   // Build a single alternation pattern; case-insensitive.
-  const pattern = keywords.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const pattern = keywords.map((k) => escapeRegExp(k)).join("|");
   const res = spawnSync(resolveRg(), ["-l", "-i", "--max-count=1", pattern, dir], {
     encoding: "utf-8",
     timeout: 5_000,

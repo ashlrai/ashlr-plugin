@@ -36,6 +36,7 @@ import { dirname, join } from "path";
 import { existsSync as fsExistsSync, readFileSync as fsReadFileSync } from "fs";
 import { randomBytes } from "crypto";
 import { home } from "./_home.ts";
+import { ashlrDir, readAshlrConfig } from "./_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -171,35 +172,11 @@ export interface TelemetryRecord {
 // ---------------------------------------------------------------------------
 
 export function telemetryBufferPath(homeDir: string = home()): string {
-  return join(homeDir, ".ashlr", "telemetry-buffer.jsonl");
+  return join(ashlrDir(homeDir), "telemetry-buffer.jsonl");
 }
 
 export function telemetrySessionPath(homeDir: string = home()): string {
-  return join(homeDir, ".ashlr", "telemetry-session.json");
-}
-
-export function ashlrConfigPath(homeDir: string = home()): string {
-  return join(homeDir, ".ashlr", "config.json");
-}
-
-// ---------------------------------------------------------------------------
-// Config reading (shared with session-start.ts — local copy to avoid
-// circular imports across the servers/ and hooks/ boundary)
-// ---------------------------------------------------------------------------
-
-function readConfig(homeDir: string = home()): Record<string, unknown> {
-  try {
-    const p = ashlrConfigPath(homeDir);
-    if (!fsExistsSync(p)) return {};
-    const raw = fsReadFileSync(p, "utf-8");
-    const parsed: unknown = JSON.parse(raw);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    /* treat as empty */
-  }
-  return {};
+  return join(ashlrDir(homeDir), "telemetry-session.json");
 }
 
 // ---------------------------------------------------------------------------
@@ -218,13 +195,13 @@ export function isTelemetryEnabled(homeDir: string = home()): boolean {
   if (envVal === "off" || envVal === "0") return false;
   if (envVal === "on" || envVal === "1") {
     // Env opt-in: verify config doesn't explicitly say "off".
-    const config = readConfig(homeDir);
+    const config = readAshlrConfig(homeDir);
     if (config.telemetry === "off") return false;
     return true;
   }
 
   // No env override: check config file.
-  const config = readConfig(homeDir);
+  const config = readAshlrConfig(homeDir);
   return config.telemetry === "opt-in";
 }
 
@@ -427,7 +404,7 @@ function _atomicRewrite(path: string, lines: string[]): void {
 
 /** Path to the one-time consent notice stamp. */
 export function telemetryConsentStampPath(homeDir: string = home()): string {
-  return join(homeDir, ".ashlr", "telemetry-consent-shown");
+  return join(ashlrDir(homeDir), "telemetry-consent-shown");
 }
 
 /**

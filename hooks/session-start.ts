@@ -33,6 +33,7 @@ import { formatBaseline, scan } from "../scripts/baseline-scan";
 import { greet as sessionGreet } from "../scripts/session-greet";
 import { initSessionBucket } from "../servers/_stats";
 import { cwdLooksLikePluginRoot } from "../servers/_cwd-clamp";
+import { readAshlrConfig, writeAshlrConfig } from "../servers/_ashlr-config.ts";
 import {
   isFirstRun,
   writeStamp,
@@ -515,44 +516,6 @@ export function getOnboardingBannerState(home: string = homedir()): OnboardingBa
   if (state.completed) return "done";
   if (state.started) return "in-progress";
   return "first";
-}
-
-/**
- * Path to ~/.ashlr/config.json — used to persist permission consent decisions.
- */
-export function ashlrConfigPath(home: string = homedir()): string {
-  return join(home, ".ashlr", "config.json");
-}
-
-/** Read ~/.ashlr/config.json, returning {} on any error. */
-export function readAshlrConfig(home: string = homedir()): Record<string, unknown> {
-  try {
-    const p = ashlrConfigPath(home);
-    if (!existsSync(p)) return {};
-    const raw = readFileSync(p, "utf-8");
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    /* treat as empty */
-  }
-  return {};
-}
-
-/** Write a partial update into ~/.ashlr/config.json (merge, not replace). */
-export function writeAshlrConfig(
-  patch: Record<string, unknown>,
-  home: string = homedir(),
-): void {
-  try {
-    mkdirSync(join(home, ".ashlr"), { recursive: true });
-    const existing = readAshlrConfig(home);
-    const merged = { ...existing, ...patch };
-    writeFileSync(ashlrConfigPath(home), JSON.stringify(merged, null, 2) + "\n");
-  } catch {
-    /* best-effort */
-  }
 }
 
 /**

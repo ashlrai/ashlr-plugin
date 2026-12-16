@@ -65,3 +65,8 @@ export function truncateToUnits(text: string, maxUnits: number): string {
   if (lastUnit >= 0xd800 && lastUnit <= 0xdbff) return cut.slice(0, -1);
   return cut;
 }
+
+/** Escape a string for literal use inside a RegExp. */
+export function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

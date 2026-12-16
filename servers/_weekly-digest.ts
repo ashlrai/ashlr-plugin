@@ -18,6 +18,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 
+import { ashlrDir, readAshlrConfig } from "./_ashlr-config.ts";
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -177,7 +179,7 @@ export function weekDayKeys(weekKey: string): string[] {
 // ---------------------------------------------------------------------------
 
 export function digestStatePath(home: string = homedir()): string {
-  return join(home, ".ashlr", "weekly-digest.json");
+  return join(ashlrDir(home), "weekly-digest.json");
 }
 
 // ---------------------------------------------------------------------------
@@ -199,7 +201,7 @@ export function readDigestState(home: string = homedir()): DigestState {
 
 export function writeDigestState(data: DigestState, home: string = homedir()): void {
   try {
-    mkdirSync(join(home, ".ashlr"), { recursive: true });
+    mkdirSync(ashlrDir(home), { recursive: true });
     writeFileSync(digestStatePath(home), JSON.stringify(data, null, 2));
   } catch {
     /* best-effort */
@@ -214,14 +216,7 @@ export function isDigestDisabled(home: string = homedir()): boolean {
   // Env var opt-out.
   if (process.env.ASHLR_DISABLE_DIGEST === "1") return true;
   // Config file opt-out.
-  try {
-    const cfgPath = join(home, ".ashlr", "config.json");
-    if (!existsSync(cfgPath)) return false;
-    const raw = JSON.parse(readFileSync(cfgPath, "utf-8")) as Record<string, unknown>;
-    return raw.digest === "off";
-  } catch {
-    return false;
-  }
+  return readAshlrConfig(home).digest === "off";
 }
 
 // ---------------------------------------------------------------------------

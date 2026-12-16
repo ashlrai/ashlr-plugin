@@ -24,6 +24,7 @@ import { homedir } from "os";
 import { dirname, join } from "path";
 import { createInterface } from "readline";
 import { debugEnabled, formatError } from "./lib/cli-errors.ts";
+import { ashlrDir, ashlrConfigPath, readAshlrConfig } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -46,11 +47,7 @@ const TOTAL_STEPS = 9;
 // ---------------------------------------------------------------------------
 
 export function stampPath(home: string = homedir()): string {
-  return join(home, ".ashlr", STAMP_FILENAME);
-}
-
-export function ashlrDir(home: string = homedir()): string {
-  return join(home, ".ashlr");
+  return join(ashlrDir(home), STAMP_FILENAME);
 }
 
 /**
@@ -60,7 +57,7 @@ export function ashlrDir(home: string = homedir()): string {
  * therefore about to fall back to built-in Read/Edit/Grep without realizing).
  */
 export function restartRequiredPath(home: string = homedir()): string {
-  return join(home, ".ashlr", "restart-required");
+  return join(ashlrDir(home), "restart-required");
 }
 
 /**
@@ -118,7 +115,7 @@ export interface OnboardingState {
 }
 
 export function onboardingStatePath(home: string = homedir()): string {
-  return join(home, ".ashlr", "onboarding.json");
+  return join(ashlrDir(home), "onboarding.json");
 }
 
 export function readOnboardingState(home: string = homedir()): OnboardingState | null {
@@ -946,17 +943,7 @@ export function detectTelemetryState(
   const envOn = envVal === "on" || envVal === "1";
   const envOff = envVal === "off" || envVal === "0";
 
-  let cfg: Record<string, unknown> = {};
-  try {
-    const path = join(home, ".ashlr", "config.json");
-    if (existsSync(path)) {
-      const raw = readFileSync(path, "utf-8");
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") cfg = parsed as Record<string, unknown>;
-    }
-  } catch {
-    /* treat as empty */
-  }
+  const cfg = readAshlrConfig(home);
 
   const cfgOptIn = cfg.telemetry === "opt-in";
   const cfgOff = cfg.telemetry === "off";
@@ -964,7 +951,7 @@ export function detectTelemetryState(
   return {
     alreadyOptedIn: envOn || cfgOptIn,
     alreadyOptedOut: envOff || cfgOff,
-    configPath: join(home, ".ashlr", "config.json"),
+    configPath: ashlrConfigPath(home),
   };
 }
 
@@ -977,19 +964,10 @@ export async function writeTelemetryChoice(
   choice: "opt-in" | "off",
   home: string = homedir(),
 ): Promise<{ ok: boolean; path: string; error?: string }> {
-  const path = join(home, ".ashlr", "config.json");
+  const path = ashlrConfigPath(home);
   try {
     mkdirSync(ashlrDir(home), { recursive: true });
-    let existing: Record<string, unknown> = {};
-    if (existsSync(path)) {
-      try {
-        const raw = await readFile(path, "utf8");
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") existing = parsed as Record<string, unknown>;
-      } catch {
-        /* overwrite corrupt */
-      }
-    }
+    const existing = readAshlrConfig(home);
     existing["telemetry"] = choice;
     writeFileSync(path, JSON.stringify(existing, null, 2) + "\n");
     return { ok: true, path };
@@ -1071,7 +1049,7 @@ export function detectOllamaState(
   return {
     alreadyConfigured,
     installed,
-    configPath: join(home, ".ashlr", "config.json"),
+    configPath: ashlrConfigPath(home),
   };
 }
 
@@ -1084,19 +1062,10 @@ export function detectOllamaState(
 export async function enableOllamaEmbeddings(
   home: string = homedir(),
 ): Promise<{ ok: boolean; path: string; error?: string }> {
-  const path = join(home, ".ashlr", "config.json");
+  const path = ashlrConfigPath(home);
   try {
     mkdirSync(ashlrDir(home), { recursive: true });
-    let existing: Record<string, unknown> = {};
-    if (existsSync(path)) {
-      try {
-        const raw = await readFile(path, "utf8");
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") existing = parsed as Record<string, unknown>;
-      } catch {
-        /* overwrite corrupt */
-      }
-    }
+    const existing = readAshlrConfig(home);
     existing["ASHLR_EMBED_URL"] = "http://localhost:11434/api/embeddings";
     writeFileSync(path, JSON.stringify(existing, null, 2) + "\n");
     return { ok: true, path };

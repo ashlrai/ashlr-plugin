@@ -12,6 +12,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 
 import { resolveRg, rgStopReason, truncateRgText, RG_TEXT_BUDGET } from "../servers/_rg-text";
+import { escapeRegExp } from "../servers/_text-helpers.ts";
 
 const ROUTER = join(import.meta.dir, "../servers/_router.ts");
 const RG_AVAILABLE = Bun.which("rg") !== null;
@@ -113,7 +114,7 @@ describe.skipIf(!RG_AVAILABLE)("ashlr__grep ripgrep fallback", () => {
     const hits = text.split("\n").filter((l) => l.includes("zebraNeedle"));
     expect(hits).toHaveLength(24);
     const portableProject = project.replaceAll("\\", "/");
-    const escapedProject = portableProject.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const escapedProject = escapeRegExp(portableProject);
     const hitPattern = new RegExp(`^${escapedProject}/src/m\\d\\.ts:\\d+:export const marker_`);
     for (const h of hits) expect(h.replaceAll("\\", "/")).toMatch(hitPattern);
   }, 30_000);
