@@ -4,7 +4,6 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, mkdir, writeFile, readFile, rm, access } from "fs/promises";
-import { existsSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 

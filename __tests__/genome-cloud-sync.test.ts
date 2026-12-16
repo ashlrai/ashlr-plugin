@@ -12,22 +12,11 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from "fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync, readdirSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
 
-import {
-  syncCloudDeltas,
-  readCursor,
-  cloudDir,
-  commitsDir,
-  prsDir,
-  issuesDir,
-  cursorPath,
-  pruneCloudSections,
-  CLOUD_RETENTION_LIMIT,
-  type CloudDeltasResponse,
-} from "../scripts/genome-cloud-sync";
+import { syncCloudDeltas, readCursor, commitsDir, prsDir, issuesDir, cursorPath, pruneCloudSections, CLOUD_RETENTION_LIMIT, type CloudDeltasResponse } from "../scripts/genome-cloud-sync";
 
 // ---------------------------------------------------------------------------
 // Helpers

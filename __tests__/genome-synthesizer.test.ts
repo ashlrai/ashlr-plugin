@@ -17,36 +17,12 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join, resolve } from "path";
 
-import {
-  buildSynthesisPrompt,
-  parseCliArgs,
-  parseSynthesisResponse,
-  readSynthesisState,
-  resolveTier,
-  synthesize,
-  writeSynthesisState,
-  type SynthesizeOpts,
-} from "../scripts/genome-synthesizer";
-import {
-  DISCOVERIES_SUBDIR,
-  commitSectionAbsPath,
-  discoverySectionAbsPath,
-  loadManifestV2,
-  type CommitSection,
-  type GenomeManifestV2,
-  type SectionMetaV2,
-} from "../servers/_manifest-v2";
+import { buildSynthesisPrompt, parseCliArgs, parseSynthesisResponse, readSynthesisState, resolveTier, synthesize, writeSynthesisState } from "../scripts/genome-synthesizer";
+import { DISCOVERIES_SUBDIR, discoverySectionAbsPath, loadManifestV2, type CommitSection, type SectionMetaV2 } from "../servers/_manifest-v2";
 import { writeCommitSectionFile } from "../servers/_manifest-v2";
 import { retrieveDiscoverySections, formatDiscoveriesForPrompt } from "../servers/_genome-discoveries";
 import type { LlmProvider } from "../servers/_llm-providers";

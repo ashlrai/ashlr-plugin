@@ -17,11 +17,7 @@ import { createHash } from "crypto";
 import { tmpdir } from "os";
 import { join } from "path";
 
-import {
-  ashlrWrite,
-  formatWriteResult,
-  type WriteResult,
-} from "../servers/write-server";
+import { ashlrWrite, formatWriteResult } from "../servers/write-server";
 
 // ---------------------------------------------------------------------------
 // Test setup

@@ -24,23 +24,9 @@ import { mkdtemp, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 
-import {
-  getOnboardingBannerState,
-  buildOnboardingBanner,
-  ashlrConfigPath,
-  readAshlrConfig,
-  writeAshlrConfig,
-  isAshlrWildcardPresent,
-  shouldAutoGrantPermissions,
-  maybeAutoGrantPermissions,
-} from "../hooks/session-start";
+import { getOnboardingBannerState, buildOnboardingBanner, readAshlrConfig, writeAshlrConfig, isAshlrWildcardPresent, shouldAutoGrantPermissions, maybeAutoGrantPermissions } from "../hooks/session-start";
 
-import {
-  writeOnboardingState,
-  writeStamp,
-  stampPath,
-  onboardingStatePath,
-} from "../scripts/onboarding-wizard";
+import { writeOnboardingState, writeStamp, onboardingStatePath } from "../scripts/onboarding-wizard";
 
 // ---------------------------------------------------------------------------
 // Helpers

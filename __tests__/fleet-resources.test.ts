@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { collectFleetResources, fleetResources, writeAtomic } from "../scripts/fleet-resources.ts";
 
 import { installNativeMonitorFixture } from "./_native-monitor-fixture";
