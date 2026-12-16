@@ -31,13 +31,14 @@
  *   - AST chunking of markdown genome sections — chunks are a code concern.
  */
 
-import { existsSync, readFileSync, mkdirSync, renameSync, writeFileSync, statSync } from "fs";
+import { existsSync, readFileSync, mkdirSync, renameSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { home as defaultHome } from "./_home.ts";
 
 import { loadManifest, sectionPath } from "@ashlr/core-efficiency";
 import type { ContextDb } from "./_embedding-cache";
 import { embed, upsertCorpus } from "./_embedding-model";
+import { manifestMtime } from "./_genome-cache";
 import { sha256Hex } from "./_hash";
 
 // ---------------------------------------------------------------------------
@@ -80,14 +81,6 @@ function writeWatermark(wm: WatermarkFile, home?: string): void {
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(wm), "utf-8");
   renameSync(tmp, path);
-}
-
-function manifestMtime(genomeRoot: string): number {
-  try {
-    return statSync(join(genomeRoot, ".ashlrcode", "genome", "manifest.json")).mtimeMs;
-  } catch {
-    return 0;
-  }
 }
 
 

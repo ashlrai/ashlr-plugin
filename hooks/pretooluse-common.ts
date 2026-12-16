@@ -942,6 +942,22 @@ export async function flushHookTimings(): Promise<void> {
 }
 
 /**
+ * Build a hook's `exit`: record one timing row for the run, flush it, then
+ * leave with `code`. The clock starts when this is called, so call it where
+ * the hook should start counting.
+ */
+export function createHookExit(
+  hook: string,
+): (code: number, outcome: Exclude<HookOutcome, "timeout">, tool?: string) => Promise<never> {
+  const startedAt = Date.now();
+  return async (code, outcome, tool) => {
+    recordHookTiming({ hook, tool, durationMs: Date.now() - startedAt, outcome });
+    await flushHookTimings();
+    process.exit(code);
+  };
+}
+
+/**
  * Install a top-level safety timeout for a hook. If the hook hasn't exited
  * within `timeoutMs`, log a timeout event and force-exit 0 so the user's
  * tool call isn't blocked indefinitely.

@@ -14,23 +14,16 @@
 import {
   buildPassThrough,
   buildRedirectBlock,
-  flushHookTimings,
+  createHookExit,
   getHookModeFor,
+  installHookTimeout,
   parsePayload,
   readStdin,
-  recordHookTiming,
 } from "./pretooluse-common";
-import { installHookTimeout } from "./pretooluse-common";
 
 if (import.meta.main) installHookTimeout("pretooluse-websearch");
 
-const hookStartedAt = Date.now();
-
-async function exit(code: number, outcome: "ok" | "bypass" | "block" | "error", tool?: string): Promise<never> {
-  recordHookTiming({ hook: "pretooluse-websearch", tool, durationMs: Date.now() - hookStartedAt, outcome });
-  await flushHookTimings();
-  process.exit(code);
-}
+const exit = createHookExit("pretooluse-websearch");
 
 const raw = await readStdin();
 const payload = parsePayload(raw);

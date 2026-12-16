@@ -12,13 +12,13 @@
  * Exits 0 on success; 1 only on unrecoverable I/O errors.
  */
 
-import { existsSync } from "fs";
 import { mkdir, readFile, realpath, rename, writeFile } from "fs/promises";
 import { homedir } from "os";
 import { dirname, join } from "path";
 import { randomBytes } from "crypto";
 import { fileURLToPath } from "url";
 import { exitWithError } from "./lib/cli-errors.ts";
+import { resolvePluginRoot } from "./lib/plugin-root.ts";
 
 // ---------- types ----------
 
@@ -31,19 +31,6 @@ export interface PermissionsResult {
 }
 
 // ---------- plugin.json helpers ----------
-
-function findPluginRoot(startDir: string): string | null {
-  const envRoot = process.env.CLAUDE_PLUGIN_ROOT;
-  if (envRoot && existsSync(join(envRoot, ".claude-plugin/plugin.json"))) return envRoot;
-  let dir = startDir;
-  for (let i = 0; i < 10; i++) {
-    if (existsSync(join(dir, ".claude-plugin/plugin.json"))) return dir;
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  return null;
-}
 
 export async function readMcpServerNames(pluginRoot: string): Promise<string[]> {
   try {
@@ -147,7 +134,7 @@ export interface InstallOptions {
 
 export async function installPermissions(opts: InstallOptions = {}): Promise<PermissionsResult> {
   const here = dirname(fileURLToPath(import.meta.url));
-  const resolvedRoot = opts.pluginRoot ?? findPluginRoot(here) ?? here;
+  const resolvedRoot = opts.pluginRoot ?? resolvePluginRoot(here) ?? here;
   const settingsPath = opts.settingsPath ?? join(homedir(), ".claude/settings.json");
 
   const serverNames = await readMcpServerNames(resolvedRoot);
