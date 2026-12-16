@@ -34,48 +34,10 @@ describe("ashlr__pipe · handler error isolation", () => {
   test("invalid and throwing JavaScript return tool errors and the server handles later calls, including grep with no matches", async () => {
     const fixture = join(home, "grep-fixture.txt");
     await writeFile(fixture, "needle first: complete text\nunrelated line\nneedle second: complete text\nneedle third: complete text\n");
-    const proc = Bun.spawn({
-      cmd: [process.execPath, "run", join(import.meta.dir, "../servers/_router.ts")],
-      cwd: join(import.meta.dir, ".."),
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "pipe",
-      env: {
-        ...process.env,
-        HOME: home,
-        ASHLR_PIPE_ENABLE: "1",
-        ASHLR_STATS_SYNC: "1",
-        ASHLR_SESSION_LOG: "0",
-        ASHLR_CONTEXT_DB_DISABLE: "1",
-        ASHLR_ALLOW_PROJECT_PATHS: home,
-        ASHLR_GENOME_RETRIEVAL: "off",
-      },
-    });
-    const reader = proc.stdout.getReader();
-    const stderr = new Response(proc.stderr).text();
-    const decoder = new TextDecoder();
-    let pending = "";
-    async function request(id: number, method: string, params: unknown) {
-      proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
-      while (!pending.includes("\n")) {
-        const chunk = await reader.read();
-        if (chunk.done) throw new Error(`router exited before response ${id}`);
-        pending += decoder.decode(chunk.value, { stream: true });
-      }
-      const newline = pending.indexOf("\n");
-      const response = JSON.parse(pending.slice(0, newline));
-      pending = pending.slice(newline + 1);
-      expect(response.id).toBe(id);
-      return response;
-    }
+    const { initialize, request, stop } = startPipeRouter(home);
 
     try {
-      const init = await request(1, "initialize", {
-        protocolVersion: "2024-11-05",
-        capabilities: {},
-        clientInfo: { name: "pipe-test", version: "1" },
-      });
-      expect(init.result.serverInfo.name).toBe("ashlr-router");
+      await initialize();
 
       const runtimeError = "pipe runtime failure";
       for (const [id, expr] of [
@@ -241,10 +203,30 @@ describe("ashlr__pipe · handler error isolation", () => {
       const pipedText: string = JSON.parse(multiFilePipe.result.content[0].text);
       expect(pipedText.split("\n").sort()).toEqual(multiFileText.split("\n").sort());
     } finally {
-      proc.kill();
-      await proc.exited;
-      reader.releaseLock();
-      await stderr;
+      await stop();
+    }
+  }, timingBudgetMs(10_000));
+
+  test("ctx.grep returns the no-match sentinel for an empty directory", async () => {
+    const emptyDir = await mkdtemp(join(home, "grep-empty-"));
+    await writeFile(join(home, "outside.txt"), "needle outside the search directory\n");
+    const { initialize, request, stop } = startPipeRouter(home, home);
+
+    try {
+      await initialize();
+
+      const grepArgs = { pattern: "needle", cwd: emptyDir, bypassSummary: true };
+      const response = await request(2, "tools/call", {
+        name: "ashlr__pipe",
+        arguments: { expr: `return await ctx.grep(${JSON.stringify(grepArgs)});` },
+      });
+      expect(response.error).toBeUndefined();
+      expect(response.result.isError).not.toBe(true);
+      expect(response.result.content).toEqual([
+        { type: "text", text: JSON.stringify("[no matches]") },
+      ]);
+    } finally {
+      await stop();
     }
   }, timingBudgetMs(10_000));
 });
@@ -252,6 +234,61 @@ describe("ashlr__pipe · handler error isolation", () => {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+function startPipeRouter(home: string, cwd = join(import.meta.dir, "..")) {
+  const proc = Bun.spawn({
+    cmd: [process.execPath, "run", join(import.meta.dir, "../servers/_router.ts")],
+    cwd,
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "pipe",
+    env: {
+      ...process.env,
+      HOME: home,
+      ASHLR_PIPE_ENABLE: "1",
+      ASHLR_STATS_SYNC: "1",
+      ASHLR_SESSION_LOG: "0",
+      ASHLR_CONTEXT_DB_DISABLE: "1",
+      ASHLR_ALLOW_PROJECT_PATHS: home,
+      ASHLR_GENOME_RETRIEVAL: "off",
+    },
+  });
+  const reader = proc.stdout.getReader();
+  const stderr = new Response(proc.stderr).text();
+  const decoder = new TextDecoder();
+  let pending = "";
+  async function request(id: number, method: string, params: unknown) {
+    proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    while (!pending.includes("\n")) {
+      const chunk = await reader.read();
+      if (chunk.done) throw new Error(`router exited before response ${id}`);
+      pending += decoder.decode(chunk.value, { stream: true });
+    }
+    const newline = pending.indexOf("\n");
+    const response = JSON.parse(pending.slice(0, newline));
+    pending = pending.slice(newline + 1);
+    expect(response.id).toBe(id);
+    return response;
+  }
+
+  async function initialize() {
+    const init = await request(1, "initialize", {
+      protocolVersion: "2024-11-05",
+      capabilities: {},
+      clientInfo: { name: "pipe-test", version: "1" },
+    });
+    expect(init.result.serverInfo.name).toBe("ashlr-router");
+  }
+
+  async function stop() {
+    proc.kill();
+    await proc.exited;
+    reader.releaseLock();
+    await stderr;
+  }
+
+  return { initialize, request, stop };
+}
 
 function makeCtx(home: string): ToolCallContext {
   return {
