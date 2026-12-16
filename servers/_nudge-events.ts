@@ -19,6 +19,7 @@ import { appendFile, mkdir, readFile, rename, stat, writeFile } from "fs/promise
 import { existsSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
+import { home as homeDir } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -43,7 +44,7 @@ export interface NudgeEvent {
 // ---------------------------------------------------------------------------
 
 function home(override?: string): string {
-  return override ?? process.env.HOME ?? homedir();
+  return override ?? homeDir();
 }
 
 export function nudgeEventsPath(homeOverride?: string): string {

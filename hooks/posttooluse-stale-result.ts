@@ -47,6 +47,7 @@ import { observeToolCall } from "../servers/_miss-tracker";
 import { tuneRepo } from "../servers/_tuner";
 import { logPreCompactionNudgeEvent } from "../servers/_telemetry";
 import { readStdin } from "./pretooluse-common";
+import { homeWithOverride } from "../servers/_home.ts";
 // logMultiTurnStaleEvent removed in v1.30 (1.5) — multi_turn_stale_estimate was never populated.
 
 // ---------------------------------------------------------------------------
@@ -253,7 +254,7 @@ export function decide(
 
   const homeDir =
     opts.home ??
-    (process.env.ASHLR_HOME_OVERRIDE?.trim() || process.env.HOME || homedir());
+    (homeWithOverride());
   const sessionId = opts.sessionId ?? resolveSessionId();
   const now = opts.now ?? Date.now();
 

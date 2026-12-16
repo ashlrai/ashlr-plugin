@@ -42,6 +42,7 @@ import {
   computeWarmThreshold,
   type CorpusTier,
 } from "./_embed-calibration";
+import { homeWithOverride } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
 // Stale-detection counters (in-process, per session)
@@ -514,7 +515,7 @@ export async function ashlrGrep(input: {
   // Self-tuning: per-repo detail level for ashlr__grep on this target's extension.
   const tuneScale = budgetScale(
     tunedDetail("ashlr__grep", extname(cwd).toLowerCase() || "(none)",
-      process.env.ASHLR_HOME_OVERRIDE?.trim() || process.env.HOME || homedir(), process.cwd()),
+      homeWithOverride(), process.cwd()),
   );
   const truncated = truncateRgText(raw, rgStopReason(res), tuneScale);
   const summarized = await summarizeIfLarge(truncated, {

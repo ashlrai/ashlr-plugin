@@ -23,6 +23,7 @@ import {
 import { readdirSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
+import { home as homeDir } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -72,7 +73,7 @@ interface InMemoryIndex {
 // Constants
 // ---------------------------------------------------------------------------
 
-const CACHE_DIR = join(process.env.HOME ?? homedir(), ".ashlr");
+const CACHE_DIR = join(homeDir(), ".ashlr");
 const MIN_TOKEN_LEN = 3;
 const MAX_SNIPPET_LEN = 200;
 

@@ -35,6 +35,7 @@ import {
   type StoredKeypair,
 } from "../servers/_genome-crypto-v2";
 import { exitWithError, formatCliError, type CliErrorParts } from "./lib/cli-errors.ts";
+import { home as homeDir } from "../servers/_home.ts";
 
 const NAME = "ashlr genome-keygen";
 
@@ -57,7 +58,7 @@ const DEFAULT_API = process.env.ASHLR_API_URL ?? "https://api.ashlr.ai";
 const ALG = "x25519-v1";
 
 function proTokenPath(): string {
-  return join(process.env.HOME ?? homedir(), ".ashlr", "pro-token");
+  return join(homeDir(), ".ashlr", "pro-token");
 }
 
 function readProToken(): string | null {

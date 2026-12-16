@@ -61,6 +61,8 @@ import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
 import { clampToCwd } from "./_cwd-clamp";
 import { pidAlive } from "./_pid-alive";
+import { home as homeDir } from "./_home.ts";
+import { setTimeout as sleep } from "node:timers/promises";
 
 // Bash always records under the "ashlr__bash" tool bucket.
 async function recordSaving(rawBytes: number, compactBytes: number): Promise<number> {
@@ -499,7 +501,7 @@ const SESSIONS = new Map<string, Session>();
 // Prefer $HOME when explicitly set (matches the rest of the ashlr codebase).
 // On Windows `homedir()` reads USERPROFILE, which causes tests that set HOME
 // to leak into the real user profile; honoring $HOME keeps behavior uniform.
-const ASHLR_HOME = process.env.HOME ?? homedir();
+const ASHLR_HOME = homeDir();
 const SESSIONS_PATH = join(ASHLR_HOME, ".ashlr", "bash-sessions.json");
 const MAX_SESSIONS = 16;
 const MAX_CUMULATIVE_BYTES = 50 * 1024 * 1024;
@@ -819,10 +821,6 @@ export interface TailArgs {
   id: string;
   max_bytes?: number;
   wait_ms?: number;
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
 }
 
 export async function ashlrBashTail(args: TailArgs): Promise<string> {
