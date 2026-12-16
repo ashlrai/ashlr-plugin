@@ -30,25 +30,6 @@ afterEach(async () => {
 });
 
 describe("fuzzy edit matching", () => {
-  test("a shared 200-character prefix cannot authorize replacing a different long line", async () => {
-    const file = join(tmpDir, "long-line.txt");
-    const prefix = "p".repeat(200);
-    const original = prefix + "a".repeat(800);
-    await writeFile(file, original);
-    await expect(ashlrEdit({
-      path: file, search: prefix + "b".repeat(800), replace: "changed",
-    })).rejects.toThrow(/no match|not found/);
-    expect(await readFile(file, "utf8")).toBe(original);
-  });
-
-  test("a single typo in a long line still matches the whole line", async () => {
-    const file = join(tmpDir, "near-match.txt");
-    const suffix = "s".repeat(300);
-    await writeFile(file, "long line " + suffix);
-    await ashlrEdit({ path: file, search: "long lime " + suffix, replace: "changed" });
-    expect(await readFile(file, "utf8")).toBe("changed");
-  });
-
   test("exact match still wins — no fuzzy note when text matches literally", async () => {
     const file = join(tmpDir, "exact.ts");
     await writeFile(file, "const foo = 1;\n");

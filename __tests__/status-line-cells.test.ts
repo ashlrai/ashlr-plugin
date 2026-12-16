@@ -8,7 +8,20 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { activityCell, BRAND_DARK, cellsToAnsi, contextPressureCells, CTX_ORANGE, CTX_RED, CTX_YELLOW, heartbeatCell, sparklineCells, type Capability, type Cell } from "../servers/_status-line-cells";
+import {
+  activityCell,
+  BRAND_DARK,
+  BRAND_LIGHT,
+  cellsToAnsi,
+  contextPressureCells,
+  CTX_ORANGE,
+  CTX_RED,
+  CTX_YELLOW,
+  heartbeatCell,
+  sparklineCells,
+  type Capability,
+  type Cell,
+} from "../servers/_status-line-cells";
 
 const TRUECOLOR: Capability = { truecolor: true, unicode: true, animate: true };
 const PLAIN: Capability = { truecolor: false, unicode: true, animate: false };

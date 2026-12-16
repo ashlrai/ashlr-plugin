@@ -1,37 +1,18 @@
 # Changelog
 
 <!-- fresh:begin release-summary -->
-Latest documented release: [1.38.13] (2026-12-14). Package version: 1.38.13.
+Latest documented release: [1.38.13] (2026-12-14). Package version: 1.38.14.
 <!-- fresh:end -->
 
 All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Removed
-
-- `scripts/embed-tune.ts --apply` (and `--config`): it wrote `embedThreshold` to `~/.ashlr/config.json`, which nothing reads. Set `ASHLR_EMBED_THRESHOLD` instead. ([#1429](https://github.com/ashlrai/ashlr-plugin/pull/1429))
-- Stale notes in `docs/`: the pre-launch legal checklist, the Pro positioning note, the pasted install prompt, the router migration guide and the multi-turn design note. ([#1429](https://github.com/ashlrai/ashlr-plugin/pull/1429))
-
-### Changed
-
-- Errors from the scripts behind the slash commands and from the two node launchers say what happened, why, and the exact command that fixes it, in the same `what / why / fix` shape the `ashlr-plugin` CLI uses. Covered: a missing or unresolvable bun in `ashlr-plugin` and the MCP bootstrap (including a failed or invisible bun install), `genome-init` (no `--dir`, missing folder, existing genome), `set-hook-mode`, a malformed `~/.claude/settings.json` in `install-status-line`, a refused file write, a missing or empty sign-in and an unrecognized account in `genome-keygen` and `genome-team-init`, a missing `origin` remote, and `genome-rewrap` failing to start bun. Twelve script entry points and the MCP router share one top-level handler; the router no longer prints a stack trace by default. Set `ASHLR_DEBUG=1` to see it.
-- CI: the `install smoke (windows)` and `install smoke (macos)` jobs run on schedule and `workflow_dispatch` only, so they no longer hold the merge queue. `affected checks (windows-latest)` and `affected checks (macos-latest)` are set to `if: false` and kept only so the release gate's pinned job inventory stays at 17 jobs. `CI Gate` is unchanged. ([#1408](https://github.com/ashlrai/ashlr-plugin/pull/1408))
-- CI: the GitHub Actions group is bumped (CodeQL init, analyze and upload-sarif, 4.39.5 to 4.39.6). ([#1409](https://github.com/ashlrai/ashlr-plugin/pull/1409))
-- Docs: `server.json` and the fact sheet point at 1.38.13. ([#1407](https://github.com/ashlrai/ashlr-plugin/pull/1407))
-
-### Fixed
-
-- Docs: the embedding-threshold guide, a broken `AGENTS.md` link in the Copilot instructions, and a blog post that named a `/ashlr-genome-conflicts` command that does not exist. ([#1429](https://github.com/ashlrai/ashlr-plugin/pull/1429))
-- The `Secret-shape scan` scans diffs that git treats as binary (a NUL byte, or `-diff` or `binary` in `.gitattributes`) with `git diff --text --no-textconv`. Before, such a path printed "Binary files differ", the scanner saw nothing and the job passed. ([#1410](https://github.com/ashlrai/ashlr-plugin/pull/1410))
-
 ## [1.38.13] - 2026-12-14
 
 ### Changed
 
 - The README badge shows the published npm version, SUPPORT.md says where to get help, and the docs explain how npm picks the install version and how many MCP tools load by default. ([#1391](https://github.com/ashlrai/ashlr-plugin/pull/1391), [#1392](https://github.com/ashlrai/ashlr-plugin/pull/1392), [#1398](https://github.com/ashlrai/ashlr-plugin/pull/1398), [#1399](https://github.com/ashlrai/ashlr-plugin/pull/1399))
-- CI: the production site and server deploy workflows require the full CI check run to be completed and successful on the exact commit SHA before they deploy or publish. They wait a bounded time and fail closed. Signing, attestation, the updater, tags and secrets are unchanged. ([#1403](https://github.com/ashlrai/ashlr-plugin/pull/1403))
-- The scheduled full CI ran hourly for a short drain window ([#1404](https://github.com/ashlrai/ashlr-plugin/pull/1404)) and is back on its daily cron. ([#1405](https://github.com/ashlrai/ashlr-plugin/pull/1405))
 - Weekly benchmark refresh. ([#1400](https://github.com/ashlrai/ashlr-plugin/pull/1400), [#1401](https://github.com/ashlrai/ashlr-plugin/pull/1401))
 
 ### Fixed

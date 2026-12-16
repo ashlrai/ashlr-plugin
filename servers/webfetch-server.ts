@@ -12,6 +12,9 @@
 import "./webfetch-server-handlers";
 import { runStandalone } from "./_tool-base";
 
+// Re-export core logic so existing tests that import from this module keep working.
+export { doWebFetch } from "./webfetch-server-handlers";
+
 if (import.meta.main) {
   await runStandalone("ashlr-webfetch", "0.1.0");
 }

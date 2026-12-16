@@ -32,6 +32,10 @@ import {
 import { homedir } from "os";
 import { anthropicBaseUrl, openaiBaseUrl } from "../servers/_base-urls.ts";
 import { dirname, join, resolve } from "path";
+// Imported for API-surface parity with the MCP server; the auto-consolidator
+// uses the direct-fallback path so it stays offline and deterministic.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+import { consolidateProposals } from "@ashlr/core-efficiency/genome";
 import { summarizeIfLarge as _summarizeIfLargeImpl, PROMPTS, type SummarizeResult, type SummarizeOpts } from "../servers/_summarize";
 import { safeKeyedFetch } from "../servers/_gateway-target.ts";
 

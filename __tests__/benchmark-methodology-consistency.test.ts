@@ -23,17 +23,14 @@ function compareMethodology(docs: unknown, published: unknown): string | null {
     `site/public/benchmarks-v2.json: ${display(publicLines[line])}`;
 }
 
-test("both snapshots carry a non-empty methodology string", () => {
+test("saved benchmark methodology text matches exactly", () => {
   const readMethodology = (path: string): unknown =>
     JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8")).methodology;
-  // compareMethodology throws unless both values are non-empty strings. The
-  // texts themselves may intentionally differ between the snapshots.
-  expect(() =>
-    compareMethodology(
-      readMethodology("../docs/benchmarks-v2.json"),
-      readMethodology("../site/public/benchmarks-v2.json"),
-    ),
-  ).not.toThrow();
+  const mismatch = compareMethodology(
+    readMethodology("../docs/benchmarks-v2.json"),
+    readMethodology("../site/public/benchmarks-v2.json"),
+  );
+  expect(mismatch, mismatch ?? undefined).toBeNull();
 });
 
 test("detects changes to either the grep method or other methodology text", () => {

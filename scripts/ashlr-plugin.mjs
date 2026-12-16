@@ -12,21 +12,10 @@ import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BUN_INSTALL_FIX, hasBun, prependBunToPath, resolveBunExecutable } from "./bun-resolve.mjs";
+import { hasBun, prependBunToPath, resolveBunExecutable } from "./bun-resolve.mjs";
 import { buildHandshake, wantsHandshake } from "./handshake.mjs";
 
-/** Same shape as scripts/lib/cli-errors.ts, which node cannot import. */
-function fail({ what, why, fix }) {
-  process.stderr.write(`ashlr-plugin: ${what}\n  why: ${why}\n  fix: ${fix}\n`);
-  process.exit(1);
-}
-
-// hasBun() only looks for the file; re-probe after adding ~/.bun/bin to PATH.
-let bunAvailable = hasBun();
-if (!bunAvailable) {
-  prependBunToPath();
-  bunAvailable = hasBun();
-}
+if (!hasBun()) prependBunToPath();
 
 // Companion handshake (docs/ashlr-handshake.md): answered here, before the
 // bun check, so a machine without bun still gets an answer saying so.
@@ -34,36 +23,28 @@ if (wantsHandshake(process.argv.slice(2))) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const phantom = spawnSync("phantom", ["--version"], { stdio: "ignore" }).status === 0;
-  process.stdout.write(`${JSON.stringify(buildHandshake(version, { bun: bunAvailable, phantom }))}\n`);
+  process.stdout.write(`${JSON.stringify(buildHandshake(version, { bun: hasBun(), phantom }))}\n`);
   process.exit(0);
 }
-if (!bunAvailable) {
-  fail({
-    what: "ashlr-plugin needs Bun 1.3 or newer, and bun was not found",
-    why: "the CLI runs on Bun; it looked on PATH and in ~/.bun/bin",
-    fix: `${BUN_INSTALL_FIX} and run ashlr-plugin again`,
-  });
+if (!hasBun()) {
+  process.stderr.write(
+    "ashlr-plugin needs Bun 1.3 or newer, and bun was not found on PATH or in ~/.bun/bin.\n" +
+      "Install it: curl -fsSL https://bun.sh/install | bash   (Windows: irm bun.sh/install.ps1 | iex)\n" +
+      "Then open a new terminal and run ashlr-plugin again.\n",
+  );
+  process.exit(1);
 }
 
 const bun = resolveBunExecutable();
 if (!bun) {
-  fail({
-    what: "bun answered `bun --version` but its path could not be resolved",
-    why: "PATH changed under this shell, usually during a Bun install or upgrade",
-    fix: "open a new terminal and run ashlr-plugin again; if it repeats, check `which bun`",
-  });
+  process.stderr.write(
+    "ashlr-plugin found bun earlier but could not resolve it now — open a new terminal and retry.\n",
+  );
+  process.exit(1);
 }
 
 const cli = join(dirname(fileURLToPath(import.meta.url)), "cli.ts");
 const child = spawn(bun, ["run", "--", cli, ...process.argv.slice(2)], { stdio: "inherit", env: process.env });
-
-child.on("error", (e) => {
-  fail({
-    what: "bun was found but could not be started",
-    why: `${bun} failed to launch (${e.code ?? e.message})`,
-    fix: "run `bun --version` to see the error, reinstall Bun if it fails, then run this again",
-  });
-});
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {

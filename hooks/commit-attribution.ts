@@ -15,7 +15,6 @@
 import { readFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
-import { readStdin } from "./pretooluse-common";
 
 export const TRAILER = "Assisted-By: ashlr-plugin <https://plugin.ashlr.ai>";
 
@@ -49,6 +48,18 @@ export function isAttributionEnabled(settingsPath = join(homedir(), ".claude", "
 
 export function alreadyAttributed(message: string): boolean {
   return /Assisted-By:|Co-Authored-By:/i.test(message);
+}
+
+/**
+ * Rewrite a single quoted message (preserving the original quote style) by
+ * appending the trailer, unless already attributed.
+ */
+function appendToMessage(message: string): string {
+  if (alreadyAttributed(message)) return message;
+  // Two blank lines between body and trailer block per git convention.
+  // If the message already ends with one newline, we still want a blank line.
+  const sep = message.endsWith("\n\n") ? "" : message.endsWith("\n") ? "\n" : "\n\n";
+  return message + sep + TRAILER;
 }
 
 /**
@@ -153,8 +164,16 @@ export function processHookInput(stdin: string, settingsPath?: string): string {
 
 // Entry point — only run when executed as a script, not when imported by tests.
 if (import.meta.main) {
-  // A stdin read error (no data piped, closed fd) exits pass-through.
-  const stdin = await readStdin().catch(() => null);
-  process.stdout.write(stdin === null ? passThrough() : processHookInput(stdin));
-  process.exit(0);
+  const chunks: Buffer[] = [];
+  process.stdin.on("data", (c: Buffer) => chunks.push(c));
+  process.stdin.on("end", () => {
+    const stdin = Buffer.concat(chunks).toString("utf8");
+    process.stdout.write(processHookInput(stdin));
+    process.exit(0);
+  });
+  // If stdin is closed (no data piped), exit pass-through immediately.
+  process.stdin.on("error", () => {
+    process.stdout.write(passThrough());
+    process.exit(0);
+  });
 }

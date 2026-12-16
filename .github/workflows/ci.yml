@@ -32,12 +32,16 @@ concurrency:
 jobs:
   # ---------------------------------------------------------------------------
   # fast: classify, version sync, and (for code changes) root install plus
-  # typecheck. Full cross-platform suites run on schedule and by dispatch.
+  # typecheck. OS-sensitive pull requests also run the Windows and macOS
+  # legs below. Those legs are not CI Gate needs. The full suites stay daily.
   # ---------------------------------------------------------------------------
   fast:
     name: fast checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+      os: ${{ steps.classify.outputs.os }}
     steps:
       - name: Validate closed validation scope
         env:
@@ -71,11 +75,17 @@ jobs:
           # Docs-only skip is pull_request only. Every other event, merge_group
           # included, still runs the full fast checks.
           if [ "$EVENT" != "pull_request" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; else
-            if printf '%s\n' "$files" | grep -Ev '^(docs/|site/|video/|[^/]*\.md$|LICENSE$|\.github/ISSUE_TEMPLATE/)' | grep . >/dev/null; then
+            if printf '%s\n' "$files" | grep -Ev '^(docs/|site/|video/|[^/]*\.md$|LICENSE$|\.github/ISSUE_TEMPLATE/)' | grep -q .; then
               echo "code=true" >> "$GITHUB_OUTPUT"
             else
               echo "code=false" >> "$GITHUB_OUTPUT"
             fi
+          fi
+          if [ "$EVENT" = "pull_request" ] || [ "$EVENT" = "merge_group" ]; then
+            os="$(printf '%s\n' "$files" | node scripts/os-path-gate.mjs)"
+            echo "os=$os" >> "$GITHUB_OUTPUT"
+          else
+            echo "os=true" >> "$GITHUB_OUTPUT"
           fi
       # setup-bun resolves `latest` over the network; a transient "fetch failed"
       # failed main push runs 41900907448 and 42568245722 (retry failed too).
@@ -123,8 +133,14 @@ jobs:
         run: bun run site/scripts/gen-docs.ts --check --skip-corpus
 
   # ---------------------------------------------------------------------------
-  # linux: full Linux suite. Keep these checks in one job to avoid extra
-  # runner queues. The required fast job already checks versions and types.
+  # linux: every Linux check in ONE job.
+  #
+  # The checks themselves take about two minutes, but each separate job waits
+  # for an org-shared runner, and the old layout (classify -> 6 parallel jobs
+  # -> integration -> gate) paid that queue four times in a row and used eight
+  # runners per PR. One job pays it once. Every check step runs even when an
+  # earlier one fails (`!cancelled()`), so one run reports every failure.
+  # Docs/site/video-only PRs run only the version-sync step.
   # ---------------------------------------------------------------------------
   linux:
     name: linux checks
@@ -132,14 +148,25 @@ jobs:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.validation_scope == '' || inputs.validation_scope == 'full'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: classify
+        name: Mark full run
+        run: |
+          set -euo pipefail
+          echo "code=true" >> "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
+      # Zero-dependency manifest drift check: runs for every change.
+      - name: Version sync check
+        run: bun run version:check
       - name: Cache node_modules
+        if: steps.classify.outputs.code == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -148,10 +175,12 @@ jobs:
             site/node_modules
             vscode/node_modules
             integration/node_modules
-          key: bun-linux-all-${{ runner.arch }}-${{ hashFiles('bun.lock', 'server/bun.lock', 'site/bun.lock', 'vscode/bun.lock', 'integration/bun.lock') }}
+          key: bun-linux-all-${{ hashFiles('bun.lock', 'server/bun.lock', 'site/bun.lock', 'vscode/bun.lock', 'integration/package.json') }}
       - name: Install ripgrep
+        if: steps.classify.outputs.code == 'true'
         run: sudo apt-get install -y ripgrep
       - name: Install deps (root, server, site, vscode, integration)
+        if: steps.classify.outputs.code == 'true'
         run: |
           set -euo pipefail
           bun install --frozen-lockfile
@@ -160,42 +189,45 @@ jobs:
           (cd vscode && bun install --frozen-lockfile)
           (cd integration && bun install --frozen-lockfile)
       - name: Assert registered MCP tool count
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.classify.outputs.code == 'true' }}
         run: bun run smoke:tools
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.classify.outputs.code == 'true' }}
+        run: bun run typecheck
       - name: Unit tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.classify.outputs.code == 'true' }}
         run: bun run test
       - name: Upload unit test failure log
-        if: failure()
+        if: ${{ failure() && steps.classify.outputs.code == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unit-test-failure-${{ runner.os }}
           path: test-results/unit-failure.log
           if-no-files-found: ignore
       - name: Real-time counters smoke test
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.classify.outputs.code == 'true' }}
         run: bun run scripts/smoke-realtime.ts
         timeout-minutes: 2
       - name: Cross-platform smoke test
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.classify.outputs.code == 'true' }}
         run: bun run scripts/smoke-cross-platform.ts
         timeout-minutes: 2
       - name: Check server
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.classify.outputs.code == 'true' }}
         run: cd server && bun run check
       - name: Check site
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.classify.outputs.code == 'true' }}
         run: cd site && bun run check
       - name: Check VS Code extension
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.classify.outputs.code == 'true' }}
         run: cd vscode && bun run check
       - name: Benchmark dry-run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.classify.outputs.code == 'true' }}
         run: bun run scripts/run-benchmark.ts --repo . --dry-run
       # End-to-end: spawns the backend server and exercises the full request
       # path. The server is deployed on Linux, so Linux is the parity target.
       - name: Integration tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.classify.outputs.code == 'true' }}
         run: cd integration && bun test --timeout 30000
         env:
           TESTING: "1"
@@ -203,12 +235,12 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # other-os: typecheck, unit tests and smoke on macOS and Windows, one job per
-  # OS. Full runs start these alongside Linux so CI Gate waits on all results
-  # without making one platform wait for another.
+  # OS. Runs on the daily schedule and workflow_dispatch.
   # ---------------------------------------------------------------------------
   other-os:
     name: checks (${{ matrix.os }})
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.validation_scope == '' || inputs.validation_scope == 'full'))
+    needs: linux
+    if: needs.linux.outputs.code == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -374,7 +406,8 @@ jobs:
   # is mandatory: diagnostic failures must remain failures in the CI gate.
   # ---------------------------------------------------------------------------
   integration-windows:
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.validation_scope == '' || inputs.validation_scope == 'full' || inputs.validation_scope == 'windows-diagnostics'))
+    needs: linux
+    if: ${{ always() && !cancelled() && ((github.event_name == 'workflow_dispatch' && inputs.validation_scope == 'windows-diagnostics') || (needs.linux.result == 'success' && needs.linux.outputs.code == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.validation_scope == '' || inputs.validation_scope == 'full'))))) }}
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -557,6 +590,108 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Pull-request and merge-queue Windows and macOS legs. The daily
+  # checks (matrix.os) and integration-windows jobs stay on the schedule,
+  # so CI Gate's needs are unchanged and those runners do not sit in front
+  # of CI Gate. These jobs call the same root test runner.
+  os-fast-windows:
+    name: affected checks (windows-latest)
+    needs: [fast]
+    # Never runs: Windows and macOS stay off pull_request and merge_group. The job is kept
+    # only so the release gate's pinned job inventory (scripts/release-ci-gate.mjs) is unchanged.
+    if: ${{ false }}
+    runs-on: windows-latest
+    # Same budget as checks (windows-latest). Green Unit tests p95 was 210s
+    # on runs 45272910123, 45049531204, 44151639075, 43736685430, 43068692726, 42863882254.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Install ripgrep
+        shell: pwsh
+        run: choco install ripgrep -y --no-progress
+      - name: Restore node_modules cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - run: bun install --frozen-lockfile
+      - name: Save node_modules cache
+        if: success() && steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Affected tests
+        if: success()
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: bun scripts/os-affected-tests.ts
+      - name: Upload unit test failure log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-failure-${{ runner.os }}
+          path: test-results/unit-failure.log
+          if-no-files-found: ignore
+
+  os-fast-macos:
+    name: affected checks (macos-latest)
+    needs: [fast]
+    # Never runs: Windows and macOS stay off pull_request and merge_group. The job is kept
+    # only so the release gate's pinned job inventory (scripts/release-ci-gate.mjs) is unchanged.
+    if: ${{ false }}
+    runs-on: macos-latest
+    # Green macOS Unit tests p95 was 116s on the same six daily runs. 20 minutes matches the existing macOS job.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Install ripgrep
+        run: brew install ripgrep
+      - name: Restore node_modules cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - run: bun install --frozen-lockfile
+      - name: Save node_modules cache
+        if: success() && steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Affected tests
+        if: success()
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: bun scripts/os-affected-tests.ts
+      - name: Upload unit test failure log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-failure-${{ runner.os }}
+          path: test-results/unit-failure.log
+          if-no-files-found: ignore
+
   install-smoke-linux:
     name: install smoke (linux)
     if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -634,7 +769,7 @@ jobs:
   gate-windows:
     name: Gate (windows)
     if: always()
-    needs: [integration-windows, install-smoke-windows]
+    needs: [os-fast-windows, integration-windows, install-smoke-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -651,7 +786,7 @@ jobs:
   gate-macos:
     name: Gate (macos)
     if: always()
-    needs: [install-smoke-macos]
+    needs: [os-fast-macos, install-smoke-macos]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

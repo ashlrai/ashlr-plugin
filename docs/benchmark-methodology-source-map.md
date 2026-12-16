@@ -12,15 +12,11 @@ whether they match.
 
 ## Comparison
 
-**The benchmark data matches; the methodology strings may differ.** Both
-describe a plain `rg -n` baseline, 300-column previews, and whole lines
-retained from the head and tail above 4,000 characters. The `methodology` and
-`caveat` fields are explanatory prose, so each snapshot may carry intentionally
-different text — the site copy can be tailored for web readers. Every other
-field, including the benchmark samples and aggregates, must match across the
-two files (see `__tests__/benchmark-v2-data-sync.test.ts`). Both snapshots
-record the same plugin-self provenance (`measuredAt` and `repo.commit`). The
-`caveat` also distinguishes the self-repo and cross-language measurement dates.
+**The methodology strings match exactly.** Both describe a plain `rg -n`
+baseline, 300-column previews, and whole lines retained from the head and tail
+above 4,000 characters. Both snapshots record the same plugin-self provenance
+(`measuredAt` and `repo.commit`). The `caveat` also distinguishes the self-repo
+and cross-language measurement dates.
 
 ## How the sources reach readers
 

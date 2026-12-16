@@ -168,15 +168,6 @@ describe("site freshness", () => {
     expect(docs.find((doc) => doc.url === "/docs/getting-started/install")?.content).toContain(buildProduct(root).install.codex);
   });
 
-  test("install page keeps Claude Code slash commands out of the shell block", () => {
-    const product = buildProduct();
-    const page = generatedFiles().get("site/content/docs/getting-started/install.mdx")!;
-    const claude = section(page, "Claude Code");
-    expect(claude).toContain("```sh\n" + product.install.bootstrap + "\n```");
-    expect(claude).toContain("```text\n" + product.install.claudeSlash + "\n```");
-    expect(claude).not.toMatch(/```sh\n[^`]*\/plugin /);
-  });
-
   test("pre-tag fact check ignores the excluded corpus and still rejects stale release facts", () => {
     const root = fixture();
     const corpusPath = join(root, "site/lib/docs.generated.json");

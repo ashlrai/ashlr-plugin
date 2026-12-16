@@ -18,21 +18,21 @@ ashlr is MIT-licensed and developed in the open at [github.com/ashlrai/ashlr-plu
 You need:
 
 - [Bun](https://bun.sh/). The required CI check pins Bun 1.4.4, so use that version or newer to match it.
-- Node.js with npm for the setup script and CLI, and ripgrep (`rg`) for search tests and benchmarks.
-- Git. The [GitHub CLI](https://cli.github.com/) (`gh`) is used later for forks and pull requests.
+- Node.js, for `bun run fresh:check` and the `ashlr-plugin` CLI.
+- Git, and the [GitHub CLI](https://cli.github.com/) (`gh`) for cloning, forking, opening PRs and arming auto-merge.
 - Perl 5 for the secret scan. It needs no extra modules and is preinstalled on macOS and most Linux distributions.
 
 ```sh
-git clone --branch main https://github.com/ashlrai/ashlr-plugin.git
+gh repo clone ashlrai/ashlr-plugin
 cd ashlr-plugin
-node scripts/setup.mjs
-bun run typecheck
-bun run mdx-lint
-bun run test
-bun run bench -- --repo . --dry-run
+bun install
+bun run typecheck                        # bunx tsc --noEmit
+bun run test                             # plugin test suite
+bun run smoke:tools                      # every default MCP tool registers (prints the count)
+bun run bench -- --repo . --dry-run      # benchmark sanity, same as daily CI; writes nothing
 ```
 
-Run setup in each new worktree to install the locked dependencies and smoke-test MCP tool registration. Use `bun run test` for the plugin rather than plain `bun test` because the wrapper prepares derived docs and checks that every test file reported back. The root `bun run check` adds tool-count validation and checks in `server/`, `site/`, and `vscode/`. Each package has separate dependencies. Use Node.js 26 when working on the site.
+The plugin and server are separate test suites with separate dependency trees. The plugin is the user-facing MCP code; the server (`server/`) is the optional Pro hosted backend, with its own dependencies and its own `bun run check` (`cd server && bun install && bun run check`). Use `bun run test` for the plugin rather than plain `bun test`: it prepares derived docs before the suite starts. `bun run check` runs every repository check; run `bun install` in `server/`, `site/` and `vscode/` first, as CI does. Each new git worktree needs its own `bun install` too.
 
 ## Agents work here too
 
@@ -57,7 +57,7 @@ What the pre-merge check runs depends on what your commits change. Text docs sel
 
 `CI Gate` is the single required check. On a PR it requires `fast checks` (version sync, plus install, typecheck and site release facts for code changes) and `Secret-shape scan`. The merge queue run always does the install, typecheck and release-facts steps, even for a docs-only PR. The full suite runs daily, and coverage, CodeQL and the benchmark also run after each merge to `main`. None of those is a required check, and a red run is fixed forward on `main`. See [Testing](/docs/contributing/testing#ci).
 
-Pull requests and merge-queue entries also run a Linux install smoke. Windows and macOS jobs never run on pull requests or in the merge queue, so a queued macOS runner cannot hold a merge; they run on the daily schedule and on dispatch. `Gate (linux)`, `Gate (windows)` and `Gate (macos)` report the install smokes separately, outside `CI Gate`. See [Testing](/docs/contributing/testing#ci) for the job selection and failure artifacts.
+Pull requests and merge-queue entries also run a Linux install smoke. Windows and macOS jobs never run on pull requests or in the merge queue, so a queued macOS runner cannot hold a merge; they run on the daily schedule and on dispatch (`scripts/os-path-gate.mjs` defines the OS-sensitive paths). `Gate (linux)`, `Gate (windows)` and `Gate (macos)` report these jobs separately, outside `CI Gate`. See [Testing](/docs/contributing/testing#ci) for the job selection and failure artifacts.
 
 A PR that touches `site/**` also runs `Build + Deploy (Vercel)` from `deploy-site.yml`. It builds the site, and deploys a preview when the repository's Vercel secrets are available (a fork PR gets the build only). It is not part of `CI Gate`, so the queue does not wait for it. `cd site && bun install && bun run build` reproduces a failure locally. See [Releases](/docs/contributing/releases#what-runs-after-the-merge).
 

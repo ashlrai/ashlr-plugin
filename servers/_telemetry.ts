@@ -32,10 +32,10 @@
  */
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
+import { homedir } from "os";
 import { dirname, join } from "path";
 import { existsSync as fsExistsSync, readFileSync as fsReadFileSync } from "fs";
 import { randomBytes } from "crypto";
-import { home } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -99,6 +99,18 @@ export interface VersionPayload {
   bunVersion: string;
   platform: string;
   arch: string;
+}
+
+/**
+ * multi_turn_stale_estimate payload — removed in v1.30 (1.5).
+ * Kept as a type alias for backward-compat with any call sites that may still
+ * reference it; the event kind is no longer accepted by the server.
+ * @deprecated
+ */
+export interface MultiTurnStaleEstimatePayload {
+  sessionTurnCount: number;
+  staleBytes: number;
+  staleResults: number;
 }
 
 /**
@@ -169,6 +181,10 @@ export interface TelemetryRecord {
 // ---------------------------------------------------------------------------
 // Path helpers (resolved at call-time so tests overriding $HOME work)
 // ---------------------------------------------------------------------------
+
+function home(): string {
+  return process.env.HOME ?? homedir();
+}
 
 export function telemetryBufferPath(homeDir: string = home()): string {
   return join(homeDir, ".ashlr", "telemetry-buffer.jsonl");
@@ -262,6 +278,23 @@ export function getOrCreateTelemetrySessionId(homeDir: string = home()): string 
   }
 
   return id;
+}
+
+/**
+ * Delete the session file on session end.
+ */
+export function deleteTelemetrySession(homeDir: string = home()): void {
+  try {
+    const sessionPath = telemetrySessionPath(homeDir);
+    if (fsExistsSync(sessionPath)) {
+      // Use fs.unlinkSync — keep the import footprint minimal.
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { unlinkSync } = require("fs") as typeof import("fs");
+      unlinkSync(sessionPath);
+    }
+  } catch {
+    /* best-effort */
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -329,3 +329,17 @@ export function consumePendingAuthTokenBySid(sid: string): { apiToken: string } 
   });
   return txn();
 }
+
+/**
+ * Non-consuming peek — used in tests to confirm a token was stored.
+ * Not used by production code paths.
+ */
+export function getVerifiedTokenForEmail(email: string): { apiToken: string } | null {
+  const cutoff = new Date(Date.now() - 3 * 60 * 1_000).toISOString();
+  const row = getDb()
+    .query<{ api_token: string }, [string, string]>(
+      `SELECT api_token FROM pending_auth_tokens WHERE email = ? AND created_at >= ?`,
+    )
+    .get(email, cutoff);
+  return row ? { apiToken: row.api_token } : null;
+}

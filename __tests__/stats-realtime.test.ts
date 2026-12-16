@@ -20,7 +20,14 @@ import { mkdir, mkdtemp, rm, readFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 
-import { _drainWrites, _resetMemCache, _resetWriteCount, recordSaving, readStats } from "../servers/_stats";
+import {
+  _drainWrites,
+  _resetMemCache,
+  _resetWriteCount,
+  recordSaving,
+  readStats,
+  statsPath,
+} from "../servers/_stats";
 import { buildStatusLine, _resetReadCache } from "../scripts/savings-status-line";
 
 let home: string;

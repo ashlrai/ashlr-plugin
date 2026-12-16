@@ -37,9 +37,16 @@ import { dirname, join, resolve } from "path";
 const STDOUT_DUMP_SIZE_THRESHOLD = 50 * 1024;
 
 /** Path segments that indicate generated / vendored / tooling dirs. */
-const FILTERED_PATH_SEGMENTS = new Set([
-  "node_modules", "dist", "build", ".next", ".cache", "coverage", ".git", ".ashlrcode",
-]);
+const FILTERED_PATH_SEGMENTS = [
+  "node_modules/",
+  "dist/",
+  "build/",
+  ".next/",
+  ".cache/",
+  "coverage/",
+  ".git/",
+  ".ashlrcode/",
+];
 
 /** How many recent proposals to check for content dedup (tail window). */
 const RECENT_DEDUP_WINDOW = 5;
@@ -261,6 +268,15 @@ function loadSeen(): SeenCache {
   return { hashes: [] };
 }
 
+function saveSeen(cache: SeenCache): void {
+  try {
+    mkdirSync(dirname(SEEN_PATH), { recursive: true });
+    writeFileSync(SEEN_PATH, JSON.stringify(cache), "utf-8");
+  } catch {
+    /* ignore */
+  }
+}
+
 function sha256(input: string): string {
   return createHash("sha256").update(input).digest("hex");
 }
@@ -283,6 +299,18 @@ function buildRationale(toolName: string, text: string): string {
   const keyword = match ? match[0] : "signal";
   return `Auto-observed ${keyword} in ${toolName} result; worth preserving for future sessions.`;
 }
+
+async function readStdin(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin as AsyncIterable<Buffer | string>) {
+    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+  }
+  return Buffer.concat(chunks).toString("utf-8");
+}
+
+// ---------------------------------------------------------------------------
+// Core
+// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // 5A Pre-filter helpers
@@ -322,9 +350,10 @@ export function looksLikeStdoutDump(text: string): boolean {
  * Returns true if the source path of the proposal should be filtered out
  * (generated dirs, vendored code, genome internals).
  */
-export function isFilteredPath(sourcePath: unknown): boolean {
-  return typeof sourcePath === "string" &&
-    sourcePath.split(/[\\/]/).some(segment => FILTERED_PATH_SEGMENTS.has(segment));
+export function isFilteredPath(sourcePath: string | undefined): boolean {
+  if (!sourcePath) return false;
+  const normalized = sourcePath.replace(/\\/g, "/");
+  return FILTERED_PATH_SEGMENTS.some((seg) => normalized.includes(seg));
 }
 
 /**
@@ -377,8 +406,6 @@ export function normalizedContentHash(content: string): string {
 export interface ProposeOptions {
   cwd?: string;
   seenPath?: string;
-  /** Skip the stderr notes about filtered proposals (the hook path runs quiet). */
-  quiet?: boolean;
 }
 
 export interface ProposeOutcome {
@@ -411,9 +438,6 @@ export function runPropose(
 ): ProposeOutcome {
   const decision = shouldPropose(payload);
   if (!decision.ok) return { wrote: false, reason: decision.reason };
-  const note = (msg: string): void => {
-    if (!opts.quiet) process.stderr.write(msg);
-  };
 
   // -------------------------------------------------------------------------
   // 5A Pre-filter gate (runs before genome lookup to fail fast)
@@ -422,15 +446,18 @@ export function runPropose(
   // 1. Stdout-dump heuristic: large payloads that look like raw tool output.
   if (decision.text.length > STDOUT_DUMP_SIZE_THRESHOLD && looksLikeStdoutDump(decision.text)) {
     stats.proposalsFiltered += 1;
-    note("[ashlr:genome-propose] filtered: stdout-dump heuristic\n");
+    process.stderr.write("[ashlr:genome-propose] filtered: stdout-dump heuristic\n");
     return { wrote: false, reason: "filtered-stdout-dump" };
   }
 
   // 2. Path filter: source path contains generated/vendored directories.
-  const input = payload.tool_input as Record<string, unknown> | undefined;
-  if (isFilteredPath(input?.file_path) || isFilteredPath(input?.path) || isFilteredPath(input?.cwd)) {
+  const sourcePath =
+    typeof (payload.tool_input as Record<string, unknown> | undefined)?.path === "string"
+      ? (payload.tool_input as Record<string, string>).path
+      : undefined;
+  if (isFilteredPath(sourcePath)) {
     stats.proposalsFiltered += 1;
-    note("[ashlr:genome-propose] filtered: path in excluded dir\n");
+    process.stderr.write("[ashlr:genome-propose] filtered: path in excluded dir\n");
     return { wrote: false, reason: "filtered-path" };
   }
 
@@ -446,7 +473,7 @@ export function runPropose(
   const contentHash = normalizedContentHash(decision.text);
   if (isRecentDuplicate(contentHash, proposalsPath)) {
     stats.proposalsFiltered += 1;
-    note("[ashlr:genome-propose] filtered: recent-dedup window hit\n");
+    process.stderr.write("[ashlr:genome-propose] filtered: recent-dedup window hit\n");
     return { wrote: false, reason: "filtered-recent-dedup" };
   }
 
@@ -532,7 +559,7 @@ function saveSeenTo(path: string, cache: SeenCache): void {
 async function main(): Promise<void> {
   let payload: PostToolUsePayload = {};
   try {
-    const raw = await Bun.stdin.text();
+    const raw = await readStdin();
     if (raw.trim()) payload = JSON.parse(raw) as PostToolUsePayload;
   } catch {
     // Bad input — exit silently. Never block the agent.

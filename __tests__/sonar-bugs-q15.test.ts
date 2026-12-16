@@ -16,7 +16,7 @@ test("S5850: orient keeps substring exclusions and anchors only the log suffix",
     "build/auth.ts", "src/auth-build.ts", "auth.lock.json", "auth.log", "src/auth.log/handler.ts",
     "src/auth.log.ts", "src/auth.ts", "src/catalog.ts",
   ];
-  const rank = new Function("resolveRg", "spawnSync", "fallbackFileSearch", `${js}\nreturn grepCandidates;`)(
+  const rank = new Function("rgBinary", "spawnSync", "fallbackFileSearch", `${js}\nreturn grepCandidates;`)(
     () => "rg", () => ({ status: 0, stdout: candidates.join("\n") }), () => [],
   );
   expect(rank("/project", ["auth"], 20)).toEqual([

@@ -21,9 +21,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "fs";
 import { readFile, unlink } from "fs/promises";
 import { homedir } from "os";
-import { dirname, join } from "path";
+import { basename, dirname, join } from "path";
 import { createInterface } from "readline";
-import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -1678,7 +1677,9 @@ async function main(): Promise<number> {
     await runWizard({ interactive: !noInteractive, home });
     return 0;
   } catch (err) {
-    process.stderr.write(formatError(err, debugEnabled(), "ashlr onboarding-wizard"));
+    process.stderr.write(
+      `ashlr onboarding-wizard: fatal error — ${err instanceof Error ? err.message : String(err)}\n`,
+    );
     return 1;
   }
 }

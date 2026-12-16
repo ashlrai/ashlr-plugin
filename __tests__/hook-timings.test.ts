@@ -7,6 +7,7 @@
  *
  *   - recordHookTiming appends a well-formed JSONL line (after flush).
  *   - ASHLR_HOOK_TIMINGS=0 disables the write (privacy/perf kill switch).
+ *   - withHookTiming records duration + outcome for success and error paths.
  *   - End-to-end: spawning pretooluse-read.ts writes a timing record that
  *     correctly classifies bypass/block/ok outcomes.
  *
@@ -20,7 +21,7 @@ import { mkdir, mkdtemp, readFile, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join, resolve } from "path";
 
-import { flushHookTimings, recordHookTiming } from "../hooks/pretooluse-common";
+import { flushHookTimings, recordHookTiming, withHookTiming } from "../hooks/pretooluse-common";
 import { computeAggregates, readHookTimings } from "../scripts/hook-timings-report";
 
 const HOOK_READ = resolve(__dirname, "..", "hooks", "pretooluse-read.ts");
@@ -116,6 +117,34 @@ describe("recordHookTiming", () => {
     await expect(flushHookTimings()).resolves.toBeUndefined();
     // Re-create for afterEach cleanup.
     await mkdir(join(home, ".ashlr"), { recursive: true });
+  });
+});
+
+describe("withHookTiming", () => {
+  test("records duration + outcome for success", async () => {
+    const out = await withHookTiming("hook-test", async () => {
+      await Bun.sleep(5);
+      return { value: 42, outcome: "bypass" as const, tool: "Grep" };
+    });
+    expect(out).toBe(42);
+    await flushHookTimings();
+    const rows = await readTimings();
+    expect(rows[0]!.hook).toBe("hook-test");
+    expect(rows[0]!.outcome).toBe("bypass");
+    expect(rows[0]!.tool).toBe("Grep");
+    expect(Number(rows[0]!.durationMs)).toBeGreaterThanOrEqual(5);
+  });
+
+  test("records error outcome and re-throws", async () => {
+    await expect(
+      withHookTiming("hook-err", async () => {
+        throw new Error("boom");
+      }),
+    ).rejects.toThrow("boom");
+    await flushHookTimings();
+    const rows = await readTimings();
+    expect(rows[0]!.outcome).toBe("error");
+    expect(rows[0]!.hook).toBe("hook-err");
   });
 });
 

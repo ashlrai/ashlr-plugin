@@ -44,6 +44,7 @@ import {
   isInsideCwd,
   isInsidePluginRoot,
   nudgeVariantIndex,
+  parsePayload,
   pluginRootFrom,
   readStdin,
   recordHookTiming,

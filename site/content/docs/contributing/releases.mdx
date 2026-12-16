@@ -13,7 +13,7 @@ ashlr uses [semantic versioning](https://semver.org/). Given the plugin's role a
 - **Minor** (`1.Y.0`): new tools, new skills, backward-compatible schema changes
 - **Major** (`Y.0.0`): breaking changes to tool input schemas or the stats schema
 
-`package.json` is the source of truth. The Claude Code, Codex and marketplace manifests and the MCP Registry server and package versions must match it. Run `bun run version:check` to check all five manifests.
+`package.json` is the source of truth. The Claude Code and Codex plugin manifests and the marketplace manifest must match it. `bun run version:check` enforces this on every PR.
 
 ## Cut a release
 
@@ -24,7 +24,7 @@ ashlr uses [semantic versioning](https://semver.org/). Given the plugin's role a
    bun run version:bump X.Y.Z
    ```
 
-   This writes `package.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `server.json`.
+   This writes `package.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and `.claude-plugin/marketplace.json`. It does not touch git, tags or the changelog.
 3. Refresh the derived release facts:
 
    ```sh

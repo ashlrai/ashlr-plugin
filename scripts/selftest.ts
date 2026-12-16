@@ -23,11 +23,10 @@
 import { existsSync } from "fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
-import { dirname, join } from "path";
+import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
 import { runWithTimeout } from "../servers/_run-with-timeout.ts";
 import { c, isColorEnabled, sym } from "./ui.ts";
-import { debugEnabled, formatError, pluginRootNotFound } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -338,7 +337,6 @@ export function probeEnv(root: string, fixture: Fixture): Record<string, string>
 // ---------------------------------------------------------------------------
 
 const PRO_T = "No Ashlr Pro token";
-const NOT_SIGNED_IN = "not signed in to Ashlr";
 
 export const PROBES: ProbeSpec[] = [
   // ── Tier 0 ──────────────────────────────────────────────────────────────
@@ -397,11 +395,11 @@ export const PROBES: ProbeSpec[] = [
     run: { kind: "script", argv: ["scripts/genome-cloud-push.ts", "--dry-run", "--json"] } },
   { id: "ashlr-genome-rewrap", commands: ["/ashlr-genome-rewrap"],
     run: { kind: "script", argv: ["scripts/genome-rewrap.ts", "--json"] },
-    expect: { exit: [0, 2], outputIncludes: NOT_SIGNED_IN },
+    expect: { exit: [0, 2], outputIncludes: PRO_T },
     note: "fixture has no Pro token — the clean refusal is the expected outcome" },
   { id: "ashlr-genome-team-init", commands: ["/ashlr-genome-team-init"],
     run: { kind: "script", argv: ["scripts/genome-team-init.ts", "--json"] },
-    expect: { exit: [0, 2], outputIncludes: NOT_SIGNED_IN },
+    expect: { exit: [0, 2], outputIncludes: PRO_T },
     note: "fixture has no Pro token — the clean refusal is the expected outcome" },
 
   // ── Tier 3: power ───────────────────────────────────────────────────────
@@ -777,7 +775,7 @@ export async function runSelftest(opts: RunOpts = {}): Promise<{ report: Selftes
   const started = Date.now();
   const root = opts.root ?? resolvePluginRoot();
   if (!root) {
-    throw pluginRootNotFound();
+    throw new Error("could not locate plugin root (no .claude-plugin/plugin.json above scripts/)");
   }
 
   const fixture = await buildFixture();
@@ -938,7 +936,7 @@ async function main(): Promise<number> {
   try {
     ({ report, code } = await runSelftest(opts));
   } catch (err) {
-    process.stderr.write(formatError(err, debugEnabled(), "ashlr selftest"));
+    process.stderr.write(`ashlr selftest: ${err instanceof Error ? err.message : String(err)}\n`);
     return 2;
   }
   if (opts.json) {

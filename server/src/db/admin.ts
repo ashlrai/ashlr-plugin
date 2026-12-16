@@ -91,6 +91,13 @@ export interface IncidentUpdate {
   posted_at: string;
 }
 
+export interface StatusSubscriber {
+  email: string;
+  confirmed_at: string | null;
+  confirm_token: string;
+  confirm_expires_at: string;
+}
+
 // ---------------------------------------------------------------------------
 // Admin user queries
 // ---------------------------------------------------------------------------
@@ -357,6 +364,18 @@ export function isBroadcastAllowed(): boolean {
 /** Mark a broadcast as sent — call ONLY after successful dispatch. */
 export function markBroadcastSent(): void {
   _lastBroadcastAt = Date.now();
+}
+
+/**
+ * @deprecated Use isBroadcastAllowed() + markBroadcastSent() instead.
+ * Retained as a transitional shim — the old API consumed the cooldown
+ * before the broadcast actually succeeded, locking out admins on a
+ * full-batch failure.
+ */
+export function checkBroadcastRateLimit(): boolean {
+  if (!isBroadcastAllowed()) return false;
+  markBroadcastSent();
+  return true;
 }
 
 /** Test helper — reset broadcast rate limit state. */
@@ -798,6 +817,15 @@ export function removeStatusSubscriber(token: string): boolean {
   if (!row) return false;
   db.run(`DELETE FROM status_subscribers WHERE confirm_token = ?`, [token]);
   return true;
+}
+
+/** Get all confirmed subscribers. */
+export function getConfirmedStatusSubscribers(): StatusSubscriber[] {
+  return getDb()
+    .query<StatusSubscriber, []>(
+      `SELECT * FROM status_subscribers WHERE confirmed_at IS NOT NULL`,
+    )
+    .all();
 }
 
 /** Count recent subscribe attempts for an email (rate-limit check). */

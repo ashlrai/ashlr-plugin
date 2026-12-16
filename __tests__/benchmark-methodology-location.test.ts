@@ -27,12 +27,9 @@ describe("benchmark methodology locations", () => {
     expect(page).toContain('href="/benchmarks-v2.json"');
     expect(guide).toContain("reads this file at build time");
     expect(guide).toContain("`/benchmarks-v2.json`");
-    expect(guide).toContain("methodology text may differ");
+    expect(guide).toContain("methodology strings match");
     const docs = JSON.parse(read("docs/benchmarks-v2.json"));
     const publicData = JSON.parse(read("site/public/benchmarks-v2.json"));
-    for (const data of [docs, publicData]) {
-      expect(typeof data.methodology).toBe("string");
-      expect(data.methodology.length).toBeGreaterThan(0);
-    }
+    expect(docs.methodology).toBe(publicData.methodology);
   });
 });

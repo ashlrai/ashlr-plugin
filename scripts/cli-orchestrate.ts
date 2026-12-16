@@ -33,7 +33,6 @@ import {
 import { renderTaskGraph } from "../servers/_task-graph-render.ts";
 import { expandToTaskGraph } from "./orchestrate-expand.ts";
 import { runTaskGraph, type RunResult } from "./orchestrate-run.ts";
-import { exitWithError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Arg parsing
@@ -297,5 +296,8 @@ const isDirectInvocation =
 if (isDirectInvocation) {
   main({ argv: process.argv.slice(2) })
     .then((code) => process.exit(code))
-    .catch(exitWithError("ashlr orchestrate", 2));
+    .catch((e) => {
+      process.stderr.write(`fatal: ${(e as Error).message}\n`);
+      process.exit(2);
+    });
 }

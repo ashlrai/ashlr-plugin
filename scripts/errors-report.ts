@@ -14,7 +14,6 @@
 import { existsSync, readdirSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
-import { home as homeDir } from "../servers/_home.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -357,7 +356,7 @@ function renderReport(data: ErrorsReportData): string {
 // ---------------------------------------------------------------------------
 
 export function buildErrorsReport(opts: ErrorsReportOptions = {}): string {
-  const home = opts.home ?? homeDir();
+  const home = opts.home ?? process.env.HOME ?? homedir();
   const windowHours = opts.hours ?? 168;
   const now = opts.now ?? Date.now();
   const windowMs = windowHours * 3_600_000;

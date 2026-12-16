@@ -29,8 +29,11 @@ bun run scripts/embed-tune.ts
 # Custom input file:
 bun run scripts/embed-tune.ts --input ~/.ashlr/embed-calibration.jsonl
 
-# F0.5: favour precision (penalise false positives harder):
-bun run scripts/embed-tune.ts --weight 0.5
+# Weight precision 2× over recall (penalise false positives harder):
+bun run scripts/embed-tune.ts --weight precision=2
+
+# Write recommendation to ~/.ashlr/config.json:
+bun run scripts/embed-tune.ts --apply
 ```
 
 Sample output:
@@ -45,6 +48,7 @@ ashlr embed-tune report
   recommended        0.71  →  precision 0.81  recall 0.79  F1 0.80
 
   Set via: ASHLR_EMBED_THRESHOLD=0.71
+  Or run with --apply to persist to ~/.ashlr/config.json
 ```
 
 ## How it works
@@ -62,21 +66,32 @@ The threshold that maximises F1 (or F-beta with `--weight`) is recommended.
 
 ### Weighted F-beta
 
-`--weight <beta>` sets the F-beta weight. `--weight 2` (F2) favours recall, for
-maximum cache utilisation if you can tolerate some irrelevant results.
-`--weight 0.5` (F0.5) favours precision, if false positives cause visible quality
-regressions.
+Pass `--weight precision=2` to use F2, which weights recall twice as much as
+precision — useful if you want maximum cache utilisation and can tolerate some
+irrelevant results. Pass `--weight precision=0.5` (i.e. F0.5) to prioritise
+precision — useful if false positives cause visible quality regressions.
 
 ## Applying the result
 
-The tuner only reports. To use the recommended value, set
-`ASHLR_EMBED_THRESHOLD` in the MCP server's environment and restart the host.
+With `--apply`, the tuner writes `embedThreshold` to `~/.ashlr/config.json`:
+
+```json
+{
+  "embedThreshold": 0.71
+}
+```
+
+Then prints: **"Restart Claude Code to apply."**
+
+The MCP server reads this value on startup. The `ASHLR_EMBED_THRESHOLD`
+environment variable takes precedence over `config.json` when both are set.
 
 ## Minimum corpus size
 
-`ashlr__grep` skips the embedding cache when the BM25 corpus has fewer than 10
-documents. From 10 to 49 it uses a stricter threshold (0.80, easing to 0.68) that
-the environment variable does not change; the tuned value applies from 50.
+The embedding cache is skipped entirely when the BM25 corpus has fewer than
+50 documents (`BM25_CORPUS_MIN`). Below this size, IDF weights are noisy and
+cosine similarity scores are unreliable regardless of threshold. Let the corpus
+grow before tuning.
 
 ## When to re-tune
 

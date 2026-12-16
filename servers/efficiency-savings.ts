@@ -1,4 +1,4 @@
-/** Savings report rendering. */
+/** Savings report rendering and the public pricing compatibility table. */
 import { type LifetimeBucket, type SessionBucket } from "./_stats";
 import {
   renderPerProjectSection,
@@ -13,7 +13,14 @@ import {
 // pure - importing it does not trigger any side effects on the MCP server path.
 import { BANNER_GRADIENT, bold, renderTodayVsYesterday, tc, TRUECOLOR } from "../scripts/savings-dashboard";
 import { fmtCost, formatAge, renderToolAndDaySections } from "./_efficiency-shared";
-import { pricingModel } from "./_pricing";
+import { pricingModel, PRICING_TABLE } from "./_pricing";
+
+// Re-export under the prior public name for any downstream importers. Shape
+// intentionally matches the old `{ input, output }` record so generate-badge
+// and the test assertion in generate-badge.test.ts keep working.
+export const PRICING: Record<string, { input: number; output: number }> = Object.fromEntries(
+  Object.entries(PRICING_TABLE).map(([k, v]) => [k, { input: v.inUsd, output: v.outUsd }]),
+);
 
 // ---------------------------------------------------------------------------
 // Savings report rendering

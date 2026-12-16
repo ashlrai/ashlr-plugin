@@ -8,16 +8,20 @@
  */
 
 import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, renameSync, rmSync, unlinkSync, type BigIntStats } from "fs";
+import { homedir } from "os";
 import { dirname, join, resolve } from "path";
 
 import { sha8 } from "./_history-tracker";
 import { isoWeek, isPlainObject, MAX_WEEKS, readJsonSafe, safeCount, trackingEnabled, writeStateJson } from "./_miss-tracker";
-import { homeWithOverride } from "./_home.ts";
 
 const WEEK_RE = /^\d{4}-W\d{2}$/;
 
 /** weeks[isoWeek] = tokens saved in this repo that week. */
 export interface RepoSavingsFile { weeks: Record<string, number> }
+
+function home(): string {
+  return process.env.ASHLR_HOME_OVERRIDE?.trim() || process.env.HOME || homedir();
+}
 
 export function repoSavingsPath(homeDir: string, cwd: string = process.cwd()): string {
   return join(homeDir, ".ashlr", "repo-savings", `${sha8(resolve(cwd))}.json`);
@@ -32,14 +36,14 @@ export function sanitizeRepoSavings(raw: unknown): RepoSavingsFile {
   return out;
 }
 
-export function readRepoSavings(homeDir: string = homeWithOverride(), cwd: string = process.cwd()): RepoSavingsFile {
+export function readRepoSavings(homeDir: string = home(), cwd: string = process.cwd()): RepoSavingsFile {
   try { return sanitizeRepoSavings(readJsonSafe(repoSavingsPath(homeDir, cwd))); } catch { return { weeks: {} }; }
 }
 
 /** Add `tokensSaved` to this repo's current UTC week. Best-effort. */
 export function recordRepoSaving(
   tokensSaved: number,
-  homeDir: string = homeWithOverride(),
+  homeDir: string = home(),
   cwd: string = process.cwd(),
   now: number = Date.now(),
 ): void {

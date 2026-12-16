@@ -21,12 +21,14 @@
  */
 
 import { existsSync, readFileSync, readdirSync } from "fs";
+import { homedir } from "os";
 import { join } from "path";
-import { home } from "../servers/_home.ts";
-import { exitWithError } from "./lib/cli-errors.ts";
 
 const DEFAULT_ENDPOINT = "https://api.ashlr.ai/crash-report";
 
+function home(): string {
+  return process.env.HOME ?? homedir();
+}
 function crashesDir(): string {
   return join(home(), ".ashlr", "crashes");
 }
@@ -221,5 +223,8 @@ export async function run(argv: string[]): Promise<number> {
 if (import.meta.main) {
   run(process.argv.slice(2))
     .then((code) => process.exit(code))
-    .catch(exitWithError("ashlr report-crash", 3));
+    .catch((e) => {
+      err(`fatal: ${(e as Error).message}`);
+      process.exit(3);
+    });
 }

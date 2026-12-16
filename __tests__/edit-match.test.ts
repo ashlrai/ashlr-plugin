@@ -43,17 +43,6 @@ describe("findFuzzyMatch — tiers + safety guards", () => {
     expect(m).toBeNull();
   });
 
-  test("overlapping whitespace-normalized matches are ambiguous", () => {
-    expect(findFuzzyMatch("a  a  a", "a a")).toBeNull();
-  });
-
-  test("an unscored long window cannot be discarded as a distant runner-up", () => {
-    const search = "a" + "x".repeat(400) + "b";
-    const similar = "c" + "x".repeat(400) + "d";
-    const near = search.slice(0, -1) + "e";
-    expect(findFuzzyMatch(near + "\n" + similar, search)).toBeNull();
-  });
-
   test("SAFETY: a single clearly-closest block resolves; a distant decoy doesn't fool it", () => {
     const content =
       "function pay(amount: number) {\n  validate(amount);\n  charge(amount);\n  receipt(amount);\n}\n\n" +

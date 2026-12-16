@@ -23,7 +23,6 @@
 import { existsSync, readdirSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
-import { exitWithError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Types — mirror the shape persisted by orchestrate-run.ts. We intentionally
@@ -378,5 +377,8 @@ const isDirectInvocation =
 if (isDirectInvocation) {
   main({ argv: process.argv.slice(2) })
     .then((code) => process.exit(code))
-    .catch(exitWithError("ashlr orchestrate-status", 2));
+    .catch((e) => {
+      process.stderr.write(`fatal: ${(e as Error).message}\n`);
+      process.exit(2);
+    });
 }

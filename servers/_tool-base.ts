@@ -26,7 +26,6 @@ import {
 import type { ContextDb } from "./_embedding-cache";
 import { detectMcpHost, type McpHost } from "./_mcp-host";
 import { isPathRefusal } from "./_cwd-clamp";
-import { CliError, formatCliError, suggestCommand } from "../scripts/lib/cli-errors";
 
 const require = createRequire(import.meta.url);
 
@@ -217,109 +216,6 @@ export function toErrorResult(prefix: string, err: unknown): ToolResult {
   };
 }
 
-/** Tools that exist but register only behind an opt-in flag. */
-const GATED_TOOLS: Record<string, { env: string; why: string }> = {
-  ashlr__pipe: { env: "ASHLR_PIPE_ENABLE=1", why: "it runs model-written JavaScript on this machine" },
-};
-
-/**
- * Result for a call to a tool name this process does not register: names the
- * closest real tool (a typo or a renamed tool) and how to list them all.
- */
-export function unknownToolResult(name: string, known: readonly string[] = listTools().map((t) => t.name)): ToolResult {
-  const gate = GATED_TOOLS[name];
-  if (gate) {
-    return {
-      content: [{
-        type: "text",
-        text:
-          `Unknown tool: ${name}\n` +
-          `  why: ${name} is off by default (${gate.why})\n` +
-          `  fix: use the regular ashlr tools; if the user wants it, they set ${gate.env} in the MCP server env and restart the host`,
-      }],
-      isError: true,
-    };
-  }
-  const near = suggestCommand(name, known);
-  return {
-    content: [{
-      type: "text",
-      text:
-        `Unknown tool: ${name}\n` +
-        `  why: this ashlr MCP server does not register a tool with that name (a typo, or a plugin older than the caller expects)\n` +
-        `  fix: ${near ? `call ${near} instead` : "call one of the tools this server lists"}; run \`ashlr-plugin tools --json\` to see every tool, and restart the host after /ashlr-update`,
-    }],
-    isError: true,
-  };
-}
-
-/** Filesystem codes that mean the caller asked for a bad path, not that ashlr broke. */
-const PATH_ERROR_FIXES: Record<string, { what: (p: string) => string; why: string; fix: (p: string) => string }> = {
-  ENOENT: {
-    what: (p) => `${p} does not exist`,
-    why: "no file or folder is at that path (relative paths resolve from the project root)",
-    fix: (p) => `check the spelling, or list the parent folder with ashlr__ls {"path": "${dirnameOf(p)}"} or ashlr__glob`,
-  },
-  ENOTDIR: {
-    what: (p) => `${p} is not a valid path`,
-    why: "a part of the path that should be a folder is a file",
-    fix: (p) => `list the parent folder with ashlr__ls {"path": "${dirnameOf(p)}"} and pick the right entry`,
-  },
-  EISDIR: {
-    what: (p) => `${p} is a folder, not a file`,
-    why: "this tool reads or writes one file",
-    fix: (p) => `list it with ashlr__ls {"path": "${p}"}, then call this tool on a file inside it`,
-  },
-  EACCES: {
-    what: (p) => `permission denied on ${p}`,
-    why: "the operating system refused the read or write",
-    fix: (p) => `check who owns it with: ls -ld "${p}"  then make it readable/writable by you (chmod u+rw) and retry`,
-  },
-  EPERM: {
-    what: (p) => `operation not permitted on ${p}`,
-    why: "the operating system refused the read or write (locked, protected, or owned by another user)",
-    fix: (p) => `check it with: ls -ld "${p}"  then fix the owner or permissions and retry`,
-  },
-};
-
-function dirnameOf(p: string): string {
-  const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
-  return i > 0 ? p.slice(0, i) : ".";
-}
-
-/**
- * Map a handler exception to the text the caller sees. A CliError, a path
- * refusal, or a filesystem error on a named path is the caller's problem
- * (`expected: true`): it gets a what/why/fix message and is not recorded as a
- * crash. Anything else is a bug: the first line keeps the `handler crashed`
- * shape errors-report and hosts recognise, then says where the redacted record
- * goes and what to do now. Only that first line of the message is shown, and
- * stack traces never reach the caller; they live in the crash dump.
- */
-export function describeToolFailure(toolName: string, err: unknown): { text: string; expected: boolean } {
-  if (err instanceof CliError) return { expected: true, text: formatCliError(err.parts, toolName).trimEnd() };
-  // clampToCwd refusals carry their own fix line; handlers that throw them
-  // (edit, write, notebook_edit) must not turn a refused path into a crash.
-  if (err instanceof Error && isPathRefusal(err.message)) return { expected: true, text: err.message };
-  const { code, path } = (err ?? {}) as { code?: unknown; path?: unknown };
-  const known = typeof code === "string" ? PATH_ERROR_FIXES[code] : undefined;
-  if (known && typeof path === "string" && path) {
-    return {
-      expected: true,
-      text: `${toolName}: ${known.what(path)}\n  why: ${known.why}\n  fix: ${known.fix(path)}`,
-    };
-  }
-  const msg = err instanceof Error ? err.message : String(err);
-  const first = msg.split("\n")[0] ?? msg;
-  return {
-    expected: false,
-    text:
-      `[ashlr:${toolName}] handler crashed: ${first}\n` +
-      `  why: this is a bug in ashlr, not in your arguments; ashlr keeps a redacted record under ~/.ashlr/crashes/\n` +
-      `  fix: use the matching built-in tool for this step, then run /ashlr-doctor; /ashlr-report-crash --dry-run shows the record before you send it`,
-  };
-}
-
 /**
  * Run the current tool registry as a standalone MCP server on stdio. Used by
  * per-server entry points during the v1.12 → v1.13 migration so stale
@@ -347,7 +243,12 @@ export async function runStandalone(
   // object-literal return as a valid variant of the SDK's ServerResult union.
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
     const tool = getTool(req.params.name);
-    if (!tool) return unknownToolResult(req.params.name) as { content: unknown[] };
+    if (!tool) {
+      return {
+        content: [{ type: "text" as const, text: `Unknown tool: ${req.params.name}` }],
+        isError: true,
+      };
+    }
     const ctx: ToolCallContext = {
       sessionId:
         process.env.CLAUDE_SESSION_ID || process.env.ASHLR_SESSION_ID || undefined,
@@ -390,16 +291,10 @@ export async function runStandalone(
       return result as { content: unknown[] };
     } catch (err) {
       // Per-handler crash isolation: one handler's throw must not take the
-      // whole router down. A bad path is the caller's error, not a crash:
-      // answer it with a fix and log tool_error. A real crash emits
-      // tool_crashed, writes a redacted on-disk crash dump for post-mortem,
-      // then returns a structured error response.
-      const failure = describeToolFailure(tool.name, err);
+      // whole router down. Emit a tool_crashed event for observability, write
+      // a redacted on-disk crash dump for post-mortem, then return a
+      // structured error response.
       const msg = err instanceof Error ? err.message : String(err);
-      if (failure.expected) {
-        await deps.logEvent("tool_error", { tool: tool.name, reason: msg }).catch(() => undefined);
-        return { content: [{ type: "text" as const, text: failure.text }], isError: true };
-      }
       const stack = err instanceof Error ? err.stack : undefined;
       await deps.logEvent("tool_crashed", {
         tool: tool.name,
@@ -411,7 +306,10 @@ export async function runStandalone(
         args: req.params.arguments ?? {},
         error: err,
       });
-      return { content: [{ type: "text" as const, text: failure.text }], isError: true };
+      return {
+        content: [{ type: "text" as const, text: `[ashlr:${tool.name}] handler crashed: ${msg}` }],
+        isError: true,
+      };
     }
   });
 

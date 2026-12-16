@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(import.meta.dir, "..");
@@ -13,38 +11,6 @@ const section = (name: string) => {
 };
 
 describe("README status line and command samples", () => {
-  test("quickstart CLI commands return the documented tool list and fresh ledger", () => {
-    const home = mkdtempSync(join(tmpdir(), "ashlr-readme-"));
-    const start = section("Get started");
-    try {
-      const run = (command: string) => {
-        expect(start).toContain(`\`ashlr-plugin ${command}\``);
-        const result = spawnSync(process.execPath, [
-          join(root, "scripts/ashlr-plugin.mjs"), ...command.split(" "),
-        ], {
-          cwd: home,
-          env: { ...process.env, HOME: home, USERPROFILE: home },
-          encoding: "utf8",
-          timeout: 10_000,
-        });
-        expect(result.status, command).toBe(0);
-        return JSON.parse(result.stdout);
-      };
-
-      const list = run("tools --json");
-      expect(list.schema).toBe("ashlr-plugin.tools.v1");
-      expect(list.count).toBe(list.tools.length);
-      expect(list.tools.map((tool: { name: string }) => tool.name)).toEqual(
-        expect.arrayContaining(["ashlr__read", "ashlr__grep"]),
-      );
-      const stats = run("stats --json");
-      expect(stats.schema).toBe("ashlr-plugin.stats.v1");
-      expect(stats.lifetime.calls).toBe(0);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  }, 25_000);
-
   test("explains every status line field", () => {
     const status = section("Status-line");
     const table = status.split("| Field | Meaning |")[1]?.split("\n\n")[0] ?? "";

@@ -22,7 +22,6 @@ import { existsSync, readFileSync, writeFileSync, copyFileSync, mkdirSync } from
 import { homedir } from "os";
 import { dirname, join, resolve } from "path";
 import { c, sym, box, isColorEnabled, prefix } from "./ui.ts";
-import { CliError, exitWithError } from "./lib/cli-errors.ts";
 
 interface StatusLineCmd {
   type: "command";
@@ -56,11 +55,12 @@ function main(): void {
     try {
       settings = JSON.parse(raw) as ClaudeSettings;
     } catch (err) {
-      throw new CliError({
-        what: `${SETTINGS_PATH} is not valid JSON, so it was left untouched`,
-        why: (err as Error).message,
-        fix: `repair the JSON in that file, then run: bun run "${import.meta.path}"`,
-      });
+      const msg = (err as Error).message;
+      const head = isColorEnabled()
+        ? `${c.red(sym.cross)} ${c.bold("refusing to touch")} ${c.cyan(SETTINGS_PATH)}`
+        : `refusing to touch ${SETTINGS_PATH}`;
+      console.error(`${head}: not valid JSON (${msg})`);
+      process.exit(1);
     }
     // Backup before any write.
     const backup = `${SETTINGS_PATH}.bak-${Date.now()}`;
@@ -141,6 +141,10 @@ if (import.meta.main) {
   try {
     main();
   } catch (err) {
-    exitWithError("ashlr install-status-line", 1)(err);
+    const head = isColorEnabled()
+      ? `${c.red(sym.cross)} ${c.bold("install-status-line failed:")}`
+      : "install-status-line failed:";
+    console.error(`${head} ${(err as Error).message}`);
+    process.exit(1);
   }
 }

@@ -26,7 +26,6 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
-import { home as homeDir } from "../servers/_home.ts";
 
 export interface RecentBlock {
   ts: number;          // Date.now() — epoch ms for fast comparison
@@ -37,7 +36,7 @@ export interface RecentBlock {
 
 const MAX_ENTRIES = 200;
 
-function blocksPath(home: string = homeDir()): string {
+function blocksPath(home: string = process.env.HOME ?? homedir()): string {
   return join(home, ".ashlr", "recent-blocks.jsonl");
 }
 
@@ -69,7 +68,7 @@ export function recordBlock(block: RecentBlock): void {
  * Pruning uses an atomic rename (write → .tmp, rename) so concurrent readers
  * never observe a partial file.
  */
-export function readRecentBlocks(home: string = homeDir()): RecentBlock[] {
+export function readRecentBlocks(home: string = process.env.HOME ?? homedir()): RecentBlock[] {
   try {
     const path = blocksPath(home);
     if (!existsSync(path)) return [];
@@ -102,7 +101,7 @@ export function readRecentBlocks(home: string = homeDir()): RecentBlock[] {
  * Called by posttooluse-correlate.ts after matching so the file stays trim.
  * Best-effort — never throws.
  */
-export function pruneOldBlocks(windowMs: number, home: string = homeDir()): void {
+export function pruneOldBlocks(windowMs: number, home: string = process.env.HOME ?? homedir()): void {
   try {
     const path = blocksPath(home);
     if (!existsSync(path)) return;

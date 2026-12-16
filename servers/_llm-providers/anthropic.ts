@@ -9,15 +9,19 @@
  */
 
 import { readFile } from "fs/promises";
+import { homedir } from "os";
 import { join } from "path";
 import { DEFAULT_ANTHROPIC_BASE_URL, anthropicBaseUrl } from "../_base-urls.ts";
 import type { LlmProvider, LlmSummarizeResult } from "./types.ts";
 import { safeKeyedFetch } from "../_gateway-target.ts";
 import { redactedBody } from "../_redact-keys.ts";
-import { home } from "../_home.ts";
 
 const MODEL = "claude-haiku-4-5-20251001";
 const ANTHROPIC_VERSION = "2023-06-01";
+
+function home(): string {
+  return process.env.HOME ?? homedir();
+}
 
 /**
  * Try to read the Anthropic API key from Claude Code's credential store.

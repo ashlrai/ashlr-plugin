@@ -26,10 +26,10 @@
  */
 
 import { appendFileSync, mkdirSync } from "fs";
+import { homedir } from "os";
 import { dirname, join } from "path";
 
-import { installHookTimeout, readStdin } from "./pretooluse-common";
-import { homeWithOverride } from "../servers/_home.ts";
+import { installHookTimeout } from "./pretooluse-common";
 
 if (import.meta.main) installHookTimeout("pretooluse-eco-router");
 
@@ -65,9 +65,17 @@ function passThrough(): HookOutput {
   return { hookSpecificOutput: { hookEventName: "PreToolUse" } };
 }
 
+function home(): string {
+  return (
+    process.env.ASHLR_HOME_OVERRIDE?.trim() ||
+    process.env.HOME ||
+    homedir()
+  );
+}
+
 function emitRedirectEvent(): void {
   try {
-    const p = join(homeWithOverride(), ".ashlr", "nudge-events.jsonl");
+    const p = join(home(), ".ashlr", "nudge-events.jsonl");
     mkdirSync(dirname(p), { recursive: true });
     const line = JSON.stringify({
       ts: new Date().toISOString(),
@@ -142,6 +150,18 @@ export function buildOutput(payload: Payload, result: RouteResult): HookOutput {
       toolInputOverride: overrideInput,
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Stdin reading
+// ---------------------------------------------------------------------------
+
+async function readStdin(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin as AsyncIterable<Buffer | string>) {
+    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+  }
+  return Buffer.concat(chunks).toString("utf-8");
 }
 
 // ---------------------------------------------------------------------------

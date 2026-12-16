@@ -120,7 +120,10 @@ without them the workflow is a build-only check. It is not part of `CI Gate`.
 Components are copy-pasted into `components/bits/` (the npm `react-bits` package
 is an unrelated React Native utility — reactbits.dev is a copy-paste library):
 
+- `DecryptedText` — hero headline character scramble on mount
 - `CountUp` — animated token counter
+- `Magnet` — cursor-pull effect on the CTA button
+- `Threads` — animated sinusoidal lines for the hero background
 
 ## SEO validation
 

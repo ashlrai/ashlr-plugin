@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "bun";
 import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import { existsSync } from "fs";
-import { tmpdir } from "os";
+import { tmpdir, homedir } from "os";
 import { join } from "path";
 
 // ---------------------------------------------------------------------------

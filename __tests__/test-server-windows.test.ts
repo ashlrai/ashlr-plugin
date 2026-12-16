@@ -12,7 +12,7 @@
  * produced on Windows without requiring a Windows host.
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test, afterEach } from "bun:test";
 
 // ---------------------------------------------------------------------------
 // Import the internal helper under test.

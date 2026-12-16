@@ -12,7 +12,6 @@ import { existsSync, readFileSync, realpathSync, statSync } from "fs";
 import { homedir } from "os";
 import { resolve, dirname, join, sep } from "path";
 import { fileURLToPath } from "url";
-import { home as homeDir } from "../servers/_home.ts";
 
 // Keep synchronous APIs while loading optional code only on the path using it.
 function timingLedger(): typeof import("./_hook-timing-ledger") {
@@ -29,17 +28,16 @@ export function enforcementDisabled(): boolean {
   return process.env.ASHLR_ENFORCE !== "1" || process.env.ASHLR_NO_ENFORCE === "1";
 }
 
-/**
- * Read the full stdin payload as a UTF-8 string (trimmed). Every hook reads
- * its payload through this helper.
- *
- * Uses Bun.stdin rather than process.stdin on purpose: touching
- * process.stdin makes Bun load its node:stream polyfill (ReadStream, Duplex,
- * pipeline, ...), which cost 15-35ms of CPU per hook process in profiles.
- * A Read tool call starts about ten hook processes, so that cost added up.
- */
-export async function readStdin(): Promise<string> {
-  return (await Bun.stdin.text()).trim();
+/** Read the full stdin payload as a UTF-8 string (trimmed). */
+export function readStdin(): Promise<string> {
+  // Parameter name avoids shadowing the `resolve` imported from "path" above.
+  return new Promise((done) => {
+    const chunks: Buffer[] = [];
+    process.stdin.on("data", (c: Buffer) => chunks.push(c));
+    process.stdin.on("end", () => {
+      done(Buffer.concat(chunks).toString("utf-8").trim());
+    });
+  });
 }
 
 export interface PreToolUsePayload {
@@ -214,7 +212,7 @@ function normalizeMode(v: unknown): HookMode | null {
  * This helper was ported from the retired hooks/tool-redirect.ts so the
  * settings-based opt-out keeps working after that hook is removed.
  */
-export function isRedirectEnabled(home: string = homeDir()): boolean {
+export function isRedirectEnabled(home: string = process.env.HOME ?? homedir()): boolean {
   try {
     const settingsPath = join(home, ".ashlr", "settings.json");
     if (!existsSync(settingsPath)) return true;
@@ -256,7 +254,7 @@ function getPerHookOverride(hookKey: string, home: string): HookMode | null {
  * Resolve the active hook mode. Never throws — on any read/parse error we
  * fall through to the default ("redirect").
  */
-export function getHookMode(home: string = homeDir()): HookMode {
+export function getHookMode(home: string = process.env.HOME ?? homedir()): HookMode {
   const envMode = normalizeMode(process.env.ASHLR_HOOK_MODE);
   if (envMode) return envMode;
   if (process.env.ASHLR_MCP_HOST === "codex-cli") {
@@ -299,7 +297,7 @@ export function getHookMode(home: string = homeDir()): HookMode {
  */
 export function getHookModeFor(
   hookKey: string,
-  home: string = homeDir(),
+  home: string = process.env.HOME ?? homedir(),
 ): HookMode {
   const envMode = normalizeMode(process.env.ASHLR_HOOK_MODE);
   if (envMode) return envMode;
@@ -325,7 +323,7 @@ export function getHookModeFor(
  * other diagnostic surfaces should use this function so the UI reflects
  * the user's current configuration without requiring a Claude Code restart.
  */
-export function getConfiguredHookMode(home: string = homeDir()): HookMode {
+export function getConfiguredHookMode(home: string = process.env.HOME ?? homedir()): HookMode {
   try {
     const cfgPath = join(home, ".ashlr", "config.json");
     if (existsSync(cfgPath)) {
@@ -677,7 +675,7 @@ export function fileSize(filePath: string): number | null {
 
 /** Resolve the timings log path at call time so tests overriding HOME work. */
 function hookTimingsPath(): string {
-  return join(homeDir(), ".ashlr", "hook-timings.jsonl");
+  return join(process.env.HOME ?? homedir(), ".ashlr", "hook-timings.jsonl");
 }
 
 function timingsEnabled(): boolean {
@@ -779,31 +777,10 @@ function _runTimingWorker(entries: Map<string, string[]>): Promise<TimingWorkerR
   });
 }
 
-/**
- * Fast path for the common case: one hook, one timing line, nobody holding
- * the ledger lock. Append on this thread with a zero lock wait (no sleeping,
- * so the safety timer can't be starved) and skip the worker. Starting and
- * terminating a Worker cost ~25-40ms of CPU per hook process in profiles,
- * far more than the append itself. Returns true when the batch was handled.
- * Multi-batch flushes and contended locks still go to the worker, which can
- * wait for the lock without blocking the event loop.
- */
-function _tryInlineWrite(entries: Map<string, string[]>): boolean {
-  if (entries.size !== 1) return false;
-  const [[path, batches]] = [...entries];
-  if (batches.length !== 1) return false;
-  try {
-    return timingLedger().appendHookTimingBatch(path, batches[0]!, { lockWaitMs: 0 }) !== "contended";
-  } catch {
-    return false; // let the worker path try; flushes never reject
-  }
-}
-
 function _writeEntries(entries: Map<string, string[]>): Promise<void> {
   const prior = _activeFlush;
   const current = (async () => {
     if (prior) await prior;
-    if (_tryInlineWrite(entries)) return;
     const response = await _runTimingWorker(entries);
     _requeueBatches(response.contended);
   })();
@@ -940,6 +917,26 @@ export function recordHookTiming(record: {
 export async function flushHookTimings(): Promise<void> {
   _flushScheduled = false;
   await _drainPending(3);
+}
+
+/**
+ * Wrap a hook's main function in timing instrumentation. The callback returns
+ * the hook's outcome classification so the timings log distinguishes
+ * "took 2ms and did nothing" from "took 300ms and blocked the call".
+ */
+export async function withHookTiming<T>(
+  hookName: string,
+  fn: () => Promise<{ value: T; outcome: HookOutcome; tool?: string }>,
+): Promise<T> {
+  const start = Date.now();
+  try {
+    const { value, outcome, tool } = await fn();
+    recordHookTiming({ hook: hookName, tool, durationMs: Date.now() - start, outcome });
+    return value;
+  } catch (err) {
+    recordHookTiming({ hook: hookName, durationMs: Date.now() - start, outcome: "error" });
+    throw err;
+  }
 }
 
 /**

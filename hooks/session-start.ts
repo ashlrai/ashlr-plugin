@@ -36,13 +36,15 @@ import { cwdLooksLikePluginRoot } from "../servers/_cwd-clamp";
 import {
   isFirstRun,
   writeStamp,
+  stampPath,
   readOnboardingState,
+  onboardingStatePath,
   restartRequiredPath,
 } from "../scripts/onboarding-wizard";
 import { checkForUpdate } from "../scripts/auto-update";
 import { runCloudPull } from "../scripts/genome-cloud-pull";
 import { syncCloudDeltas, type Tier } from "../scripts/genome-cloud-sync";
-import { maybeTelemetryConsentNotice } from "../servers/_telemetry";
+import { isTelemetryEnabled, maybeTelemetryConsentNotice } from "../servers/_telemetry";
 import { maybeCloudPull } from "../scripts/stats-cloud-pull.ts";
 
 /**

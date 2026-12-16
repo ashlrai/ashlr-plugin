@@ -17,11 +17,11 @@
 
 import { existsSync } from "fs";
 import { readFile, stat } from "fs/promises";
+import { homedir } from "os";
 import { join } from "path";
 import type { LlmProvider, LlmSummarizeResult } from "./types.ts";
 import { safeKeyedFetch } from "../_gateway-target.ts";
 import { redactedBody } from "../_redact-keys.ts";
-import { home } from "../_home.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -52,6 +52,10 @@ export class CloudRateLimitError extends Error {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+function home(): string {
+  return process.env.HOME ?? homedir();
+}
 
 function proTokenPath(): string {
   return join(home(), ".ashlr", "pro-token");

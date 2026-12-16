@@ -24,7 +24,7 @@
 
 import { execFileSync } from "child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import { join, relative, resolve } from "path";
+import { dirname, join, relative, resolve } from "path";
 
 export const HOOK_MARKER_BEGIN = "# >>> ashlr genome-commit-watcher >>>";
 export const HOOK_MARKER_END = "# <<< ashlr genome-commit-watcher <<<";

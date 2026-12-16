@@ -20,8 +20,8 @@
  */
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "fs";
-import { join } from "path";
-import { homeWithOverride } from "./_home.ts";
+import { homedir } from "os";
+import { dirname, join } from "path";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -79,11 +79,15 @@ export interface AnnotatedEntry extends HistoryEntry {
 // Path helpers
 // ---------------------------------------------------------------------------
 
-export function historyDir(homeDir: string = homeWithOverride()): string {
+function home(): string {
+  return process.env.ASHLR_HOME_OVERRIDE?.trim() || process.env.HOME || homedir();
+}
+
+export function historyDir(homeDir: string = home()): string {
   return join(homeDir, ".ashlr", "session-history");
 }
 
-export function historyPath(sessionId: string, homeDir: string = homeWithOverride()): string {
+export function historyPath(sessionId: string, homeDir: string = home()): string {
   return join(historyDir(homeDir), `${sessionId}.jsonl`);
 }
 
@@ -128,7 +132,7 @@ export function sha8(content: string): string {
  * Read the current session turn count from the history file.
  * Turn = number of entries already written (0-indexed).
  */
-export function readCurrentTurn(sessionId: string, homeDir: string = homeWithOverride()): number {
+export function readCurrentTurn(sessionId: string, homeDir: string = home()): number {
   try {
     const p = historyPath(sessionId, homeDir);
     if (!existsSync(p)) return 0;
@@ -153,24 +157,21 @@ export function readCurrentTurn(sessionId: string, homeDir: string = homeWithOve
  * @param sessionId  Override for testing.
  * @param homeDir    Override for testing.
  * @param now        Override for testing.
- * @param turn       Turn index when the caller already holds the parsed
- *                   history (entries.length); skips re-reading the file.
- * @returns The entry written, or null when nothing was written.
  */
 export function recordResult(
   tool: string,
   content: string,
   sessionId: string = resolveSessionId(),
-  homeDir: string = homeWithOverride(),
+  homeDir: string = home(),
   now: number = Date.now(),
-  turn: number = readCurrentTurn(sessionId, homeDir),
-): HistoryEntry | null {
-  if (process.env.ASHLR_SESSION_LOG === "0") return null;
+): void {
+  if (process.env.ASHLR_SESSION_LOG === "0") return;
 
   try {
     const dir = historyDir(homeDir);
     mkdirSync(dir, { recursive: true });
 
+    const turn = readCurrentTurn(sessionId, homeDir);
     const entry: HistoryEntry = {
       ts: now,
       tool,
@@ -181,10 +182,8 @@ export function recordResult(
     };
 
     appendFileSync(historyPath(sessionId, homeDir), JSON.stringify(entry) + "\n", "utf-8");
-    return entry;
   } catch {
     // Best-effort — never block the tool call.
-    return null;
   }
 }
 
@@ -198,7 +197,7 @@ export function recordResult(
  */
 export function readHistory(
   sessionId: string = resolveSessionId(),
-  homeDir: string = homeWithOverride(),
+  homeDir: string = home(),
 ): HistoryEntry[] {
   try {
     const p = historyPath(sessionId, homeDir);
@@ -258,16 +257,14 @@ export function annotateHistory(
 
 /**
  * Compute total byte size of stale results in the current session.
- * Used by the adaptive nudge and /ashlr-compact. Pass `entries` when the
- * history is already parsed to avoid reading the file again.
+ * Used by the adaptive nudge and /ashlr-compact.
  */
 export function staleByteTotal(
   sessionId: string = resolveSessionId(),
-  homeDir: string = homeWithOverride(),
-  entries?: HistoryEntry[],
+  homeDir: string = home(),
 ): { staleBytes: number; staleResults: number; sessionTurnCount: number } {
   try {
-    entries ??= readHistory(sessionId, homeDir);
+    const entries = readHistory(sessionId, homeDir);
     const currentTurn = entries.length;
     const annotated = annotateHistory(entries, currentTurn);
     const stale = annotated.filter((e) => e.isStale);

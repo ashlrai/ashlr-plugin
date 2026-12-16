@@ -12,6 +12,7 @@ import { Hono } from "hono";
 import { timingSafeEqual, createHmac } from "node:crypto";
 import {
   recordWebhookEvent,
+  hasProcessedDelivery,
   updateWebhookEventStatus,
   getPersonalGenomeByRepoUrl,
 } from "../db.js";

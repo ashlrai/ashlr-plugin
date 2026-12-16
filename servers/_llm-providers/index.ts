@@ -26,6 +26,7 @@
 import { createHash } from "crypto";
 import { existsSync } from "fs";
 import { mkdir, readFile, stat, writeFile } from "fs/promises";
+import { homedir } from "os";
 import { dirname, join } from "path";
 
 import { logEvent } from "../_events.ts";
@@ -37,7 +38,6 @@ import { DEFAULT_LOCAL_LLM_URL, localProvider, _resetLocalAvailabilityCache } fr
 import { cloudProvider, _resetCloudAvailabilityCache } from "./cloud.ts";
 import type { LlmProvider, ProviderName } from "./types.ts";
 import { safeKeyedFetch, safeTargetLabel } from "../_gateway-target.ts";
-import { home } from "../_home.ts";
 
 export type { LlmProvider, ProviderName };
 export { _resetAnthropicAvailabilityCache, _resetLocalAvailabilityCache, _resetCloudAvailabilityCache };
@@ -97,6 +97,7 @@ export async function selectProvider(
 // ---------------------------------------------------------------------------
 
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+const PROMPT_VERSION = 1;
 
 // One-shot guard so `[ashlr] WARN: local LLM unreachable` only prints once
 // per process, not on every summarize call when the misconfiguration persists.
@@ -115,7 +116,12 @@ const LLM_FALLBACK_FOOTER =
   "    /ashlr-ollama-setup           (local, free, no key)\n" +
   "    ASHLR_LLM_URL=http://…/v1     (any OpenAI-compatible endpoint)";
 
+function home(): string { return process.env.HOME ?? homedir(); }
 function cacheDir(): string { return join(home(), ".ashlr", "summary-cache"); }
+
+function sha256(s: string): string {
+  return createHash("sha256").update(s).digest("hex");
+}
 
 async function readCache(path: string): Promise<string | null> {
   if (!existsSync(path)) return null;
@@ -219,11 +225,8 @@ export async function summarizeIfLarge(
     };
   }
 
-  // A tool can use different instructions for the same output (e.g. bash vs. git diff).
-  const cacheKey = createHash("sha256")
-    .update(JSON.stringify([opts.toolName, opts.systemPrompt]))
-    .update(rawText)
-    .digest("hex");
+  // Cache check
+  const cacheKey = sha256(opts.toolName + "::" + PROMPT_VERSION + "::" + rawText);
   const cachePath = join(cacheDir(), `${cacheKey}.txt`);
   const cached = await readCache(cachePath);
   if (cached) {

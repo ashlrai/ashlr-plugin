@@ -40,8 +40,7 @@ describe("CLI entry points report main() rejection (S9383)", () => {
       const entry = entryBlock(read(path));
       expect(entry).toMatch(/\.then\(\(code\)\s*=>\s*process\.exit\(code\)\)/);
       expect(entry).toContain(".catch(");
-      // Either an inline stderr write or the shared exitWithError helper (which writes to stderr).
-      expect(entry).toMatch(/process\.stderr\.write|exitWithError\(/);
+      expect(entry).toContain("process.stderr.write");
     });
   }
 

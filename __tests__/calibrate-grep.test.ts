@@ -30,6 +30,7 @@ import {
   type CalibrationFile,
   type CalibrationSample,
 } from "../scripts/read-calibration";
+import { captureGrepWorkload } from "../scripts/capture-grep-workload";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -538,5 +539,133 @@ describe("renderReport quality column", () => {
     expect(out).toContain("synthetic      1");
     // 1/2 = 50% synthetic — exactly at threshold, should not trigger WARNING.
     expect(out).not.toContain("WARNING");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// captureGrepWorkload
+// ---------------------------------------------------------------------------
+
+describe("captureGrepWorkload", () => {
+  test("handles missing session log gracefully", async () => {
+    const outPath = join(tmpHome, "workload.jsonl");
+    const logPath = join(tmpHome, "nonexistent-session-log.jsonl");
+
+    const result = await captureGrepWorkload({ logPath, outPath, n: 100 });
+
+    expect(result.cwds).toHaveLength(0);
+    expect(result.entries).toHaveLength(0);
+    // Should not create the output file when no data.
+    const { existsSync } = await import("fs");
+    expect(existsSync(outPath)).toBe(false);
+  });
+
+  test("extracts grep cwds from session log events", async () => {
+    const { mkdirSync, writeFileSync } = await import("fs");
+    const logPath = join(tmpHome, "session-log.jsonl");
+    const outPath = join(tmpHome, "workload.jsonl");
+
+    // Write mock session log with grep events.
+    const events = [
+      {
+        ts: "2026-05-01T00:00:00Z",
+        event: "genome_route_taken",
+        tool: "ashlr__grep",
+        cwd: tmpHome, // tmpHome exists on disk
+        session: "sess-1",
+      },
+      {
+        ts: "2026-05-01T00:01:00Z",
+        event: "tool_fallback",
+        tool: "ashlr__grep",
+        cwd: tmpHome,
+        session: "sess-1",
+      },
+      {
+        ts: "2026-05-01T00:02:00Z",
+        event: "tool_call",
+        tool: "ashlr__read", // different tool — should be ignored
+        cwd: tmpHome,
+        session: "sess-1",
+      },
+    ];
+    writeFileSync(logPath, events.map((e) => JSON.stringify(e)).join("\n") + "\n", "utf-8");
+
+    const result = await captureGrepWorkload({ logPath, outPath, n: 100 });
+
+    // tmpHome appears in two grep events → one unique cwd.
+    expect(result.cwds).toHaveLength(1);
+    expect(result.cwds[0]).toBe(tmpHome);
+
+    // entries = cwds × representative patterns
+    expect(result.entries.length).toBeGreaterThan(0);
+    for (const e of result.entries) {
+      expect(e.cwd).toBe(tmpHome);
+      expect(typeof e.pattern).toBe("string");
+      expect(e.pattern.length).toBeGreaterThan(0);
+    }
+  });
+
+  test("output file is valid JSONL readable by calibrate-grep workload parser", async () => {
+    const { writeFileSync, readFileSync, existsSync } = await import("fs");
+    const logPath = join(tmpHome, "session-log.jsonl");
+    const outPath = join(tmpHome, "workload.jsonl");
+
+    const event = {
+      ts: "2026-05-01T00:00:00Z",
+      event: "genome_search_miss",
+      tool: "ashlr__grep",
+      cwd: tmpHome,
+      session: "sess-test",
+    };
+    writeFileSync(logPath, JSON.stringify(event) + "\n", "utf-8");
+
+    const result = await captureGrepWorkload({ logPath, outPath, n: 50 });
+    expect(result.entries.length).toBeGreaterThan(0);
+
+    expect(existsSync(outPath)).toBe(true);
+    const content = readFileSync(outPath, "utf-8");
+    const lines = content.split("\n").filter((l) => l.trim().length > 0);
+    expect(lines.length).toBe(result.entries.length);
+
+    for (const line of lines) {
+      const parsed = JSON.parse(line) as { cwd: string; pattern: string };
+      expect(typeof parsed.cwd).toBe("string");
+      expect(typeof parsed.pattern).toBe("string");
+    }
+  });
+
+  test("respects --n flag to limit events scanned", async () => {
+    const { writeFileSync } = await import("fs");
+    const logPath = join(tmpHome, "session-log.jsonl");
+    const outPath = join(tmpHome, "workload.jsonl");
+
+    // Write 10 events with two different cwds.
+    const lines: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      lines.push(JSON.stringify({
+        ts: `2026-05-01T00:0${i}:00Z`,
+        event: "genome_route_taken",
+        tool: "ashlr__grep",
+        cwd: tmpHome,
+      }));
+    }
+    // These 5 events have a non-existent cwd and come first — with n=5 they'll be excluded.
+    const nonExistentCwd = join(tmpHome, "does-not-exist-12345");
+    for (let i = 0; i < 5; i++) {
+      lines.push(JSON.stringify({
+        ts: `2026-04-30T00:0${i}:00Z`,
+        event: "genome_route_taken",
+        tool: "ashlr__grep",
+        cwd: nonExistentCwd,
+      }));
+    }
+    writeFileSync(logPath, lines.reverse().join("\n") + "\n", "utf-8");
+
+    // Scan only last 5 lines → only tmpHome events.
+    const result = await captureGrepWorkload({ logPath, outPath, n: 5 });
+    expect(result.cwds).toContain(tmpHome);
+    // nonExistentCwd should be filtered (doesn't exist on disk).
+    expect(result.cwds).not.toContain(nonExistentCwd);
   });
 });

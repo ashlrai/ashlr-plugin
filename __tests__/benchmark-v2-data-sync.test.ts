@@ -1,15 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import {
-  BENCHMARK_V2_DOCS_PATH,
-  BENCHMARK_V2_SITE_PATH,
-  EXPLANATORY_TEXT_FIELDS,
-  loadBenchmarkV2,
-  withoutExplanatoryText,
-} from "./_benchmark-v2-files";
+import { readFileSync } from "node:fs";
 
 // docs/benchmarks-v2.json is the generated source; site/public/benchmarks-v2.json
-// is the copy the website serves. Their benchmark data must be identical, while
-// the explanatory prose fields (methodology, caveat) may intentionally differ.
+// is the copy the website serves. They must hold identical benchmark data.
+
+const docsPath = new URL("../docs/benchmarks-v2.json", import.meta.url);
+const publicPath = new URL("../site/public/benchmarks-v2.json", import.meta.url);
 
 type Json = unknown;
 
@@ -46,41 +42,15 @@ describe("diffPaths", () => {
 });
 
 describe("benchmarks-v2.json: docs vs site/public", () => {
-  const docs = loadBenchmarkV2(BENCHMARK_V2_DOCS_PATH);
-  const site = loadBenchmarkV2(BENCHMARK_V2_SITE_PATH);
+  const docs = JSON.parse(readFileSync(docsPath, "utf8"));
+  const site = JSON.parse(readFileSync(publicPath, "utf8"));
 
   test("benchmark data is identical", () => {
-    const mismatches = diffPaths(withoutExplanatoryText(docs), withoutExplanatoryText(site));
+    const mismatches = diffPaths(docs, site);
     expect(
       mismatches,
       `docs/benchmarks-v2.json and site/public/benchmarks-v2.json differ at: ${mismatches.join(", ")}. ` +
         `Regenerate or copy the docs file's data into the site copy`,
     ).toEqual([]);
-  });
-
-  test("explanatory text fields are present as non-empty strings in both snapshots", () => {
-    for (const field of EXPLANATORY_TEXT_FIELDS) {
-      for (const [label, data] of [
-        ["docs/benchmarks-v2.json", docs],
-        ["site/public/benchmarks-v2.json", site],
-      ] as const) {
-        const value = data[field];
-        expect(typeof value, `${label}: ${field}`).toBe("string");
-        expect((value as string).trim().length, `${label}: ${field}`).toBeGreaterThan(0);
-      }
-    }
-  });
-
-  test("intentional explanatory text differences do not affect data parity", () => {
-    const docsData = withoutExplanatoryText(docs);
-    const siteWithDifferentProse = withoutExplanatoryText({
-      ...site,
-      methodology: "site-tailored methodology",
-      caveat: "site-tailored caveat",
-    });
-    expect(diffPaths(docsData, siteWithDifferentProse)).toEqual([]);
-    expect(
-      diffPaths(docs, { ...site, methodology: "site-tailored methodology" }),
-    ).toContain("methodology");
   });
 });

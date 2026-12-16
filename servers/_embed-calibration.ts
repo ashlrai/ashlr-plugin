@@ -6,7 +6,6 @@
  */
 
 import { createHash } from "crypto";
-import { home as homeDir } from "./_home.ts";
 
 /**
  * Cosine similarity threshold for a cache hit to prepend results.
@@ -91,7 +90,7 @@ export function readCorpusDocCount(): number {
     const { readFileSync, existsSync } = require("fs") as typeof import("fs");
     const { join } = require("path") as typeof import("path");
     const { homedir } = require("os") as typeof import("os");
-    const p = join(homeDir(), ".ashlr", "embed-corpus.json");
+    const p = join(process.env.HOME ?? homedir(), ".ashlr", "embed-corpus.json");
     if (!existsSync(p)) return 0;
     const raw = readFileSync(p, "utf-8");
     const parsed = JSON.parse(raw) as { docCount?: number };
@@ -114,7 +113,7 @@ export async function recordEmbedCalibration(record: {
     const { homedir } = await import("os");
     const { appendFile, mkdir } = await import("fs/promises");
     const { dirname, join } = await import("path");
-    const path = join(homeDir(), ".ashlr", "embed-calibration.jsonl");
+    const path = join(process.env.HOME ?? homedir(), ".ashlr", "embed-calibration.jsonl");
     await mkdir(dirname(path), { recursive: true }).catch(() => undefined);
     const line = JSON.stringify({ ts: new Date().toISOString(), ...record }) + "\n";
     await appendFile(path, line, "utf-8");

@@ -28,7 +28,7 @@ import { renderSavings } from "./efficiency-savings";
 import { costFor } from "./_pricing";
 export { ashlrRead, ashlrEdit, flushPending, type EditArgs, type EditResult } from "./efficiency-files";
 export { ashlrGrep } from "./efficiency-search";
-export { SAVINGS_BANNER, renderColoredBanner, renderSavings } from "./efficiency-savings";
+export { PRICING, SAVINGS_BANNER, renderColoredBanner, renderSavings } from "./efficiency-savings";
 
 // ---------------------------------------------------------------------------
 // MCP server wiring

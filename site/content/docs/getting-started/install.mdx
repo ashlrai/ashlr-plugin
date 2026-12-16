@@ -17,15 +17,8 @@ The package exposes `ashlr-plugin` and `ashlr-mcp`. Installing it does not regis
 
 ## Claude Code
 
-On macOS and Linux, prepare the plugin cache from a terminal (Git and Bun on PATH):
-
 ```sh
 curl -fsSL https://plugin.ashlr.ai/install.sh | bash
-```
-
-Then run these slash commands inside Claude Code (they are not shell commands):
-
-```text
 /plugin marketplace add ashlrai/ashlr-plugin
 /plugin install ashlr@ashlr-marketplace
 /reload-plugins

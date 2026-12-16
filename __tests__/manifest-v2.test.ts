@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   commitSectionAbsPath, commitSectionPath, readCommitSectionFile, writeCommitSectionFile,
-  discoverySectionAbsPath, discoverySectionPath, writeDiscoverySectionFile,
+  discoverySectionAbsPath, discoverySectionPath, readDiscoverySectionFile, writeDiscoverySectionFile,
+  prSectionAbsPath, prSectionPath, readPrSectionFile, writePrSectionFile,
+  issueSectionAbsPath, issueSectionPath, readIssueSectionFile, writeIssueSectionFile,
   loadManifestV2, saveManifestV2, upgradeManifest, type GenomeManifestV2,
 } from "../servers/_manifest-v2";
 
@@ -34,12 +36,30 @@ const sectionCases = [
   },
   {
     name: "discovery", relative: "discoveries/abc.json",
-    path: discoverySectionPath, absPath: discoverySectionAbsPath, read: async (root: string, id: string) => { try { return JSON.parse(readFileSync(discoverySectionAbsPath(root, id), "utf8")); } catch { return null; } },
+    path: discoverySectionPath, absPath: discoverySectionAbsPath, read: readDiscoverySectionFile,
     write: (root: string) => writeDiscoverySectionFile(root, {
       id: "abc", summary: "Shared parser", evidence: [{ path: "parser.ts", lineRange: [1, 3] }],
       sourceCommits: ["def"], synthesizedAt: "2026-01-01", confidence: 0.8,
     }),
     id: "abc", expected: { id: "abc", confidence: 0.8 },
+  },
+  {
+    name: "PR", relative: join("sections", "prs", "42.json"),
+    path: prSectionPath, absPath: prSectionAbsPath, read: readPrSectionFile,
+    write: (root: string) => writePrSectionFile(root, {
+      id: "42", title: "Fix parser", mergedAt: "2026-01-01", author: "fixture",
+      filesChanged: ["parser.ts"], summary: "Handle incomplete input", url: "https://example.test/pull/42",
+    }),
+    id: "42", expected: { id: "42", filesChanged: ["parser.ts"] },
+  },
+  {
+    name: "issue", relative: join("sections", "issues", "42.json"),
+    path: issueSectionPath, absPath: issueSectionAbsPath, read: readIssueSectionFile,
+    write: (root: string) => writeIssueSectionFile(root, {
+      id: "42", title: "Parser bug", closedAt: "2026-01-01", author: "fixture",
+      labels: ["bug"], summary: "Incomplete input", url: "https://example.test/issues/42",
+    }),
+    id: "42", expected: { id: "42", labels: ["bug"] },
   },
 ];
 

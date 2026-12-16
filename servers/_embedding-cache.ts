@@ -20,7 +20,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, statSync } from "fs";
 import { homedir } from "os";
-import { join } from "path";
+import { dirname, join } from "path";
 import { normalizeInPlace } from "./_embedding-model";
 
 // ---------------------------------------------------------------------------
@@ -381,6 +381,21 @@ export function openContextDb(home?: string): ContextDb {
   }
 
   return instance;
+}
+
+/**
+ * Returns the current schema version stored in an open db, or 0 if none.
+ * Used by the migration CLI.
+ */
+export function getSchemaVersion(db: Database): number {
+  try {
+    const row = db.query<{ version: number }, []>(
+      "SELECT version FROM schema_version ORDER BY rowid DESC LIMIT 1"
+    ).get();
+    return row?.version ?? 0;
+  } catch {
+    return 0;
+  }
 }
 
 export { SCHEMA_VERSION };

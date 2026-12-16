@@ -64,7 +64,8 @@ One `--group` entry starts these hooks in parallel. Each keeps its own tool filt
 | `hooks/post-tool-use-genome.ts` | Feeds tool results to `scripts/genome-auto-propose.ts`. |
 | `hooks/session-log-append.ts` | Appends one record per call to `~/.ashlr/session-log.jsonl`. `ASHLR_SESSION_LOG=0` turns it off. |
 | `hooks/pulse-emit.ts` | Emits an OTLP span. Does nothing unless `ASHLR_PULSE_OTLP_ENDPOINT` is set. |
-| `hooks/posttooluse-stale-result.ts` | Tracks read and grep results so stale ones can be flagged, and elides output the session has already seen. |
+| `hooks/posttooluse-stale-result.ts` | Tracks read and grep results so stale ones can be flagged. |
+| `hooks/posttooluse-dedupe-output.ts` | Elides read and grep output the session has already seen. |
 
 ### SubagentStop, Stop and SessionEnd
 

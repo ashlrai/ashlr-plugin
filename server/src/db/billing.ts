@@ -228,6 +228,12 @@ export function createTeam(name: string, ownerUserId: string): Team {
   return { id, name, owner_user_id: ownerUserId, created_at: createdAt };
 }
 
+export function getTeamById(teamId: string): Team | null {
+  return getDb().query<Team, [string]>(
+    `SELECT id, name, owner_user_id, created_at FROM teams WHERE id = ?`,
+  ).get(teamId);
+}
+
 export function getTeamForUser(userId: string): { team: Team; role: "admin" | "member" } | null {
   const row = getDb().query<
     { id: string; name: string; owner_user_id: string; created_at: string; role: "admin" | "member" },

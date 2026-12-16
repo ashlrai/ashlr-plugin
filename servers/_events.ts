@@ -9,9 +9,9 @@
  */
 
 import { appendFile, mkdir } from "fs/promises";
+import { homedir } from "os";
 import { dirname, join } from "path";
 import { currentSessionId } from "./_stats";
-import { home } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -54,6 +54,10 @@ export interface EventPayload {
 // ---------------------------------------------------------------------------
 // Path helpers (resolve at call-time so tests overriding $HOME work)
 // ---------------------------------------------------------------------------
+
+function home(): string {
+  return process.env.HOME ?? homedir();
+}
 
 function logPath(): string {
   return join(home(), ".ashlr", "session-log.jsonl");

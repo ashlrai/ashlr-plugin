@@ -8,7 +8,7 @@
 
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { readdirSync, lstatSync } from "fs";
-import { join, relative } from "path";
+import { join, relative, sep } from "path";
 import { spawnSync } from "child_process";
 import { Glob } from "bun";
 import { recordSaving as recordSavingCore } from "./_stats";

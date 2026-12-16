@@ -18,13 +18,10 @@ describe("benchmark methodology source map", () => {
     expect(map).toContain("$.methodology");
   });
 
-  test("reports non-empty methodology strings and their grep method", () => {
+  test("reports matching decoded methodology strings and their grep method", () => {
     const [docs, publicData] = files.map((file) => JSON.parse(read(file)).methodology as string);
-    // The methodology is explanatory prose: each snapshot keeps its own text,
-    // so the strings may intentionally differ while benchmark data stays in sync.
-    expect(docs.length).toBeGreaterThan(0);
-    expect(publicData.length).toBeGreaterThan(0);
-    expect(map).toContain("methodology strings may differ");
+    expect(docs).toBe(publicData);
+    expect(map).toContain("The methodology strings match exactly.");
     expect(docs).toContain("plain `rg -n`");
     expect(docs).toContain("300 columns");
     expect(docs).toContain("whole\nlines from the head and tail");

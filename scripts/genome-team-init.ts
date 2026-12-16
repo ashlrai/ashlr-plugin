@@ -30,6 +30,7 @@ import {
   readFileSync,
   writeFileSync,
 } from "fs";
+import { homedir } from "os";
 import { dirname, join } from "path";
 import { randomBytes } from "crypto";
 import { spawnSync } from "child_process";
@@ -40,18 +41,10 @@ import {
   wrapDek,
 } from "../servers/_genome-crypto-v2";
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
-import { home } from "../servers/_home.ts";
-import { accountLookupFailed, notSignedIn } from "./genome-keygen.ts";
-import { exitWithError, formatCliError, type CliErrorParts } from "./lib/cli-errors.ts";
-
-const NAME = "ashlr genome-team-init";
-
-function fail(parts: CliErrorParts): void {
-  process.stderr.write(formatCliError(parts, NAME));
-}
 
 const DEFAULT_API = process.env.ASHLR_API_URL ?? "https://api.ashlr.ai";
 
+function home(): string { return process.env.HOME ?? homedir(); }
 function proTokenPath(): string { return join(home(), ".ashlr", "pro-token"); }
 function cloudIdPath(cwd: string): string {
   return join(cwd, ".ashlrcode", "genome", ".cloud-id");
@@ -143,18 +136,18 @@ export async function run(argv: string[]): Promise<number> {
 
   // Prereq: pro-token.
   if (!existsSync(proTokenPath())) {
-    fail(notSignedIn("you are not signed in to Ashlr on this machine"));
+    err("No Ashlr Pro token. Run /ashlr-upgrade first.");
     return 2;
   }
   const token = readFileSync(proTokenPath(), "utf-8").trim();
-  if (!token) { fail(notSignedIn("the stored Ashlr sign-in is empty")); return 2; }
+  if (!token) { err("Pro token file is empty."); return 2; }
 
   // Prereq: identify caller, confirm team + admin role.
   const me = await api<{ userId: string; email: string }>(
     "GET", `${args.endpoint}/user/me`, token,
   );
   if (me.status !== 200 || !me.body) {
-    fail(accountLookupFailed(me.status));
+    err(`Couldn't identify caller (HTTP ${me.status}).`);
     return 3;
   }
   const userId = me.body.userId;
@@ -187,11 +180,7 @@ export async function run(argv: string[]): Promise<number> {
 
   const repoUrl = readRepoUrl(args.cwd);
   if (!repoUrl) {
-    fail({
-      what: `no git remote named origin in ${args.cwd}`,
-      why: "a team genome is keyed to the repository URL",
-      fix: "git remote add origin <repo-url>   (or pass --cwd <repo-folder> if you ran this outside the repo)",
-    });
+    err("No git remote origin — team-cloud init needs a repo URL.");
     return 2;
   }
 
@@ -332,5 +321,5 @@ export const __internals = { readRepoUrl, cloudIdPath };
 if (import.meta.main) {
   run(process.argv.slice(2))
     .then((code) => process.exit(code))
-    .catch(exitWithError(NAME, 3));
+    .catch((e) => { err(`fatal: ${(e as Error).message}`); process.exit(3); });
 }

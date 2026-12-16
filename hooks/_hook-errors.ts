@@ -9,7 +9,7 @@
  * Never throws. Never blocks. Safe to call from any catch block.
  */
 
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
 

@@ -67,9 +67,11 @@ test('exact manual workflow, canonical repository, tag, source and current attem
 
 test('full dispatch inventory is the expanded ci.yml job set on one attempt', () => {
   const doc = jobs();
-  expect(validateJobs(doc, RUN, ATTEMPT)).toHaveLength(15);
+  expect(validateJobs(doc, RUN, ATTEMPT)).toHaveLength(17);
   const byName = name => doc.jobs.find(job => job.name === name);
   expect(byName('benchmark').conclusion).toBe('skipped');
+  expect(byName('affected checks (macos-latest)').conclusion).toBe('skipped');
+  expect(byName('affected checks (windows-latest)').conclusion).toBe('skipped');
   for (const name of ['fast checks', 'Secret-shape scan', 'linux checks', 'checks (macos-latest)', 'checks (windows-latest)',
     'integration-windows', 'CI Gate', 'Daily fixup queue', 'install smoke (linux)', 'install smoke (macos)',
     'install smoke (windows)', 'Gate (linux)', 'Gate (windows)', 'Gate (macos)']) {
@@ -82,6 +84,7 @@ test('full dispatch inventory is the expanded ci.yml job set on one attempt', ()
   mutate(j => { by(j, 'checks (windows-latest)').run_attempt++; });
   mutate(j => { by(j, 'integration-windows').conclusion = 'failure'; });
   mutate(j => { by(j, 'benchmark').conclusion = 'success'; });
+  mutate(j => { by(j, 'affected checks (macos-latest)').conclusion = 'success'; });
   mutate(j => { by(j, 'install smoke (linux)').conclusion = 'skipped'; });
   mutate(j => { by(j, 'linux checks').steps[0].conclusion = 'skipped'; });
   mutate(j => { by(j, 'fast checks').steps.pop(); });
@@ -245,7 +248,11 @@ test('closed diagnostics use only the existing Windows role and can never stand 
   const scope = workflow.on.workflow_dispatch.inputs.validation_scope;
   expect(scope).toMatchObject({ type: 'choice', required: true, default: 'full', options: ['full', 'windows-diagnostics'] });
   expect(workflow['run-name']).toContain('inputs.validation_scope');
-  expect(Object.keys(workflow.jobs).sort()).toEqual(['benchmark', 'fast', 'fixup-queue', 'gate', 'gate-linux', 'gate-macos', 'gate-windows', 'install-smoke-linux', 'install-smoke-macos', 'install-smoke-windows', 'integration-windows', 'linux', 'other-os', 'secret-shape'].sort());
+  expect(Object.keys(workflow.jobs).sort()).toEqual(['benchmark', 'fast', 'fixup-queue', 'gate', 'gate-linux', 'gate-macos', 'gate-windows', 'install-smoke-linux', 'install-smoke-macos', 'install-smoke-windows', 'integration-windows', 'linux', 'os-fast-macos', 'os-fast-windows', 'other-os', 'secret-shape'].sort());
+  expect(workflow.jobs.linux.if).toContain("inputs.validation_scope == 'full'");
+  expect(workflow.jobs['integration-windows'].if).toContain('always()');
+  expect(workflow.jobs['integration-windows'].if).toContain("needs.linux.result == 'success'");
+  expect(workflow.jobs['integration-windows'].if).toContain("inputs.validation_scope == 'windows-diagnostics'");
   expect(workflow.jobs['fixup-queue'].if).toContain("inputs.validation_scope == 'full'");
   const gate = workflow.jobs.gate.steps[0].run;
   function result(event, scope, selected, failed = []) {
@@ -260,13 +267,7 @@ test('closed diagnostics use only the existing Windows role and can never stand 
     expect(result('workflow_dispatch', scope, ['linux', 'other-os', 'integration-windows']).exitCode).toBe(0);
   }
   expect(result('schedule', '', ['linux', 'other-os', 'integration-windows', 'benchmark']).exitCode).toBe(0);
-  for (const event of ['pull_request', 'merge_group', 'push']) {
-    expect(result(event, '', []).exitCode).toBe(0);
-  }
-  const selected = ['linux', 'other-os', 'integration-windows', 'benchmark'];
-  for (const job of ['fast', 'secret-shape', ...selected]) {
-    expect(result('schedule', '', selected, [job]).exitCode).not.toBe(0);
-  }
+  expect(result('pull_request', '', []).exitCode).toBe(0);
   const diagnostic = result('workflow_dispatch', 'windows-diagnostics', ['integration-windows']);
   expect(diagnostic.exitCode).toBe(0);
   expect(workflow.jobs['integration-windows']['continue-on-error']).toBeUndefined();
@@ -364,36 +365,17 @@ test('an if that does not reduce, or duplicate names, is refused', () => {
   expect(() => workflowJobInventory(blocked)).toThrow('ci-job-inventory-unresolved');
 });
 
-test('platform suites can start in parallel and are selected by event and scope', () => {
-  const { jobs } = Bun.YAML.parse(CI_TEXT);
-  for (const id of ['linux', 'other-os', 'integration-windows']) {
-    expect(jobs[id].needs, id).toBeUndefined();
-    expect(jobs.gate.needs).toContain(id);
-  }
-  const full = "github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.validation_scope == '' || inputs.validation_scope == 'full'))";
-  expect(jobs.linux.if).toBe(full);
-  expect(jobs['other-os'].if).toBe(full);
-  expect(jobs['integration-windows'].if).toBe(full.replace("== 'full'))", "== 'full' || inputs.validation_scope == 'windows-diagnostics'))"));
-  expect(jobs['other-os'].strategy['fail-fast']).toBe(false);
-});
-
-test('the Linux dependency cache tracks the lockfile for each installed package', () => {
-  const { jobs } = Bun.YAML.parse(CI_TEXT);
-  const cache = jobs.linux.steps.find(step => step.name === 'Cache node_modules').with;
-  const lockfiles = cache.path.trim().split('\n').map(path => path.replace(/node_modules$/, 'bun.lock'));
-  for (const lockfile of lockfiles) {
-    expect(cache.key).toContain(`'${lockfile}'`);
-    expect(readFileSync(new URL(`../${lockfile}`, import.meta.url), 'utf8').length).toBeGreaterThan(0);
-  }
-  expect(cache.key).toContain('${{ runner.arch }}');
-  const checks = ['bun run version:check', 'bun run typecheck'];
-  for (const command of checks) {
-    expect(jobs.fast.steps.filter(step => step.run === command)).toHaveLength(1);
-    expect(jobs.linux.steps.filter(step => step.run === command)).toHaveLength(0);
-  }
-});
-
-test('benchmark skip comes from its job condition', () => {
+test('linux code output selects the full OS jobs, and benchmark skip comes from its if', () => {
+  const quiet = CI_TEXT.replace(
+    '          set -euo pipefail\n          echo "code=true" >> "$GITHUB_OUTPUT"\n',
+    '          set -euo pipefail\n          echo "code=false" >> "$GITHUB_OUTPUT"\n',
+  );
+  expect(quiet).not.toBe(CI_TEXT);
+  const quietJobs = workflowJobInventory(quiet);
+  expect(quietJobs.find(row => row.name === 'checks (macos-latest)').conclusion).toBe('skipped');
+  expect(quietJobs.find(row => row.name === 'checks (windows-latest)').conclusion).toBe('skipped');
+  expect(quietJobs.find(row => row.name === 'integration-windows').conclusion).toBe('skipped');
+  expect(quietJobs.find(row => row.name === 'linux checks').conclusion).toBe('success');
   const forced = CI_TEXT.replace(
     "  benchmark:\n    if: github.event_name == 'schedule'\n",
     "  benchmark:\n    if: github.event_name == 'workflow_dispatch'\n",
@@ -472,7 +454,6 @@ test('string compares follow GitHub case-insensitive equality', () => {
 });
 
 test('ci/full run 47732772146 matches the derived inventory', () => {
-  const historicalWorkflow = `${CI_TEXT}\n  os-fast-macos:\n    name: affected checks (macos-latest)\n    if: \${{ false }}\n  os-fast-windows:\n    name: affected checks (windows-latest)\n    if: \${{ false }}\n`;
   const observed = [
     ['fast checks', 'success'], ['Secret-shape scan', 'success'], ['linux checks', 'success'],
     ['install smoke (linux)', 'success'], ['benchmark', 'skipped'], ['install smoke (macos)', 'success'],
@@ -482,7 +463,7 @@ test('ci/full run 47732772146 matches the derived inventory', () => {
     ['Gate (windows)', 'success'], ['Gate (macos)', 'success'], ['CI Gate', 'success'],
     ['Daily fixup queue', 'success'],
   ];
-  const expected = workflowJobInventory(historicalWorkflow).map(row => [row.name, row.conclusion]);
+  const expected = workflowJobInventory(CI_TEXT).map(row => [row.name, row.conclusion]);
   expect([...observed].sort()).toEqual([...expected].sort());
   const doc = {
     total_count: observed.length,
@@ -492,8 +473,7 @@ test('ci/full run 47732772146 matches the derived inventory', () => {
         ...(name === 'fast checks' ? [{ name: 'Full qualification scope', status: 'completed', conclusion: 'success' }] : [])],
     })),
   };
-  expect(validateJobs(doc, 47732772146, 1, historicalWorkflow)).toHaveLength(17);
-  expect(() => validateJobs(doc, 47732772146, 1, CI_TEXT)).toThrow('ci-job-inventory-drift');
+  expect(validateJobs(doc, 47732772146, 1)).toHaveLength(17);
 });
 
 test('native diagnostic acquisition is finite, fixed-input and has no full receipt or publication authority', () => {

@@ -14,7 +14,7 @@
 
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
-import { flushHookTimings, recordHookTiming, readStdin } from "./pretooluse-common";
+import { flushHookTimings, recordHookTiming } from "./pretooluse-common";
 
 const hookStartedAt = Date.now();
 let observedTool: string | undefined;
@@ -36,10 +36,12 @@ if (process.env.ASHLR_CONTEXT_DB_DISABLE === "1") await exit(0);
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? resolve(scriptDir, "..");
 
-void readStdin().then(async (raw) => {
+const chunks: Buffer[] = [];
+process.stdin.on("data", (c: Buffer) => chunks.push(c));
+process.stdin.on("end", async () => {
   let payload: Record<string, unknown> = {};
   try {
-    payload = JSON.parse(raw) as Record<string, unknown>;
+    payload = JSON.parse(Buffer.concat(chunks).toString("utf-8")) as Record<string, unknown>;
   } catch {
     outcome = "error";
     await exit(0);

@@ -26,9 +26,8 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { homedir } from "os";
 import { join } from "path";
-import { readStdin } from "./pretooluse-common";
-import { home } from "../servers/_home.ts";
 
 interface HookOutput {
   hookSpecificOutput: {
@@ -60,6 +59,10 @@ const OFF_PATTERNS: RegExp[] = [
   /\bbrief\s+off\b/i,
   /\/brief\s+off\b/i,
 ];
+
+function home(): string {
+  return process.env.HOME ?? homedir();
+}
 
 function briefConfigPath(homeDir: string): string {
   return join(homeDir, ".ashlr", "brief.json");
@@ -105,7 +108,9 @@ export function detectToggle(prompt: string): { level: "off" | "lite" | "standar
 
 async function main(): Promise<void> {
   try {
-    const stdin = await readStdin();
+    let stdin = "";
+    process.stdin.setEncoding("utf-8");
+    for await (const chunk of process.stdin) stdin += chunk;
     if (!stdin.trim()) {
       process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptSubmit" } }));
       return;

@@ -17,6 +17,7 @@ import {
   computeNewStreak,
   readStreaks,
   renderStreakBadge,
+  renderStreakLabel,
   todayKey,
   type StreakData,
 } from "../servers/_streaks";
@@ -55,6 +56,10 @@ describe("empty activity produces the documented streak result", () => {
   test("computeNewStreak with empty today key returns data unchanged", () => {
     const result = computeNewStreak(empty, "");
     expect(result).toEqual(empty);
+  });
+
+  test("renderStreakLabel on zero streak returns empty string", () => {
+    expect(renderStreakLabel(empty)).toBe("");
   });
 
   test("renderStreakBadge on zero streak returns empty string", () => {

@@ -23,7 +23,6 @@
 
 import { spawn } from "bun";
 import { DEFAULT_OLLAMA_BASE_URL, ollamaBaseUrl } from "../servers/_base-urls.ts";
-import { exitWithError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Colored output (zero deps, respects NO_COLOR / FORCE_COLOR / !isTTY)
@@ -498,5 +497,8 @@ async function main(): Promise<number> {
 if (import.meta.main) {
   main()
     .then((code) => process.exit(code))
-    .catch(exitWithError("ashlr ollama-setup", 2));
+    .catch((err) => {
+      process.stderr.write(`ashlr ollama-setup: ${err instanceof Error ? err.message : String(err)}\n`);
+      process.exit(2);
+    });
 }

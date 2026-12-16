@@ -53,6 +53,7 @@ export {
 import { recordRepoSaving } from "./_repo-savings";
 import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync, renameSync } from "fs";
 import { mkdir, readFile, rename, stat, unlink, writeFile } from "fs/promises";
+import { homedir } from "os";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { randomBytes, randomInt } from "crypto";
@@ -65,7 +66,6 @@ import { emitDailyHeartbeat } from "./_telemetry.ts";
 // penalty on the hot path, but the SQLite connection is only opened when a
 // function below actually routes through it (see useSqlite).
 import * as sqliteBackend from "./_stats-sqlite";
-import { home } from "./_home.ts";
 
 /**
  * Backend switch. When `ASHLR_STATS_BACKEND=sqlite`, all exported async
@@ -84,6 +84,7 @@ function useSqlite(): boolean {
 
 function todayKey(): string { return new Date().toISOString().slice(0, 10); }
 
+function home(): string { return process.env.HOME ?? homedir(); }
 export function statsPath(): string { return join(home(), ".ashlr", "stats.json"); }
 function lockPath(): string { return statsPath() + ".lock"; }
 function tempPath(): string { return statsPath() + ".tmp." + process.pid + "." + randomBytes(3).toString("hex"); }
@@ -445,6 +446,9 @@ function pluginVersionForHeartbeat(): string {
   return _cachedPluginVersion;
 }
 
+/** Test hook: clear the cached plugin-version so tests can assert reads. */
+export function _resetPluginVersionCache(): void { _cachedPluginVersion = null; }
+
 /**
  * Assemble the per-client lead-indicator block for the daily heartbeat.
  * Pulls from:
@@ -754,4 +758,73 @@ export function _resetMemCache(): void {
   _memCache = null;
   _pendingStats = null;
   if (_debounceTimer) { clearTimeout(_debounceTimer); _debounceTimer = null; }
+}
+
+// ---------------------------------------------------------------------------
+// Pro-tier cloud sync (opt-in via ASHLR_PRO_TOKEN)
+// ---------------------------------------------------------------------------
+
+/** Epoch ms of the last successful or attempted cloud upload. */
+let _lastSyncAt = 0;
+
+/** Test hook: reset the sync throttle so the next maybeSyncToCloud() call fires. */
+export function _resetCloudSync(): void { _lastSyncAt = 0; }
+const SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+
+/**
+ * Fire-and-forget upload of lifetime stats to the ashlr pro backend.
+ *
+ * Gated on:
+ *   - ASHLR_PRO_TOKEN being set (opt-in)
+ *   - ASHLR_STATS_UPLOAD !== "0" (kill switch)
+ *   - At most once per 5 minutes
+ *
+ * Never throws, never blocks a tool call.
+ */
+export function maybeSyncToCloud(): void {
+  const token = process.env["ASHLR_PRO_TOKEN"];
+  if (!token) return;
+  if (process.env["ASHLR_STATS_UPLOAD"] === "0") return;
+  const now = Date.now();
+  if (now - _lastSyncAt < SYNC_INTERVAL_MS) return;
+  _lastSyncAt = now;
+
+  // Detach — never await this
+  void _doCloudSync(token);
+}
+
+async function _doCloudSync(token: string): Promise<void> {
+  try {
+    const stats = await readStats();
+    const apiUrl = process.env["ASHLR_API_URL"] ?? "https://api.ashlr.ai";
+
+    // Build a pure-counts payload — no paths, no content, no PII
+    const byTool: Record<string, number> = {};
+    for (const [k, v] of Object.entries(stats.lifetime.byTool)) {
+      byTool[k] = v.tokensSaved;
+    }
+    const byDay: Record<string, number> = {};
+    for (const [k, v] of Object.entries(stats.lifetime.byDay)) {
+      byDay[k] = v.tokensSaved;
+    }
+
+    await fetch(`${apiUrl}/stats/sync`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        apiToken: token,
+        stats: {
+          lifetime: {
+            calls:       stats.lifetime.calls,
+            tokensSaved: stats.lifetime.tokensSaved,
+            byTool,
+            byDay,
+          },
+        },
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    // Network failure or timeout — drop silently, never surface to the user
+  }
 }

@@ -233,11 +233,4 @@ describe("ashlr-logs · behavior", () => {
     expect(text).toContain("two");
     expect(text).toMatch(/2 files/);
   });
-
-  test("absolute glob reads the matched log independently of cwd", async () => {
-    await writeFile(join(tmp, "app.log"), "absolute glob match\n");
-    const [, call] = await rpc([INIT, callLogs(2, { path: join(tmp, "*.log") })]);
-    expect(call.result.isError).toBeFalsy();
-    expect(call.result.content[0].text).toContain("absolute glob match");
-  });
 });

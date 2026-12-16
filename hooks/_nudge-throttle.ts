@@ -21,7 +21,6 @@ import {
 } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
-import { home as homeDir } from "../servers/_home.ts";
 
 export const THROTTLE_MS = 60_000; // 1 nudge per minute
 export const REPEAT_WINDOW_MS = 10 * 60_000; // 10-minute repeat-offender window
@@ -39,7 +38,7 @@ export interface ThrottleState {
   recentCalls: Record<string, number[]>; // toolName → array of epoch ms
 }
 
-function throttlePath(home: string = homeDir()): string {
+function throttlePath(home: string = process.env.HOME ?? homedir()): string {
   return join(home, ".ashlr", "nudge-throttle.json");
 }
 

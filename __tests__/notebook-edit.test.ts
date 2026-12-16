@@ -16,7 +16,11 @@ import { mkdtemp, readFile, rm, writeFile, copyFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 
-import { ashlrNotebookEdit, formatNotebookEditResult } from "../servers/notebook-edit-server";
+import {
+  ashlrNotebookEdit,
+  formatNotebookEditResult,
+  type NotebookEditResult,
+} from "../servers/notebook-edit-server";
 
 // ---------------------------------------------------------------------------
 // Fixtures

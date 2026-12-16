@@ -42,11 +42,10 @@
  */
 
 import { access, readFile, rename, stat, writeFile } from "fs/promises";
-import { realpathSync, statSync } from "fs";
+import { accessSync, realpathSync, statSync } from "fs";
 import { spawnSync } from "child_process";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "path";
 import { clampToCwd } from "./_cwd-clamp";
-import { resolveRg } from "./_rg-text";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -112,6 +111,33 @@ const BINARY_EXTS = new Set([
   ".so", ".dylib", ".dll", ".exe", ".class",
   ".db", ".sqlite", ".sqlite3",
 ]);
+
+// ---------------------------------------------------------------------------
+// rg resolver (duplicated from efficiency-server to avoid circular import)
+// ---------------------------------------------------------------------------
+
+function resolveRg(): string {
+  const candidates = [
+    "/opt/homebrew/bin/rg",
+    "/usr/local/bin/rg",
+    "/usr/bin/rg",
+    // codex vendor bundle (present on some macOS dev machines)
+    "/opt/homebrew/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/path/rg",
+    "/opt/homebrew/lib/node_modules/@openai/codex/bin/rg",
+  ];
+  const bun = (globalThis as { Bun?: { which(bin: string): string | null } }).Bun;
+  const fromBun = bun ? bun.which("rg") : null;
+  if (fromBun) return fromBun;
+  for (const p of candidates) {
+    try {
+      accessSync(p);
+      return p;
+    } catch {
+      // keep trying
+    }
+  }
+  return "rg";
+}
 
 // ---------------------------------------------------------------------------
 // Specifier resolution
@@ -342,10 +368,7 @@ function discoverCandidates(
       "--glob", "*.jsx",
       "--glob", "*.mjs",
       "--glob", "*.cjs",
-      // `--regexp` + `--`: a basename such as `-foo` must stay a pattern,
-      // never become an rg flag.
-      "--regexp", needle,
-      "--",
+      needle,
       ...searchRoots,
     ];
     const res = spawnSync(rg, args, { encoding: "utf-8", timeout: 15_000 });

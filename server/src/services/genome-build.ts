@@ -19,6 +19,7 @@ import { join } from "node:path";
 import {
   getDb,
   getUserById,
+  upsertGenome,
   upsertGenomeSection,
   bumpGenomeSeq,
   getGenomeById,
@@ -142,6 +143,38 @@ export function canonicalizeRepoUrl(owner: string, repo: string): string {
   const r = repo.toLowerCase().replace(/\.git$/, "").replace(/\/$/, "");
   assertValidGitHubRepo(o, r);
   return `https://github.com/${o}/${r}`;
+}
+
+/**
+ * Parse a full GitHub URL or SSH remote into { owner, repo }.
+ * Used internally when callers pass a full URL string.
+ */
+function parseGitHubUrl(raw: string): { owner: string; repo: string } | null {
+  // SSH: git@github.com:owner/repo.git
+  const ssh = raw.match(/^git@github\.com:([^/]+)\/(.+?)(?:\.git)?$/i);
+  if (ssh) return { owner: ssh[1]!, repo: ssh[2]! };
+
+  // HTTPS: https://github.com/owner/repo[.git][/]
+  const https = raw.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+?)(?:\.git)?\/?$/i);
+  if (https) return { owner: https[1]!, repo: https[2]! };
+
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Tier gate helper
+// ---------------------------------------------------------------------------
+
+export async function canBuildGenome(
+  userId: string,
+  repoVisibility: "public" | "private",
+): Promise<{ ok: boolean; reason?: string }> {
+  const user = getUserById(userId);
+  if (!user) return { ok: false, reason: "User not found" };
+  if (repoVisibility === "private" && user.tier === "free") {
+    return { ok: false, reason: "free tier can only build public repos; upgrade to Pro for private" };
+  }
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------------------

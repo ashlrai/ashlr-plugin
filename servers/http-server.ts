@@ -32,44 +32,12 @@ export interface HttpArgs {
   timeoutMs?: number;
 }
 
-/**
- * Read at most `maxBytes` of the body, then cancel the stream. Reading the
- * whole body first (arrayBuffer) let a huge or endless response exhaust memory
- * even though the cap was documented as bounding it.
- */
-async function readCappedBody(res: Response, maxBytes: number): Promise<Uint8Array> {
-  if (!res.body) return new Uint8Array(0);
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (total < maxBytes) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    total += value.byteLength;
-  }
-  if (total >= maxBytes) await reader.cancel().catch(() => {});
-  const out = new Uint8Array(Math.min(total, maxBytes));
-  let off = 0;
-  for (const c of chunks) {
-    const n = Math.min(c.byteLength, out.length - off);
-    out.set(c.subarray(0, n), off);
-    off += n;
-    if (off >= out.length) break;
-  }
-  return out;
-}
-
 export async function doFetch(args: HttpArgs): Promise<string> {
   const { url, method = "GET", headers = {}, body, mode: reqMode, maxBytes = 2_000_000, timeoutMs = 15_000 } = args;
 
-  // One deadline covers headers AND body. It used to be cleared once headers
-  // arrived, so a server that stalled mid-body hung the tool indefinitely.
   const ctl = new AbortController();
-  let timedOut = false;
-  const t = setTimeout(() => { timedOut = true; ctl.abort(); }, timeoutMs);
+  const t = setTimeout(() => ctl.abort(), timeoutMs);
   let res: Response;
-  let bytes: Uint8Array | null = null;
   try {
     // safeFetch handles URL validation + scheme + isPrivateHost + SSRF-safe
     // manual redirect validation (each hop re-checked against isPrivateHost).
@@ -79,17 +47,15 @@ export async function doFetch(args: HttpArgs): Promise<string> {
       body,
       signal: ctl.signal,
     });
-    if (reqMode === "headers") await res.body?.cancel().catch(() => {});
-    else bytes = await readCappedBody(res, maxBytes);
   } catch (err) {
-    throw new Error(timedOut ? `fetch failed: timed out after ${timeoutMs} ms` : `fetch failed: ${(err as Error).message}`);
-  } finally {
     clearTimeout(t);
+    throw new Error(`fetch failed: ${(err as Error).message}`);
   }
+  clearTimeout(t);
 
   const ct = res.headers.get("content-type") ?? "";
 
-  if (bytes === null) {
+  if (reqMode === "headers") {
     const wanted = ["content-type", "content-length", "etag", "last-modified", "location", "cache-control"];
     const lines = [`${method} ${url} · ${res.status}`];
     for (const h of wanted) {
@@ -100,7 +66,8 @@ export async function doFetch(args: HttpArgs): Promise<string> {
     return lines.join("\n");
   }
 
-  const raw = new TextDecoder().decode(bytes);
+  const buf = await res.arrayBuffer();
+  const raw = new TextDecoder().decode(buf.slice(0, maxBytes));
 
   let extracted: string;
   const mode = reqMode ?? (ct.includes("json") ? "json" : ct.includes("html") ? "readable" : "raw");

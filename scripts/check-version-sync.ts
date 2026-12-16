@@ -2,7 +2,7 @@
 // check-version-sync.ts — CI gate that fails if the public manifest versions drift.
 //
 // package.json is the source of truth. Claude/Codex plugin manifests plus
-// marketplace.json and the MCP Registry server and package versions must
+// marketplace.json (both metadata.version and every plugins[].version) must
 // equal it. Exits 1 with a mismatch table when they diverge — this is exactly
 // the failure mode that let manifests sit at 1.29.0 while tags advanced.
 //
@@ -52,16 +52,6 @@ export function checkVersionSync(): VersionCheck {
     mkt.plugins.forEach((p: any, i: number) =>
       check(`.claude-plugin/marketplace.json#plugins[${i}].version`, p?.version),
     );
-  }
-
-  const registry = readJson("server.json");
-  check("server.json#version", registry.version);
-  if (Array.isArray(registry.packages) && registry.packages.length > 0) {
-    for (const [i, pkg] of registry.packages.entries()) {
-      check(`server.json#packages[${i}].version`, pkg?.version);
-    }
-  } else {
-    mismatches.push({ field: "server.json#packages", value: "expected at least one package" });
   }
 
   // Soft CHANGELOG check.

@@ -1,4 +1,5 @@
 /** Genome-aware search, embedding retrieval, and ripgrep fallback. */
+import { resolveRg } from "./_efficiency-shared";
 import { runWithTimeout } from "./_run-with-timeout";
 import { formatGenomeForPrompt, genomeExists } from "@ashlr/core-efficiency";
 import { retrieveCached } from "./_genome-cache";
@@ -9,7 +10,7 @@ import { findParentGenome } from "../scripts/genome-link";
 import { getCalibrationMultiplier } from "../scripts/read-calibration";
 import { recordSaving, currentSessionId } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
-import { resolveRg, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
+import { rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
 import { getEmbeddingCache } from "./_tool-base";
 import { embed, upsertCorpus } from "./_embedding-model";
 import { populateGenomeEmbeddings } from "./_genome-embed-populator";
@@ -30,7 +31,7 @@ async function estimateMatchCount(pattern: string, cwd: string): Promise<number 
   try {
     const res = await runWithTimeout({
       command: resolveRg(),
-      args: ["-c", "--", pattern, cwd],
+      args: ["-c", pattern, cwd],
       timeoutMs: 3_000,
     });
     if (res.exitCode !== 0 && res.exitCode !== 1) return null; // 1 == no matches
@@ -180,7 +181,7 @@ export async function ashlrGrep(input: { pattern: string; cwd?: string; bypassSu
         try {
           const calibRes = await runWithTimeout({
             command: resolveRg(),
-            args: ["--json", "-n", "--", input.pattern, cwd],
+            args: ["--json", "-n", input.pattern, cwd],
             timeoutMs: 5_000,
           });
           const trueRawBytes = Buffer.byteLength(calibRes.stdout, "utf-8");

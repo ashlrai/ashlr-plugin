@@ -57,12 +57,11 @@ import { homedir } from "os";
 import { logEvent } from "./_events";
 import { recordSaving } from "./_stats";
 import { clampToCwd, primaryProjectRoot } from "./_cwd-clamp";
-import { getCached, setCached } from "./_read-cache";
+import { getCached, setCached, type ReadCacheEntry } from "./_read-cache";
 import { schedulePrefetch, type PrefetchTier } from "./_prefetch";
 import { resolveLanguage } from "./_ast-languages";
 import { renderAstSkeleton } from "./_ast-skeleton";
 import { isProSync } from "./_pro";
-import { homeWithOverride } from "./_home.ts";
 
 /**
  * Minimum content byte-length before AST skeleton rendering is attempted.
@@ -179,7 +178,7 @@ export async function ashlrRead(input: { path: string; bypassSummary?: boolean; 
   // Self-tuning: per-repo detail level for ashlr__read on this extension (undefined = unchanged).
   const tunedBytes = tunedThreshold(
     "ashlr__read", extname(abs).toLowerCase(), DEFAULT_THRESHOLD_BYTES,
-    homeWithOverride(),
+    process.env.ASHLR_HOME_OVERRIDE?.trim() || process.env.HOME || homedir(),
   );
   const summarized = await summarizeIfLarge(summarizeInput, {
     toolName: "ashlr__read",

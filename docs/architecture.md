@@ -31,7 +31,7 @@ Source of truth: `.claude-plugin/plugin.json:mcpServers`. As of v1.13, **a singl
 }
 ```
 
-The node bootstrap (`scripts/bootstrap.mjs`) ensures Bun is available before handing off to the bun-native entrypoint (`scripts/mcp-entrypoint.ts`). The entrypoint replaces the legacy bash wrapper so the plugin runs on Windows without Git Bash. It handles first-run `bun install`, stale-sibling version cache cleanup, and `CLAUDE_SESSION_ID` forwarding. It then runs the router (`servers/_router.ts`) in its own process through the router's exported `startRouter()`, so a host launch has one bun process, not an idle bun parent plus a router child. Any other server script still gets a `bun run <script>` child. The dedicated `ashlr-mcp` bin launches the same router path for Codex and other MCP hosts without invoking the stats CLI.
+The node bootstrap (`scripts/bootstrap.mjs`) ensures Bun is available before handing off to the bun-native entrypoint (`scripts/mcp-entrypoint.ts`). The entrypoint replaces the legacy bash wrapper so the plugin runs on Windows without Git Bash. It handles first-run `bun install`, stale-sibling version cache cleanup, and `CLAUDE_SESSION_ID` forwarding. The dedicated `ashlr-mcp` bin launches the same router path for Codex and other MCP hosts without invoking the stats CLI.
 
 `ASHLR_ROUTER_DISABLE=1` exits the router. The current manifest has no legacy per-server entries, so this disables its tools rather than restoring another server mode.
 
@@ -242,7 +242,8 @@ PostToolUse  (one --group entry; each hook keeps its own --match filter)
     ├──► hooks/session-log-append.ts          (JSONL append)
     ├──► hooks/pulse-emit.ts                  (OTLP span; no-op unless
     │                                          ASHLR_PULSE_OTLP_ENDPOINT is set)
-    └──► hooks/posttooluse-stale-result.ts    (track read and grep results for staleness; elide repeats)
+    ├──► hooks/posttooluse-stale-result.ts    (track read and grep results for staleness)
+    └──► hooks/posttooluse-dedupe-output.ts   (elide repeated read and grep output)
     │
     ▼  (end of each sub-agent, end of each assistant turn)
 SubagentStop ──► hooks/subagent-stop-rollup.ts   (sub-agent savings rollup, genome consolidation)
@@ -348,7 +349,7 @@ Sources: `servers/_summarize.ts` (prompts and public exports) and `servers/_llm-
 
 **Provider selection.** `ASHLR_LLM_PROVIDER=auto` tries an explicitly configured local endpoint first when `ASHLR_LLM_URL` is set, then Anthropic, the Pro cloud proxy, ONNX, and the local provider. It uses the first available provider. Set `ASHLR_LLM_PROVIDER=local` to select LM Studio/Ollama, or `off` to disable LLM summarization. The local plugin has no account requirement and telemetry is off by default.
 
-**Cache.** The SHA-256 key covers the tool name, system prompt and input text. Cache files live at `~/.ashlr/summary-cache/<hash>.txt` with a 1-hour TTL. A cache hit costs zero tokens.
+**Cache.** SHA-256 of the input is used as cache key. Cache files live at `~/.ashlr/summary-cache/<hash>.txt` with a 1-hour TTL. A cache hit costs zero tokens.
 
 **Fallback.** If the selected provider fails or no provider is available, summarization falls back to truncation and appends an LLM fallback note so the agent can see what happened. `bypassSummary: true` skips the summarizer. For `ashlr__read`, it also skips the whole-file cache and AST path and returns full content, with line numbers and accounting notes where applicable. Read ranges (`startLine` and optional `endLine`) return only the selected numbered lines without summarization or whole-file caching.
 
@@ -410,7 +411,7 @@ Postgres tests in `__tests__/sql-server.test.ts` run only when `$TEST_DATABASE_U
 Releases are automated; nobody publishes from a laptop. The full walkthrough is [Contributing: Releases](https://plugin.ashlr.ai/docs/contributing/releases).
 
 1. Move the `## [Unreleased]` notes in `CHANGELOG.md` into a dated `## [X.Y.Z] - YYYY-MM-DD` section.
-2. Run `bun run version:bump X.Y.Z`. It updates the npm, Claude, Codex and marketplace manifests and the MCP Registry versions in `server.json`. `bun run version:check` checks their agreement.
+2. Run `bun run version:bump X.Y.Z`. It writes `package.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and `.claude-plugin/marketplace.json`, and touches nothing in git. `bun run version:check` enforces that they agree on every PR.
 3. Run `bun run fresh:sync` and `bun run site/scripts/gen-docs.ts` to refresh derived release facts, then open a PR and merge it.
 4. After the merge, `.github/workflows/auto-tag.yml` creates the `vX.Y.Z` tag once the commit's required checks are green, and starts `.github/workflows/release.yml`. That workflow requires a full `ci.yml` run on the exact tag (Linux, macOS and Windows), creates the GitHub release, and publishes to npm through trusted publishing.
 

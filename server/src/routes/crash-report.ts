@@ -19,7 +19,7 @@
 import { Hono } from "hono";
 import { randomUUID } from "crypto";
 import { z } from "zod";
-import { checkRateLimit, extractIp } from "../lib/ratelimit.js";
+import { checkRateLimit } from "../lib/ratelimit.js";
 import { logger } from "../lib/logger.js";
 import { cCrashReports } from "../lib/metrics.js";
 
@@ -42,7 +42,10 @@ const BodySchema = z.object({
 const crashReport = new Hono();
 
 crashReport.post("/crash-report", async (c) => {
-  const ip = extractIp(c);
+  const ip =
+    c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ||
+    c.req.header("x-real-ip") ||
+    "unknown";
 
   // 1 req/min per IP keeps a single misbehaving client from flooding the
   // maintainer's log pipeline. Crashes are rare; this cap is generous.

@@ -27,6 +27,9 @@
  *   - 10s network timeout to prevent indefinite hangs.
  */
 
+import { existsSync, readFileSync } from "fs";
+import { homedir } from "os";
+import { join } from "path";
 import {
   isTelemetryEnabled,
   readTelemetryBuffer,
@@ -35,7 +38,6 @@ import {
   looksLikePath,
   type TelemetryRecord,
 } from "../servers/_telemetry";
-import { home } from "../servers/_home.ts";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -44,6 +46,10 @@ import { home } from "../servers/_home.ts";
 const DEFAULT_ENDPOINT = "https://telemetry.ashlr.ai/v1/events";
 const FLUSH_TIMEOUT_MS = 10_000;
 const MAX_EVENTS_PER_FLUSH = 500; // avoid huge payloads
+
+function home(): string {
+  return process.env.HOME ?? homedir();
+}
 
 function endpoint(): string {
   return (process.env.ASHLR_TELEMETRY_URL ?? DEFAULT_ENDPOINT).trim();

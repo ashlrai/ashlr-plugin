@@ -37,49 +37,14 @@ import {
   decodeBase32,
 } from "../servers/_genome-crypto.ts";
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
-import { formatCliError, suggestCommand, type CliErrorParts } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-const NAME = "ashlr genome-key";
-const SCRIPT = "bun run scripts/genome-key.ts";
-const COMMANDS = ["generate", "export", "import", "rotate"] as const;
-
-function die(parts: CliErrorParts): never {
-  process.stderr.write(formatCliError(parts, NAME));
+function die(msg: string): never {
+  process.stderr.write(`[genome-key] ERROR: ${msg}\n`);
   process.exit(1);
-}
-
-function aborted(): never {
-  process.stderr.write(`${NAME}: aborted, nothing was changed\n`);
-  process.exit(1);
-}
-
-const noKey = (genomeId: string, why: string): CliErrorParts => ({
-  what: `no team key for genome ${genomeId} (looked in ${keyFilePath(genomeId)})`,
-  why,
-  fix: `${SCRIPT} import ${genomeId}   (paste the key a teammate exported), or start a new key: ${SCRIPT} generate ${genomeId}`,
-});
-
-const badKey = (detail: string): CliErrorParts => ({
-  what: `that is not a valid team genome key (${detail})`,
-  why: "the key was cut off or mistyped while copying; nothing was saved",
-  fix: "ask the teammate to rerun export, copy the whole line between the === markers, and import it again",
-});
-
-/** Server reply for a failed sync call: status, a short body excerpt, and what to do. */
-async function syncFailed(step: string, res: Response): Promise<CliErrorParts> {
-  const body = (await res.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 200);
-  const auth = res.status === 401 || res.status === 403;
-  return {
-    what: `${step} failed: HTTP ${res.status}${body ? ` (${body})` : ""}`,
-    why: auth ? "the server did not accept ASHLR_PRO_TOKEN" : "the genome server could not complete the request",
-    fix: auth
-      ? "run /ashlr-upgrade to sign in again, export the new ASHLR_PRO_TOKEN, then rerun rotate"
-      : "check your connection and rerun rotate in a minute; the local key is unchanged until every batch succeeds",
-  };
 }
 
 function info(msg: string): void {
@@ -162,7 +127,7 @@ async function cmdGenerate(genomeId: string): Promise<void> {
     const ok = await promptConfirm(
       `A key already exists at ${keyFilePath(genomeId)}. Overwrite?`,
     );
-    if (!ok) aborted();
+    if (!ok) die("Aborted.");
   }
   const key = generateKey();
   await saveKey(genomeId, key);
@@ -172,12 +137,12 @@ async function cmdGenerate(genomeId: string): Promise<void> {
 
 async function cmdExport(genomeId: string): Promise<void> {
   const key = await loadKey(genomeId);
-  if (!key) die(noKey(genomeId, "export prints a key saved on this machine, and none is saved for this genome"));
+  if (!key) die(`No key found at ${keyFilePath(genomeId)}. Run 'generate' first.`);
 
   const ok = await promptConfirm(
     "This will print your team encryption key to stdout. Only share over a secure channel (Signal, 1Password, etc.). Continue?",
   );
-  if (!ok) aborted();
+  if (!ok) die("Aborted.");
 
   const encoded = encodeBase32(key);
   info("");
@@ -197,10 +162,10 @@ async function cmdImport(genomeId: string, base32Key: string): Promise<void> {
   } catch (err) {
     // The decoder's message quotes the offending character; never echo key material.
     void err;
-    die(badKey("not base32"));
+    die("Invalid base32 key. Make sure you copied the full key.");
   }
   if (key.length !== 32) {
-    die(badKey(`decodes to ${key.length} bytes, expected 32`));
+    die(`Key must be 32 bytes when decoded (got ${key.length}). Make sure you copied the full key.`);
   }
   await saveKey(genomeId, key);
   info(`Key imported and saved to ${keyFilePath(genomeId)} (mode 0600).`);
@@ -209,16 +174,10 @@ async function cmdImport(genomeId: string, base32Key: string): Promise<void> {
 async function cmdRotate(genomeId: string): Promise<void> {
   const apiUrl   = process.env["ASHLR_API_URL"]        ?? "https://api.ashlr.ai";
   const proToken = process.env["ASHLR_PRO_TOKEN"]      ?? "";
-  if (!proToken) {
-    die({
-      what: "ASHLR_PRO_TOKEN is not set",
-      why: "rotate re-encrypts every synced section, so it must pull and push them with your sign-in token",
-      fix: `run /ashlr-upgrade to sign in, export ASHLR_PRO_TOKEN in this shell, then: ${SCRIPT} rotate ${genomeId}`,
-    });
-  }
+  if (!proToken) die("ASHLR_PRO_TOKEN is not set. Cannot pull/push sections for rotation.");
 
   const currentKey = await loadKey(genomeId);
-  if (!currentKey) die(noKey(genomeId, "rotate must decrypt the existing sections with the current key"));
+  if (!currentKey) die(`No key found at ${keyFilePath(genomeId)}. Cannot rotate without the current key.`);
 
   info(`Rotating key for genome ${genomeId}...`);
   info("Step 1/4: Fetching all sections from remote...");
@@ -226,7 +185,7 @@ async function cmdRotate(genomeId: string): Promise<void> {
   const pullRes = await fetch(`${apiUrl}/genome/${genomeIdPathSegment(genomeId)}/pull?since=0`, {
     headers: { Authorization: `Bearer ${proToken}` },
   });
-  if (!pullRes.ok) die(await syncFailed("pull", pullRes));
+  if (!pullRes.ok) die(`Pull failed: ${pullRes.status} ${await pullRes.text()}`);
 
   const pullData = await pullRes.json() as {
     sections: Array<{ path: string; content: string; content_encrypted: boolean; vclock: Record<string, number> }>;
@@ -268,7 +227,7 @@ async function cmdRotate(genomeId: string): Promise<void> {
         headers: { Authorization: `Bearer ${proToken}`, "Content-Type": "application/json" },
         body:    JSON.stringify({ clientId, sections: batch }),
       });
-      if (!pushRes.ok) die(await syncFailed(`push of batch ${i / 10 + 1}`, pushRes));
+      if (!pushRes.ok) die(`Push failed on batch ${i / 10 + 1}: ${pushRes.status} ${await pushRes.text()}`);
     }
   } else {
     info("Step 4/4: No sections to push.");
@@ -301,11 +260,7 @@ if (!command || !genomeId) {
 // genomeId is a CLI arg — it becomes a filename under team-keys/ and a URL
 // path segment, so reject anything that isn't a safe identifier up front.
 if (!isSafeGenomeId(genomeId)) {
-  die({
-    what: `invalid genome id ${JSON.stringify(genomeId)}`,
-    why: "the id becomes a file name and a URL segment, so only letters, digits, '.', '_' and '-' are allowed (max 128 chars)",
-    fix: `${SCRIPT} ${command} <genome-id>   (for example: my-team-repo)`,
-  });
+  die(`Invalid genomeId ${JSON.stringify(genomeId)} — letters, digits, '.', '_' and '-' only (max 128 chars).`);
 }
 
 switch (command) {
@@ -325,25 +280,13 @@ switch (command) {
     } else {
       b32 = await readKeyFromStdin();
     }
-    if (!b32) {
-      die({
-        what: "no key given",
-        why: "import reads the key from stdin and got an empty line",
-        fix: `${SCRIPT} import ${genomeId}   then paste the key and press Enter (or pipe it in from a password manager CLI)`,
-      });
-    }
+    if (!b32) die("No key given. Paste the key, or pipe it on stdin.");
     await cmdImport(genomeId, b32);
     break;
   }
   case "rotate":
     await cmdRotate(genomeId);
     break;
-  default: {
-    const near = suggestCommand(command, COMMANDS);
-    die({
-      what: `unknown command "${command}"`,
-      why: `genome-key knows ${COMMANDS.join(", ")}`,
-      fix: `${SCRIPT} ${near ?? `<${COMMANDS.join("|")}>`} ${genomeId}`,
-    });
-  }
+  default:
+    die(`Unknown command: ${command}. Use generate | export | import | rotate.`);
 }

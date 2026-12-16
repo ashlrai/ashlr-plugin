@@ -30,7 +30,6 @@ import { readNudgeSummarySync } from "../servers/_nudge-events.ts";
 import { costFor as _costFor, pricing as _pricing, pricingModel as _pricingModel } from "../servers/_pricing.ts";
 import { readStreaks } from "../servers/_streaks.ts";
 import { readAggregateCache } from "./stats-cloud-pull.ts";
-import { home as homeDir } from "../servers/_home.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -299,6 +298,7 @@ export function loadStats(path = STATS_PATH): Stats | null {
 
 // All content must fit in 80 visible columns.
 export const DASH_WIDTH = 78; // outer box spans 80 cols (border chars included)
+const INNER = DASH_WIDTH - 2;  // inner content width
 
 // ---------------------------------------------------------------------------
 // ASCII-art banner — block/shade chars, 3 lines, ≤70 cols
@@ -374,6 +374,10 @@ function boxLine(content: string, width: number): string {
   const inner = width - 2;
   const padded = padEnd(" " + content, inner);
   return tc(RGB.slate, "│") + padded + tc(RGB.slate, "│");
+}
+
+function boxEmpty(width: number): string {
+  return tc(RGB.slate, "│") + " ".repeat(width - 2) + tc(RGB.slate, "│");
 }
 
 // ---------------------------------------------------------------------------
@@ -617,6 +621,7 @@ function renderProjection(stats: Stats, now: Date = new Date()): string[] {
 
   const colL = 22;
   const col1 = 10;
+  const col2 = 12;
 
   out.push(
     padEnd(tc(RGB.slate, dim("  30d rolling × 12")), colL) +
@@ -710,7 +715,7 @@ interface SessionLogRecord {
 
 export function readSessionLog(statsHome?: string): SessionLogRecord[] {
   try {
-    const h = statsHome ?? homeDir();
+    const h = statsHome ?? process.env.HOME ?? homedir();
     const p = join(h, ".ashlr", "session-log.jsonl");
     if (!existsSync(p)) return [];
     const raw = readFileSync(p, "utf-8");
@@ -855,7 +860,7 @@ export function renderAdoptionFunnel(statsHome?: string): string[] {
   }
 
   // Also read hook-timings for block outcome counts
-  const h = statsHome ?? homeDir();
+  const h = statsHome ?? process.env.HOME ?? homedir();
   const p = join(h, ".ashlr", "hook-timings.jsonl");
   const timingRead = readHookTimingsDetailed({ path: p, sinceMs: windowStart });
   for (const r of timingRead.rows) {
@@ -944,7 +949,7 @@ function renderHookPerformance(statsHome?: string): string[] {
 
 function renderNudge(home?: string): string[] {
   try {
-    const h = home ?? homeDir();
+    const h = home ?? process.env.HOME ?? homedir();
     const proUser = existsSync(join(h, ".ashlr", "pro-token"));
     const summary = readNudgeSummarySync(h);
     const block = renderNudgeSection(summary, proUser);
@@ -963,7 +968,7 @@ function renderNudge(home?: string): string[] {
 
 function renderStreakSection(home?: string): string[] {
   try {
-    const h = home ?? homeDir();
+    const h = home ?? process.env.HOME ?? homedir();
     const data = readStreaks(h);
     if (data.currentStreak < 3) return [];
     const lines: string[] = [];

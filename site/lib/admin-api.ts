@@ -239,6 +239,18 @@ export async function fetchAdminAudit(
   return adminFetch<AuditData>(`/admin/audit${query}`, token);
 }
 
+export async function adminBroadcast(
+  token: string,
+  subject: string,
+  body: string,
+  tier?: string,
+): Promise<{ ok: boolean; sent: number; total: number }> {
+  return adminFetch(`/admin/broadcast`, token, {
+    method: "POST",
+    body: JSON.stringify({ confirm: true, subject, body, ...(tier ? { tier } : {}) }),
+  });
+}
+
 export interface BroadcastAudienceResult {
   count: number;
   sample: { email_redacted: string }[];

@@ -12,7 +12,6 @@ body:
     attributes:
       label: Host
       options:
-        - CLI only (no MCP host)
         - Claude Code
         - Codex
         - Cursor
@@ -25,7 +24,6 @@ body:
     attributes:
       label: Affected area
       options:
-        - CLI
         - MCP tool (ashlr__read / grep / edit / ...)
         - hooks
         - install script
@@ -61,7 +59,7 @@ body:
     id: version
     attributes:
       label: Versions
-      description: "`ashlr-plugin --version`, `bun --version`, `node --version`, and the host version if applicable."
+      description: ashlr-plugin version (`ashlr-plugin --version`), `bun --version`, and host version.
     validations:
       required: true
   - type: input

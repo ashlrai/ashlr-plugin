@@ -17,6 +17,7 @@ import { mkdirSync, rmSync, existsSync } from "fs";
 import { Database } from "bun:sqlite";
 import {
   openContextDb,
+  getSchemaVersion,
   SCHEMA_VERSION,
   type ContextDb,
 } from "../servers/_embedding-cache";
@@ -32,10 +33,6 @@ function makeTmpHome(label: string): string {
   const dir = join(tmpdir(), `ashlr-test-${label}-${Date.now()}`);
   mkdirSync(dir, { recursive: true });
   return dir;
-}
-
-function getSchemaVersion(raw: Database): number {
-  return raw.query<{ version: number }, []>("SELECT version FROM schema_version ORDER BY rowid DESC LIMIT 1").get()?.version ?? 0;
 }
 
 function cleanTmp(dir: string): void {

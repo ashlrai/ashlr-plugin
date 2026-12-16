@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { productText, type ProductTextData } from "../site/lib/product-text";
+import { documentationText, plainDocumentation, productText, type ProductTextData } from "../site/lib/product-text";
 
 const product: ProductTextData = {
   version: "9.8.7",
@@ -7,8 +7,7 @@ const product: ProductTextData = {
   install: {
     bootstrap: "source bootstrap",
     npm: "source npm install",
-    claude: "source bootstrap\n/source claude install\n/source reload",
-    claudeSlash: "/source claude install\n/source reload",
+    claude: "source claude install\nsource reload",
     codex: "source codex install",
     cursor: "source cursor install",
     goose: "source goose install",
@@ -28,13 +27,9 @@ describe("machine-readable product facts", () => {
     expect(text).toContain("Current release: v9.8.7");
     expect(text).toContain("2026-10-26");
     expect(text).toContain(product.release.notes);
-    for (const host of ["npm", "bootstrap", "claudeSlash", "codex", "cursor", "goose"] as const) {
+    for (const host of ["npm", "claude", "codex", "cursor", "goose"] as const) {
       expect(text).toContain(product.install[host]);
     }
-    // Claude Code slash commands are not shell: they sit in a text fence after the sh bootstrap.
-    expect(text).toContain("```sh\nsource bootstrap\n```");
-    expect(text).toContain("```text\n/source claude install\n/source reload\n```");
-    expect(text).not.toMatch(/```sh\n[^`]*\/source claude install/);
     expect(text).toContain("`ashlr__new_tool`: Current registry description.");
     expect(text).toContain("`ashlr__optional` [requires ASHLR_OPTIONAL=1]");
     expect(text).toContain("1 enabled by default");
@@ -56,5 +51,27 @@ describe("machine-readable product facts", () => {
     expect(changed).not.toContain("source codex install");
     expect(changed).toContain("`/ashlr-next`");
     expect(changed).not.toContain("//ashlr-next");
+  });
+});
+
+describe("full documentation corpus", () => {
+  test("includes actual generated documentation bodies and links", () => {
+    const text = documentationText([{
+      title: "Install",
+      url: "/docs/install",
+      description: "Install from source.",
+      content: "## Required setup\n\nA body absent from metadata.",
+    }], "https://example.com");
+    expect(text).toContain("https://example.com/docs/install");
+    expect(text).toContain("A body absent from metadata.");
+  });
+
+  test("removes MDX markup without destroying fenced commands or angle placeholders", () => {
+    const command = "```sh\nrun <path> --key <KEY>\n```";
+    const text = plainDocumentation(`import Example from './example';\n<Callout>\nUseful prose.\n</Callout>\n${command}`);
+    expect(text).not.toContain("import Example");
+    expect(text).not.toContain("<Callout>");
+    expect(text).toContain("Useful prose.");
+    expect(text).toContain(command);
   });
 });

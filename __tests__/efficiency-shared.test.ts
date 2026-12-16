@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import {
   compactReadContent, fmtCost, formatAge, isCodeFile, numberCodeLines,
-  renderToolAndDaySections,
+  renderToolAndDaySections, resolveRg,
 } from "../servers/_efficiency-shared";
 import { renderSavings as legacyReport } from "../servers/efficiency-savings";
 import { renderSavings as currentReport } from "../servers/_savings-render";
@@ -85,4 +85,14 @@ describe("shared efficiency savings sections", () => {
     expect(formatAge("2026-01-02T00:00:00Z")).toBe("just now");
     expect(fmtCost(0)).toBe("≈ $0.0000");
   });
+});
+
+test("ripgrep resolution prefers Bun's executable lookup", () => {
+  const which = spyOn(Bun, "which").mockReturnValue("/test/bin/rg");
+  try {
+    expect(resolveRg()).toBe("/test/bin/rg");
+    expect(which).toHaveBeenCalledWith("rg");
+  } finally {
+    which.mockRestore();
+  }
 });

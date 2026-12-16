@@ -206,7 +206,6 @@ export function unwrapDek(envelopeB64url: string, recipientPrivB64url: string): 
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { dirname, join, resolve } from "path";
-import { home as homeDir } from "./_home.ts";
 
 // userId arrives from the API server, so it can never become a raw path
 // component: no separators, no parent segments, bounded length. Without this
@@ -221,7 +220,7 @@ function assertMemberId(userId: string): string {
 }
 
 export function memberKeyPath(userId: string): string {
-  const dir = resolve(join(homeDir(), ".ashlr", "member-keys"));
+  const dir = resolve(join(process.env.HOME ?? homedir(), ".ashlr", "member-keys"));
   const path = resolve(dir, `${assertMemberId(userId)}.json`);
   if (dirname(path) !== dir) throw new Error("member userId escapes member-keys directory");
   return path;

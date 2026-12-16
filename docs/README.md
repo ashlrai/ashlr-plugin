@@ -3,7 +3,7 @@
 <!-- fresh:begin version-table -->
 | Source | Version |
 | --- | --- |
-| package.json | 1.38.13 |
+| package.json | 1.38.14 |
 | Latest released changelog (2026-12-14) | 1.38.13 |
 
 Validate manifests with `bun run version:check`; regenerate the tool catalog with `bun run gen:tool-catalog`.
@@ -17,7 +17,6 @@ ashlr-plugin is the efficiency layer of the [Ashlr ecosystem](../README.md#part-
 
 | Read | For |
 |---|---|
-| [Get support](../SUPPORT.md) | Ask a question, report a bug, or request a feature. For install and setup checks, run `ashlr-plugin doctor --json`. |
 | [`AGENTS.md`](../AGENTS.md) | What agents may do, the kept limits, the docs-only test set, and the [hot files](../AGENTS.md#hot-files) to keep out of a diff |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md#from-branch-to-main) | Branch, `bun scripts/premerge-local.ts`, the secret scan, the PR template, `CI Gate` and auto-merge through the merge queue |
 | [Contribute from a fork](../CONTRIBUTING.md#contribute-from-a-fork-with-your-own-agent) | No write access: fork, hand the issue to your own agent, and open a PR against `ashlrai/ashlr-plugin` `main` |
@@ -114,11 +113,14 @@ The pipe provides `ctx.grep`, `ctx.read`, `ctx.ls`, and `ctx.glob`. Shell access
 | [`llm-providers.md`](llm-providers.md) | LLM provider hierarchy, env vars, and strict gateway targets |
 | [`embeddings-gateway.md`](embeddings-gateway.md) | Opt-in OpenAI-compatible embeddings via `ASHLR_EMBED_FORMAT=openai` |
 | [`embed-tuning.md`](embed-tuning.md) | Embedding cache cosine-threshold tuning |
+| [`multi-turn-architecture.md`](multi-turn-architecture.md) | Multi-turn recompression architecture |
+| [`router-migration.md`](router-migration.md) | Router migration guide |
 | [`session-log-schema.md`](session-log-schema.md) | `~/.ashlr/session-log.jsonl` JSONL record schema |
 | [`fleet-schema.md`](fleet-schema.md) | The `~/.ashlr-runs` fleet drop-zone wire contract |
 | [`job-lifecycle.md`](job-lifecycle.md) | Job lifecycle states (generated from `servers/_job-lifecycle.ts`) |
 | [`test-isolation.md`](test-isolation.md) | Why and how the test suite isolates Bun module state |
 | [`status-line-fields-q8.md`](status-line-fields-q8.md) | Status line fields produced by `savings-status-line.ts` |
+| [`install-prompt.md`](install-prompt.md) | Paste-this-block Claude Code install prompt |
 | [`install-windows.md`](install-windows.md) | Windows install notes for ashlr-plugin |
 | [`install.ps1`](install.ps1) | Windows PowerShell installer script |
 | [`install.sh`](install.sh) | Claude Code one-liner installer script |
@@ -126,7 +128,9 @@ The pipe provides `ctx.grep`, `ctx.read`, `ctx.ls`, and `ctx.glob`. Shell access
 | [`upgrade.md`](upgrade.md) | Terminal-native `/ashlr-upgrade` free-to-pro flow |
 | [`team-genome.md`](team-genome.md) | Sharing a genome across a development team |
 | [`billing.md`](billing.md) | Stripe tiers, integration architecture, lifecycle events |
+| [`legal.md`](legal.md) | Pre-launch legal checklist (internal) |
 | [`policy-packs.md`](policy-packs.md) | Team allow/deny/confirm tool-call policy packs |
+| [`PRO_TIER.md`](PRO_TIER.md) | Pro tier positioning and feature notes |
 | [`pro-backend-architecture.md`](pro-backend-architecture.md) | Pro backend architecture plan |
 | [`bb-study.md`](bb-study.md) | Internal study of the get-bb/bb project |
 | [`competitive-wozcode.md`](competitive-wozcode.md) | WozCode competitive learnings |

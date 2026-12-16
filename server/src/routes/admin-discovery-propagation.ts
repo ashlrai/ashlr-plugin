@@ -32,9 +32,9 @@
  */
 
 import { Hono } from "hono";
-import { randomUUID } from "crypto";
+import { timingSafeEqual, randomUUID } from "crypto";
+import { Buffer } from "buffer";
 import { logger } from "../lib/logger.js";
-import { parsePositiveIntParam, requireAdminTrigger } from "../lib/admin-trigger.js";
 import { getDb } from "../db.js";
 
 // ---------------------------------------------------------------------------
@@ -109,6 +109,25 @@ const VALID_SORTS: readonly SortKey[] = [
 // Helpers
 // ---------------------------------------------------------------------------
 
+function safeCompareBearer(provided: string, expected: string): boolean {
+  if (!provided || !expected) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) {
+    timingSafeEqual(a, a);
+    return false;
+  }
+  return timingSafeEqual(a, b);
+}
+
+/** Parse + clamp the limit. Falls back to DEFAULT_LIMIT for invalid input. */
+function parseLimitParam(raw: string | undefined): number {
+  if (!raw) return DEFAULT_LIMIT;
+  const n = Number.parseInt(raw, 10);
+  if (!Number.isFinite(n) || n <= 0) return DEFAULT_LIMIT;
+  return Math.min(n, MAX_LIMIT);
+}
+
 /** Whitelist sort key; defaults to "session_count" for anything else. */
 function parseSortParam(raw: string | undefined): SortKey {
   if (!raw) return "session_count";
@@ -124,13 +143,30 @@ function parseSortParam(raw: string | undefined): SortKey {
 
 adminDiscoveryPropagation.get("/admin/discoveries/propagation", async (c) => {
   const requestId = randomUUID();
-  const denied = requireAdminTrigger(c, requestId, {
-    logFields: { event: "admin_discovery_propagation_read" },
-    logPrefix: "admin-discovery-propagation",
-  });
-  if (denied) return denied;
+  const expected = process.env["ASHLR_ADMIN_TRIGGER_TOKEN"];
 
-  const limit = parsePositiveIntParam(c.req.query("limit"), DEFAULT_LIMIT, MAX_LIMIT);
+  if (!expected) {
+    logger.warn(
+      { event: "admin_discovery_propagation_read", requestId, reason: "token_unset" },
+      "admin-discovery-propagation: rejected (ASHLR_ADMIN_TRIGGER_TOKEN unset)",
+    );
+    return c.json(
+      { error: "Endpoint disabled (admin trigger token not configured)", requestId },
+      503,
+    );
+  }
+
+  const authHeader =
+    c.req.header("authorization") ?? c.req.header("Authorization") ?? "";
+  const provided = authHeader.startsWith("Bearer ")
+    ? authHeader.slice("Bearer ".length).trim()
+    : "";
+
+  if (!safeCompareBearer(provided, expected)) {
+    return c.json({ error: "Unauthorized", requestId }, 401);
+  }
+
+  const limit = parseLimitParam(c.req.query("limit"));
   const sort = parseSortParam(c.req.query("sort"));
 
   try {

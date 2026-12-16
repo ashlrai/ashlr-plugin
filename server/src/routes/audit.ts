@@ -15,7 +15,8 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { authMiddleware, requireTier } from "../lib/auth.js";
-import { appendAuditEvent, queryAuditEvents, streamAuditEvents, getDb } from "../db.js";
+import { appendAuditEvent, queryAuditEvents, streamAuditEvents, getUserByToken } from "../db.js";
+import { getDb } from "../db.js";
 
 // ---------------------------------------------------------------------------
 // Org / role helpers (mirrors policy.ts)

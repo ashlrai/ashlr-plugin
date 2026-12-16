@@ -196,13 +196,10 @@ describe("router lazy handshake", () => {
     };
     try {
       const disabled = await rpc([INIT, call], home, false);
-      const refused = disabled.find((message) => message.id === 2)?.result;
-      expect(refused?.isError).toBe(true);
-      expect(refused?.content).toHaveLength(1);
-      // Still refused by name, and the message names the opt-in flag.
-      expect(refused?.content[0].text).toStartWith("Unknown tool: ashlr__pipe\n");
-      expect(refused?.content[0].text).toContain("fix: ");
-      expect(refused?.content[0].text).toContain("ASHLR_PIPE_ENABLE=1");
+      expect(disabled.find((message) => message.id === 2)?.result).toEqual({
+        content: [{ type: "text", text: "Unknown tool: ashlr__pipe" }],
+        isError: true,
+      });
 
       const enabled = await rpc([INIT, call], home, true);
       const result = enabled.find((message) => message.id === 2)?.result;

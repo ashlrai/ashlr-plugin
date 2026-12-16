@@ -13,15 +13,13 @@
  *   - All errors swallowed by callers; this module must never throw.
  */
 
-const DISTANCE_CHARS = 200;
-
-/** Compare up to 200 characters per nonempty input and cap the distance at maxDist. */
+/** Levenshtein distance (capped at maxDist for speed). */
 export function levenshtein(a: string, b: string, maxDist = 256): number {
   if (a === b) return 0;
   if (a.length === 0) return Math.min(b.length, maxDist);
   if (b.length === 0) return Math.min(a.length, maxDist);
-  const A = a.slice(0, DISTANCE_CHARS);
-  const B = b.slice(0, DISTANCE_CHARS);
+  const A = a.slice(0, 200);
+  const B = b.slice(0, 200);
   const m = A.length, n = B.length;
   let prev = Array.from({ length: n + 1 }, (_, i) => i);
   let curr = new Array<number>(n + 1);
@@ -33,7 +31,7 @@ export function levenshtein(a: string, b: string, maxDist = 256): number {
     }
     [prev, curr] = [curr, prev];
   }
-  return Math.min(prev[n], maxDist);
+  return prev[n];
 }
 
 /** Return top-3 closest lines to `search` from `content`, with similarity scores. */
@@ -41,13 +39,13 @@ export function fuzzyTopLines(
   search: string,
   content: string,
 ): Array<{ lineNo: number; text: string; sim: number }> {
-  const needle = search.split("\n")[0].trim().slice(0, DISTANCE_CHARS);
+  const needle = search.split("\n")[0].trim().slice(0, 200);
   const lines = content.split("\n");
   const results: Array<{ lineNo: number; text: string; sim: number }> = [];
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim().slice(0, DISTANCE_CHARS);
+    const line = lines[i].trim();
     if (!line) continue;
-    const dist = levenshtein(needle, line);
+    const dist = levenshtein(needle, line.slice(0, 200));
     const maxLen = Math.max(needle.length, line.length, 1);
     const sim = Math.round((1 - dist / maxLen) * 100) / 100;
     results.push({ lineNo: i + 1, text: lines[i], sim });
@@ -67,27 +65,6 @@ export interface FuzzyMatchResult {
 }
 
 const FUZZY_CONTENT_LIMIT = 2 * 1024 * 1024; // 2 MB
-const MIN_SCORE = 0.90;
-const MIN_MARGIN = 0.05;
-
-// Compare the entire replacement window. Equal prefixes and suffixes contribute
-// no edit distance. A plausible window whose middle exceeds the comparison
-// budget must veto the edit, since it could be an ambiguous second match.
-function windowScore(a: string, b: string): number | null {
-  if (a === b) return 1;
-  const length = Math.max(a.length, b.length);
-  if (Math.min(a.length, b.length) / length < MIN_SCORE - MIN_MARGIN) return 0;
-  let start = 0;
-  let aEnd = a.length;
-  let bEnd = b.length;
-  while (start < aEnd && start < bEnd && a[start] === b[start]) start++;
-  while (aEnd > start && bEnd > start && a[aEnd - 1] === b[bEnd - 1]) {
-    aEnd--;
-    bEnd--;
-  }
-  if (Math.max(aEnd, bEnd) - start > DISTANCE_CHARS) return null;
-  return 1 - levenshtein(a.slice(start, aEnd), b.slice(start, bEnd)) / length;
-}
 
 /**
  * Try to find a fuzzy match for `search` in `content`.
@@ -121,12 +98,19 @@ export function findFuzzyMatch(
   const normSearch = normalizeWS(search);
 
   if (normSearch.length > 0) {
-    const normStart = normContent.indexOf(normSearch);
-    if (normStart !== -1) {
-      if (normContent.indexOf(normSearch, normStart + 1) !== -1) return null;
+    // Find all occurrences in normalized content.
+    const occurrences: number[] = [];
+    let pos = 0;
+    while ((pos = normContent.indexOf(normSearch, pos)) !== -1) {
+      occurrences.push(pos);
+      pos += normSearch.length;
+    }
+
+    if (occurrences.length === 1) {
       // Map normalized offset back to original content offset.
       // We rebuild the mapping by walking both strings in tandem.
       const normToOrig = buildNormToOrigMap(content, normContent);
+      const normStart = occurrences[0];
       const normEnd = normStart + normSearch.length;
 
       const origStart = normToOrig[normStart];
@@ -157,7 +141,7 @@ export function findFuzzyMatch(
   const contentLines = content.split("\n");
   const windowSize = searchLines.length;
 
-  if (contentLines.length < windowSize) return null;
+  if (windowSize === 0 || contentLines.length < windowSize) return null;
 
   // Build a flat string per window for distance comparison.
   const searchFlat = searchLines.map(l => l.trim()).join("\n");
@@ -168,8 +152,9 @@ export function findFuzzyMatch(
 
   for (let i = 0; i <= contentLines.length - windowSize; i++) {
     const windowFlat = contentLines.slice(i, i + windowSize).map(l => l.trim()).join("\n");
-    const score = windowScore(searchFlat, windowFlat);
-    if (score === null) return null;
+    const dist = levenshtein(searchFlat, windowFlat, 512);
+    const maxLen = Math.max(searchFlat.length, windowFlat.length, 1);
+    const score = 1 - dist / maxLen;
 
     if (!best || score > best.score) {
       secondBest = best;
@@ -183,7 +168,7 @@ export function findFuzzyMatch(
 
   // Confidence gate: score >= 0.90 AND margin over 2nd-best >= 0.05.
   const margin = secondBest ? best.score - secondBest.score : 1;
-  if (best.score < MIN_SCORE || margin < MIN_MARGIN) return null;
+  if (best.score < 0.90 || margin < 0.05) return null;
 
   // Map best window back to byte offsets.
   const start = lineToOffset(content, best.lineIdx);

@@ -14,7 +14,12 @@ import {
   CloudRateLimitError,
   _resetCloudAvailabilityCache,
 } from "../servers/_llm-providers/cloud.ts";
-import { selectProvider, _resetAnthropicAvailabilityCache, _resetLocalAvailabilityCache } from "../servers/_llm-providers/index.ts";
+import {
+  selectProvider,
+  _resetAnthropicAvailabilityCache,
+  _resetCloudAvailabilityCache as resetCloud,
+  _resetLocalAvailabilityCache,
+} from "../servers/_llm-providers/index.ts";
 
 // ---------------------------------------------------------------------------
 // Test infrastructure

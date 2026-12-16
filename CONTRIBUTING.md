@@ -49,30 +49,54 @@ Agents are also users of the plugin. [llms.txt](llms.txt) is the index and [llms
 You need:
 
 - [Bun](https://bun.sh/). The required CI check pins Bun 1.4.4, so use that version or newer to match it.
-- Node.js with npm for the setup script and CLI, and ripgrep (`rg`) for search tests and benchmarks.
-- Git. The [GitHub CLI](https://cli.github.com/) (`gh`) is used later for forks and pull requests.
+- Node.js, for `bun run fresh:check` and the `ashlr-plugin` CLI.
+- Git, and the [GitHub CLI](https://cli.github.com/) (`gh`) for cloning, forking, opening PRs and arming auto-merge.
 - Perl 5 for the secret scan. It needs no extra modules and is preinstalled on macOS and most Linux distributions.
 
 ```bash
-git clone --branch main https://github.com/ashlrai/ashlr-plugin.git
+gh repo clone ashlrai/ashlr-plugin
 cd ashlr-plugin
-node scripts/setup.mjs
-bun run typecheck
-bun run mdx-lint
-bun run test
-bun run bench -- --repo . --dry-run
+bun install
+bun run typecheck                        # bunx tsc --noEmit
+bun run test                             # plugin test suite
+bun run smoke:tools                      # every default MCP tool registers (prints the count)
+bun run bench -- --repo . --dry-run      # benchmark sanity, same as daily CI; writes nothing
 ```
 
-Setup runs `bun install --frozen-lockfile --ignore-scripts` and `bun run smoke:tools`. Run it in each new worktree on macOS, Linux, or Windows. The benchmark prints a local `RESULT` line without writing a report.
+One command does the install and the tool smoke check. It is `node scripts/setup.mjs` on every OS. It runs `bun install --frozen-lockfile --ignore-scripts` and then `bun run smoke:tools`, asks no questions, and is safe to run again. It looks up `bun` or `bun.exe` without a shell, so Windows does not need a `.cmd` shim. A Dev Container runs `bash scripts/setup.sh`, which calls the same file.
+
+### macOS
+
+```bash
+node scripts/setup.mjs
+```
+
+### Linux
+
+```bash
+node scripts/setup.mjs
+```
+
+### Windows
+
+```powershell
+node scripts/setup.mjs
+```
+
+`powershell -File scripts/setup.ps1` is the same command. Product install steps for each OS are in [README.md](README.md#install).
+
+The block above this section is the same work, one command at a time, including typecheck, the test suite, and the dry-run benchmark.
 
 Use `bun run test` for the whole suite, not plain `bun test`. The wrapper (`scripts/run-root-tests.ts`) prepares the derived docs some tests read, runs each file in isolated workers, and checks that every test file reported back. To run one file, `bun test __tests__/<name>.test.ts` is fine. [Testing](https://plugin.ashlr.ai/docs/contributing/testing) covers the other suites.
 
-`bun run check` adds tool-count validation and the `server/`, `site/` and `vscode/` checks. Install their dependencies first. Use Node.js 26 when working on the site, as specified by its package manifest.
+`bun run check` runs every repository check, including the `server/`, `site/` and `vscode/` checks. Those packages have their own dependencies, so install them first, as CI does:
 
 ```bash
-(cd server && bun install --frozen-lockfile) && (cd site && bun install --frozen-lockfile) && (cd vscode && bun install --frozen-lockfile)
+(cd server && bun install) && (cd site && bun install) && (cd vscode && bun install)
 bun run check
 ```
+
+Working in a git worktree, as most agents do? Each new worktree needs its own `bun install`. Without it, tools such as `bun run smoke:tools` can fail on module errors before any test runs.
 
 ## From branch to main
 
@@ -91,7 +115,7 @@ What the pre-merge check runs depends on what your commits change. Text docs sel
 - `fast checks`: version sync, plus install, typecheck and a site release-facts check when the PR touches code. On the PR run, PRs that change only `docs/`, `site/`, `video/`, top-level Markdown, `LICENSE` or issue templates skip the install, typecheck and release-facts steps. The merge queue run always does all three, so a docs-only PR still needs a clean typecheck against the queued `main` before it lands.
 - `Secret-shape scan`: the pinned scanner above, run over the PR's diff from its merge base: the added lines and the unchanged context lines around them. Removed lines are skipped, since they are already on `main`.
 
-Pull requests and merge-queue entries also run a Linux install smoke. Windows and macOS jobs never run on pull requests or in the merge queue, so a queued macOS runner cannot hold a merge; they run on the daily schedule and on dispatch. `Gate (linux)`, `Gate (windows)` and `Gate (macos)` report the install smokes separately, outside `CI Gate`. See [Testing](https://plugin.ashlr.ai/docs/contributing/testing#ci) for the job selection and failure artifacts.
+Pull requests and merge-queue entries also run a Linux install smoke. Windows and macOS jobs never run on pull requests or in the merge queue, so a queued macOS runner cannot hold a merge; they run on the daily schedule and on dispatch (`scripts/os-path-gate.mjs` defines the OS-sensitive paths). `Gate (linux)`, `Gate (windows)` and `Gate (macos)` report these jobs separately, outside `CI Gate`. See [Testing](https://plugin.ashlr.ai/docs/contributing/testing#ci) for the job selection and failure artifacts.
 
 A PR that touches `site/**` also runs `Build + Deploy (Vercel)` from [`.github/workflows/deploy-site.yml`](.github/workflows/deploy-site.yml). It builds the site, and deploys a preview when the repository's Vercel secrets are available (a fork PR gets the build only). It is not part of `CI Gate`, so the queue does not wait for it. `cd site && bun install && bun run build` reproduces a failure locally.
 

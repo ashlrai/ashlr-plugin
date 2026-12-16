@@ -28,7 +28,6 @@ import { homedir } from "os";
 import { join, dirname } from "path";
 
 import { noteHookError } from "./_hook-errors";
-import { home as homeDir } from "../servers/_home.ts";
 
 interface SubagentStopPayload {
   task_id?: string;
@@ -235,7 +234,7 @@ async function main(): Promise<void> {
     // 1. Append rollup line to session-log.jsonl (idempotent per task/agent).
     if (process.env.ASHLR_SESSION_LOG !== "0") {
       try {
-        const logPath = join(homeDir(), ".ashlr", "session-log.jsonl");
+        const logPath = join(process.env.HOME ?? homedir(), ".ashlr", "session-log.jsonl");
         const line = buildRollupLine({ taskId, subagentSessionId, agentId, agentType, summary });
         await appendRollupLine(logPath, line);
       } catch (e) {

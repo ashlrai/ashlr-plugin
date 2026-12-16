@@ -14,6 +14,8 @@
  */
 
 import { writeFile } from "fs/promises";
+import { join } from "path";
+import { homedir } from "os";
 
 // Re-use the shared stats reader — never touch _stats.ts otherwise.
 import { readStats } from "../servers/_stats.ts";
@@ -125,6 +127,7 @@ const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
 const BRAND  = "#00d09c";
 const GREY   = "#4a5568";
 const WHITE  = "#ffffff";
+const SHADOW = "#00000026";  // 15% alpha black
 
 // Approximate text width in the badge font at 11px (covers ASCII well enough)
 function approxTextWidth(s: string): number {
@@ -144,6 +147,13 @@ function approxTextWidth(s: string): number {
 // SVG builders
 // ---------------------------------------------------------------------------
 
+function gradientDefs(id: string, color: string): string {
+  return `
+  <linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1">
+    <stop offset="0"   stop-color="${WHITE}"  stop-opacity="0.15"/>
+    <stop offset="1"   stop-color="${BLACK_STOP}" stop-opacity="0.1"/>
+  </linearGradient>`;
+}
 const BLACK_STOP = "#000000";
 
 function shieldGradients(): string {

@@ -14,7 +14,8 @@ import {
   _resetDb,
   getUserByGitHubId,
 } from "../../src/db.js";
-import { _clearBuckets, _clearIpBuckets } from "../../src/lib/ratelimit.js";
+import { _clearBuckets } from "../../src/lib/ratelimit.js";
+import { _clearIpBuckets } from "../../src/lib/rate-limit.js";
 import { __resetKeyForTests } from "../../src/lib/crypto.js";
 
 // ---------------------------------------------------------------------------

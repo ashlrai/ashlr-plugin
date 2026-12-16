@@ -17,9 +17,8 @@ import { homedir } from "os";
 import { join } from "path";
 import { isTelemetryEnabled, readTelemetryBuffer } from "../servers/_telemetry";
 import { readHookTimingsDetailed } from "./hook-timing-reader.ts";
-import { home as homeDir } from "../servers/_home.ts";
 
-const HOME = homeDir();
+const HOME = process.env.HOME ?? homedir();
 const ASHLR_DIR = join(HOME, ".ashlr");
 
 // ---------------------------------------------------------------------------

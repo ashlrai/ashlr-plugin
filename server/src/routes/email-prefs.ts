@@ -18,7 +18,7 @@ import { z } from "zod";
 import { authMiddleware } from "../lib/auth.js";
 import { verifyUnsubscribeToken } from "../lib/unsubscribe.js";
 import { getDb } from "../db.js";
-import { colors } from "../emails/shared.js";
+import { colors, fonts } from "../emails/shared.js";
 
 const emailPrefs = new Hono();
 

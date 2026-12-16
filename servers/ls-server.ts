@@ -12,6 +12,9 @@
 import "./ls-server-handlers";
 import { runStandalone } from "./_tool-base";
 
+// Re-export core logic so existing tests that import from this module keep working.
+export { handleLs } from "./ls-server-handlers";
+
 if (import.meta.main) {
   await runStandalone("ashlr-ls", "0.1.0");
 }

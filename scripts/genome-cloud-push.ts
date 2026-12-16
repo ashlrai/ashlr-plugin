@@ -45,6 +45,7 @@ import {
   openSync,
   closeSync,
 } from "fs";
+import { homedir } from "os";
 import { dirname, join, relative } from "path";
 import { randomBytes } from "crypto";
 
@@ -54,11 +55,10 @@ import {
 } from "../servers/_genome-crypto";
 import { loadKeypair, unwrapDek } from "../servers/_genome-crypto-v2";
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
-import { home } from "../servers/_home.ts";
-import { exitWithError } from "./lib/cli-errors.ts";
 
 const DEFAULT_API = process.env.ASHLR_API_URL ?? "https://api.ashlr.ai";
 
+function home(): string { return process.env.HOME ?? homedir(); }
 function ashlrDir(): string { return join(home(), ".ashlr"); }
 function proTokenPath(): string { return join(ashlrDir(), "pro-token"); }
 function clientIdPath(): string { return join(ashlrDir(), "client-id"); }
@@ -377,5 +377,5 @@ export const __internals = {
 if (import.meta.main) {
   run(process.argv.slice(2))
     .then((code) => process.exit(code))
-    .catch(exitWithError("ashlr genome-push", 2));
+    .catch((e) => { err(`fatal: ${(e as Error).message}`); process.exit(2); });
 }

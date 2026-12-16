@@ -122,6 +122,16 @@ export interface QueryAuditEventsParams {
   offset?: number;
 }
 
+export interface WebhookEvent {
+  id: string;
+  event_type: string;
+  genome_id: string | null;
+  commit_sha: string | null;
+  processed_at: string;
+  status: string;
+  error: string | null;
+}
+
 // ---------------------------------------------------------------------------
 // Genome CRUD
 // ---------------------------------------------------------------------------
@@ -592,6 +602,21 @@ export function hasProcessedDelivery(deliveryId: string): boolean {
   const row = getDb()
     .query<{ id: string }, [string]>(`SELECT id FROM webhook_events WHERE id = ?`)
     .get(deliveryId);
+  return row !== null;
+}
+
+/**
+ * Returns true if this (genomeId, commitSha) pair has already been processed
+ * successfully. Used as a secondary dedup for cases where the delivery id
+ * changed (e.g. manual re-delivery with a new id).
+ */
+export function hasProcessedCommit(genomeId: string, commitSha: string): boolean {
+  const row = getDb()
+    .query<{ id: string }, [string, string]>(
+      `SELECT id FROM webhook_events
+       WHERE genome_id = ? AND commit_sha = ? AND status = 'processed' LIMIT 1`,
+    )
+    .get(genomeId, commitSha);
   return row !== null;
 }
 

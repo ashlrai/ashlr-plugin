@@ -5,6 +5,7 @@
  * otherwise. Uses _embed-calibration for threshold constants and A/B logging.
  */
 
+import { resolveRg } from "./_efficiency-shared";
 import { spawnSync } from "child_process";
 import { createHash, randomInt } from "crypto";
 import { readdirSync, statSync } from "fs";
@@ -13,6 +14,7 @@ import {
   genomeExists,
 } from "@ashlr/core-efficiency";
 import { retrieveCached } from "./_genome-cache";
+import { refreshGenomeAfterEdit } from "./_genome-live";
 import { retrieveCommitSections, formatCommitsForPrompt } from "./_genome-commits";
 import { loadSectionFreshnessMap, decorateGenomeOutputWithFreshness } from "./_genome-freshness";
 import { retrieveDiscoverySections, formatDiscoveriesForPrompt } from "./_genome-discoveries";
@@ -25,7 +27,7 @@ import { getCalibrationMultiplier } from "../scripts/read-calibration";
 import { recordSaving } from "./_stats";
 import { logGenomeCompressionRatioEvent } from "./_telemetry";
 import { clampToCwd, primaryProjectRoot } from "./_cwd-clamp";
-import { resolveRg, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
+import { rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
 import { budgetScale, tunedDetail } from "./_tuner";
 import { extname } from "path";
 import { homedir } from "os";
@@ -35,6 +37,7 @@ import { populateGenomeEmbeddings } from "./_genome-embed-populator";
 import { currentSessionId } from "./_stats";
 import {
   EMBED_HIT_THRESHOLD,
+  BM25_CORPUS_MIN,
   projectHash,
   readCorpusDocCount,
   recordEmbedCalibration,
@@ -42,7 +45,6 @@ import {
   computeWarmThreshold,
   type CorpusTier,
 } from "./_embed-calibration";
-import { homeWithOverride } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
 // Stale-detection counters (in-process, per session)
@@ -515,7 +517,7 @@ export async function ashlrGrep(input: {
   // Self-tuning: per-repo detail level for ashlr__grep on this target's extension.
   const tuneScale = budgetScale(
     tunedDetail("ashlr__grep", extname(cwd).toLowerCase() || "(none)",
-      homeWithOverride(), process.cwd()),
+      process.env.ASHLR_HOME_OVERRIDE?.trim() || process.env.HOME || homedir(), process.cwd()),
   );
   const truncated = truncateRgText(raw, rgStopReason(res), tuneScale);
   const summarized = await summarizeIfLarge(truncated, {

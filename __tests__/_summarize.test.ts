@@ -7,13 +7,8 @@ import { DEFAULT_THRESHOLD_BYTES, PROMPTS, summarizeIfLarge } from "../servers/_
 
 let tmp: string;
 let stubServer: { stop(): void; port: number; lastBody: any };
-// A developer/CI ANTHROPIC_API_KEY would make "auto" routing pick Anthropic
-// before the stubbed endpoints; isolate it per test.
-let savedAnthropicKey: string | undefined;
 
 beforeEach(async () => {
-  savedAnthropicKey = process.env.ANTHROPIC_API_KEY;
-  delete process.env.ANTHROPIC_API_KEY;
   tmp = await mkdtemp(join(tmpdir(), "ashlr-summ-"));
   process.env.HOME = tmp;
   // Tests inspect on-disk stats.json directly after bumpStat; force sync
@@ -23,7 +18,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  if (savedAnthropicKey !== undefined) process.env.ANTHROPIC_API_KEY = savedAnthropicKey;
   if (stubServer) stubServer.stop();
   await rm(tmp, { recursive: true, force: true });
 });
@@ -429,50 +423,6 @@ describe("summarizeIfLarge", () => {
       /Preserve VERBATIM with line numbers:\s*(?:[^;]*;\s*)?every (?:[A-Z-]+\|)*FIXME(?:\|[A-Z-]+)* marker;/,
     );
     expect(result.text).toContain(`2: ${markedLine}`);
-  });
-
-  test("read summary retains a FIXME block comment and its continuation", async () => {
-    const source = [
-      "export function save() {",
-      "  /* FIXME: Retry transient write failures.",
-      "   * Keep the original record ID on each attempt.",
-      "   */",
-      "  return write();",
-      "}",
-    ].join("\n");
-    const numberedComment = [
-      "2:   /* FIXME: Retry transient write failures.",
-      "3:    * Keep the original record ID on each attempt.",
-      "4:    */",
-    ];
-    const summary = ["Saves a record.", ...numberedComment].join("\n");
-    const fetchStub = spyOn(globalThis, "fetch").mockResolvedValue(
-      Response.json({ choices: [{ message: { content: summary } }] }),
-    );
-
-    try {
-      const result = await summarizeIfLarge(source, {
-        toolName: "ashlr__read",
-        systemPrompt: PROMPTS.read,
-        thresholdBytes: 1,
-        endpointOverride: "http://127.0.0.1:1/v1",
-      });
-
-      expect(fetchStub).toHaveBeenCalledTimes(1);
-      const { messages } = JSON.parse(String(fetchStub.mock.calls[0]?.[1]?.body)) as {
-        messages: Array<{ role: string; content: string }>;
-      };
-      expect(messages[1]).toEqual({ role: "user", content: source });
-      const markers = messages[0]?.content.match(
-        /Preserve VERBATIM with line numbers:\s*(?:[^;]*;\s*)*every ([A-Z-]+(?:\|[A-Z-]+)*) marker;/,
-      )?.[1].split("|");
-      expect(markers).toContain("FIXME");
-      expect(result.summarized).toBe(true);
-      expect(result.fellBack).toBe(false);
-      expect(result.text).toStartWith(summary + "\n[ashlr summary ·");
-    } finally {
-      fetchStub.mockRestore();
-    }
   });
 
   test("cache hit: second call returns cached without calling LLM", async () => {

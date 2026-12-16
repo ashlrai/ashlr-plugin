@@ -84,3 +84,10 @@ export const PRICE_KEYS: Record<TierKey, string> = new Proxy({} as Record<TierKe
 export function _setPriceCache(overrides: Partial<Record<TierKey, string>>): void {
   Object.assign(_priceCache, overrides);
 }
+
+/** Clear price cache — for tests. */
+export function _clearPriceCache(): void {
+  for (const k of Object.keys(_priceCache)) {
+    delete _priceCache[k as TierKey];
+  }
+}

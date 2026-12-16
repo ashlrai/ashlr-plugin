@@ -16,6 +16,8 @@
  *   - Only fires for tools that are known ashlr equivalents.
  */
 
+import { join, dirname } from "path";
+import { fileURLToPath } from "url";
 import { flushHookTimings, recordHookTiming } from "./pretooluse-common";
 import { readRecentBlocks, pruneOldBlocks } from "./_recent-blocks";
 
