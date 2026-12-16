@@ -388,7 +388,7 @@
  *   - maxFiles cap: over-limit candidate set reports truncation warning
  *   - maxMatchesPerFile cap: per-file cap leaves extras in place
  *   - include glob restricts candidates
- *   - exclude glob removes candidates
+ *   - exclude glob removes candidates, including when it excludes every match
  *   - binary refusal: PNG in roots is skipped
  *   - outside-cwd refusal on roots
  *   - invalid regex refusal without modifying the target; a JS-valid
@@ -6905,6 +6905,26 @@ describe("ashlr__search_replace_regex · exclude glob", () => {
     expect(await readFile(join(src, "a.ts"), "utf-8")).toBe("bar\n");
     // vendor/ file is excluded — untouched.
     expect(await readFile(join(vendor, "dep.ts"), "utf-8")).toBe("foo\n");
+  });
+
+  test("reports zero replacements and preserves both files when the only match is excluded", async () => {
+    const source = join(tmpProj, "source.ts");
+    const generated = join(tmpProj, "generated.ts");
+    const sourceBytes = Buffer.from("// build=local café\r\n");
+    const generatedBytes = Buffer.from("// build=42\r\n");
+    await writeFile(source, sourceBytes);
+    await writeFile(generated, generatedBytes);
+
+    const result = await ashlrSearchReplaceRegex({
+      pattern: "build=[0-9]+",
+      replacement: "build=0",
+      exclude: ["generated.ts"],
+      dryRun: false,
+    });
+
+    expect(result.text).toContain("0 files, 0 replacements");
+    expect(await readFile(source)).toEqual(sourceBytes);
+    expect(await readFile(generated)).toEqual(generatedBytes);
   });
 });
 
