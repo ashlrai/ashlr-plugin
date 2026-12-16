@@ -77,11 +77,20 @@ function syntaxRefusal(relPath: string, detail: string): CliError {
 
 export async function ashlrEdit(input: EditArgs): Promise<EditResult> {
   const { path: relPath, search, replace, strict = true } = input;
-  if (!search) {
+  if (!search || typeof search !== "string") {
     throw new CliError({
       what: "'search' must not be empty",
       why: "an empty search string matches everywhere, so the edit has no single target",
       fix: "pass the exact text to replace as `search`; to create or overwrite a whole file use ashlr__write",
+    });
+  }
+  // Checked before the file is read: an absent replace used to be written into
+  // the file as the literal text "undefined" before the tool reported an error.
+  if (typeof replace !== "string") {
+    throw new CliError({
+      what: "'replace' must be a string",
+      why: "the edit needs replacement text; nothing was changed",
+      fix: 'pass the new text as `replace` (use "" to delete the match)',
     });
   }
 

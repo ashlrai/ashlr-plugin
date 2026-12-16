@@ -129,6 +129,12 @@ async function writeChangedFilesAtomically(
 
 const FUZZY_SIZE_LIMIT = 2 * 1024 * 1024; // 2 MB
 
+/** cwd-relative path for messages; the absolute path when outside cwd. */
+function displayPathFor(abs: string): string {
+  const cwd = process.cwd();
+  return abs.startsWith(cwd) ? abs.slice(cwd.length + 1) || abs : abs;
+}
+
 // ---------------------------------------------------------------------------
 // Core logic
 // ---------------------------------------------------------------------------
@@ -159,13 +165,23 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
   for (let i = 0; i < edits.length; i++) {
     const e = edits[i]!;
     for (const field of ["path", "search"] as const) {
-      if (!e[field]) {
+      if (!e[field] || typeof e[field] !== "string") {
         throw new CliError({
           what: `edit[${i}] missing '${field}'`,
           why: "every edit needs a file path and the exact text to find; nothing was changed",
           fix: `give edit[${i}] a non-empty '${field}' and resend the whole batch`,
         });
       }
+    }
+    // An absent replace must fail here, before any write. Unchecked, string
+    // concatenation wrote the literal text "undefined" into the file (or
+    // joined every match with "," when strict:false) and only then threw.
+    if (typeof e.replace !== "string") {
+      throw new CliError({
+        what: `edit[${i}] missing 'replace'`,
+        why: "every edit needs the replacement text (use \"\" to delete the match); nothing was changed",
+        fix: `give edit[${i}] a string 'replace' and resend the whole batch`,
+      });
     }
     const clamp = clampToCwd(e.path, "ashlr__multi_edit");
     if (!clamp.ok) throw new Error(clamp.message);
@@ -207,12 +223,14 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
     const strict = e.strict !== false; // default true
     const current = working.get(abs)!;
 
-    // Count occurrences.
+    // Count occurrences. Strict uniqueness counts overlapping matches (same
+    // rule as ashlr__edit): "}\n}" occurs twice in "}\n}\n}", and a
+    // non-overlapping scan let a strict edit hit an ambiguous target.
+    // Replace-all keeps the non-overlapping count that split/join applies.
     let count = 0;
-    let idx = 0;
-    while ((idx = current.indexOf(e.search, idx)) !== -1) {
+    const step = strict ? 1 : e.search.length;
+    for (let idx = current.indexOf(e.search); idx !== -1; idx = current.indexOf(e.search, idx + step)) {
       count++;
-      idx += e.search.length;
     }
 
     if (count === 0) {
@@ -290,11 +308,7 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
 
     if (process.env.ASHLR_EDIT_VALIDATE === "block") {
       // Atomic block: throw before ANY file is written. Nothing is persisted.
-      let displayPath = abs;
-      try {
-        const rel = abs.startsWith(process.cwd()) ? abs.slice(process.cwd().length + 1) : abs;
-        displayPath = rel || abs;
-      } catch { /* use abs */ }
+      const displayPath = displayPathFor(abs);
       throw new CliError({
         what: `refused — edit introduces a syntax error in ${displayPath} (${validation.detail}); no file was changed`,
         why: "ASHLR_EDIT_VALIDATE=block rejects edits that make a file fail to parse",
@@ -303,11 +317,7 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
     }
 
     // Warn mode: collect for summary but still write.
-    let displayPath = abs;
-    try {
-      const rel = abs.startsWith(process.cwd()) ? abs.slice(process.cwd().length + 1) : abs;
-      displayPath = rel || abs;
-    } catch { /* use abs */ }
+    const displayPath = displayPathFor(abs);
     validationWarnings.push(`${displayPath}: ⚠ syntax — ${validation.detail}`);
   }
 
@@ -350,12 +360,7 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
   ];
 
   for (const [abs, hunks] of perPathHunks) {
-    // Find a display path: relative to cwd if possible.
-    let displayPath = abs;
-    try {
-      const rel = abs.startsWith(process.cwd()) ? abs.slice(process.cwd().length + 1) : abs;
-      displayPath = rel || abs;
-    } catch { /* use abs */ }
+    const displayPath = displayPathFor(abs);
 
     lines.push(`  ${displayPath} (${hunks.length} edit${hunks.length === 1 ? "" : "s"})`);
     for (const h of hunks) {
