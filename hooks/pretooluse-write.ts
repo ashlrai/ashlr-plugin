@@ -27,28 +27,21 @@
 import {
   buildPassThrough,
   buildRedirectBlock,
+  createHookExit,
   fileSize,
-  flushHookTimings,
   getHookModeFor,
+  installHookTimeout,
   isInsideCwd,
   isInsidePluginRoot,
   parsePayload,
   pluginRootFrom,
   readStdin,
-  recordHookTiming,
 } from "./pretooluse-common";
-import { installHookTimeout } from "./pretooluse-common";
 
 if (import.meta.main) installHookTimeout("pretooluse-write");
 
 const THRESHOLD = 5120;
-const hookStartedAt = Date.now();
-
-async function exit(code: number, outcome: "ok" | "bypass" | "block" | "error", tool?: string): Promise<never> {
-  recordHookTiming({ hook: "pretooluse-write", tool, durationMs: Date.now() - hookStartedAt, outcome });
-  await flushHookTimings();
-  process.exit(code);
-}
+const exit = createHookExit("pretooluse-write");
 
 const raw = await readStdin();
 const payload = parsePayload(raw);

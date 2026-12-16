@@ -34,18 +34,17 @@ import {
   buildNudgeContext,
   buildPassThrough,
   buildToolRedirectBlock,
+  createHookExit,
   enforcementDisabled,
   fileSize,
-  flushHookTimings,
   getHookModeFor,
+  installHookTimeout,
   isInsideCwd,
   isInsidePluginRoot,
   parsePayload,
   pluginRootFrom,
   readStdin,
-  recordHookTiming,
 } from "./pretooluse-common";
-import { installHookTimeout } from "./pretooluse-common";
 
 if (import.meta.main) installHookTimeout("pretooluse-edit");
 
@@ -67,13 +66,7 @@ const EDIT_MIN_CHARS = (() => {
   const v = parseInt(process.env.ASHLR_EDIT_MIN_CHARS ?? "", 10);
   return Number.isFinite(v) && v > 0 ? v : 80;
 })();
-const hookStartedAt = Date.now();
-
-async function exit(code: number, outcome: "ok" | "bypass" | "block" | "error", tool?: string): Promise<never> {
-  recordHookTiming({ hook: "pretooluse-edit", tool, durationMs: Date.now() - hookStartedAt, outcome });
-  await flushHookTimings();
-  process.exit(code);
-}
+const exit = createHookExit("pretooluse-edit");
 
 const raw = await readStdin();
 const payload = parsePayload(raw);

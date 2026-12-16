@@ -18,6 +18,7 @@
  */
 
 import { createHmac, timingSafeEqual } from "crypto";
+import { fromBase64Url, toBase64Url } from "./crypto.js";
 
 const DOMAIN = "unsub-v1";
 const TTL_MS = 90 * 24 * 60 * 60 * 1_000; // 90 days
@@ -42,15 +43,6 @@ function getKey(): Buffer {
     return Buffer.alloc(32, 0x42);
   }
   throw new Error("ASHLR_MASTER_KEY is required");
-}
-
-function toBase64Url(buf: Buffer): string {
-  return buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function fromBase64Url(s: string): Buffer {
-  const padded = s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (s.length % 4)) % 4);
-  return Buffer.from(padded, "base64");
 }
 
 /**

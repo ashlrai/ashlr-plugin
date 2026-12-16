@@ -48,6 +48,7 @@ import { randomUUID } from "crypto";
 import { logger } from "../lib/logger.js";
 import { parsePositiveIntParam, requireAdminTrigger } from "../lib/admin-trigger.js";
 import { getDb } from "../db.js";
+import { isoDateNDaysBefore, todayUtc } from "../jobs/daily-wad-d-aggregate.js";
 
 // ---------------------------------------------------------------------------
 // Dependency injection seam for testing
@@ -106,16 +107,6 @@ const WAD_D_WINDOW_DAYS = 7;
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function todayUtc(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function isoDateNDaysBefore(dateStr: string, n: number): string {
-  const base = new Date(`${dateStr}T00:00:00Z`).getTime();
-  const earlier = new Date(base - n * 86_400_000);
-  return earlier.toISOString().slice(0, 10);
-}
 
 // ---------------------------------------------------------------------------
 // Aggregation
