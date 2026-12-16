@@ -134,29 +134,6 @@ export function gatedFor(
 	);
 }
 
-/** Problems with one gated capability's run (exit code and stdout shape). */
-export function checkGatedRun(
-	cap: string,
-	g: GatedCapability,
-	status: number | null,
-	stdout: string,
-): string[] {
-	const out: string[] = [];
-	if (status === null || !g.exit_codes.includes(status))
-		out.push(
-			`${cap}: \`${g.argv.join(" ")}\` exited ${status}, expected ${g.exit_codes.join(" or ")}`,
-		);
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(stdout.trim());
-	} catch {
-		return [...out, `${cap}: \`${g.argv.join(" ")}\` did not print JSON`];
-	}
-	for (const k of g.stdout_json_keys)
-		if (!isObj(parsed) || !(k in parsed)) out.push(`${cap}: output lacks ${k}`);
-	return out;
-}
-
 /**
  * Problems with one `doctor --json` object under the `ashlr.doctor` v1
  * wrapper rules. The wrapper is additive: any other top-level or per-check
