@@ -134,14 +134,20 @@ function formatOutput(matches: string[], pattern: string, limit: number): string
 
     for (const [dir, files] of groups) {
       const count = files.length;
-      const first5 = files.slice(0, 5);
-      const last2 = files.slice(-2);
+      // Group members share the `dir/` prefix already printed in the header.
+      const strip = (p: string) => {
+        const n = p.replace(/\\/g, "/");
+        return dir !== "." && n.startsWith(`${dir}/`) ? n.slice(dir.length + 1) : n;
+      };
+      const shown = files.map(strip);
+      const first5 = shown.slice(0, 5);
+      const last2 = shown.slice(-2);
 
       if (count <= 7) {
-        lines.push(`${dir}/ · ${count} files (${files.join(", ")})`);
+        lines.push(`${dir}/ · ${count} files (${shown.join(", ")})`);
       } else {
-        const shown = [...new Set([...first5, ...last2])];
-        lines.push(`${dir}/ · ${count} files (${shown.slice(0, 5).join(", ")}, …, ${shown.slice(-2).join(", ")})`);
+        const deduped = [...new Set([...first5, ...last2])];
+        lines.push(`${dir}/ · ${count} files (${deduped.slice(0, 5).join(", ")}, …, ${deduped.slice(-2).join(", ")})`);
       }
     }
   }
@@ -166,7 +172,11 @@ export async function ashlrGlob(input: GlobOptions): Promise<string> {
   const clamp = clampToCwd(input.cwd, "ashlr__glob");
   if (!clamp.ok) return clamp.message;
   const cwd = clamp.abs;
-  const limit = typeof input.limit === "number" ? input.limit : DEFAULT_LIMIT;
+  // Slice(0, -1) drops a match and NaN lies about the applied bound — clamp.
+  const limit =
+    typeof input.limit === "number" && Number.isFinite(input.limit)
+      ? Math.max(1, Math.min(10_000, Math.floor(input.limit)))
+      : DEFAULT_LIMIT;
   const { pattern } = input;
 
   const deadline = Date.now() + TIMEOUT_MS;
@@ -178,7 +188,8 @@ export async function ashlrGlob(input: GlobOptions): Promise<string> {
     candidates = walkFs(cwd, deadline);
   }
 
-  let matches = matchPaths(pattern, candidates);
+  // readdirSync order is filesystem-arbitrary — sort for a deterministic slice.
+  let matches = matchPaths(pattern, candidates).sort((a, b) => a.localeCompare(b));
   matches = matches.slice(0, limit);
 
   const rawBaseline = matches.join("\n").length;
