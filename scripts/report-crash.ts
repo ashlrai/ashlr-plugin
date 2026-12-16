@@ -23,7 +23,7 @@
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { home } from "../servers/_home.ts";
-import { exitWithError } from "./lib/cli-errors.ts";
+import { exitWithError, formatCliError, type CliErrorParts } from "./lib/cli-errors.ts";
 
 const DEFAULT_ENDPOINT = "https://api.ashlr.ai/crash-report";
 
@@ -71,6 +71,9 @@ function parseArgs(argv: string[]): Args {
 
 function err(msg: string): void {
   process.stderr.write(`${msg}\n`);
+}
+function fail(parts: CliErrorParts): void {
+  process.stderr.write(formatCliError(parts, "ashlr report-crash"));
 }
 
 function listRecentDumpFiles(): string[] {
@@ -166,7 +169,9 @@ export async function run(argv: string[]): Promise<number> {
 
   const records = collectRecords(args);
   if (records.length === 0) {
-    err(args.dump ? `No records in ${args.dump}.` : `No crashes in ${crashesDir()} for the last 7 days.`);
+    fail(args.dump
+      ? { what: `no crash records in ${args.dump}`, why: "the file is empty or holds no valid records", fix: "pass a crash dump with records, or run: ashlr report-crash   (no --dump) to scan recent crashes" }
+      : { what: "no crashes to report", why: `${crashesDir()} has no dumps from the last 7 days`, fix: "nothing to do; if you expected one, pass the file: ashlr report-crash --dump <path>" });
     return 1;
   }
 
@@ -190,7 +195,7 @@ export async function run(argv: string[]): Promise<number> {
 
   const endpoint = args.endpoint ?? process.env.ASHLR_CRASH_UPLOAD_URL ?? DEFAULT_ENDPOINT;
   if (!endpoint) {
-    err("Upload endpoint is empty. Set ASHLR_CRASH_UPLOAD_URL or pass --endpoint.");
+    fail({ what: "the upload endpoint is empty, so the crash report was not sent", why: "ASHLR_CRASH_UPLOAD_URL is empty and --endpoint was not given", fix: "unset ASHLR_CRASH_UPLOAD_URL to use the default, or pass --endpoint <url>" });
     return 3;
   }
 
@@ -205,7 +210,7 @@ export async function run(argv: string[]): Promise<number> {
       const resp = await submit(endpoint, r, proToken);
       results.push({ reportId: resp.reportId, ts: r.ts });
     } catch (e) {
-      err(`upload failed for crash at ${r.ts}: ${(e as Error).message}`);
+      fail({ what: `upload failed for crash at ${r.ts}`, why: (e as Error).message.split("\n")[0] ?? "the endpoint did not accept it", fix: "check your connection and rerun: ashlr report-crash --yes   (nothing was lost; the dump is still on disk)" });
       return 3;
     }
   }

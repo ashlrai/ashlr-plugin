@@ -361,7 +361,7 @@ export async function discoverProjects(
   const ollamaModel = opts.summarize ? await resolveOllamaModel() : null;
   if (opts.summarize && !ollamaModel) {
     process.stderr.write(
-      "ashlr genome-init: --summarize requested but Ollama is not running or has no models. Falling back to truncation.\n",
+      "ashlr genome-init: --summarize needs a local Ollama model, and none was found\n  why: Ollama is not running or has no models installed\n  fix: run /ashlr-ollama-setup, then rerun with --summarize (continuing with truncated summaries now)\n",
     );
   }
 
