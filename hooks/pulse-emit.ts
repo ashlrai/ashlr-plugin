@@ -32,6 +32,7 @@
 
 import { createHash } from "crypto";
 import { spawnSync } from "child_process";
+import { readStdinText } from "./_stdin";
 
 const ENDPOINT = process.env.ASHLR_PULSE_OTLP_ENDPOINT;
 if (!ENDPOINT) process.exit(0);
@@ -194,12 +195,10 @@ async function postOtlp(payload: unknown): Promise<void> {
 }
 
 // Drain stdin (hook input JSON), build payload, POST, exit 0.
-const chunks: Buffer[] = [];
-process.stdin.on("data", (c: Buffer) => chunks.push(c));
-process.stdin.on("end", async () => {
+void readStdinText().then(async (stdinText) => {
   let input: HookInput = {};
   try {
-    const raw = Buffer.concat(chunks).toString("utf-8").trim();
+    const raw = stdinText.trim();
     if (raw) input = JSON.parse(raw) as HookInput;
   } catch (e) {
     // best-effort — leave a stderr trace.

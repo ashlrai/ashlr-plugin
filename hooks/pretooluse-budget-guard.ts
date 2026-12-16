@@ -28,6 +28,7 @@ import { homedir } from "os";
 import { join } from "path";
 
 import { installHookTimeout } from "./pretooluse-common";
+import { readStdinText } from "./_stdin";
 
 if (import.meta.main) installHookTimeout("pretooluse-budget-guard");
 
@@ -275,14 +276,6 @@ export function decide(opts: DecideOpts = {}): DecideResult {
 // Stdin reading
 // ---------------------------------------------------------------------------
 
-async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin as AsyncIterable<Buffer | string>) {
-    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
-  }
-  return Buffer.concat(chunks).toString("utf-8");
-}
-
 // ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
@@ -290,7 +283,7 @@ async function readStdin(): Promise<string> {
 async function main(): Promise<void> {
   // Read stdin (required by hook contract) but we only need the tool name.
   try {
-    await readStdin();
+    await readStdinText();
   } catch {
     // stdin read failure → pass through
   }

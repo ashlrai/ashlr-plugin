@@ -21,6 +21,7 @@
 import { existsSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
+import { readStdinText } from "./_stdin";
 
 export const EDIT_TOOL_NAMES = new Set<string>([
   "Edit",
@@ -190,18 +191,10 @@ export function decide(
 // Stdio entry point
 // ---------------------------------------------------------------------------
 
-async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin as AsyncIterable<Buffer | string>) {
-    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
-  }
-  return Buffer.concat(chunks).toString("utf-8");
-}
-
 async function main(): Promise<void> {
   let payload: PostToolUsePayload = {};
   try {
-    const raw = await readStdin();
+    const raw = await readStdinText();
     if (raw.trim()) payload = JSON.parse(raw) as PostToolUsePayload;
   } catch {
     process.stdout.write(JSON.stringify(passThrough()));

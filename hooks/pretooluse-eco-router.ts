@@ -30,6 +30,7 @@ import { homedir } from "os";
 import { dirname, join } from "path";
 
 import { installHookTimeout } from "./pretooluse-common";
+import { readStdinText } from "./_stdin";
 
 if (import.meta.main) installHookTimeout("pretooluse-eco-router");
 
@@ -156,14 +157,6 @@ export function buildOutput(payload: Payload, result: RouteResult): HookOutput {
 // Stdin reading
 // ---------------------------------------------------------------------------
 
-async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin as AsyncIterable<Buffer | string>) {
-    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
-  }
-  return Buffer.concat(chunks).toString("utf-8");
-}
-
 // ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
@@ -171,7 +164,7 @@ async function readStdin(): Promise<string> {
 async function main(): Promise<void> {
   let payload: Payload = {};
   try {
-    const raw = await readStdin();
+    const raw = await readStdinText();
     if (raw.trim()) payload = JSON.parse(raw) as Payload;
   } catch {
     process.stdout.write(JSON.stringify(passThrough()));

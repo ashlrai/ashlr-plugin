@@ -42,7 +42,12 @@ interface DropMetadata {
   updatedAt: string;
 }
 
-export type HookTimingWriteResult = "written" | "contended" | "failed";
+/**
+ * `deferred` only comes back from an `appendOnly` call: the batch was not
+ * written because the plain append path did not apply (rotation, repair, or
+ * a held lock), and the caller should hand it to the worker instead.
+ */
+export type HookTimingWriteResult = "written" | "contended" | "deferred" | "failed";
 
 function sleepSync(ms: number): void {
   const signal = new Int32Array(new SharedArrayBuffer(4));
@@ -1025,6 +1030,14 @@ export function appendHookTimingBatch(
   batchText: string,
   options: {
     lockWaitMs?: number;
+    /**
+     * Do only the cheap, bounded work on the caller's thread: one lock try
+     * with no wait, then a plain append. Anything slower (a held lock,
+     * rotation or repair of an oversized or torn file) returns `deferred`
+     * untouched, so a hook's main thread never sleeps on a lock or streams a
+     * 16 MiB file and its safety timeout keeps firing on time.
+     */
+    appendOnly?: boolean;
     /** @internal Platform-comparable migration memory sampling for tests. */
     onMigrationMemorySample?: (bytes: number) => void;
     /** @internal Static phase/errno only; never paths, row contents or error messages. */
@@ -1053,8 +1066,9 @@ export function appendHookTimingBatch(
     hardenDirectory(directory);
     const lockPath = `${path}.lock`;
     phase = "lock";
-    const lock = acquireLock(lockPath, options.lockWaitMs ?? LOCK_WAIT_MS, options.onFailure ? (error, operation) => { phase = operation; observeFailure(error); } : undefined);
-    if (!lock.owner) return lock.result;
+    const lockWaitMs = options.appendOnly ? 0 : options.lockWaitMs ?? LOCK_WAIT_MS;
+    const lock = acquireLock(lockPath, lockWaitMs, options.onFailure ? (error, operation) => { phase = operation; observeFailure(error); } : undefined);
+    if (!lock.owner) return options.appendOnly && lock.result === "contended" ? "deferred" : lock.result;
     const owner = lock.owner;
 
     try {
@@ -1082,6 +1096,7 @@ export function appendHookTimingBatch(
         appendSecure(path, batch);
         return "written";
       }
+      if (options.appendOnly) return "deferred";
 
       phase = "migration";
       if (activeSize > HOOK_TIMING_FILE_MAX_BYTES) {

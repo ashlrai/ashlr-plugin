@@ -34,6 +34,7 @@ import {
 import { observeToolCall } from "../servers/_miss-tracker";
 import { tuneRepo } from "../servers/_tuner";
 import { logPreCompactionNudgeEvent } from "../servers/_telemetry";
+import { readStdinText } from "./_stdin";
 // logMultiTurnStaleEvent removed in v1.30 (1.5) — multi_turn_stale_estimate was never populated.
 
 // ---------------------------------------------------------------------------
@@ -252,14 +253,6 @@ export function decide(
 // Stdin reading
 // ---------------------------------------------------------------------------
 
-async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin as AsyncIterable<Buffer | string>) {
-    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
-  }
-  return Buffer.concat(chunks).toString("utf-8");
-}
-
 // ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
@@ -267,7 +260,7 @@ async function readStdin(): Promise<string> {
 async function main(): Promise<void> {
   let payload: Record<string, unknown> = {};
   try {
-    const raw = await readStdin();
+    const raw = await readStdinText();
     if (raw.trim()) payload = JSON.parse(raw) as Record<string, unknown>;
   } catch {
     process.stdout.write(JSON.stringify(passThrough()));

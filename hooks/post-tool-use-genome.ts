@@ -16,6 +16,7 @@ import { resolve, dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { existsSync } from "fs";
 import { flushHookTimings, recordHookTiming } from "./pretooluse-common";
+import { readStdinText } from "./_stdin";
 
 const hookStartedAt = Date.now();
 let observedTool: string | undefined;
@@ -40,12 +41,9 @@ const proposeTs = join(pluginRoot, "scripts", "genome-auto-propose.ts");
 
 if (!existsSync(proposeTs)) await exit(0);
 
-const chunks: Buffer[] = [];
-process.stdin.on("data", (c: Buffer) => chunks.push(c));
-process.stdin.on("end", async () => {
-  const stdin = Buffer.concat(chunks);
+void readStdinText().then(async (stdin) => {
   try {
-    const raw = stdin.toString("utf-8").trim();
+    const raw = stdin.trim();
     if (raw) {
       const p = JSON.parse(raw) as Record<string, unknown>;
       observedTool = (p.tool_name as string | undefined) || undefined;

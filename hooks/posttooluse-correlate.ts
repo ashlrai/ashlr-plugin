@@ -20,6 +20,7 @@ import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { flushHookTimings, recordHookTiming } from "./pretooluse-common";
 import { readRecentBlocks, pruneOldBlocks } from "./_recent-blocks";
+import { readStdinText } from "./_stdin";
 
 const hookStartedAt = Date.now();
 
@@ -57,12 +58,10 @@ const ASHLR_TO_NATIVE: Record<string, string[]> = {
 };
 
 // Read stdin
-const chunks: Buffer[] = [];
-process.stdin.on("data", (c: Buffer) => chunks.push(c));
-process.stdin.on("end", async () => {
+void readStdinText().then(async (stdinText) => {
   let payload: Record<string, unknown> = {};
   try {
-    payload = JSON.parse(Buffer.concat(chunks).toString("utf-8")) as Record<string, unknown>;
+    payload = JSON.parse(stdinText) as Record<string, unknown>;
   } catch {
     await exit(0);
   }

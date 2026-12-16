@@ -12,6 +12,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "fs";
 import { homedir } from "os";
 import { resolve, dirname, join, sep } from "path";
 import { fileURLToPath } from "url";
+import { readStdinText } from "./_stdin";
 
 // Keep synchronous APIs while loading optional code only on the path using it.
 function timingLedger(): typeof import("./_hook-timing-ledger") {
@@ -29,15 +30,8 @@ export function enforcementDisabled(): boolean {
 }
 
 /** Read the full stdin payload as a UTF-8 string (trimmed). */
-export function readStdin(): Promise<string> {
-  // Parameter name avoids shadowing the `resolve` imported from "path" above.
-  return new Promise((done) => {
-    const chunks: Buffer[] = [];
-    process.stdin.on("data", (c: Buffer) => chunks.push(c));
-    process.stdin.on("end", () => {
-      done(Buffer.concat(chunks).toString("utf-8").trim());
-    });
-  });
+export async function readStdin(): Promise<string> {
+  return (await readStdinText()).trim();
 }
 
 export interface PreToolUsePayload {
@@ -777,11 +771,38 @@ function _runTimingWorker(entries: Map<string, string[]>): Promise<TimingWorkerR
   });
 }
 
+/**
+ * Write what can be written on this thread without waiting: one lock try and
+ * a plain append per batch. Returns the batches that need the worker (lock
+ * held, or the ledger needs rotation or repair). Starting a Worker costs a
+ * fresh JS isolate (~40 ms CPU per hook process, more than the hook's own
+ * work), so the common uncontended append skips it.
+ */
+function _appendWithoutWorker(entries: Map<string, string[]>): Map<string, string[]> {
+  const rest = new Map<string, string[]>();
+  for (const [path, batches] of entries) {
+    for (const batch of batches) {
+      let result: string = "deferred";
+      try {
+        result = timingLedger().appendHookTimingBatch(path, batch, { appendOnly: true });
+      } catch {
+        /* fall back to the worker */
+      }
+      if (result === "deferred" || result === "contended") {
+        rest.set(path, [...(rest.get(path) ?? []), batch]);
+      }
+    }
+  }
+  return rest;
+}
+
 function _writeEntries(entries: Map<string, string[]>): Promise<void> {
   const prior = _activeFlush;
   const current = (async () => {
     if (prior) await prior;
-    const response = await _runTimingWorker(entries);
+    const rest = _appendWithoutWorker(entries);
+    if (rest.size === 0) return;
+    const response = await _runTimingWorker(rest);
     _requeueBatches(response.contended);
   })();
   _activeFlush = current;
