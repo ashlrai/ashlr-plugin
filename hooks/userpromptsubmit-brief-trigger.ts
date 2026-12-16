@@ -28,6 +28,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
+import { readStdin } from "./pretooluse-common";
 
 interface HookOutput {
   hookSpecificOutput: {
@@ -108,9 +109,7 @@ export function detectToggle(prompt: string): { level: "off" | "lite" | "standar
 
 async function main(): Promise<void> {
   try {
-    let stdin = "";
-    process.stdin.setEncoding("utf-8");
-    for await (const chunk of process.stdin) stdin += chunk;
+    const stdin = await readStdin();
     if (!stdin.trim()) {
       process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptSubmit" } }));
       return;

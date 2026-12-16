@@ -28,16 +28,17 @@ export function enforcementDisabled(): boolean {
   return process.env.ASHLR_ENFORCE !== "1" || process.env.ASHLR_NO_ENFORCE === "1";
 }
 
-/** Read the full stdin payload as a UTF-8 string (trimmed). */
-export function readStdin(): Promise<string> {
-  // Parameter name avoids shadowing the `resolve` imported from "path" above.
-  return new Promise((done) => {
-    const chunks: Buffer[] = [];
-    process.stdin.on("data", (c: Buffer) => chunks.push(c));
-    process.stdin.on("end", () => {
-      done(Buffer.concat(chunks).toString("utf-8").trim());
-    });
-  });
+/**
+ * Read the full stdin payload as a UTF-8 string (trimmed). Every hook reads
+ * its payload through this helper.
+ *
+ * Uses Bun.stdin rather than process.stdin on purpose: touching
+ * process.stdin makes Bun load its node:stream polyfill (ReadStream, Duplex,
+ * pipeline, ...), which cost 15-35ms of CPU per hook process in profiles.
+ * A Read tool call starts about ten hook processes, so that cost added up.
+ */
+export async function readStdin(): Promise<string> {
+  return (await Bun.stdin.text()).trim();
 }
 
 export interface PreToolUsePayload {
@@ -777,10 +778,31 @@ function _runTimingWorker(entries: Map<string, string[]>): Promise<TimingWorkerR
   });
 }
 
+/**
+ * Fast path for the common case: one hook, one timing line, nobody holding
+ * the ledger lock. Append on this thread with a zero lock wait (no sleeping,
+ * so the safety timer can't be starved) and skip the worker. Starting and
+ * terminating a Worker cost ~25-40ms of CPU per hook process in profiles,
+ * far more than the append itself. Returns true when the batch was handled.
+ * Multi-batch flushes and contended locks still go to the worker, which can
+ * wait for the lock without blocking the event loop.
+ */
+function _tryInlineWrite(entries: Map<string, string[]>): boolean {
+  if (entries.size !== 1) return false;
+  const [[path, batches]] = [...entries];
+  if (batches.length !== 1) return false;
+  try {
+    return timingLedger().appendHookTimingBatch(path, batches[0]!, { lockWaitMs: 0 }) !== "contended";
+  } catch {
+    return false; // let the worker path try; flushes never reject
+  }
+}
+
 function _writeEntries(entries: Map<string, string[]>): Promise<void> {
   const prior = _activeFlush;
   const current = (async () => {
     if (prior) await prior;
+    if (_tryInlineWrite(entries)) return;
     const response = await _runTimingWorker(entries);
     _requeueBatches(response.contended);
   })();

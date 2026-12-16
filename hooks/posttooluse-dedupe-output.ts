@@ -33,6 +33,7 @@ import {
   readCurrentTurn,
   type HistoryEntry,
 } from "../servers/_history-tracker";
+import { readStdin } from "./pretooluse-common";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -202,18 +203,6 @@ export function decide(
       additionalContext: elision,
     },
   };
-}
-
-// ---------------------------------------------------------------------------
-// Stdin reading
-// ---------------------------------------------------------------------------
-
-async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin as AsyncIterable<Buffer | string>) {
-    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
-  }
-  return Buffer.concat(chunks).toString("utf-8");
 }
 
 // ---------------------------------------------------------------------------

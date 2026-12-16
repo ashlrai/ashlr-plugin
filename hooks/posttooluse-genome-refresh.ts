@@ -19,6 +19,7 @@ import { homedir } from "os";
 import { join, dirname, resolve, isAbsolute } from "path";
 
 import { noteHookError } from "./_hook-errors";
+import { readStdin } from "./pretooluse-common";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -200,11 +201,7 @@ export function handle(payload: PostToolUsePayload, home?: string): HookOutput {
 // ---------------------------------------------------------------------------
 
 async function main(): Promise<void> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin as AsyncIterable<Buffer | string>) {
-    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
-  }
-  const raw = Buffer.concat(chunks).toString("utf-8").trim();
+  const raw = await readStdin();
 
   let payload: PostToolUsePayload = {};
   if (raw) {

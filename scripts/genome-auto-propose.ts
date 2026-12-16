@@ -291,14 +291,6 @@ function buildRationale(toolName: string, text: string): string {
   return `Auto-observed ${keyword} in ${toolName} result; worth preserving for future sessions.`;
 }
 
-async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin as AsyncIterable<Buffer | string>) {
-    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
-  }
-  return Buffer.concat(chunks).toString("utf-8");
-}
-
 // ---------------------------------------------------------------------------
 // Core
 // ---------------------------------------------------------------------------
@@ -397,6 +389,8 @@ export function normalizedContentHash(content: string): string {
 export interface ProposeOptions {
   cwd?: string;
   seenPath?: string;
+  /** Skip the stderr notes about filtered proposals (the hook path runs quiet). */
+  quiet?: boolean;
 }
 
 export interface ProposeOutcome {
@@ -429,6 +423,9 @@ export function runPropose(
 ): ProposeOutcome {
   const decision = shouldPropose(payload);
   if (!decision.ok) return { wrote: false, reason: decision.reason };
+  const note = (msg: string): void => {
+    if (!opts.quiet) process.stderr.write(msg);
+  };
 
   // -------------------------------------------------------------------------
   // 5A Pre-filter gate (runs before genome lookup to fail fast)
@@ -437,7 +434,7 @@ export function runPropose(
   // 1. Stdout-dump heuristic: large payloads that look like raw tool output.
   if (decision.text.length > STDOUT_DUMP_SIZE_THRESHOLD && looksLikeStdoutDump(decision.text)) {
     stats.proposalsFiltered += 1;
-    process.stderr.write("[ashlr:genome-propose] filtered: stdout-dump heuristic\n");
+    note("[ashlr:genome-propose] filtered: stdout-dump heuristic\n");
     return { wrote: false, reason: "filtered-stdout-dump" };
   }
 
@@ -448,7 +445,7 @@ export function runPropose(
       : undefined;
   if (isFilteredPath(sourcePath)) {
     stats.proposalsFiltered += 1;
-    process.stderr.write("[ashlr:genome-propose] filtered: path in excluded dir\n");
+    note("[ashlr:genome-propose] filtered: path in excluded dir\n");
     return { wrote: false, reason: "filtered-path" };
   }
 
@@ -464,7 +461,7 @@ export function runPropose(
   const contentHash = normalizedContentHash(decision.text);
   if (isRecentDuplicate(contentHash, proposalsPath)) {
     stats.proposalsFiltered += 1;
-    process.stderr.write("[ashlr:genome-propose] filtered: recent-dedup window hit\n");
+    note("[ashlr:genome-propose] filtered: recent-dedup window hit\n");
     return { wrote: false, reason: "filtered-recent-dedup" };
   }
 
@@ -550,7 +547,7 @@ function saveSeenTo(path: string, cache: SeenCache): void {
 async function main(): Promise<void> {
   let payload: PostToolUsePayload = {};
   try {
-    const raw = await readStdin();
+    const raw = await Bun.stdin.text();
     if (raw.trim()) payload = JSON.parse(raw) as PostToolUsePayload;
   } catch {
     // Bad input — exit silently. Never block the agent.

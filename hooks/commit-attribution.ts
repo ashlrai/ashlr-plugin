@@ -15,6 +15,7 @@
 import { readFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
+import { readStdin } from "./pretooluse-common";
 
 export const TRAILER = "Assisted-By: ashlr-plugin <https://plugin.ashlr.ai>";
 
@@ -152,16 +153,8 @@ export function processHookInput(stdin: string, settingsPath?: string): string {
 
 // Entry point — only run when executed as a script, not when imported by tests.
 if (import.meta.main) {
-  const chunks: Buffer[] = [];
-  process.stdin.on("data", (c: Buffer) => chunks.push(c));
-  process.stdin.on("end", () => {
-    const stdin = Buffer.concat(chunks).toString("utf8");
-    process.stdout.write(processHookInput(stdin));
-    process.exit(0);
-  });
-  // If stdin is closed (no data piped), exit pass-through immediately.
-  process.stdin.on("error", () => {
-    process.stdout.write(passThrough());
-    process.exit(0);
-  });
+  // A stdin read error (no data piped, closed fd) exits pass-through.
+  const stdin = await readStdin().catch(() => null);
+  process.stdout.write(stdin === null ? passThrough() : processHookInput(stdin));
+  process.exit(0);
 }

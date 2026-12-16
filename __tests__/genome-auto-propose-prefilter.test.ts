@@ -6,7 +6,7 @@
  *   - normalizedContentHash: deterministic hashing helper
  */
 
-import { describe, expect, test, beforeEach } from "bun:test";
+import { describe, expect, test, beforeEach, spyOn } from "bun:test";
 import { writeFileSync, mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -16,6 +16,7 @@ import {
   isRecentDuplicate,
   normalizedContentHash,
   _resetStats,
+  runPropose,
   stats,
 } from "../scripts/genome-auto-propose";
 
@@ -143,5 +144,51 @@ describe("stats counter", () => {
   test("starts at zero after reset", () => {
     _resetStats();
     expect(stats.proposalsFiltered).toBe(0);
+  });
+});
+
+describe("runPropose quiet option", () => {
+  // A whitelisted tool, signal keyword and long enough text so the payload
+  // reaches the path filter, which rejects it for living under node_modules/.
+  const payload = {
+    tool_name: "Read",
+    tool_input: { path: "node_modules/pkg/index.ts" },
+    tool_result: "This module documents the architecture decision and the convention it follows. ".repeat(8),
+  };
+
+  function filterNotes(quiet: boolean | undefined): string[] {
+    const notes: string[] = [];
+    const spy = spyOn(process.stderr, "write").mockImplementation(((chunk: string | Uint8Array) => {
+      notes.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write);
+    try {
+      const outcome = runPropose(payload, quiet === undefined ? {} : { quiet });
+      expect(outcome.reason).toBe("filtered-path");
+    } finally {
+      spy.mockRestore();
+    }
+    return notes.filter((n) => n.includes("[ashlr:genome-propose]"));
+  }
+
+  test("notes a filtered proposal on stderr by default", () => {
+    const prev = process.env.ASHLR_GENOME_AUTO;
+    delete process.env.ASHLR_GENOME_AUTO;
+    try {
+      expect(filterNotes(undefined)).toEqual(["[ashlr:genome-propose] filtered: path in excluded dir\n"]);
+    } finally {
+      if (prev !== undefined) process.env.ASHLR_GENOME_AUTO = prev;
+    }
+  });
+
+  test("quiet: true (the hook path) writes nothing to stderr", () => {
+    const prev = process.env.ASHLR_GENOME_AUTO;
+    delete process.env.ASHLR_GENOME_AUTO;
+    try {
+      expect(filterNotes(true)).toEqual([]);
+      expect(stats.proposalsFiltered).toBe(1);
+    } finally {
+      if (prev !== undefined) process.env.ASHLR_GENOME_AUTO = prev;
+    }
   });
 });
