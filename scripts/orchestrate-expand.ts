@@ -25,7 +25,7 @@
  */
 
 import { readdirSync, lstatSync, statSync, existsSync, readFileSync } from "fs";
-import { join, relative, resolve, basename, dirname, isAbsolute, sep } from "path";
+import { join, relative, resolve, basename, dirname, isAbsolute } from "path";
 import { randomUUID } from "crypto";
 
 import {

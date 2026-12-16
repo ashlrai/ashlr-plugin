@@ -24,11 +24,8 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "fs
 import { homedir } from "os";
 import { join } from "path";
 import {
-  buildDigestBanner,
-  isoWeekKey,
   priorWeekKey,
   weekDayKeys,
-  type DigestStats,
 } from "../servers/_weekly-digest.ts";
 import { readStreaks } from "../servers/_streaks.ts";
 import { costFor } from "../servers/_pricing.ts";

@@ -53,7 +53,6 @@ export function isStderrTTY(): boolean {
 // ---------------------------------------------------------------------------
 
 const ESC = "\u001b[";
-const RESET = `${ESC}0m`;
 
 function wrap(open: string, close: string, s: string): string {
   if (!isColorEnabled()) return s;
@@ -267,7 +266,6 @@ export class ProgressBar {
   private stream: NodeJS.WriteStream;
   private enabled: boolean;
   private started = false;
-  private lastLen = 0;
 
   constructor(opts: ProgressBarOpts = {}) {
     this.width = opts.width ?? 24;
@@ -324,7 +322,6 @@ export class ProgressBar {
     const label = this.label ? ` ${this.label}` : "";
     const line = `[${coloredBar}] ${countStr} (${isColorEnabled() ? c.dim(pctStr) : pctStr})${label}`;
     this.stream.write(`${CLEAR_LINE}${line}`);
-    this.lastLen = line.length;
   }
 }
 

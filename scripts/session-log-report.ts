@@ -388,8 +388,6 @@ function renderWindow(agg: Aggregated, windowHours: number, now: number): string
   let lifetimeOutBytes = 0;
   let windowOutBytes = 0;
 
-  const windowStart = now - windowHours * 60 * 60 * 1000;
-
   // Recalculate per-record for accuracy (agg already processed but we need
   // per-record window split for bytes).
   // We approximate: use tool stat output sizes. For window, scale proportionally

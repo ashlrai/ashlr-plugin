@@ -23,7 +23,7 @@
 import { existsSync } from "fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
-import { dirname, join, resolve } from "path";
+import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { runWithTimeout } from "../servers/_run-with-timeout.ts";
 import { c, isColorEnabled, sym } from "./ui.ts";

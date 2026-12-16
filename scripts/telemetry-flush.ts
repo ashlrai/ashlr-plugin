@@ -27,8 +27,6 @@
  *   - 10s network timeout to prevent indefinite hangs.
  */
 
-import { existsSync, readFileSync } from "fs";
-import { join } from "path";
 import {
   isTelemetryEnabled,
   readTelemetryBuffer,

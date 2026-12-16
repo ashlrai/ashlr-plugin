@@ -14,7 +14,6 @@ import {
   genomeExists,
 } from "@ashlr/core-efficiency";
 import { retrieveCached } from "./_genome-cache";
-import { refreshGenomeAfterEdit } from "./_genome-live";
 import { retrieveCommitSections, formatCommitsForPrompt } from "./_genome-commits";
 import { loadSectionFreshnessMap, decorateGenomeOutputWithFreshness } from "./_genome-freshness";
 import { retrieveDiscoverySections, formatDiscoveriesForPrompt } from "./_genome-discoveries";
@@ -37,7 +36,6 @@ import { populateGenomeEmbeddings } from "./_genome-embed-populator";
 import { currentSessionId } from "./_stats";
 import {
   EMBED_HIT_THRESHOLD,
-  BM25_CORPUS_MIN,
   projectHash,
   readCorpusDocCount,
   recordEmbedCalibration,

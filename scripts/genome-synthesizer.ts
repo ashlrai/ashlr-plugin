@@ -46,11 +46,10 @@
 
 import { createHash } from "crypto";
 import { existsSync } from "fs";
-import { mkdir, readFile, readdir, rename, unlink, writeFile } from "fs/promises";
+import { mkdir, readFile, rename, unlink, writeFile } from "fs/promises";
 import { dirname, join, resolve } from "path";
 
 import {
-  DISCOVERIES_SUBDIR,
   DISCOVERY_RETENTION_LIMIT,
   commitSectionAbsPath,
   discoverySectionAbsPath,

@@ -174,7 +174,6 @@ export async function installPermissions(opts: InstallOptions = {}): Promise<Per
 
   if (opts.remove) {
     // Strip all ashlr entries
-    const before = allow.length;
     const kept = allow.filter((e) => !isAshlrEntry(e));
     result.removed = allow.filter((e) => isAshlrEntry(e));
     if (!opts.dryRun && result.removed.length > 0) {

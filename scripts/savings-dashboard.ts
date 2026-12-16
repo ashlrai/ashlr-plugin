@@ -298,7 +298,6 @@ export function loadStats(path = STATS_PATH): Stats | null {
 
 // All content must fit in 80 visible columns.
 export const DASH_WIDTH = 78; // outer box spans 80 cols (border chars included)
-const INNER = DASH_WIDTH - 2;  // inner content width
 
 // ---------------------------------------------------------------------------
 // ASCII-art banner — block/shade chars, 3 lines, ≤70 cols
@@ -617,7 +616,6 @@ function renderProjection(stats: Stats, now: Date = new Date()): string[] {
 
   const colL = 22;
   const col1 = 10;
-  const col2 = 12;
 
   out.push(
     padEnd(tc(RGB.slate, dim("  30d rolling × 12")), colL) +

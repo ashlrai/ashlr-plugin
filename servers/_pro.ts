@@ -16,7 +16,7 @@
  *   - Network error → falls back to cached result if < 7 days old.
  */
 
-import { existsSync, renameSync, statSync } from "fs";
+import { renameSync, statSync } from "fs";
 import { readFile, writeFile, mkdir } from "fs/promises";
 import { homedir } from "os";
 import { join, dirname } from "path";

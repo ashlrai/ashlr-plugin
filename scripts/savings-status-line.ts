@@ -40,7 +40,6 @@ import {
   renderHeartbeat,
   renderSparkline as renderAnimatedSparkline,
   visibleWidth,
-  type Capability,
 } from "./ui-animation.ts";
 
 // ---------------------------------------------------------------------------

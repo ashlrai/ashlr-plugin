@@ -15,7 +15,7 @@
  * Stats go to a throwaway HOME, so your real ~/.ashlr counters are untouched.
  */
 
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

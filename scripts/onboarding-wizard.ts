@@ -21,7 +21,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "fs";
 import { readFile, unlink } from "fs/promises";
 import { homedir } from "os";
-import { basename, dirname, join } from "path";
+import { dirname, join } from "path";
 import { createInterface } from "readline";
 
 // ---------------------------------------------------------------------------
