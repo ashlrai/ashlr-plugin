@@ -125,7 +125,7 @@ export function readOnboardingState(home: string = homedir()): OnboardingState |
     if (!existsSync(p)) return null;
     const raw = readFileSync(p, "utf-8");
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") return parsed as OnboardingState;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as OnboardingState;
   } catch {
     /* treat as missing */
   }
