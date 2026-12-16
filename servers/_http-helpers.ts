@@ -1,8 +1,10 @@
 /**
  * Shared HTTP helpers used by both ashlr-http and ashlr-webfetch servers.
  * Extracted here so webfetch-server.ts can import without triggering
- * http-server's top-level `await server.connect(transport)`.
+ * http-server's standalone startup.
  */
+
+import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------- safety ----------
 
@@ -75,25 +77,97 @@ export interface SafeFetchOptions extends RequestInit {
  * Callers should use this in place of fetch() anywhere user-supplied URLs
  * are involved.
  */
+/** Strip credentials and query strings from a URL before echoing it in a fix hint. */
+export function safeUrlLabel(raw: string): string {
+  const firstLine = String(raw ?? "").split("\n")[0] ?? "";
+  try {
+    const u = new URL(firstLine);
+    return `${u.protocol}//${u.host}${u.pathname}`;
+  } catch {
+    return firstLine.replace(/^([a-z][a-z0-9+.-]*:\/\/[^:/@\s]+):[^@\s]*@/i, "$1:***@").slice(0, 160);
+  }
+}
+
+/** Turn a safeFetch / fetch failure into an actionable what/why/fix CliError. */
+export function wrapFetchError(
+  url: unknown,
+  err: unknown,
+  opts: { timedOut: boolean; timeoutMs: number; tool: "ashlr__http" | "ashlr__webfetch" },
+): CliError {
+  if (err instanceof CliError) {
+    const what = err.parts.what.startsWith("fetch failed:")
+      ? err.parts.what
+      : `fetch failed: ${err.parts.what}`;
+    return new CliError({ what, why: err.parts.why, fix: err.parts.fix });
+  }
+  const label = safeUrlLabel(typeof url === "string" ? url : "");
+  if (opts.timedOut) {
+    const retryHint =
+      opts.tool === "ashlr__http"
+        ? ` or retry with a larger timeoutMs (e.g. ashlr__http {"url": "${label}", "timeoutMs": ${Math.max(opts.timeoutMs * 2, 30_000)}})`
+        : "";
+    return new CliError({
+      what: `fetch failed: timed out after ${opts.timeoutMs} ms`,
+      why: `the remote host did not finish responding within ${opts.timeoutMs} ms`,
+      fix: `check that the endpoint responds with: curl -sS -I --max-time 10 "${label}"${retryHint}`,
+    });
+  }
+  const rawMsg = err instanceof Error ? err.message : String(err);
+  const firstLine = (rawMsg.split("\n")[0] ?? rawMsg).slice(0, 240);
+  return new CliError({
+    what: `fetch failed: ${firstLine}`,
+    why: "the HTTP request could not complete (DNS lookup failed, connection refused, TLS error, or network offline)",
+    fix: `test reachability from a terminal with: curl -sS -I "${label}"   and verify the hostname, port, and network`,
+  });
+}
+
 export async function safeFetch(
   url: string,
   opts: SafeFetchOptions = {},
 ): Promise<Response> {
+  if (typeof url !== "string" || url.trim().length === 0) {
+    throw new CliError({
+      what: "'url' is required",
+      why: "no HTTP or HTTPS URL was provided to fetch",
+      fix: 'pass an http:// or https:// URL, for example {"url": "https://example.com"}',
+    });
+  }
   const maxRedirects = opts.maxRedirects ?? 5;
   let currentUrl = url;
   const { maxRedirects: _drop, ...fetchOpts } = opts;
 
   for (let hop = 0; hop <= maxRedirects; hop++) {
     let parsed: URL;
-    try { parsed = new URL(currentUrl); } catch { throw new Error(`invalid URL: ${currentUrl}`); }
+    try {
+      parsed = new URL(currentUrl);
+    } catch {
+      throw new CliError({
+        what: `invalid URL: ${safeUrlLabel(currentUrl)}`,
+        why: "the URL could not be parsed (missing http:// or https:// scheme, spaces, or malformed host)",
+        fix: 'pass a full http:// or https:// URL, for example {"url": "https://example.com"}',
+      });
+    }
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      throw new Error(`unsupported scheme: ${parsed.protocol} (http/https only)`);
+      throw new CliError({
+        what: `unsupported scheme: ${parsed.protocol} (http/https only)`,
+        why: "only http:// and https:// URLs are allowed to prevent local file reads or protocol abuse",
+        fix: "use an http:// or https:// URL; to read a local file, call ashlr__read instead",
+      });
     }
     if (isPrivateHost(parsed.hostname)) {
-      throw new Error(
+      const originLabel = safeUrlLabel(url);
+      throw new CliError(
         hop === 0
-          ? `refusing private host ${parsed.hostname}; set ASHLR_HTTP_ALLOW_PRIVATE=1 to override`
-          : `refusing redirect to private host ${parsed.hostname} (hop ${hop}); set ASHLR_HTTP_ALLOW_PRIVATE=1 to override`,
+          ? {
+              what: `refusing private host ${parsed.hostname}`,
+              why: "private, loopback, and link-local hosts are blocked by default to prevent SSRF",
+              fix: "if you intend to reach a local or internal service, set ASHLR_HTTP_ALLOW_PRIVATE=1 in the MCP server env and restart the host",
+            }
+          : {
+              what: `refusing redirect to private host ${parsed.hostname} (hop ${hop})`,
+              why: "the URL redirected to a private or loopback address, which is blocked by default to prevent SSRF",
+              fix: `inspect the redirect with: curl -sS -I "${originLabel}"   — or set ASHLR_HTTP_ALLOW_PRIVATE=1 and restart the host if this internal target is intentional`,
+            },
       );
     }
 
@@ -102,7 +176,16 @@ export async function safeFetch(
     const location = res.headers.get("location");
     if (!location) return res; // malformed 3xx, return as-is
     await res.body?.cancel();
-    const next = new URL(location, parsed);
+    let next: URL;
+    try {
+      next = new URL(location, parsed);
+    } catch {
+      throw new CliError({
+        what: `invalid redirect location: ${safeUrlLabel(location)}`,
+        why: "the server returned a 3xx Location header that could not be resolved as a URL",
+        fix: `inspect the response headers with: curl -sS -I "${safeUrlLabel(url)}"`,
+      });
+    }
     let method = (fetchOpts.method ?? "GET").toUpperCase();
     if ((res.status === 303 && method !== "GET" && method !== "HEAD") ||
         ((res.status === 301 || res.status === 302) && method === "POST")) {
@@ -117,7 +200,11 @@ export async function safeFetch(
     }
     if (next.origin !== parsed.origin) {
       if (method !== "GET" && method !== "HEAD") {
-        throw new Error(`refusing cross-origin redirect for ${method}`);
+        throw new CliError({
+          what: `refusing cross-origin redirect for ${method}`,
+          why: `replaying a ${method} request body to a different origin (${next.origin}) could leak credentials or mutate the wrong host`,
+          fix: `confirm the redirect target and call the final URL directly (${safeUrlLabel(next.href)})`,
+        });
       }
       // Caller headers, including custom authentication, belong to the original origin.
       delete fetchOpts.headers;
@@ -125,7 +212,11 @@ export async function safeFetch(
     }
     currentUrl = next.href;
   }
-  throw new Error(`too many redirects (> ${maxRedirects})`);
+  throw new CliError({
+    what: `too many redirects (> ${maxRedirects})`,
+    why: `the server kept redirecting past the ${maxRedirects}-hop limit (likely a redirect loop or auth bounce)`,
+    fix: `trace the redirects with: curl -sS -I -L --max-redirs 10 "${safeUrlLabel(url)}"   then fetch the final URL directly`,
+  });
 }
 
 // ---------- HTML compressor ----------

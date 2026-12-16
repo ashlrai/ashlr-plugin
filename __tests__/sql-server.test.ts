@@ -295,7 +295,9 @@ describe("ashlr-sql · errors", () => {
     const [, r] = await rpc([INIT, call({ connection: dbPath, query: "SELEKT bogus" })]);
     expect(r.result.isError).toBe(true);
     const text = r.result.content[0].text as string;
-    expect(text).toContain("ashlr__sql error:");
+    expect(text).toStartWith("ashlr__sql:");
+    expect(text).toContain("\n  why: ");
+    expect(text).toContain("\n  fix: ");
     // No multi-line driver dump
     expect(text.split("\n").length).toBeLessThan(5);
     await rm(tmp, { recursive: true, force: true });
@@ -557,8 +559,9 @@ describe("ashlr-sql · boundary validation and typed helpers", () => {
 
       const badRes = await callSqlTool({ connection: dbPath, query: 999 });
       expect(badRes.isError).toBe(true);
-      expect(badRes.content[0]?.text).toContain("ashlr__sql error:");
+      expect(badRes.content[0]?.text).toStartWith("ashlr__sql:");
       expect(badRes.content[0]?.text).toContain("'query' must be a string");
+      expect(badRes.content[0]?.text).toContain("\n  fix: ");
 
       const registered = getTool("ashlr__sql");
       expect(registered).toBeDefined();

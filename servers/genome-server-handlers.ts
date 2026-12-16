@@ -3,7 +3,7 @@
  * _status on the shared registry.
  */
 
-import { registerTool, toErrorResult, type ToolCallContext, type ToolResult } from "./_tool-base";
+import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
 import {
   handlePropose,
   handleConsolidate,
@@ -13,7 +13,10 @@ import {
   type StatusArgs,
 } from "./genome-server";
 
-const ERR_PREFIX = "ashlr-genome error";
+function genomeResult(toolName: string, text: string): ToolResult {
+  const isError = text.startsWith(`${toolName}: `);
+  return { content: [{ type: "text", text }], ...(isError ? { isError: true } : {}) };
+}
 
 registerTool({
   name: "ashlr__genome_propose",
@@ -49,12 +52,8 @@ registerTool({
     required: ["section", "content", "rationale"],
   },
   handler: async (args: Record<string, unknown>, _ctx: ToolCallContext): Promise<ToolResult> => {
-    try {
-      const text = await handlePropose(args as unknown as ProposeArgs);
-      return { content: [{ type: "text", text }] };
-    } catch (err) {
-      return toErrorResult(ERR_PREFIX, err);
-    }
+    const text = await handlePropose(args as unknown as ProposeArgs);
+    return genomeResult("ashlr__genome_propose", text);
   },
 });
 
@@ -77,12 +76,8 @@ registerTool({
     },
   },
   handler: async (args: Record<string, unknown>, _ctx: ToolCallContext): Promise<ToolResult> => {
-    try {
-      const text = await handleConsolidate(args as unknown as ConsolidateArgs);
-      return { content: [{ type: "text", text }] };
-    } catch (err) {
-      return toErrorResult(ERR_PREFIX, err);
-    }
+    const text = await handleConsolidate(args as unknown as ConsolidateArgs);
+    return genomeResult("ashlr__genome_consolidate", text);
   },
 });
 
@@ -101,11 +96,7 @@ registerTool({
     },
   },
   handler: async (args: Record<string, unknown>, _ctx: ToolCallContext): Promise<ToolResult> => {
-    try {
-      const text = await handleStatus(args as unknown as StatusArgs);
-      return { content: [{ type: "text", text }] };
-    } catch (err) {
-      return toErrorResult(ERR_PREFIX, err);
-    }
+    const text = await handleStatus(args as unknown as StatusArgs);
+    return { content: [{ type: "text", text }] };
   },
 });

@@ -11,6 +11,7 @@ import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import { existsSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import { readReplies } from "./_rpc-replies";
 
 // ---------------------------------------------------------------------------
 // RPC helpers
@@ -26,6 +27,7 @@ interface RpcRequest {
 async function rpc(
   reqs: RpcRequest[],
   extraEnv?: Record<string, string>,
+  letExit = false,
 ): Promise<Array<{ id: number; result?: any; error?: any }>> {
   const input = reqs.map((r) => JSON.stringify(r)).join("\n") + "\n";
   const proc = spawn({
@@ -36,13 +38,9 @@ async function rpc(
     env: { ...process.env, ...(extraEnv ?? {}) },
   });
   proc.stdin.write(input);
-  await proc.stdin.end();
-  const out = await new Response(proc.stdout).text();
-  await proc.exited;
-  return out
-    .split("\n")
-    .filter((l) => l.trim())
-    .map((l) => JSON.parse(l));
+  if (letExit) await proc.stdin.end();
+  else proc.stdin.flush();
+  return readReplies(proc, reqs.length, letExit);
 }
 
 const INIT: RpcRequest = {
@@ -340,6 +338,7 @@ describe("ashlr-diff-semantic · savings accounting", () => {
       await rpc(
         [INIT, callSemantic(2, { cwd: tmp })],
         { HOME: fakeHome, ASHLR_STATS_SYNC: "1" },
+        true,
       );
 
       // Give the server a moment to flush (ASHLR_STATS_SYNC=1 writes synchronously
