@@ -145,12 +145,6 @@ export function bumpStreak(home: string = homedir(), nowMs: number = Date.now())
 // Rendering helpers (used by status-line, dashboard, savings)
 // ---------------------------------------------------------------------------
 
-/** Returns a streak label like "5d streak" or "" when streak < 3. */
-export function renderStreakLabel(data: StreakData): string {
-  if (data.currentStreak < 3) return "";
-  return `${data.currentStreak}d streak`;
-}
-
 /**
  * Returns a streak badge for the status line: "* Nd streak" (ASCII star,
  * no emoji — matches the no-emoji convention of the rest of the status line).

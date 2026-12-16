@@ -18,7 +18,6 @@ import {
   daysBetween,
   readStreaks,
   renderStreakBadge,
-  renderStreakLabel,
   streakPath,
   todayKey,
   writeStreaks,
@@ -398,22 +397,19 @@ describe("bumpStreak", () => {
 // Rendering helpers
 // ---------------------------------------------------------------------------
 
-describe("renderStreakLabel / renderStreakBadge", () => {
+describe("renderStreakBadge", () => {
   test("streak < 3 → empty string", () => {
     const d: StreakData = { currentStreak: 2, longestStreak: 2, lastActiveDay: "2026-04-25" };
-    expect(renderStreakLabel(d)).toBe("");
     expect(renderStreakBadge(d)).toBe("");
   });
 
   test("streak = 3 → shows label", () => {
     const d: StreakData = { currentStreak: 3, longestStreak: 3, lastActiveDay: "2026-04-25" };
-    expect(renderStreakLabel(d)).toBe("3d streak");
     expect(renderStreakBadge(d)).toBe("* 3d streak");
   });
 
   test("streak = 5 → shows 5d", () => {
     const d: StreakData = { currentStreak: 5, longestStreak: 12, lastActiveDay: "2026-04-25" };
-    expect(renderStreakLabel(d)).toBe("5d streak");
     expect(renderStreakBadge(d)).toBe("* 5d streak");
   });
 });
