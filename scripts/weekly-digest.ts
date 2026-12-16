@@ -20,7 +20,8 @@
  * can ride v1.32 once we verify engagement with the text version.)
  */
 
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, statSync, writeFileSync } from "fs";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { homedir } from "os";
 import { join } from "path";
 import {
@@ -98,17 +99,11 @@ interface DigestResumeState {
 }
 
 export function readDigestResumeState(homeDir: string = homedir()): DigestResumeState {
-  try {
-    const p = digestResumePath(homeDir);
-    if (!existsSync(p)) return { last_digest_shown_ts: null };
-    const raw = JSON.parse(readFileSync(p, "utf-8")) as Partial<DigestResumeState>;
-    return {
-      last_digest_shown_ts:
-        typeof raw.last_digest_shown_ts === "string" ? raw.last_digest_shown_ts : null,
-    };
-  } catch {
-    return { last_digest_shown_ts: null };
-  }
+  const raw = readJsonFile<Partial<DigestResumeState>>(digestResumePath(homeDir));
+  return {
+    last_digest_shown_ts:
+      typeof raw?.last_digest_shown_ts === "string" ? raw.last_digest_shown_ts : null,
+  };
 }
 
 export function writeDigestResumeState(
@@ -149,13 +144,7 @@ interface StatsFile {
 }
 
 function readStats(homeDir: string): StatsFile | null {
-  try {
-    const p = join(homeDir, ".ashlr", "stats.json");
-    if (!existsSync(p)) return null;
-    return JSON.parse(readFileSync(p, "utf-8")) as StatsFile;
-  } catch {
-    return null;
-  }
+  return readJsonFile<StatsFile>(join(homeDir, ".ashlr", "stats.json"));
 }
 
 // ---------------------------------------------------------------------------

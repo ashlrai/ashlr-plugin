@@ -20,15 +20,12 @@ import { isAbsolute, join, resolve } from "path";
 import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_summarize";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
+import { isPlainObject } from "./_json-file";
 import { describeToolFailure, type ToolResult } from "./_tool-base";
 import { CliError, exitWithError } from "../scripts/lib/cli-errors";
 
 type SqlRow = Record<string, unknown>;
 type PostgresFactory = (url: string, options?: postgres.Options<{}>) => postgres.Sql<{}>;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function readStringField(row: SqlRow, key: string): string {
   const value = row[key];
@@ -54,7 +51,7 @@ export function extractRows(
   rawRows: readonly unknown[],
   fallbackCols?: readonly string[],
 ): { cols: string[]; rows: unknown[][] } {
-  const records = rawRows.filter(isRecord);
+  const records = rawRows.filter(isPlainObject);
   const first = records[0];
   if (first) {
     const cols = Object.keys(first);
@@ -69,7 +66,7 @@ function isPostgresFactory(value: unknown): value is PostgresFactory {
 }
 
 export function resolvePostgresFactory(mod: unknown): PostgresFactory | null {
-  if (isRecord(mod) && isPostgresFactory(mod.default)) return mod.default;
+  if (isPlainObject(mod) && isPostgresFactory(mod.default)) return mod.default;
   if (isPostgresFactory(mod)) return mod;
   return null;
 }
@@ -303,16 +300,16 @@ function runSqlite(spec: string, query: string, opts: { explain?: boolean; schem
         .all();
       const cols = ["table", "columns", "rows"];
       const rows: unknown[][] = [];
-      for (const t of rawTables.filter(isRecord)) {
+      for (const t of rawTables.filter(isPlainObject)) {
         const tableName = readStringField(t, "name");
         if (!tableName) continue;
         const ident = quoteIdent(tableName);
-        const info = db.prepare(`PRAGMA table_info(${ident})`).all().filter(isRecord);
+        const info = db.prepare(`PRAGMA table_info(${ident})`).all().filter(isPlainObject);
         const colDesc = info
           .map((c) => `${readStringField(c, "name")}:${readStringField(c, "type") || "ANY"}`)
           .join(", ");
         const countRow = db.prepare(`SELECT COUNT(*) AS c FROM ${ident}`).get();
-        const count = (isRecord(countRow) ? readNumberField(countRow, "c") : undefined) ?? 0;
+        const count = (isPlainObject(countRow) ? readNumberField(countRow, "c") : undefined) ?? 0;
         rows.push([tableName, colDesc, count]);
       }
       return { result: { cols, rows, totalRows: rows.length }, elapsedSec: 0 };
@@ -402,7 +399,7 @@ async function runPostgres(
               AND table_type = 'BASE TABLE'
             ORDER BY table_schema, table_name`,
         )
-      ).filter(isRecord);
+      ).filter(isPlainObject);
       const cols = ["table", "columns", "rows"];
       const rows: unknown[][] = [];
       for (const t of tables) {
@@ -417,7 +414,7 @@ async function runPostgres(
               ORDER BY ordinal_position`,
             [tableSchema, tableName],
           )
-        ).filter(isRecord);
+        ).filter(isPlainObject);
         const colDesc = info
           .map((c) => `${readStringField(c, "column_name")}:${readStringField(c, "data_type")}`)
           .join(", ");
@@ -427,7 +424,7 @@ async function runPostgres(
             await sql.unsafe<SqlRow[]>(
               `SELECT COUNT(*)::bigint AS c FROM ${quoteIdent(tableSchema)}.${quoteIdent(tableName)}`,
             )
-          ).filter(isRecord);
+          ).filter(isPlainObject);
           const n = r[0] ? readNumberField(r[0], "c") : undefined;
           if (n !== undefined) count = n;
         } catch {
@@ -531,7 +528,7 @@ function optNumber(obj: Record<string, unknown>, key: string): number | undefine
 
 export function parseSqlArgs(raw: unknown): SqlArgs {
   if (raw === undefined || raw === null) return {};
-  if (!isRecord(raw)) {
+  if (!isPlainObject(raw)) {
     throw new CliError({
       what: "arguments must be an object",
       why: "ashlr__sql expects a JSON object of named parameters",

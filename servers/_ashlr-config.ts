@@ -8,7 +8,8 @@
  * migrating here changes no behavior.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { mkdirSync, writeFileSync } from "fs";
+import { isPlainObject, readJsonFile } from "./_json-file";
 import { join } from "path";
 
 /** `join(home, ".ashlr")` — the plugin's per-user state directory. */
@@ -23,17 +24,8 @@ export function ashlrConfigPath(home: string): string {
 
 /** Read `~/.ashlr/config.json`, returning {} on any error. */
 export function readAshlrConfig(home: string): Record<string, unknown> {
-  try {
-    const p = ashlrConfigPath(home);
-    if (!existsSync(p)) return {};
-    const parsed: unknown = JSON.parse(readFileSync(p, "utf-8"));
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    /* treat as empty */
-  }
-  return {};
+  const parsed = readJsonFile(ashlrConfigPath(home));
+  return isPlainObject(parsed) ? parsed : {};
 }
 
 /** Write a partial update into `~/.ashlr/config.json` (merge, not replace). */

@@ -22,6 +22,7 @@
  *     (an empty additionalContext) rather than hang the session.
  */
 
+import { readJsonFile } from "../servers/_json-file.ts";
 import { keychainLoad, migrateEnvFileToken } from "../servers/_pro-token-keychain.ts";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "fs";
 import { homedir } from "os";
@@ -742,12 +743,8 @@ async function detectTierForSync(): Promise<Tier> {
   try {
     const home = process.env.ASHLR_HOME_OVERRIDE?.trim() || homedir();
     const cachePath = join(home, ".ashlr", "pro-token-cache.json");
-    if (!existsSync(cachePath)) return "free";
-    const c = JSON.parse(readFileSync(cachePath, "utf-8")) as {
-      valid?: boolean;
-      validatedAt?: string;
-      plan?: string;
-    };
+    const c = readJsonFile<{ valid?: boolean; validatedAt?: string; plan?: string }>(cachePath);
+    if (c === null) return "free";
     if (c.valid !== true || !c.validatedAt) return "free";
     const age = Date.now() - new Date(c.validatedAt).getTime();
     if (age >= 7 * 24 * 60 * 60 * 1000) return "free";

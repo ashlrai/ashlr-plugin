@@ -18,13 +18,12 @@
 import { join, resolve } from "path";
 
 import { sha8 } from "./_history-tracker";
+import { isPlainObject, readJsonFile } from "./_json-file";
 import {
   capExtensions,
-  isPlainObject,
   KNOWN_TOOLS,
   MAX_COUNT,
   type MissCounts,
-  readJsonSafe,
   readMissStats,
   safeCount,
   safeExt,
@@ -81,7 +80,7 @@ export function tuningPath(homeDir: string, cwd: string = process.cwd()): string
 }
 
 export function readTuning(homeDir: string, cwd: string = process.cwd()): TuningState {
-  return sanitizeTuning(readJsonSafe(tuningPath(homeDir, cwd)));
+  return sanitizeTuning(readJsonFile(tuningPath(homeDir, cwd)));
 }
 
 /** Recompute and persist tuning for this repo from its miss stats. */

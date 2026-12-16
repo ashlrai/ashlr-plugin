@@ -32,7 +32,6 @@ import {
   fstatSync,
   mkdirSync,
   openSync,
-  readFileSync,
   readSync,
   renameSync,
   writeFileSync,
@@ -40,6 +39,7 @@ import {
 import { homedir } from "os";
 import { join } from "path";
 import { percentile } from "../scripts/hook-timings-report";
+import { isPlainObject, readJsonFile } from "../servers/_json-file.ts";
 
 // ---------------------------------------------------------------------------
 // Thresholds + windows
@@ -80,19 +80,14 @@ export function healthNudgeStatePath(homeDir: string = homedir()): string {
 }
 
 export function readHealthState(homeDir: string = homedir()): HealthNudgeState {
-  try {
-    const p = healthNudgeStatePath(homeDir);
-    if (!existsSync(p)) return defaultState();
-    const raw = JSON.parse(readFileSync(p, "utf-8")) as Partial<HealthNudgeState>;
-    return {
-      last_error_nudge_at:
-        typeof raw.last_error_nudge_at === "number" ? raw.last_error_nudge_at : 0,
-      last_regression_nudge_at:
-        typeof raw.last_regression_nudge_at === "number" ? raw.last_regression_nudge_at : 0,
-    };
-  } catch {
-    return defaultState();
-  }
+  const raw = readJsonFile<Partial<HealthNudgeState>>(healthNudgeStatePath(homeDir));
+  if (raw === null) return defaultState();
+  return {
+    last_error_nudge_at:
+      typeof raw.last_error_nudge_at === "number" ? raw.last_error_nudge_at : 0,
+    last_regression_nudge_at:
+      typeof raw.last_regression_nudge_at === "number" ? raw.last_regression_nudge_at : 0,
+  };
 }
 
 export function writeHealthState(
@@ -159,7 +154,7 @@ export function tailJsonl<T = Record<string, unknown>>(
       if (!t) continue;
       try {
         const parsed: unknown = JSON.parse(t);
-        if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        if (isPlainObject(parsed)) {
           out.push(parsed as T);
         }
       } catch {
@@ -198,9 +193,8 @@ export function resolveSessionStartMs(
   nowMs: number = Date.now(),
 ): number {
   try {
-    const p = join(homeDir, ".ashlr", "stats.json");
-    if (!existsSync(p)) return nowMs - 60 * 60_000;
-    const stats = JSON.parse(readFileSync(p, "utf-8")) as StatsFile;
+    const stats = readJsonFile<StatsFile>(join(homeDir, ".ashlr", "stats.json"));
+    if (stats === null) return nowMs - 60 * 60_000;
     let bestStart = "";
     let bestTokens = -1;
     for (const bucket of Object.values(stats.sessions ?? {})) {

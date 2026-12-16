@@ -203,7 +203,8 @@ export function unwrapDek(envelopeB64url: string, recipientPrivB64url: string): 
 // Local key storage — ~/.ashlr/member-keys/<userId>.json
 // ---------------------------------------------------------------------------
 
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { chmodSync, mkdirSync, writeFileSync } from "fs";
+import { readJsonFile } from "./_json-file";
 import { dirname, join, resolve } from "path";
 import { home as homeDir } from "./_home.ts";
 
@@ -253,10 +254,5 @@ export function loadKeypair(userId: string): StoredKeypair | null {
   } catch {
     return null; // unsafe id — no key file can exist for it
   }
-  if (!existsSync(path)) return null;
-  try {
-    return JSON.parse(readFileSync(path, "utf-8")) as StoredKeypair;
-  } catch {
-    return null;
-  }
+  return readJsonFile<StoredKeypair>(path);
 }

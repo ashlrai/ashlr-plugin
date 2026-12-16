@@ -11,7 +11,7 @@
  * Always exits 0 — callers can trust the output token.
  */
 
-import { existsSync, readFileSync } from "fs";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { join } from "path";
 import { home } from "../servers/_home.ts";
 
@@ -28,13 +28,7 @@ function cachePath(): string {
 }
 
 function readCache(): ProTokenCache | null {
-  const p = cachePath();
-  if (!existsSync(p)) return null;
-  try {
-    return JSON.parse(readFileSync(p, "utf-8")) as ProTokenCache;
-  } catch {
-    return null;
-  }
+  return readJsonFile<ProTokenCache>(cachePath());
 }
 
 function main(): void {
