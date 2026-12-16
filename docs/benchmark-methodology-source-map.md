@@ -25,9 +25,10 @@ record the same plugin-self provenance (`measuredAt` and `repo.commit`). The
 ## How the sources reach readers
 
 [`scripts/run-benchmark.ts`](../scripts/run-benchmark.ts) defines the
-methodology text and writes it into benchmark output; its default output is the
-docs JSON. [`scripts/benchmark-refs.ts`](../scripts/benchmark-refs.ts) merges
-reference results into that file while retaining existing fields. The
+methodology text and writes it into benchmark output; its default output is
+`docs/benchmarks-self.json` so ad-hoc runs do not overwrite the canonical
+multi-repo snapshot. [`scripts/benchmark-refs.ts`](../scripts/benchmark-refs.ts) merges
+reference results into `docs/benchmarks-v2.json` while retaining existing fields. The
 [benchmark page](../site/app/benchmarks/page.tsx) loads the docs JSON at build
 time and displays its `methodology`, while its download link points to the
 separate static public JSON. A refresh of one file does not by itself establish
