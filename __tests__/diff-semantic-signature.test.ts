@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "bun";
 import { mkdtemp, rm, writeFile } from "fs/promises";
+import { realpathSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { readReplies } from "./_rpc-replies";
@@ -39,7 +40,8 @@ async function semanticDiff(cwd: string, home: string): Promise<string> {
     stdin: "pipe",
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, HOME: home, USERPROFILE: home },
+    // cwd is clamped to allow-listed roots; the fixture repo is under tmpdir.
+    env: { ...process.env, HOME: home, USERPROFILE: home, ASHLR_ALLOW_PROJECT_PATHS: realpathSync(tmpdir()) },
   });
   proc.stdin.write(msgs.map((m) => JSON.stringify(m)).join("\n") + "\n");
   proc.stdin.flush();

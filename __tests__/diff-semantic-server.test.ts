@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "bun";
 import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import { existsSync } from "fs";
+import { realpathSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { readReplies } from "./_rpc-replies";
@@ -35,7 +36,9 @@ async function rpc(
     stdin: "pipe",
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, ...(extraEnv ?? {}) },
+    // Fixture repos live under the OS temp dir; ashlr__diff_semantic clamps
+    // cwd to the server's allow-listed roots, so allow that dir explicitly.
+    env: { ...process.env, ASHLR_ALLOW_PROJECT_PATHS: realpathSync(tmpdir()), ...(extraEnv ?? {}) },
   });
   proc.stdin.write(input);
   if (letExit) await proc.stdin.end();

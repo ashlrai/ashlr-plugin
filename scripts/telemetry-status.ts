@@ -63,13 +63,13 @@ function detectLlmProvider(): string {
 // Embedding cache stats
 // ---------------------------------------------------------------------------
 
-function readEmbedCacheStats(): { totalEntries: number; last100HitRate: string } {
+export function readEmbedCacheStats(ashlrDir: string = ASHLR_DIR): { totalEntries: number; last100HitRate: string } {
   let totalEntries = 0;
   let last100HitRate = "—";
 
   // Total entries from embed-calibration.jsonl (each line = one lookup)
   try {
-    const calPath = join(ASHLR_DIR, "embed-calibration.jsonl");
+    const calPath = join(ashlrDir, "embed-calibration.jsonl");
     if (existsSync(calPath)) {
       const lines = readFileSync(calPath, "utf-8")
         .split("\n")
@@ -103,16 +103,30 @@ function readEmbedCacheStats(): { totalEntries: number; last100HitRate: string }
 // Genome stats
 // ---------------------------------------------------------------------------
 
-function readGenomeStats(): { sections: string; fireRate: string } {
-  // Count sections in .ashlrcode/genome/ relative to cwd
+/**
+ * True for an ashlr__grep call record. The PostToolUse hook
+ * (hooks/session-log-append.ts) logs the host's full tool name, e.g.
+ * `mcp__plugin_ashlr_ashlr__ashlr__grep`, so a bare `=== "ashlr__grep"`
+ * check never matches a real call.
+ */
+function isGrepCall(r: { event?: unknown; tool?: unknown }): boolean {
+  if (r.event !== "tool_call" || typeof r.tool !== "string") return false;
+  return r.tool === "ashlr__grep" || r.tool.endsWith("__ashlr__grep");
+}
+
+export function readGenomeStats(
+  cwd: string = process.cwd(),
+  ashlrDir: string = ASHLR_DIR,
+): { sections: string; fireRate: string } {
+  // Sections live in subfolders (knowledge/, vision/, milestones/, ...), so
+  // count .md files recursively; a top-level-only count reports 0 for every
+  // genome /ashlr-genome-init writes.
   let sections = "—";
-  const genomePath = join(process.cwd(), ".ashlrcode", "genome");
+  const genomePath = join(cwd, ".ashlrcode", "genome");
   if (existsSync(genomePath)) {
     try {
-      // Count .md files in the genome directory
-      const files = readdirSync(genomePath, { withFileTypes: true });
-      const mdCount = files.filter((f) => f.isFile() && f.name.endsWith(".md")).length;
-      sections = `${mdCount}`;
+      const files = readdirSync(genomePath, { recursive: true, withFileTypes: true });
+      sections = `${files.filter((f) => f.isFile() && f.name.endsWith(".md")).length}`;
     } catch {
       sections = "present (count unavailable)";
     }
@@ -120,37 +134,36 @@ function readGenomeStats(): { sections: string; fireRate: string } {
     sections = "0 (no genome — run /ashlr-genome-init)";
   }
 
-  // Fire rate from last 50 ashlr__grep calls in session-log.jsonl
+  // Fire rate: genome-routed share of the last 50 ashlr__grep calls in
+  // session-log.jsonl. Calls come from the hook's tool_call records; routes
+  // from the server's genome_route_taken events.
   let fireRate = "—";
   try {
-    const logPath = join(ASHLR_DIR, "session-log.jsonl");
+    const logPath = join(ashlrDir, "session-log.jsonl");
     if (existsSync(logPath)) {
-      const lines = readFileSync(logPath, "utf-8")
-        .split("\n")
-        .filter((l) => l.trim());
+      const records: { event?: unknown; tool?: unknown }[] = [];
+      for (const l of readFileSync(logPath, "utf-8").split("\n")) {
+        if (!l.trim()) continue;
+        try {
+          const r = JSON.parse(l) as unknown;
+          if (r && typeof r === "object") records.push(r as { event?: unknown; tool?: unknown });
+        } catch {
+          // skip malformed line
+        }
+      }
 
-      // Find last 50 ashlr__grep tool_call events + genome_route_taken events
-      const grepRelated = lines
-        .map((l) => {
-          try { return JSON.parse(l) as { event?: string; tool?: string }; }
-          catch { return null; }
-        })
-        .filter((r): r is { event: string; tool?: string } =>
-          r !== null && typeof r.event === "string" &&
-          (r.tool === "ashlr__grep" || r.event === "genome_route_taken")
-        )
-        .slice(-100); // look at recent history
-
-      // Count total grep calls and genome-routed ones in last 50 grep-related events
-      const last50 = grepRelated.slice(-50);
-      const totalGreps = last50.filter((r) => r.tool === "ashlr__grep").length;
-      const genomeRouted = last50.filter((r) => r.event === "genome_route_taken").length;
-
-      if (totalGreps > 0) {
-        const rate = Math.round((genomeRouted / totalGreps) * 100);
-        fireRate = `${rate}%`;
-      } else if (grepRelated.length > 0) {
-        fireRate = "0% (no recent grep calls)";
+      const callIdx: number[] = [];
+      records.forEach((r, i) => { if (isGrepCall(r)) callIdx.push(i); });
+      const window = callIdx.slice(-50);
+      if (window.length > 0) {
+        // The server logs genome_route_taken before the hook logs that call,
+        // so the window opens just after the newest call left out of it.
+        const before = callIdx.length > window.length ? callIdx[callIdx.length - window.length - 1]! + 1 : 0;
+        const routed = records
+          .slice(before)
+          .filter((r) => r.event === "genome_route_taken").length;
+        // Orphan route events (a hook that did not fire) must not push past 100%.
+        fireRate = `${Math.min(100, Math.round((routed / window.length) * 100))}%`;
       }
     }
   } catch {

@@ -13,6 +13,7 @@ import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_s
 import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
 import { clampToCwd } from "./_cwd-clamp";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // snipCompact for full-mode oversized diffs
@@ -51,6 +52,16 @@ function resolveRefArgs(ref: string): { args: string[]; label: string } {
   }
   if (r === "unstaged" || r === "working") {
     return { args: [], label: r };
+  }
+  // A ref is the one caller value git reads before `--`, so a leading dash
+  // would be parsed as an option: `--output=<file>` writes the patch to any
+  // path, and `--no-index` diffs files outside the cwd clamp.
+  if (r.startsWith("-")) {
+    throw new CliError({
+      what: `ref must be a commit, branch or range, not an option: ${r}`,
+      why: "git would read a value starting with '-' as a git diff option",
+      fix: 'pass a ref such as "HEAD~1", "main...HEAD", "staged" or "unstaged"',
+    });
   }
   return { args: [r], label: r };
 }

@@ -23,6 +23,8 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ### Fixed
 
+- Security: `ashlr__diff` and `ashlr__diff_semantic` refuse a `ref` or `range` that starts with `-`. git read it as an option, so `--output=<file>` wrote the patch to any path and `--no-index` diffed files outside the working directory. `ashlr__diff_semantic` now limits `cwd` to the same allowed folders as `ashlr__diff`; before, it could diff any repo on disk.
+- `/ashlr-status` telemetry: the genome line counts the sections in subfolders (`knowledge/`, `vision/` and so on) and no longer reports 0 for every real genome. The grep fire-rate counts the grep calls the hook logs under their full MCP name, so it now means "share of the last 50 greps answered from the genome".
 - Docs: the embedding-threshold guide, a broken `AGENTS.md` link in the Copilot instructions, and a blog post that named a `/ashlr-genome-conflicts` command that does not exist. ([#1429](https://github.com/ashlrai/ashlr-plugin/pull/1429))
 - The `Secret-shape scan` scans diffs that git treats as binary (a NUL byte, or `-diff` or `binary` in `.gitattributes`) with `git diff --text --no-textconv`. Before, such a path printed "Binary files differ", the scanner saw nothing and the job passed. ([#1410](https://github.com/ashlrai/ashlr-plugin/pull/1410))
 
