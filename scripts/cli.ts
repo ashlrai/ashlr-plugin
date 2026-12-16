@@ -165,8 +165,11 @@ async function runMcp(): Promise<void> {
 }
 
 async function runTools(flags: Record<string, string | boolean>): Promise<void> {
-  await import("../servers/_router-handlers");
+  // Same catalog the stdio router serves: no handler module is imported, so
+  // listing tools no longer pays for (or side-effects) every server at load.
+  const { registerLazyTools } = await import("../servers/_lazy-tools");
   const { listTools } = await import("../servers/_tool-base");
+  registerLazyTools();
   const tools = listTools()
     .map((tool) => ({ name: tool.name, description: tool.description }))
     .sort((a, b) => a.name.localeCompare(b.name));
