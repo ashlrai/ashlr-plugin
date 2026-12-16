@@ -8,8 +8,12 @@
 
 export function isPrivateHost(host: string): boolean {
   if (process.env.ASHLR_HTTP_ALLOW_PRIVATE === "1") return false;
-  const h = host.toLowerCase();
-  if (h === "localhost" || h === "::1" || h.endsWith(".localhost")) return true;
+  // URL.hostname keeps brackets on IPv6 literals ("[::1]") and a trailing dot
+  // on FQDNs ("localhost."); normalise both before matching.
+  let h = host.toLowerCase().replace(/\.$/, "");
+  if (h.startsWith("[") && h.endsWith("]")) h = h.slice(1, -1);
+  if (h === "localhost" || h.endsWith(".localhost")) return true;
+  if (h.includes(":")) return isPrivateIPv6(h);
   const v4 = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
   if (v4) {
     const [a, b] = [parseInt(v4[1]!, 10), parseInt(v4[2]!, 10)];
@@ -20,6 +24,30 @@ export function isPrivateHost(host: string): boolean {
     if (a === 169 && b === 254) return true; // link-local (metadata endpoint)
     if (a === 0) return true;                 // RFC 1122 "this network"
     if (a >= 224) return true;                // multicast + reserved
+  }
+  return false;
+}
+
+function isPrivateIPv6(h: string): boolean {
+  // Expand to 8 hextets (handles "::" compression).
+  const [head, tail] = h.split("::") as [string, string | undefined];
+  const toParts = (s: string) => (s === "" ? [] : s.split(":"));
+  const a = toParts(head);
+  const b = tail === undefined ? [] : toParts(tail);
+  const fill = tail === undefined ? 0 : 8 - a.length - b.length;
+  const parts = [...a, ...Array<string>(Math.max(fill, 0)).fill("0"), ...b];
+  if (parts.length !== 8) return true; // unparseable: fail closed
+  const w = parts.map((p) => parseInt(p, 16));
+  if (w.some((n) => !Number.isFinite(n))) return true;
+  if (w.every((n) => n === 0)) return true;                      // ::
+  if (w.slice(0, 7).every((n) => n === 0) && w[7] === 1) return true; // ::1
+  if ((w[0]! & 0xfe00) === 0xfc00) return true;                  // fc00::/7 ULA
+  if ((w[0]! & 0xffc0) === 0xfe80) return true;                  // fe80::/10 link-local
+  if ((w[0]! & 0xff00) === 0xff00) return true;                  // ff00::/8 multicast
+  // IPv4-mapped (::ffff:a.b.c.d) → apply the IPv4 rules to the embedded address.
+  if (w.slice(0, 5).every((n) => n === 0) && w[5] === 0xffff) {
+    const v4 = `${w[6]! >> 8}.${w[6]! & 255}.${w[7]! >> 8}.${w[7]! & 255}`;
+    return isPrivateHost(v4);
   }
   return false;
 }
