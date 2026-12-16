@@ -21,10 +21,10 @@
 
 import { appendFile, readFile } from "fs/promises";
 import { homedir } from "os";
-import { join, dirname } from "path";
+import { join } from "path";
 
 import { noteHookError } from "./_hook-errors";
-import { currentSessionId } from "../servers/_stats";
+import { currentSessionId, readCurrentSession } from "../servers/_stats";
 
 interface LogEntry {
   ts?: string;
@@ -103,15 +103,12 @@ async function main(): Promise<void> {
     let calls = 0;
     let topTool: string | null = null;
     let topCalls = 0;
+    // Static import (top of file). The old dynamic import built its path from
+    // CLAUDE_PLUGIN_ROOT, which Codex never sets, or from
+    // import.meta.url.replace("file://", ""), which keeps %20 escapes and
+    // yields "/C:/..." on Windows; either way the import threw and every
+    // Stop entry was logged with zero totals.
     try {
-      const statsPath = join(
-        process.env.CLAUDE_PLUGIN_ROOT ?? join(dirname(import.meta.url.replace("file://", "")), ".."),
-        "servers",
-        "_stats",
-      );
-      const { readCurrentSession } = await import(statsPath) as {
-        readCurrentSession: (id?: string) => Promise<{ tokensSaved: number; calls: number; byTool: Record<string, { calls: number }> }>;
-      };
       const sess = await readCurrentSession(sessionId);
       tokensSaved = sess.tokensSaved;
       calls = sess.calls;

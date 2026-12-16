@@ -9,7 +9,8 @@
  *   - No-match error
  *   - applyRangeEdits correctness (right-to-left, overlap detection)
  *   - Unsupported file extension handling
- *   - Full round-trip via ashlr__edit_structural handler (dry-run + write)
+ *   (The registered ashlr__edit_structural tool contract lives in
+ *   edit-structural-handler.test.ts.)
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";

@@ -373,3 +373,34 @@ describe("planRenameFile · plan shape", () => {
     expect(body[edit.end]).toBe('"');
   });
 });
+
+// ---------------------------------------------------------------------------
+// Regression: the basename search term reached ripgrep as a bare positional.
+// A file named `--pre=evil.ts` made rg run `evil` (resolved via PATH) on
+// every searched file, and the rename then reported 0 importers.
+// ---------------------------------------------------------------------------
+
+describe("ashlr__rename_file · flag-shaped basename", () => {
+  // Needs a POSIX shell script on PATH as the would-be `--pre` command.
+  test.skipIf(process.platform === "win32")("stays a search term: importers are found and nothing is executed", async () => {
+    const src = join(tmpProj, "src");
+    const bin = join(tmpProj, "bin");
+    await mkdir(src, { recursive: true });
+    await mkdir(bin, { recursive: true });
+    const marker = join(tmpProj, "pre-ran");
+    await writeFile(join(bin, "evil"), `#!/bin/sh\ntouch "${marker}"\ncat "$1"\n`, { mode: 0o755 });
+    await writeFile(join(src, "--pre=evil.ts"), `export const old = 1;\n`);
+    await writeFile(join(src, "user.ts"), `import { old } from "./--pre=evil";\nexport const v = old;\n`);
+
+    const previousPath = process.env.PATH;
+    process.env.PATH = `${bin}:${previousPath ?? ""}`;
+    try {
+      const out = await ashlrRenameFile({ from: "src/--pre=evil.ts", to: "src/modern.ts", dryRun: true });
+      expect(out).toContain("1 importer");
+      expect(out).toContain('"./--pre=evil" → "./modern"');
+    } finally {
+      process.env.PATH = previousPath;
+    }
+    expect(await exists(marker)).toBe(false);
+  });
+});
