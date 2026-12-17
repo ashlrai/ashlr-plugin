@@ -91,6 +91,11 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("run-benchmark", () => {
+  test("configures five distinct grep patterns", () => {
+    expect(GREP_PATTERNS).toHaveLength(5);
+    expect(new Set(GREP_PATTERNS).size).toBe(GREP_PATTERNS.length);
+  });
+
   test("selects function and class grep patterns exactly once each", () => {
     for (const pattern of ["function ", "class "]) {
       expect(GREP_PATTERNS.filter((configured) => configured === pattern)).toHaveLength(1);
