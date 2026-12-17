@@ -29,6 +29,7 @@ const ALLOW: Record<string, string> = {
   "doctor-companions.test.ts": "fake slow tool script that the probe timeout kills",
   "fleet-ghosts.test.ts": "fake `ps` command strings and a live child used as a ghost-detection target; no wait is paid",
   "orchestrate-run.test.ts": "`delayMs` is retry-policy config exercised with an injected clock, not a real wait",
+  "stdin-eof-exit.test.ts": "one `sleep 3` tool call must outlast the 2s stdin-EOF grace to prove in-flight requests drain (Windows EOF fix #1605)",
 };
 
 interface Hit {
