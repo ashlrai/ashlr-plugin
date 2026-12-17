@@ -11,18 +11,12 @@
  * Savings are persisted to the shared ~/.ashlr/stats.json.
  */
 
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
 import { closeSync, existsSync, openSync, readSync, statSync } from "fs";
 import { join, isAbsolute } from "path";
 import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_summarize";
 import { recordSaving } from "./_stats";
 import { logEvent } from "./_events";
-import { describeToolFailure, unknownToolResult } from "./_tool-base";
+import { runStandalone } from "./_tool-base";
 import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
@@ -299,63 +293,12 @@ export async function ashlrLogs(args: LogsArgs): Promise<string> {
 }
 
 // ---------------------------------------------------------------------------
-// MCP wiring
+// Standalone entry point. The tool metadata and dispatch live in
+// logs-server-handlers.ts (the same module the in-process router loads);
+// runStandalone serves the registry on stdio without the MCP SDK.
 // ---------------------------------------------------------------------------
 
-const server = new Server(
-  { name: "ashlr-logs", version: "0.1.0" },
-  { capabilities: { tools: {} } },
-);
-
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
-      name: "ashlr__logs",
-      description:
-        "Tail a log file efficiently. Reads the last N lines (default 200), detects severity from bracketed tags, bare prefixes, JSON/logfmt level fields, and Python tracebacks, filters by level and/or ISO timestamp, and collapses runs of identical consecutive lines into '(42x) ...'. Supports glob paths. Lines with no parseable timestamp are skipped (never fatal) when 'since' is set.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          path: { type: "string", description: "Log file path (supports glob)" },
-          lines: { type: "number", description: "Tail window (default 200)" },
-          level: {
-            type: "string",
-            description: "Filter: 'all' (default) | 'error' | 'warn' | 'error+warn'",
-          },
-          since: { type: "string", description: "ISO timestamp \u2014 only lines after this" },
-          dedupe: {
-            type: "boolean",
-            description: "Collapse repeated consecutive lines with count (default: true)",
-          },
-          bypassSummary: {
-            type: "boolean",
-            description: "If true, skip LLM summarization and return the full rendered log tail.",
-          },
-        },
-        required: ["path"],
-      },
-    },
-  ],
-}));
-
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  const { name, arguments: args } = req.params;
-  try {
-    if (name === "ashlr__logs") {
-      const text = await ashlrLogs((args ?? {}) as unknown as LogsArgs);
-      return { content: [{ type: "text", text }] };
-    }
-    return { content: unknownToolResult(name, ["ashlr__logs"]).content, isError: true };
-  } catch (err) {
-    // A caller's mistake answers with the shared what/why/fix text; a real
-    // crash keeps the legacy `ashlr__logs error:` line.
-    const failure = describeToolFailure("ashlr__logs", err);
-    const message = err instanceof Error ? err.message : String(err);
-    return { content: [{ type: "text", text: failure.expected ? failure.text : `ashlr__logs error: ${message}` }], isError: true };
-  }
-});
-
 if (import.meta.main) {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+  await import("./logs-server-handlers");
+  await runStandalone("ashlr-logs", "0.1.0");
 }

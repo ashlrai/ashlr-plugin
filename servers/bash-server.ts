@@ -12,12 +12,6 @@
  * efficiency server so the status line aggregates cleanly.
  */
 
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
 import { spawn, type ChildProcess } from "child_process";
 import { existsSync, statSync } from "fs";
 import { constants as osConstants } from "node:os";
@@ -56,7 +50,7 @@ import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
 import { clampToCwd } from "./_cwd-clamp";
 import { CliError } from "../scripts/lib/cli-errors";
-import { toErrorResult, unknownToolResult } from "./_tool-base";
+import { runStandalone } from "./_tool-base";
 import { pidAlive } from "./_pid-alive";
 import { home as homeDir } from "./_home.ts";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -561,6 +555,7 @@ function unknownSession(tool: string, id: unknown): CliError {
 }
 
 export async function ashlrBash(args: BashToolArgs): Promise<string> {
+  await sessionsReady;
   const command = requireCommand("ashlr__bash", args.command);
   // Clamp the shell's working directory to process.cwd() so a prompt-injected
   // caller can't pivot the shell to /, $HOME, or any ancestor — which would
@@ -981,6 +976,7 @@ function gcOldestInactive(): void {
 }
 
 export async function ashlrBashStart(args: BashToolArgs): Promise<string> {
+  await sessionsReady;
   const command = requireCommand("ashlr__bash_start", args.command);
   const clamp = clampToCwd(readCwd(args.cwd), "ashlr__bash_start");
   if (clamp.ok === false) return clamp.message;
@@ -1066,6 +1062,7 @@ export async function ashlrBashStart(args: BashToolArgs): Promise<string> {
 }
 
 export async function ashlrBashTail(args: BashToolArgs): Promise<string> {
+  await sessionsReady;
   const id = args.id;
   const maxBytesCheck = validateNumber(args.max_bytes, "max_bytes", MIN_TAIL_BYTES, MAX_TAIL_BYTES);
   if (maxBytesCheck.ok === false) return `ashlr__bash_tail error: ${maxBytesCheck.message}`;
@@ -1152,6 +1149,7 @@ export async function ashlrBashTail(args: BashToolArgs): Promise<string> {
 }
 
 export async function ashlrBashStop(args: BashToolArgs): Promise<string> {
+  await sessionsReady;
   const id = args.id;
   if (typeof id !== "string") throw unknownSession("ashlr__bash_stop", id);
   const signal = normalizeSignal(args.signal ?? "SIGTERM");
@@ -1211,6 +1209,7 @@ export async function ashlrBashStop(args: BashToolArgs): Promise<string> {
 }
 
 export async function ashlrBashList(): Promise<string> {
+  await sessionsReady;
   // Collect both native bash sessions and any external providers (test-watch).
   interface Row {
     id: string;
@@ -1260,108 +1259,21 @@ export async function ashlrBashList(): Promise<string> {
   return rows.join("\n");
 }
 
+// Restored sessions load in the background at import so this module never
+// blocks its importer on ~/.ashlr I/O; the first bash tool call awaits
+// sessionsReady (usually already settled). The attached catch marks the
+// promise handled — a reload failure still reaches the caller that awaits it
+// instead of surfacing as an unhandled rejection.
+const sessionsReady = reloadSessions();
+void sessionsReady.catch(() => undefined);
+
 // ---------------------------------------------------------------------------
-// MCP server wiring
+// Standalone entry point. The tool metadata and dispatch live in
+// bash-server-handlers.ts (the same module the in-process router loads);
+// runStandalone serves the registry on stdio without the MCP SDK.
 // ---------------------------------------------------------------------------
-
-const server = new Server(
-  { name: "ashlr-bash", version: "0.1.0" },
-  { capabilities: { tools: {} } },
-);
-
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
-      name: "ashlr__bash",
-      description:
-        "Run a shell command. Auto-compresses stdout > 2KB (head + tail with elided middle), and emits compact structured summaries for common commands (git status, ls, find, ps, npm ls). stderr is never compressed. Refuses catastrophic patterns and `cat <file>` (use ashlr__read instead). Lower-token alternative to the built-in Bash tool.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          command: { type: "string", description: "Shell command to run" },
-          cwd: { type: "string", description: "Working directory (default: process.cwd())" },
-          timeout_ms: { type: "number", description: "Kill after N ms (100..600000; default 60000)" },
-          compact: { type: "boolean", description: "Auto-compress long output (default true)" },
-          bypassSummary: { type: "boolean", description: "Skip LLM summarization of long output" },
-        },
-        required: ["command"],
-      },
-    },
-    {
-      name: "ashlr__bash_start",
-      description:
-        "Spawn a long-running shell command in the background and return a session id. Use ashlr__bash_tail to poll incremental output, ashlr__bash_stop to kill, ashlr__bash_list to enumerate. Ideal for watchers, tails, long builds, and anything where streaming >> one-shot.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          command: { type: "string", description: "Shell command to run" },
-          cwd: { type: "string", description: "Working directory (default: process.cwd())" },
-          timeout_ms: { type: "number", description: "Max lifetime before SIGKILL (100..600000; default 300000 = 5min)" },
-        },
-        required: ["command"],
-      },
-    },
-    {
-      name: "ashlr__bash_tail",
-      description:
-        "Read new stdout/stderr since the last poll for a background session. Auto-compresses the tail window when > 2KB. If wait_ms > 0, blocks (event-driven) until output arrives or the process exits, up to that ceiling.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          id: { type: "string", description: "Session id from ashlr__bash_start" },
-          max_bytes: { type: "number", description: "Tail window size (1..1000000; default 2048)" },
-          wait_ms: { type: "number", description: "Block up to N ms for new output (0..30000; default 1500; 0 = return immediately)" },
-        },
-        required: ["id"],
-      },
-    },
-    {
-      name: "ashlr__bash_stop",
-      description:
-        "Kill a background session by id. Sends SIGTERM (configurable) and escalates to SIGKILL after 2s if still alive.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          id: { type: "string" },
-          signal: { type: "string", description: "Default SIGTERM; escalates to SIGKILL after 2s" },
-        },
-        required: ["id"],
-      },
-    },
-    {
-      name: "ashlr__bash_list",
-      description: "List active background sessions: id | pid | started | cumulative bytes | command.",
-      inputSchema: { type: "object", properties: {} },
-    },
-  ],
-}));
-
-const bashTools = new Map<string, (args: BashToolArgs) => Promise<string>>([
-  ["ashlr__bash", ashlrBash],
-  ["ashlr__bash_start", ashlrBashStart],
-  ["ashlr__bash_tail", ashlrBashTail],
-  ["ashlr__bash_stop", ashlrBashStop],
-]);
-
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  const { name, arguments: args } = req.params;
-  try {
-    if (name === "ashlr__bash_list") {
-      const text = await ashlrBashList();
-      return { content: [{ type: "text", text }] };
-    }
-    const tool = bashTools.get(name);
-    if (!tool) return { content: unknownToolResult(name, [...bashTools.keys(), "ashlr__bash_list"]).content, isError: true };
-    const text = await tool(args ?? {});
-    return { content: [{ type: "text", text }] };
-  } catch (err) {
-    return { content: toErrorResult(`${name} error`, err).content, isError: true };
-  }
-});
-
-await reloadSessions();
 
 if (import.meta.main) {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+  await import("./bash-server-handlers");
+  await runStandalone("ashlr-bash", "0.1.0");
 }

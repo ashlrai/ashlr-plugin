@@ -1728,71 +1728,6 @@
     "module": "./genome-server-handlers"
   },
   {
-    "name": "ashlr__fleet_ghosts",
-    "description": "Read ghost slots, stalled jobs and reported versus live counts by lane from ~/.ashlr/fleet/runs. Read-only JSON; unknown liveness and missing sources remain explicit. No arguments or paths.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {},
-      "additionalProperties": false
-    },
-    "module": "./fleet-health-server-handlers"
-  },
-  {
-    "name": "ashlr__fleet_dirty_triage",
-    "description": "Rank DIRTY PRs as recut-worthy, superseded or stale with C1-C6 reasons. repos defaults to current repo; staleDays to 14. Read-only pinned Locus queries; reports partial errors and truncation.",
-    "inputSchema": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "repos": {
-          "type": "array",
-          "maxItems": 20,
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
-          }
-        },
-        "staleDays": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 365,
-          "default": 14
-        }
-      }
-    },
-    "module": "./fleet-health-server-handlers"
-  },
-  {
-    "name": "ashlr__orient",
-    "description": "Answer how a project works in one call: scan tree, retrieve relevant files, then ask a local LLM for a compact synthesis and suggested next tool. Uses genome when available, else ripgrep. Read-only.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "query": {
-          "type": "string",
-          "description": "Question about the codebase: 'how does auth work', 'where is X defined', 'what's the deploy flow'"
-        },
-        "dir": {
-          "type": "string",
-          "description": "Project root (default: process.cwd())"
-        },
-        "depth": {
-          "type": "string",
-          "enum": [
-            "quick",
-            "thorough"
-          ],
-          "description": "'quick' (1 tool call + 3 reads, ~2s) | 'thorough' (tree + grep + 6 reads, ~4s, default)"
-        }
-      },
-      "required": [
-        "query"
-      ]
-    },
-    "module": "./orient-server-handlers"
-  },
-  {
     "name": "ashlr__bash",
     "description": "Run commands instead of native Bash for verbose output. Compresses stdout above 2 KB and summarizes common commands; stderr stays intact. Refuses catastrophic patterns; use ashlr__read for cat.",
     "inputSchema": {
@@ -1957,6 +1892,71 @@
       "required": []
     },
     "module": "./test-server-handlers"
+  },
+  {
+    "name": "ashlr__fleet_ghosts",
+    "description": "Read ghost slots, stalled jobs and reported versus live counts by lane from ~/.ashlr/fleet/runs. Read-only JSON; unknown liveness and missing sources remain explicit. No arguments or paths.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "module": "./fleet-health-server-handlers"
+  },
+  {
+    "name": "ashlr__fleet_dirty_triage",
+    "description": "Rank DIRTY PRs as recut-worthy, superseded or stale with C1-C6 reasons. repos defaults to current repo; staleDays to 14. Read-only pinned Locus queries; reports partial errors and truncation.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repos": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+          }
+        },
+        "staleDays": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365,
+          "default": 14
+        }
+      }
+    },
+    "module": "./fleet-health-server-handlers"
+  },
+  {
+    "name": "ashlr__orient",
+    "description": "Answer how a project works in one call: scan tree, retrieve relevant files, then ask a local LLM for a compact synthesis and suggested next tool. Uses genome when available, else ripgrep. Read-only.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Question about the codebase: 'how does auth work', 'where is X defined', 'what's the deploy flow'"
+        },
+        "dir": {
+          "type": "string",
+          "description": "Project root (default: process.cwd())"
+        },
+        "depth": {
+          "type": "string",
+          "enum": [
+            "quick",
+            "thorough"
+          ],
+          "description": "'quick' (1 tool call + 3 reads, ~2s) | 'thorough' (tree + grep + 6 reads, ~4s, default)"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "module": "./orient-server-handlers"
   },
   {
     "name": "ashlr__savings",
