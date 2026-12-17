@@ -43,72 +43,72 @@ function sizeOf(v: unknown): number {
   }
 }
 
-void readStdin().then((raw) => {
-  try {
-    mkdirSync(LOG_DIR, { recursive: true });
-  } catch {
-    process.exit(0);
-  }
-
-  // Rotate if over cap. Cascade .jsonl.1 → .jsonl.2 first so the prior
-  // rotation isn't silently clobbered when the fresh log passes the cap again.
-  try {
-    const st = statSync(LOG_FILE);
-    if (st.size >= MAX_BYTES) {
-      try {
-        try { renameSync(ROTATED_1, ROTATED_2); } catch { /* no prior .1 */ }
-        renameSync(LOG_FILE, ROTATED_1);
-      } catch {
-        /* best-effort */
-      }
-    }
-  } catch {
-    /* file doesn't exist yet */
-  }
-
-  let tool = "unknown";
-  let inSize = 0;
-  let outSize = 0;
-  let payloadSessionId = "";
-  try {
-    if (raw) {
-      const p = JSON.parse(raw);
-      if (typeof p?.tool_name === "string") tool = p.tool_name;
-      inSize = sizeOf(p?.tool_input);
-      outSize = sizeOf(p?.tool_result ?? p?.tool_response);
-      if (typeof p?.session_id === "string") payloadSessionId = p.session_id;
-    }
-  } catch {
-    /* use defaults */
-  }
-
-  const sessRaw = payloadSessionId || process.env.ASHLR_SESSION_ID || process.env.CLAUDE_SESSION_ID || "";
-  let session = sessRaw;
-  if (!session) {
-    const seed = `${process.cwd()}:${process.pid}`;
-    let h = 0;
-    for (let i = 0; i < seed.length; i++) {
-      h = ((h << 5) - h + seed.charCodeAt(i)) | 0;
-    }
-    session = `h${(h >>> 0).toString(16)}`;
-  }
-
-  const rec = {
-    ts: new Date().toISOString(),
-    agent: agentName(),
-    event: "tool_call",
-    tool,
-    cwd: process.cwd(),
-    session,
-    input_size: inSize,
-    output_size: outSize,
-  };
-
-  try {
-    appendFileSync(LOG_FILE, JSON.stringify(rec) + "\n", "utf-8");
-  } catch {
-    /* best-effort */
-  }
-
+const raw = await readStdin();
+try {
+  mkdirSync(LOG_DIR, { recursive: true });
+} catch {
   process.exit(0);
-});
+}
+
+// Rotate if over cap. Cascade .jsonl.1 → .jsonl.2 first so the prior
+// rotation isn't silently clobbered when the fresh log passes the cap again.
+try {
+  const st = statSync(LOG_FILE);
+  if (st.size >= MAX_BYTES) {
+    try {
+      try { renameSync(ROTATED_1, ROTATED_2); } catch { /* no prior .1 */ }
+      renameSync(LOG_FILE, ROTATED_1);
+    } catch {
+      /* best-effort */
+    }
+  }
+} catch {
+  /* file doesn't exist yet */
+}
+
+let tool = "unknown";
+let inSize = 0;
+let outSize = 0;
+let payloadSessionId = "";
+try {
+  if (raw) {
+    const p = JSON.parse(raw);
+    if (typeof p?.tool_name === "string") tool = p.tool_name;
+    inSize = sizeOf(p?.tool_input);
+    outSize = sizeOf(p?.tool_result ?? p?.tool_response);
+    if (typeof p?.session_id === "string") payloadSessionId = p.session_id;
+  }
+} catch {
+  /* use defaults */
+}
+
+const sessRaw = payloadSessionId || process.env.ASHLR_SESSION_ID || process.env.CLAUDE_SESSION_ID || "";
+let session = sessRaw;
+if (!session) {
+  const seed = `${process.cwd()}:${process.pid}`;
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) {
+    h = ((h << 5) - h + seed.charCodeAt(i)) | 0;
+  }
+  session = `h${(h >>> 0).toString(16)}`;
+}
+
+const rec = {
+  ts: new Date().toISOString(),
+  agent: agentName(),
+  event: "tool_call",
+  tool,
+  cwd: process.cwd(),
+  session,
+  input_size: inSize,
+  output_size: outSize,
+};
+
+try {
+  appendFileSync(LOG_FILE, JSON.stringify(rec) + "\n", "utf-8");
+} catch {
+  /* best-effort */
+}
+
+process.exit(0);
+
