@@ -163,6 +163,7 @@ interface TestProcessResult {
   stdout: string;
   stderr: string;
   spawnError: string | null;
+  exitCode: number | null;
 }
 
 function runTestProcess(
@@ -209,14 +210,14 @@ function runTestProcess(
       }
     }, timeoutMs);
 
-    child.on("close", () => {
+    child.on("close", (code) => {
       clearTimeout(timer);
-      resolveP({ stdout, stderr, spawnError });
+      resolveP({ stdout, stderr, spawnError, exitCode: code });
     });
     child.on("error", (err) => {
       clearTimeout(timer);
       spawnError = err.message;
-      resolveP({ stdout, stderr, spawnError });
+      resolveP({ stdout, stderr, spawnError, exitCode: null });
     });
   });
 }
@@ -270,6 +271,17 @@ export async function ashlrTest(input: TestOptions): Promise<string> {
     stdoutText = res.stdout;
     stderrText = res.stderr;
     if (res.spawnError) return spawnFailure(cmd, cwd, res.spawnError);
+    // With a Windows command interpreter, cmd.exe starts even when the runner
+    // does not exist and exits 9009 ("'x' is not recognized as an internal or
+    // external command"), so no spawn error event fires. Report it as the
+    // same "failed to spawn" refusal Unix gives for ENOENT.
+    if (
+      process.platform === "win32" &&
+      (res.exitCode === 9009 ||
+        /is not recognized as an internal or external command/i.test(res.stderr + "\n" + res.stdout))
+    ) {
+      return spawnFailure(cmd, cwd, "ENOENT");
+    }
   } catch (err: unknown) {
     return spawnFailure(cmd, cwd, err instanceof Error ? err.message : String(err));
   }

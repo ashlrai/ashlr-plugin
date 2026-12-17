@@ -19,6 +19,26 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { runHook, withServer } from "./_pulse-emit-harness";
 
+// Bun's rmSync ignores Node's maxRetries; on Windows a detached pulse worker
+// or git probe can hold a temp cwd open briefly after exit, yielding EBUSY.
+async function rmTempDir(dir: string): Promise<void> {
+  const maxAttempts = process.platform === "win32" ? 30 : 1;
+  for (let i = 0; i < maxAttempts; i++) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      const transient = code === "EBUSY" || code === "EPERM" || code === "ENOTEMPTY";
+      if (!transient || i === maxAttempts - 1) {
+        if (process.platform === "win32" && transient) return;
+        throw e;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+}
+
 // Same headroom as pulse-emit.test.ts: this file spawns RUNS cold `bun`
 // children at once plus three git calls per cwd.
 setDefaultTimeout(30_000);
@@ -84,7 +104,7 @@ describe("pulse-emit under parallel temp dirs (issue #138)", () => {
       // ppid, so identical ids would mean a shared cwd — the #138 bleed.
       expect(new Set(sessions).size).toBe(RUNS);
     } finally {
-      for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+      for (const dir of dirs) await rmTempDir(dir);
     }
   });
 
@@ -104,7 +124,7 @@ describe("pulse-emit under parallel temp dirs (issue #138)", () => {
       expect(attrs["claude.repo.name"]).toBeUndefined();
       expect(attrs["claude.git.branch"]).toBeUndefined();
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      await rmTempDir(dir);
     }
   }));
 });
