@@ -4,14 +4,14 @@
  *     symlinked paths
  *   - pretooluse-notebookedit redirect block
  *   - pretooluse-task TaskList/TaskGet block / nudge / pass-through
- *   - runSessionStartHook output + failure degradation
+ *   - sessionStartOutput output + failure degradation
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join, resolve } from "path";
 import { isInsideCwd } from "../hooks/pretooluse-common";
-import { runSessionStartHook } from "../hooks/_skill-config";
+import { sessionStartOutput } from "../hooks/_skill-config";
 
 const ROOT = resolve(__dirname, "..");
 let home: string;
@@ -159,43 +159,35 @@ describe("pretooluse-task", () => {
   });
 });
 
-describe("runSessionStartHook", () => {
-  function capture(fn: () => void): string {
-    const orig = process.stdout.write.bind(process.stdout);
-    let buf = "";
-    (process.stdout as any).write = (chunk: string | Uint8Array) => {
-      buf += String(chunk);
-      return true;
-    };
+describe("sessionStartOutput", () => {
+  function withHome<T>(fn: () => T): T {
     const origHome = process.env.ASHLR_HOME_OVERRIDE;
     process.env.ASHLR_HOME_OVERRIDE = home; // keep hook-errors.jsonl out of the real HOME
     try {
-      fn();
+      return fn();
     } finally {
-      (process.stdout as any).write = orig;
       if (origHome === undefined) delete process.env.ASHLR_HOME_OVERRIDE;
       else process.env.ASHLR_HOME_OVERRIDE = origHome;
     }
-    return buf;
   }
 
   test("emits additionalContext when build() returns text", () => {
-    const out = JSON.parse(capture(() => runSessionStartHook("t", () => "hello")));
-    expect(out).toEqual({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: "hello" } });
+    expect(withHome(() => sessionStartOutput("t", () => "hello"))).toEqual({
+      hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: "hello" },
+    });
   });
 
   test("omits additionalContext for null or empty output", () => {
     for (const v of [null, ""]) {
-      const out = JSON.parse(capture(() => runSessionStartHook("t", () => v)));
-      expect(out).toEqual({ hookSpecificOutput: { hookEventName: "SessionStart" } });
+      expect(withHome(() => sessionStartOutput("t", () => v))).toEqual({ hookSpecificOutput: { hookEventName: "SessionStart" } });
     }
   });
 
   test("a throwing build() degrades to a bare pass-through and never throws", () => {
-    let out = "";
+    let out: unknown;
     expect(() => {
-      out = capture(() => runSessionStartHook("t", () => { throw new Error("boom"); }));
+      out = withHome(() => sessionStartOutput("t", () => { throw new Error("boom"); }));
     }).not.toThrow();
-    expect(JSON.parse(out)).toEqual({ hookSpecificOutput: { hookEventName: "SessionStart" } });
+    expect(out).toEqual({ hookSpecificOutput: { hookEventName: "SessionStart" } });
   });
 });

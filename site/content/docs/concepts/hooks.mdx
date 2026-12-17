@@ -11,7 +11,7 @@ This page lists every registered hook, then covers the two background lifecycle 
 
 ### SessionStart
 
-One entry runs `hook-bootstrap.mjs --group`, which starts every hook below as its own process, in parallel, and merges their output.
+One entry runs `hook-bootstrap.mjs --group`, which starts the hooks below in parallel and merges their output. `session-start.ts` gets its own process; the six skill hooks share one.
 
 | Hook | What it does |
 |---|---|

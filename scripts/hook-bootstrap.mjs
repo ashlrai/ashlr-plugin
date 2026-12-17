@@ -36,7 +36,12 @@
  * variables is set and non-empty — for opt-in hooks (pulse-emit.ts,
  * policy-enforce.ts, audit-upload.ts, pretooluse-budget-guard.ts) that would
  * otherwise start a bun process on every tool call just to exit at once.
- * Each hook still runs as its own
+ * `--inline` also applies to the next hook only and marks a hook that exports
+ * a synchronous-safe `decide(payload)`: every selected inline hook of the
+ * event shares ONE `bun run hooks/_inline-group.ts` process instead of
+ * starting a bun each (a bun start is ~30ms of CPU, and an Edit used to pay
+ * for seven).
+ * Every other hook still runs as its own
  * `bun run` process, in parallel, with the same stdin. Their outputs are
  * merged: `additionalContext` strings are joined, plain-text output is kept,
  * and exit code 2 from any hook wins. Starting node once per event instead of
@@ -237,6 +242,7 @@ function parseGroup(args) {
   const hooks = [];
   let matcher = null;
   let ifEnv = null;
+  let inline = false;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--match") {
       matcher = args[++i] ?? null;
@@ -246,9 +252,14 @@ function parseGroup(args) {
       ifEnv = args[++i] ?? "";
       continue;
     }
-    hooks.push({ path: args[i], matcher, ifEnv });
+    if (args[i] === "--inline") {
+      inline = true;
+      continue;
+    }
+    hooks.push({ path: args[i], matcher, ifEnv, inline });
     matcher = null;
     ifEnv = null;
+    inline = false;
   }
   return hooks;
 }
@@ -265,11 +276,12 @@ function validEnvGate(ifEnv) {
   return ifEnv.split(",").every((name) => ENV_NAME.test(name));
 }
 
-function runHook(bun, path, input) {
+/** Run `bun run -- <script> [args...]` with `input` on stdin and collect its output. */
+function runHook(bun, scriptAndArgs, input) {
   return new Promise((resolveRun) => {
     let child;
     try {
-      child = spawn(bun, [...BUN_RUN_PREFIX, path], { stdio: ["pipe", "pipe", "pipe"], env: process.env });
+      child = spawn(bun, [...BUN_RUN_PREFIX, ...scriptAndArgs], { stdio: ["pipe", "pipe", "pipe"], env: process.env });
     } catch (error) {
       resolveRun({ error, status: 0, stdout: "", stderr: "" });
       return;
@@ -323,13 +335,30 @@ async function runGroup(args) {
       process.stderr.write(`[ashlr:hook-bootstrap] skipping invalid hook path ${JSON.stringify(entry.path)}\n`);
       continue;
     }
-    selected.push(file);
+    selected.push({ file, inline: entry.inline });
   }
   if (selected.length === 0) process.exit(0);
   const bun = bunExecutable();
   if (!bun) process.exit(0);
 
-  const results = await Promise.all(selected.map((file) => runHook(bun, file, input)));
+  // Inline hooks share one bun process, started where the first of them sat.
+  // Without the runner (a damaged install) each falls back to its own process.
+  const inlineFiles = selected.filter((s) => s.inline).map((s) => s.file);
+  const runner = inlineFiles.length > 0 ? validHookFile(join(HOOKS_DIR, "_inline-group.ts")) : null;
+  const jobs = [];
+  let inlineJob = -1;
+  for (const { file, inline } of selected) {
+    if (!inline || !runner) jobs.push([file]);
+    else if (inlineJob === -1) inlineJob = jobs.push([runner, ...inlineFiles]) - 1;
+  }
+  const results = await Promise.all(jobs.map((job) => runHook(bun, job, input)));
+  if (inlineJob !== -1) {
+    // The runner prints one JSON line per hook; feed each through the merge
+    // below as if that hook had been its own process.
+    const r = results[inlineJob];
+    const lines = r.stdout.split("\n").filter(Boolean);
+    results.splice(inlineJob, 1, { ...r, stdout: lines.shift() ?? "" }, ...lines.map((stdout) => ({ ...r, stderr: "", stdout })));
+  }
 
   const contexts = [];
   const plain = [];
