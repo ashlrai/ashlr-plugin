@@ -406,6 +406,7 @@ import {
   ashlrSearchReplaceRegex,
   planSearchReplaceRegex,
   applyRegex,
+  applySearchReplaceRegexPlan,
 } from "../servers/search-replace-regex-server";
 import "../servers/search-replace-regex-server-handlers";
 import { getTool } from "../servers/_tool-base";
@@ -7131,6 +7132,29 @@ describe("ashlr__search_replace_regex · outside-cwd refusal", () => {
 // ---------------------------------------------------------------------------
 
 describe("ashlr__search_replace_regex · invalid regex refusal", () => {
+  test("rejects a repeated quantifier even when there is a valid plan to apply", async () => {
+    const file = join(tmpProj, "repeated-quantifier.txt");
+    const original = Buffer.from("foo\r\nfooo café\n", "utf-8");
+    await writeFile(file, original);
+
+    const args = { pattern: "fo+", replacement: "changed", roots: [file], dryRun: false };
+    const planned = await planSearchReplaceRegex(args);
+    if (!planned.ok) throw new Error(planned.reason);
+    expect(planned.plan.files).toHaveLength(1);
+    expect(planned.plan.files[0]?.matches).toBe(2);
+
+    const invalidArgs = { ...args, pattern: "fo++" };
+    await expect(applySearchReplaceRegexPlan(planned.plan, invalidArgs)).rejects.toThrow(/invalid regex/i);
+    expect(await readFile(file)).toEqual(original);
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    const result = await tool!.handler(invalidArgs, { env: {} });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/invalid regex/i);
+    expect(await readFile(file)).toEqual(original);
+  });
+
   test("rejects an invalid group specifier without rewriting the target", async () => {
     const file = join(tmpProj, "invalid-group.txt");
     const original = Buffer.from("foobar café\r\nfoo(?@bar)\n", "utf-8");
