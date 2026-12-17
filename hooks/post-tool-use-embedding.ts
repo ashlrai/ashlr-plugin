@@ -36,56 +36,56 @@ if (process.env.ASHLR_CONTEXT_DB_DISABLE === "1") await exit(0);
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? resolve(scriptDir, "..");
 
-void readStdin().then(async (raw) => {
-  let payload: Record<string, unknown> = {};
-  try {
-    payload = JSON.parse(raw) as Record<string, unknown>;
-  } catch {
-    outcome = "error";
-    await exit(0);
-  }
-  observedTool = (payload.tool_name as string | undefined) || undefined;
+const raw = await readStdin();
+let payload: Record<string, unknown> = {};
+try {
+  payload = JSON.parse(raw) as Record<string, unknown>;
+} catch {
+  outcome = "error";
+  await exit(0);
+}
+observedTool = (payload.tool_name as string | undefined) || undefined;
 
-  // Extract file paths from tool input (works for both ashlr__edit and ashlr__multi_edit).
-  const paths: string[] = [];
+// Extract file paths from tool input (works for both ashlr__edit and ashlr__multi_edit).
+const paths: string[] = [];
 
-  const input = payload.tool_input as Record<string, unknown> | undefined;
-  if (input) {
-    // ashlr__edit: { path: string }
-    if (typeof input.path === "string") paths.push(input.path);
-    // ashlr__multi_edit: { edits: Array<{ path: string }> }
-    if (Array.isArray(input.edits)) {
-      for (const e of input.edits as Array<Record<string, unknown>>) {
-        if (typeof e.path === "string") paths.push(e.path);
-      }
+const input = payload.tool_input as Record<string, unknown> | undefined;
+if (input) {
+  // ashlr__edit: { path: string }
+  if (typeof input.path === "string") paths.push(input.path);
+  // ashlr__multi_edit: { edits: Array<{ path: string }> }
+  if (Array.isArray(input.edits)) {
+    for (const e of input.edits as Array<Record<string, unknown>>) {
+      if (typeof e.path === "string") paths.push(e.path);
     }
   }
+}
 
-  if (paths.length === 0) await exit(0);
+if (paths.length === 0) await exit(0);
 
-  // Spawn detached worker — inherits env, writes to /dev/null, exits on its own.
-  const workerScript = resolve(pluginRoot, "scripts", "embed-file-worker.ts");
+// Spawn detached worker — inherits env, writes to /dev/null, exits on its own.
+const workerScript = resolve(pluginRoot, "scripts", "embed-file-worker.ts");
 
-  try {
-    const proc = Bun.spawn(
-      ["bun", "run", workerScript, ...paths],
-      {
-        stdin: "ignore",
-        stdout: "ignore",
-        stderr: "ignore",
-        // detached so it outlives this hook process
-        env: {
-          ...process.env,
-          ASHLR_CONTEXT_DB_DISABLE: process.env.ASHLR_CONTEXT_DB_DISABLE ?? "0",
-        },
-      }
-    );
-    // Don't await — fire-and-forget.
-    proc.unref?.();
-  } catch {
-    outcome = "error";
-    /* best-effort */
-  }
+try {
+  const proc = Bun.spawn(
+    ["bun", "run", workerScript, ...paths],
+    {
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
+      // detached so it outlives this hook process
+      env: {
+        ...process.env,
+        ASHLR_CONTEXT_DB_DISABLE: process.env.ASHLR_CONTEXT_DB_DISABLE ?? "0",
+      },
+    }
+  );
+  // Don't await — fire-and-forget.
+  proc.unref?.();
+} catch {
+  outcome = "error";
+  /* best-effort */
+}
 
-  await exit(0);
-});
+await exit(0);
+
