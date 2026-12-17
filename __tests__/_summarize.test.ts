@@ -604,6 +604,44 @@ describe("summarizeIfLarge", () => {
     }
   });
 
+  test("fresh read summary retains an inline FIXME and its Unicode text", async () => {
+    const markedLine = "  return label.normalize(); // FIXME: Keep ‘café’ unchanged in legacy exports.";
+    const source = ["export function exportLabel(label: string) {", markedLine, "}"].join("\n");
+    const summary = `Exports a label.\n2: ${markedLine}`;
+    const originalUrl = process.env.ASHLR_LLM_URL;
+    const endpoint = "http://127.0.0.1:1/v1";
+    process.env.ASHLR_LLM_URL = endpoint;
+    const fetchStub = spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ choices: [{ message: { content: summary } }] }),
+    );
+
+    try {
+      const result = await summarizeIfLarge(source, {
+        toolName: "ashlr__read",
+        systemPrompt: PROMPTS.read,
+        thresholdBytes: 1,
+        providerOverride: "local",
+      });
+
+      expect(fetchStub.mock.calls.length).toBe(1);
+      const [url, request] = fetchStub.mock.calls[0]!;
+      expect(String(url)).toBe(`${endpoint}/chat/completions`);
+      const { messages } = JSON.parse(String(request?.body)) as {
+        messages: Array<{ role: string; content: string }>;
+      };
+      expect(messages).toEqual([
+        { role: "system", content: expect.stringMatching(/Preserve VERBATIM with line numbers:.*every (?:[A-Z-]+\|)*FIXME(?:\|[A-Z-]+)* marker;/) },
+        { role: "user", content: source },
+      ]);
+      expect(result).toMatchObject({ summarized: true, wasCached: false, fellBack: false });
+      expect(result.text).toStartWith(`${summary}\n[ashlr summary ·`);
+    } finally {
+      fetchStub.mockRestore();
+      if (originalUrl === undefined) delete process.env.ASHLR_LLM_URL;
+      else process.env.ASHLR_LLM_URL = originalUrl;
+    }
+  });
+
   test("LLM unreachable: graceful fallback to snipCompact + note", async () => {
     const big = "z".repeat(DEFAULT_THRESHOLD_BYTES + 100);
     const r = await summarizeIfLarge(big, {
