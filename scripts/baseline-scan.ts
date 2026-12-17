@@ -600,11 +600,33 @@ export function writeCache(path: string, baseline: Baseline): void {
   }
 }
 
+/**
+ * Paths whose mtime decides whether a cached baseline is still valid. The
+ * probe at cache-read time and `newestMtime()` at cache-write time must watch
+ * the same set: `newestMtime()` only samples the first 500 files, so without
+ * folding these in, any repo over 500 files whose `package.json` or `hooks/`
+ * was touched after those early files re-scanned on every call, because the
+ * probe always saw a path newer than the recorded maximum.
+ */
+const MTIME_PROBES = [
+  "package.json",
+  "Cargo.toml",
+  "pyproject.toml",
+  "src",
+  "hooks",
+  "scripts",
+  ".ashlrcode/genome",
+];
+
 export function newestMtime(dir: string, files: string[]): number {
   let max = 0;
   // Sample at most 500 files for mtime to keep cheap.
   const sample = files.length > 500 ? files.slice(0, 500) : files;
   for (const rel of sample) {
+    const s = safeStat(join(dir, rel));
+    if (s && s.mtimeMs > max) max = s.mtimeMs;
+  }
+  for (const rel of MTIME_PROBES) {
     const s = safeStat(join(dir, rel));
     if (s && s.mtimeMs > max) max = s.mtimeMs;
   }
@@ -637,6 +659,10 @@ export function scan(opts: ScanOpts = {}): Baseline {
       if (!probe.invalidated) {
         return {
           ...c.baseline,
+          // Branch, dirty count and last commit move without touching any
+          // probed path, so a day-old cache must not report them.
+          git: detectGit(dir),
+          genome: detectGenome(dir),
           cache: { cached: true, ageMs: c.ageMs },
         };
       }
@@ -684,17 +710,7 @@ function quickNewestMtimeProbe(
   dir: string,
   cachedNewest: number,
 ): { invalidated: boolean } {
-  // Cheap: check mtime of a handful of conventional roots
-  const probes = [
-    "package.json",
-    "Cargo.toml",
-    "pyproject.toml",
-    "src",
-    "hooks",
-    "scripts",
-    ".ashlrcode/genome",
-  ];
-  for (const p of probes) {
+  for (const p of MTIME_PROBES) {
     const s = safeStat(join(dir, p));
     if (s && s.mtimeMs > cachedNewest + 1) {
       return { invalidated: true };
