@@ -1,6 +1,6 @@
 # Multi-host MCP setup
 
-ashlr-plugin ships 54 MCP tools on one stdio server, `ashlr-mcp`. Savings are recorded when the host calls those tools. Claude Code can also redirect its built-in tools. Codex nudges. Other hosts call `ashlr__*` tools directly.
+ashlr-plugin ships 53 MCP tools on one stdio server, `ashlr-mcp`. Savings are recorded when the host calls those tools. Claude Code can also redirect its built-in tools. Codex nudges. Other hosts call `ashlr__*` tools directly.
 
 Agent index: [llms.txt](../llms.txt). Copy-paste reference: [llms-full.txt](../llms-full.txt).
 
@@ -137,7 +137,7 @@ To allow additional workspace roots, set `ASHLR_ALLOW_PROJECT_PATHS` in the MCP 
 
 ## What every host gets
 
-- 54 MCP tools, including `ashlr__read`, `ashlr__grep`, and `ashlr__edit`. `ashlr__pipe` stays off until `ASHLR_PIPE_ENABLE=1`.
+- 53 MCP tools, including `ashlr__read`, `ashlr__grep`, and `ashlr__edit`. `ashlr__pipe` stays off until `ASHLR_PIPE_ENABLE=1`.
 - A ledger at `~/.ashlr/stats.json`. Read it with `ashlr-plugin stats --json`.
 - Genome lookup from `.ashlrcode/genome/` when that directory exists.
 - Telemetry stays off unless `ASHLR_TELEMETRY=on`.

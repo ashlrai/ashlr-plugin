@@ -64,10 +64,6 @@
       "description": "Apply bulk regex substitutions instead of native Edit; supports captures, flags and dryRun. Returns match counts. Use ashlr__edit for literals or ashlr__edit_structural for symbol renames."
     },
     {
-      "name": "ashlr__websearch",
-      "description": "Search the web instead of WebSearch with domain deduplication and compact snippets. query is required; maxResults defaults to 5, summarize to true."
-    },
-    {
       "name": "ashlr__task_list",
       "description": "List tasks instead of TaskList with compact id, status, subject and age columns. Filter by status or owner; limit defaults to 30."
     },
@@ -442,7 +438,7 @@
     }
   ],
   "counts": {
-    "mcpTools": 54,
+    "mcpTools": 53,
     "slashCommands": 39
   }
 }
