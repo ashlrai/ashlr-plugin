@@ -55,18 +55,30 @@ function listDir(rootAbs: string): Entry[] {
     });
   }
 
-  // One git process answers both "is this a work tree" (exit status) and
-  // "which entries are not ignored". `-z` keeps non-ASCII names unquoted.
+  // One git call does the whole probe: it exits non-zero outside a work tree
+  // (the same signal the old `rev-parse --is-inside-work-tree` pre-check
+  // produced) and lists tracked + non-ignored untracked paths in a single
+  // spawn. -z keeps filenames with newlines as one record. Same command as
+  // tree-server and glob-server use.
   const git = spawnSync(
     "git",
     ["-C", rootAbs, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    { encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    { encoding: "utf-8", timeout: 5000, maxBuffer: 50 * 1024 * 1024 },
   );
   if (git.status === 0) {
     const set = new Set<string>();
-    for (const file of git.stdout.split("\0")) {
-      const first = file.split("/")[0];
+    for (const line of git.stdout.split("\0")) {
+      const first = line.split("/")[0];
       if (first) set.add(first);
+    }
+    if (set.size > 0) {
+      names = Array.from(set);
+    } else {
+      // Fallback for an empty index (fresh repo / all files ignored). Exclude
+      // ".git" so the fallback can't leak the repo internals the git-aware
+      // path never lists. A thrown fs error keeps its code + path so the
+      // caller sees the shared permission/missing-path fix text.
+      names = readdirSync(rootAbs).filter((n) => n !== ".git");
     }
     // An empty listing (fresh repo / all files ignored) falls back to the
     // directory itself, minus ".git" so the fallback can't leak the repo

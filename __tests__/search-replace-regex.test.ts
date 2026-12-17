@@ -406,6 +406,7 @@ import {
   ashlrSearchReplaceRegex,
   planSearchReplaceRegex,
   applyRegex,
+  applySearchReplaceRegexPlan,
 } from "../servers/search-replace-regex-server";
 import "../servers/search-replace-regex-server-handlers";
 import { getTool } from "../servers/_tool-base";
@@ -2221,6 +2222,28 @@ describe("ashlr__search_replace_regex · apply", () => {
     expect(result.text).toContain("0 files, 0 replacements, 1 candidate skipped");
     expect(result.originalBytes).toBe(0);
     expect(result.newBytes).toBe(0);
+    expect(await readFile(file)).toEqual(original);
+  });
+
+  test("reports zero replacements when dot encounters a Unicode line separator", async () => {
+    const file = join(tmpProj, "line-separator.txt");
+    const original = Buffer.from("\uFEFFcafé\r\nstart\u2028end");
+    await writeFile(file, original);
+    const past = new Date(2020, 0, 1);
+    await utimes(file, past, past);
+    const { mtimeMs } = await stat(file);
+    const args = { pattern: "start.end", replacement: "joined", roots: [file] };
+
+    // Ripgrep's dot accepts U+2028, while JavaScript's dot requires the s flag.
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("0 files, 0 replacements, 1 candidate skipped");
+    expect(result.originalBytes).toBe(0);
+    expect(result.newBytes).toBe(0);
+    expect(await readFile(file)).toEqual(original);
+    expect((await stat(file)).mtimeMs).toBe(mtimeMs);
+
+    const dotAll = await ashlrSearchReplaceRegex({ ...args, flags: "s", dryRun: true });
+    expect(dotAll.text).toContain("1 file, 1 replacement");
     expect(await readFile(file)).toEqual(original);
   });
 
@@ -5043,6 +5066,42 @@ describe("ashlr__search_replace_regex · capture groups", () => {
     expect(await readFile(file, "utf-8")).toBe("sale $5.00\r\nregular $125.50\nalready priced: $9.00");
   });
 
+  test("writes a literal currency dollar next to a numbered capture through the tool", async () => {
+    const file = join(tmpProj, "catalog-prices.txt");
+    const original = "café: tea=5.00\r\nkeep $9.00\ncoffee=125.50";
+    const expected = "café: $5.00 (tea)\r\nkeep $9.00\n$125.50 (coffee)";
+    await writeFile(file, original);
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    const result = await tool!.handler({
+      pattern: "([a-z]+)=([0-9]+\\.[0-9]{2})",
+      replacement: "$$$2 ($1)", // $$ writes a dollar before $2 expands.
+      roots: [file],
+    }, { env: {} });
+
+    expect(result.isError).not.toBe(true);
+    expect(result.content[0]?.text).toContain("1 file written, 2 total replacements");
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
+  test("writes an escaped named-capture token as literal replacement text", async () => {
+    const file = join(tmpProj, "price-template.txt");
+    const original = "Café: price=5; price=pending\r\nkeep $9; price=125";
+    const expected = "Café: price=$<amount>; price=pending\r\nkeep $9; price=$<amount>";
+    await writeFile(file, original);
+
+    const args = {
+      pattern: "price=(?<amount>[0-9]+)",
+      replacement: "price=$$<amount>",
+      roots: [file],
+    };
+    const result = await ashlrSearchReplaceRegex(args);
+
+    expect(result.text).toContain("1 file, 2 replacements");
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
   test("expands capture groups separately for every match on one line", async () => {
     const file = join(tmpProj, "pairs.txt");
     const original = "start [red:1] / [blue:22][green:333] end\r\nuntouched\n";
@@ -6738,6 +6797,27 @@ describe("ashlr__search_replace_regex · flags", () => {
     expect(await readFile(file)).toEqual(expected);
   });
 
+  test("iu flags match both cases of a Deseret letter next to other Unicode text", async () => {
+    const file = join(tmpProj, "deseret-case-fold.txt");
+    const capital = "\u{10400}";
+    const lowercase = "\u{10428}";
+    const otherLetter = "\u{10429}";
+    const original = Buffer.from(`e\u0301${lowercase}👩🏽‍💻\r\n前${capital}${otherLetter}後`);
+    const expected = Buffer.from(`e\u0301完了🌸👩🏽‍💻\r\n前完了🌸${otherLetter}後`);
+    await writeFile(file, original);
+
+    const args = { pattern: capital, replacement: "完了🌸", flags: "iu", roots: [file] };
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 2 replacements");
+    expect(await readFile(file)).toEqual(original);
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 2 replacements");
+    expect(result.originalBytes).toBe(original.length);
+    expect(result.newBytes).toBe(expected.length);
+    expect(await readFile(file)).toEqual(expected);
+  });
+
   test("an anchored case-sensitive pattern leaves lines that differ only in case unchanged", async () => {
     const file = join(tmpProj, "builds.txt");
     const original = Buffer.from("café\r\nBuild-17\nBUILD-42");
@@ -7093,6 +7173,29 @@ describe("ashlr__search_replace_regex · outside-cwd refusal", () => {
 // ---------------------------------------------------------------------------
 
 describe("ashlr__search_replace_regex · invalid regex refusal", () => {
+  test("rejects a repeated quantifier even when there is a valid plan to apply", async () => {
+    const file = join(tmpProj, "repeated-quantifier.txt");
+    const original = Buffer.from("foo\r\nfooo café\n", "utf-8");
+    await writeFile(file, original);
+
+    const args = { pattern: "fo+", replacement: "changed", roots: [file], dryRun: false };
+    const planned = await planSearchReplaceRegex(args);
+    if (!planned.ok) throw new Error(planned.reason);
+    expect(planned.plan.files).toHaveLength(1);
+    expect(planned.plan.files[0]?.matches).toBe(2);
+
+    const invalidArgs = { ...args, pattern: "fo++" };
+    await expect(applySearchReplaceRegexPlan(planned.plan, invalidArgs)).rejects.toThrow(/invalid regex/i);
+    expect(await readFile(file)).toEqual(original);
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    const result = await tool!.handler(invalidArgs, { env: {} });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/invalid regex/i);
+    expect(await readFile(file)).toEqual(original);
+  });
+
   test("rejects an invalid group specifier without rewriting the target", async () => {
     const file = join(tmpProj, "invalid-group.txt");
     const original = Buffer.from("foobar café\r\nfoo(?@bar)\n", "utf-8");

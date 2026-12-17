@@ -65,7 +65,7 @@ describe("package check aggregate gates on tool-counts:check", () => {
   test("count drift fails the first stage and later commands never execute", () => {
     const dir = fixture();
     const readme = join(dir, "README.md");
-    writeFileSync(readme, readFileSync(readme, "utf8").replace("54 MCP tools", "47 MCP tools"));
+    writeFileSync(readme, readFileSync(readme, "utf8").replace("53 MCP tools", "47 MCP tools"));
 
     const real = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
     const fixturePkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
@@ -90,7 +90,7 @@ describe("package check aggregate gates on tool-counts:check", () => {
     const stdout = Buffer.from(run.stdout ?? []).toString();
     const stderr = Buffer.from(run.stderr ?? []).toString();
     const combined = `${stdout}\n${stderr}`;
-    if (run.exitCode !== 0 || !combined.includes("Default MCP tools: 54; 0 file(s) out of sync")) {
+    if (run.exitCode !== 0 || !combined.includes("Default MCP tools: 53; 0 file(s) out of sync")) {
       throw new Error(`exit=${run.exitCode}\nstdout=${JSON.stringify(stdout)}\nstderr=${JSON.stringify(stderr)}\norder=${JSON.stringify(orderLog(dir))}`);
     }
     expect(orderLog(dir)).toEqual([

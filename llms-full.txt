@@ -178,11 +178,13 @@ For selected lines without summarization, pass a 1-based inclusive range. Omit `
 
 ## Savings
 
-Published per-call figures, not a whole session, from the 2026-10-17 reference run: reads about 75% smaller, greps about 27% smaller. Per-repo means on that run: about 60% on vercel/ai, about 63% on pandas, about 55% on tokio. Reproduce with:
+Published per-call figures, not a whole session, from the 2026-10-17 reference run: reads about 75% smaller, greps about 27% smaller. Per-repo means on that run: about 60% on vercel/ai, about 63% on pandas, about 55% on tokio. Reproduce the three-repo run from a checkout, without writing any file:
 
 ```bash
-bun run scripts/run-benchmark.ts --compare
+bun run scripts/benchmark-refs.ts --dry-run
 ```
+
+Measure your own repo with `bun run scripts/run-benchmark.ts --repo <path> --dry-run --compare`. Without `--dry-run` it overwrites `docs/benchmarks-self.json`.
 
 Methodology: https://github.com/ashlrai/ashlr-plugin/blob/main/docs/benchmarks.md
 

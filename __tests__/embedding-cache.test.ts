@@ -25,7 +25,6 @@ import {
 // Helpers
 // ---------------------------------------------------------------------------
 
-let tmpHome: string;
 let db: ContextDb;
 
 function makeTmpHome(label: string): string {

@@ -23,6 +23,7 @@ import { readdirSync } from "fs";
 import { dirname, join } from "path";
 import { home as homeDir } from "./_home.ts";
 import { sha256Hex } from "./_hash";
+import { ashlrDir } from "./_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -72,7 +73,7 @@ interface InMemoryIndex {
 // Constants
 // ---------------------------------------------------------------------------
 
-const CACHE_DIR = join(homeDir(), ".ashlr");
+const CACHE_DIR = ashlrDir(homeDir());
 const MIN_TOKEN_LEN = 3;
 const MAX_SNIPPET_LEN = 200;
 

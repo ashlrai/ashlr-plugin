@@ -2,7 +2,7 @@
 
 <!-- fresh:begin example-pin -->
 ```json
-{ "devDependencies": { "ashlr-plugin": "1.38.13" } }
+{ "devDependencies": { "ashlr-plugin": "1.38.15" } }
 ```
 <!-- fresh:end -->
 

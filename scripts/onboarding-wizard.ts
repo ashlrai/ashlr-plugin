@@ -125,7 +125,7 @@ export function readOnboardingState(home: string = homedir()): OnboardingState |
     if (!existsSync(p)) return null;
     const raw = readFileSync(p, "utf-8");
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") return parsed as OnboardingState;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as OnboardingState;
   } catch {
     /* treat as missing */
   }
@@ -644,7 +644,6 @@ export function renderGreeting(): void {
   out(wrap(
     "New in this version:"
   ));
-  out("  ashlr__websearch     — compressed web search results");
   out("  ashlr__task_list     — compressed task list output");
   out("  ashlr__task_get      — compressed task detail output");
   out("  ashlr__notebook_edit — compressed notebook cell edits");

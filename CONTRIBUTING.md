@@ -159,7 +159,7 @@ The [PR template](.github/PULL_REQUEST_TEMPLATE.md) asks for most of these too, 
 - [ ] `bun scripts/premerge-local.ts origin/main` (`upstream/main` from a fork) reports `"status":"pass"`. It covers `bun run typecheck` and the tests your diff affects. For a docs-only change, the doc tests in [AGENTS.md](AGENTS.md#work-in-this-repository) pass too.
 - [ ] The secret scan is clean: `git diff origin/main...HEAD | perl .github/tests/secret-shape/scrub.pl --check --allow-fixtures` (`upstream/main...HEAD` from a fork)
 - [ ] If you changed a tool's output: the `RESULT` line of `bun run bench -- --repo . --dry-run` doesn't drop by more than 5 points against `main`
-- [ ] `bun run smoke:tools` still reports all 54 MCP tools
+- [ ] `bun run smoke:tools` still reports all 53 MCP tools
 - [ ] If you added a tool or changed a tool's name, description or input schema: run `bun run references:sync`. It regenerates `servers/_tool-catalog.json` (the router lists only catalog tools), the tool counts in the docs, and the generated site tool pages. A new doc that quotes the current count goes in `countFiles` in `scripts/sync-tool-counts.ts`. `bun run references:check` checks for drift. Its last step also compares `site/lib/docs.generated.json`, which PRs leave out, so with the committed copy (a fresh clone, or after you restore the file to keep it out of the commit) it reports `site/lib/docs.generated.json is stale`. That one line is expected; any other line is real drift.
 - [ ] If you changed skills, commands or hooks: run `bun run doctor:sync` and commit the rewritten `.claude-plugin/install-manifest.json`
 - [ ] If you touched a manifest: `bun run version:check` passes

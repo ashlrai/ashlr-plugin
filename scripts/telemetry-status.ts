@@ -15,9 +15,10 @@ import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { isTelemetryEnabled, readTelemetryBuffer } from "../servers/_telemetry";
 import { home as homeDir } from "../servers/_home.ts";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 
 const HOME = homeDir();
-const ASHLR_DIR = join(HOME, ".ashlr");
+const ASHLR_DIR = ashlrDir(HOME);
 
 // ---------------------------------------------------------------------------
 // LLM provider detection

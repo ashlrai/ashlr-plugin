@@ -50,5 +50,5 @@ or what Rust-idiomatic searches would save. Compare pattern and sample counts
 and match volumes from a fresh run before drawing cross-language conclusions;
 the saved reference aggregates alone do not provide those counts. See the
 [benchmark methodology](benchmark-methodology-guide.md) for the broader
-measurement and the [Rust interpretation](benchmark-rust-pattern-interpretation.md)
+measurement and the [Rust interpretation](benchmark-rust-patterns.md)
 for the limits of the saved results.

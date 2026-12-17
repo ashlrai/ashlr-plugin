@@ -31,6 +31,8 @@ registerTool({
     const text = await ashlrRead({
       path: String(args.path ?? ""),
       bypassSummary: args.bypassSummary === true,
+      preserveLineNumbers:
+        typeof args.preserveLineNumbers === "boolean" ? args.preserveLineNumbers : undefined,
       startLine: args.startLine,
       endLine: args.endLine,
       mode: ["auto", "ast", "snip"].includes(String(args.mode ?? ""))

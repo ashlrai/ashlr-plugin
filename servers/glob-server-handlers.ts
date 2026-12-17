@@ -38,11 +38,6 @@ interface GlobOptions {
 // Git helpers
 // ---------------------------------------------------------------------------
 
-/**
- * Tracked and untracked-but-not-ignored files, or null when `abs` is not in a
- * git work tree. `ls-files` fails there by itself, so no separate
- * `rev-parse --is-inside-work-tree` process is needed.
- */
 function listGitFiles(abs: string): string[] | null {
   const res = spawnSync(
     "git",
@@ -192,6 +187,8 @@ export async function ashlrGlob(input: GlobOptions): Promise<string> {
 
   const deadline = Date.now() + TIMEOUT_MS;
 
+  // listGitFiles returns null outside a work tree, so a single spawn both
+  // probes the repo and lists candidates; the fs walk is the fallback.
   const candidates = listGitFiles(cwd) ?? walkFs(cwd, deadline);
 
   // readdirSync order is filesystem-arbitrary — sort for a deterministic slice.

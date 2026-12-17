@@ -1,7 +1,6 @@
 /** Read-only fleet resource ledger; scripts retain ownership of ledger semantics. */
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { ensureFleetResources } from "../scripts/fleet-resources";
+import { defaultRunsRoot } from "../scripts/lib/fleet-common";
 import { registerTool, type ToolResult } from "./_tool-base";
 
 const INVALID = "invalid fleet resources arguments";
@@ -9,7 +8,7 @@ const INVALID = "invalid fleet resources arguments";
 /** Runs/clock/monitor injection is internal only; MCP callers cannot select paths. */
 export function fleetResourcesCall(
   args: unknown,
-  runs = join(homedir(), ".ashlr-runs"),
+  runs = defaultRunsRoot(),
   now = Date.now(),
   monitor?: () => string,
 ): ToolResult {

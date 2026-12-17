@@ -28,8 +28,10 @@ export interface ModelPrice {
 }
 
 /**
- * Canonical pricing table. Keys are stable short names; aliases map to the
- * same entry so callers can pass either `sonnet-4.5` or `claude-sonnet-4.5`.
+ * Canonical pricing table. Keys are stable short names. Callers may also pass
+ * the full model ids Claude Code and the API use ("claude-sonnet-4-6",
+ * "claude-opus-4-7[1m]", "claude-haiku-4-5-20251001") or a bare family name
+ * ("opus"); `resolvePricingKey()` maps those onto a key here.
  */
 export const PRICING_TABLE: Record<string, ModelPrice> = {
   "sonnet-4.5":  { inUsd: 3.0,  outUsd: 15.0 },
@@ -50,28 +52,54 @@ export const PRICING_TABLE: Record<string, ModelPrice> = {
  */
 export const DEFAULT_PRICING_MODEL = "sonnet-4.6";
 
+/** Newest table entry per family, used for bare names and unlisted versions. */
+const FAMILY_LATEST: Record<string, string> = {
+  sonnet: "sonnet-4.6",
+  opus:   "opus-4.7",
+  haiku:  "haiku-4.5",
+};
+
 /**
- * Resolve the effective model name from the caller-supplied override,
- * `ASHLR_PRICING_MODEL`, or `CLAUDE_CODE_MODEL` (the env var Claude Code
- * exports to describe its active model). Returns the resolved name verbatim
- * so test harnesses can pin it; does NOT validate that the model exists in
- * the table — that check happens in `pricing()`.
+ * Normalize a model name into the table's key shape without validating it:
+ * trim, lowercase, drop a "claude-" prefix, a "[1m]"-style context suffix and
+ * a trailing "-YYYYMMDD" snapshot date, then turn a trailing "-4-6" version
+ * into "-4.6". Unrecognized names come back otherwise unchanged.
  */
+export function normalizeModelName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/^claude-/, "")
+    .replace(/\[[^\]]*\]$/, "")
+    .replace(/-\d{8}$/, "")
+    .replace(/-(\d+)-(\d+)$/, "-$1.$2");
+}
+
+/**
+ * Map a model name onto a PRICING_TABLE key, or null when it names no known
+ * model. Exact keys win; otherwise a known family ("opus", "opus-4.9") maps to
+ * that family's newest entry so an Opus user is never priced at Sonnet rates.
+ */
+export function resolvePricingKey(name: string): string | null {
+  const n = normalizeModelName(name);
+  if (PRICING_TABLE[n]) return n;
+  const family = /^(sonnet|opus|haiku)(?:-|$)/.exec(n)?.[1];
+  return family ? FAMILY_LATEST[family]! : null;
+}
 
 /** Track whether we've already warned about an unknown model this process. */
 let _unknownModelWarned: string | null = null;
 
+/**
+ * Resolve the effective model name from the caller-supplied override,
+ * `ASHLR_PRICING_MODEL`, or `CLAUDE_CODE_MODEL` (the env var Claude Code
+ * exports to describe its active model), normalized by `normalizeModelName()`.
+ * Does NOT validate that the model exists in the table — that check happens
+ * in `pricing()`.
+ */
 export function pricingModel(override?: string): string {
-  if (override && override.trim().length > 0) return override.trim();
-  const explicit = process.env.ASHLR_PRICING_MODEL;
-  if (explicit && explicit.trim().length > 0) return explicit.trim();
-  // Auto-detect from Claude Code's model env var. Strip the "claude-" prefix
-  // if present so "claude-sonnet-4.6" resolves to "sonnet-4.6".
-  const ccModel = process.env.CLAUDE_CODE_MODEL;
-  if (ccModel && ccModel.trim().length > 0) {
-    const raw = ccModel.trim();
-    const normalized = raw.replace(/^claude-/, "");
-    return normalized;
+  for (const candidate of [override, process.env.ASHLR_PRICING_MODEL, process.env.CLAUDE_CODE_MODEL]) {
+    if (candidate && candidate.trim().length > 0) return normalizeModelName(candidate);
   }
   return DEFAULT_PRICING_MODEL;
 }
@@ -83,7 +111,8 @@ export function pricingModel(override?: string): string {
  */
 export function pricing(model?: string): ModelPrice {
   const name = pricingModel(model);
-  if (PRICING_TABLE[name]) return PRICING_TABLE[name]!;
+  const key = resolvePricingKey(name);
+  if (key) return PRICING_TABLE[key]!;
   // Unknown model: warn once per process, then use default.
   if (_unknownModelWarned !== name) {
     _unknownModelWarned = name;
@@ -159,7 +188,7 @@ const PROVIDER_MODEL_MAP: Record<string, string> = {
  * Order matches the selectProvider() logic in _llm-providers/index.ts:
  *   1. ASHLR_LLM_PROVIDER explicit override
  *   2. ASHLR_LLM_URL set → local
- *   3. ANTHROPIC_API_KEY or ~/.claude/.credentials.json present → anthropic
+ *   3. ANTHROPIC_API_KEY present → anthropic
  *   4. Pro token present → cloud
  *   5. default → none (snipCompact fallback)
  */
@@ -179,7 +208,7 @@ export function getActiveSummarizerModel(homeOverride?: string): string {
   // "auto" — mirror selectProvider heuristic without awaiting.
   if (process.env["ASHLR_LLM_URL"]) return "local";
 
-  // Anthropic key present (either env var or Claude Code credentials file)?
+  // Anthropic key present?
   if (process.env["ANTHROPIC_API_KEY"]) return "haiku-4.5";
 
   // Pro token present → cloud proxy (also Haiku).
@@ -209,10 +238,8 @@ export function getActiveSummarizerModel(homeOverride?: string): string {
  * counterfactual pricing.
  */
 export function getInputPriceForModel(model: string): number {
-  const entry = PRICING_TABLE[model];
-  if (entry) return entry.inUsd;
   // Unknown model: fall back to default pricing table entry.
-  return PRICING_TABLE[DEFAULT_PRICING_MODEL]!.inUsd;
+  return PRICING_TABLE[resolvePricingKey(model) ?? DEFAULT_PRICING_MODEL]!.inUsd;
 }
 
 /**

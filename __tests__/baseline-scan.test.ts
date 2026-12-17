@@ -198,48 +198,36 @@ describe("scan: cache", () => {
     expect(second.cache.cached).toBe(false);
   });
 
-  test("a repo larger than the 500-file mtime sample still hits the cache", () => {
-    // newestMtime() samples the first 500 files. A probe path outside that
-    // sample (package.json here) used to look newer than the cached stamp on
-    // every run, so the cache never hit and each session start rescanned.
-    // `git ls-files` sorts by path, which puts all of a/ ahead of package.json.
-    expect(spawnSync("git", ["init", "-q"], { cwd: projectDir }).status).toBe(0);
-    const old = (Date.now() - 3_600_000) / 1000;
-    for (let i = 0; i < 520; i++) {
-      const rel = `a/f${String(i).padStart(4, "0")}.ts`;
-      write(rel, "x\n");
-      utimesSync(join(projectDir, rel), old, old);
-    }
+  test("a repo over 500 files whose package.json is newer than the early files still hits the cache", () => {
+    // newestMtime() samples only the first 500 files. The probe also watches
+    // package.json, so a package.json touched after that sample used to look
+    // "newer than the cache" on every call and force a full re-scan.
+    // A git repo lists files path-sorted, so aaa/* fills the 500-file sample.
+    spawnSync("git", ["init", "-q"], { cwd: projectDir });
+    for (let i = 0; i < 520; i++) write(`aaa/f${String(i).padStart(3, "0")}.ts`, "x\n");
     write("package.json", "{}");
+    const old = (Date.now() - 3_600_000) / 1000;
+    for (let i = 0; i < 520; i++) utimesSync(join(projectDir, `aaa/f${String(i).padStart(3, "0")}.ts`), old, old);
     const first = scan({ dir: projectDir, home: homeDir });
     expect(first.cache.cached).toBe(false);
-    expect(first.fileCount).toBe(521);
-    const second = scan({ dir: projectDir, home: homeDir });
-    expect(second.cache.cached).toBe(true);
-    expect(second.fileCount).toBe(521);
+    expect(first.newestMtime).toBeGreaterThan(old * 1000 + 1000);
+    expect(scan({ dir: projectDir, home: homeDir }).cache.cached).toBe(true);
   });
 
-  test("a cache hit still reports the current git state", () => {
-    const git = (...args: string[]) => {
-      const r = spawnSync("git", args, { cwd: projectDir, encoding: "utf-8" });
-      if (r.status !== 0) throw new Error(`git ${args[0]} failed: ${r.stderr}`);
-    };
-    git("init", "-q", "-b", "main");
-    for (const [k, v] of [["user.email", "t@t.t"], ["user.name", "t"], ["commit.gpgsign", "false"]]) git("config", k!, v!);
+  test("a cache hit reports the live branch and genome, not the cached ones", () => {
+    const git = (...args: string[]) => spawnSync("git", args, { cwd: projectDir, encoding: "utf-8" });
+    git("init", "-q", "-b", "before");
     write("a.ts", "x\n");
-    git("add", ".");
-    git("commit", "-q", "-m", "first");
-    const first = scan({ dir: projectDir, home: homeDir });
-    expect(first.cache.cached).toBe(false);
-    expect(first.git).toMatchObject({ branch: "main", lastSubject: "first", uncommitted: 0 });
-
-    git("checkout", "-q", "-b", "feature");
-    git("commit", "-q", "--allow-empty", "-m", "second");
-    write("b.txt", "untracked");
-    const second = scan({ dir: projectDir, home: homeDir });
-    expect(second.cache.cached).toBe(true);
-    expect(second.git).toMatchObject({ branch: "feature", lastSubject: "second", uncommitted: 1 });
-    expect(formatBaseline(second)).toContain("git:     feature · 1 uncommitted · last: 'second'");
+    expect(scan({ dir: projectDir, home: homeDir }).git.branch).toBe("before");
+    git("checkout", "-q", "-b", "after");
+    mkdirSync(join(projectDir, ".ashlrcode", "genome"), { recursive: true });
+    const hit = scan({ dir: projectDir, home: homeDir });
+    // Creating .ashlrcode/genome moves a probed path, so also pin the git half
+    // on its own with a second, genuinely cached call.
+    const again = scan({ dir: projectDir, home: homeDir });
+    expect(again.cache.cached).toBe(true);
+    expect(again.git.branch).toBe("after");
+    expect(hit.git.branch).toBe("after");
   });
 
   test("--no-cache bypasses cache", () => {

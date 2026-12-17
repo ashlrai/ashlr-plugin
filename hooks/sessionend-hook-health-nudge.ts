@@ -40,6 +40,7 @@ import { homedir } from "os";
 import { join } from "path";
 import { percentile } from "../scripts/hook-timings-report";
 import { isPlainObject, readJsonFile } from "../servers/_json-file.ts";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Thresholds + windows
@@ -95,7 +96,7 @@ export function writeHealthState(
   homeDir: string = homedir(),
 ): void {
   try {
-    const dir = join(homeDir, ".ashlr");
+    const dir = ashlrDir(homeDir);
     mkdirSync(dir, { recursive: true });
     const finalPath = healthNudgeStatePath(homeDir);
     const tmpPath = `${finalPath}.${process.pid}.tmp`;

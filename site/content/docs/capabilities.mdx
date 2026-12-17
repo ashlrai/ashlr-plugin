@@ -22,8 +22,9 @@ Read the [complete tool reference](/docs/tools) for inputs and limitations.
 
 ## Install
 
-Requires Bun 1.3 or later. Supports macOS, Linux, and Windows; shell tools on
-Windows require Git for Windows or WSL. See the
+Requires Bun 1.3 or later. Supports macOS, Linux, and Windows (`ashlr__bash` uses
+PowerShell on Windows; Git for Windows is required for git tools and the cache
+installer, and WSL is optional for a POSIX shell). See the
 [platform support matrix](https://github.com/ashlrai/ashlr-plugin/blob/main/docs/platform-support.md).
 
 ```sh
@@ -33,7 +34,7 @@ ashlr-plugin version
 
 Installing the CLI does not register a host or approve its tools. Follow the
 [host-specific installation guide](/docs/getting-started/install) for Codex,
-Claude Code, Cursor, or Goose. It also covers manual installation and uninstalling.
+Claude Code, Cursor, or Goose.
 Review [permissions](/docs/getting-started/permissions) before enabling tools
 that write files, run commands, or contact external services.
 

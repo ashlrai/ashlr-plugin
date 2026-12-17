@@ -17,6 +17,11 @@ export function ashlrDir(home: string): string {
   return join(home, ".ashlr");
 }
 
+/** Path to `~/.ashlr/pro-token`. */
+export function proTokenPath(home: string): string {
+  return join(ashlrDir(home), "pro-token");
+}
+
 /** Path to `~/.ashlr/config.json`. */
 export function ashlrConfigPath(home: string): string {
   return join(home, ".ashlr", "config.json");
@@ -26,6 +31,13 @@ export function ashlrConfigPath(home: string): string {
 export function readAshlrConfig(home: string): Record<string, unknown> {
   const parsed = readJsonFile(ashlrConfigPath(home));
   return isPlainObject(parsed) ? parsed : {};
+}
+
+/** The genome auto-pipeline gate: ASHLR_GENOME_AUTO=0 or { "genomeAuto": false } disables it. */
+export function genomeAutoEnabled(home: string): boolean {
+  if (process.env.ASHLR_GENOME_AUTO === "0") return false;
+  if (readAshlrConfig(home).genomeAuto === false) return false;
+  return true;
 }
 
 /** Write a partial update into `~/.ashlr/config.json` (merge, not replace). */

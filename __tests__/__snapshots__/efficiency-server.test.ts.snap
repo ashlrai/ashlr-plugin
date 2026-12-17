@@ -4,16 +4,33 @@ exports[`MCP server · bootstrap tools/list returns all registered tools with sc
 {
   "tools": [
     {
-      "description": "Read a file with automatic snipCompact truncation for results > 2KB. Preserves head + tail, elides middle. Lower-token alternative to the built-in Read tool.",
+      "description": "Read files instead of native Read with compact head/tail or AST summaries. Pass bypassSummary:true for full content, or startLine/endLine for an unsummarized range.",
       "inputSchema": {
         "properties": {
           "bypassSummary": {
-            "description": "Skip LLM summarization, return snipCompact-truncated content (default: false)",
+            "description": "Return full file content without AST or LLM summarization; may include line numbers and accounting notes (default: false)",
             "type": "boolean",
+          },
+          "endLine": {
+            "description": "Inclusive last line; defaults to startLine + 199 and is capped at the file end",
+            "type": "number",
+          },
+          "mode": {
+            "description": "auto (default): use AST skeleton for large wired-lang files; ast: force skeleton; snip: force snipCompact head+tail",
+            "enum": [
+              "auto",
+              "ast",
+              "snip",
+            ],
+            "type": "string",
           },
           "path": {
             "description": "Absolute or cwd-relative file path",
             "type": "string",
+          },
+          "startLine": {
+            "description": "1-based first line of a range read (floored and clamped to at least 1)",
+            "type": "number",
           },
         },
         "required": [
@@ -24,7 +41,7 @@ exports[`MCP server · bootstrap tools/list returns all registered tools with sc
       "name": "ashlr__read",
     },
     {
-      "description": "Search for a pattern. When a .ashlrcode/genome/ directory exists, uses genome-aware retrieval to return only the most relevant sections. Falls back to ripgrep otherwise.",
+      "description": "Search instead of native Grep. Uses genome sections, merged PRs and closed issues when available; otherwise ripgrep with LLM summarization for large results. Returns compact relevant chunks.",
       "inputSchema": {
         "properties": {
           "bypassSummary": {
@@ -35,9 +52,21 @@ exports[`MCP server · bootstrap tools/list returns all registered tools with sc
             "description": "Working directory (default: process.cwd())",
             "type": "string",
           },
+          "include_issues": {
+            "description": "Include matching closed issues from the cloud genome. Default: true. Set to false to skip issue retrieval entirely.",
+            "type": "boolean",
+          },
+          "include_prs": {
+            "description": "Include matching merged PRs from the cloud genome. Default: true. Set to false to skip PR retrieval entirely.",
+            "type": "boolean",
+          },
           "pattern": {
             "description": "Query or regex",
             "type": "string",
+          },
+          "since_days": {
+            "description": "Optional freshness window — drop PRs / issues older than N days. Default: undefined (no filter).",
+            "type": "number",
           },
         },
         "required": [
@@ -48,7 +77,7 @@ exports[`MCP server · bootstrap tools/list returns all registered tools with sc
       "name": "ashlr__grep",
     },
     {
-      "description": "Apply a search/replace edit in-place and return only a diff summary. In strict mode (default), requires exactly one match for safety. Set strict:false to replace all occurrences.",
+      "description": "Replace one literal match instead of native Edit; returns a compact diff. Strict mode requires one match. Use ashlr__multi_edit for multiple files or ashlr__edit_structural for symbol renames.",
       "inputSchema": {
         "properties": {
           "path": {
@@ -86,7 +115,7 @@ exports[`MCP server · bootstrap tools/list returns all registered tools with sc
       "name": "ashlr__flush",
     },
     {
-      "description": "Return estimated tokens saved in the current session and lifetime totals.",
+      "description": "Show estimated tokens and cost saved by ashlr tools in the current session and lifetime totals. Use instead of manually counting tool calls to measure ashlr efficiency.",
       "inputSchema": {
         "properties": {},
         "type": "object",

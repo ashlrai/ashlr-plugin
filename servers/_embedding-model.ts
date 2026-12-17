@@ -43,6 +43,7 @@ import { readJsonFile } from "./_json-file";
 import { join } from "path";
 import { home as defaultHome } from "./_home.ts";
 import { safeKeyedFetch } from "./_gateway-target.ts";
+import { ashlrDir } from "./_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -89,7 +90,7 @@ function readCorpusFromDisk(): Corpus {
 
 function atomicWriteCorpus(c: Corpus): void {
   const path = corpusPath();
-  const dir = join(defaultHome(), ".ashlr");
+  const dir = ashlrDir(defaultHome());
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(c), "utf-8");

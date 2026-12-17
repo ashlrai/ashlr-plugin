@@ -16,8 +16,6 @@ describe("benchmark grep workload", () => {
     ["../docs/benchmarks.md", /\*\*Grep patterns:\*\*[\s\S]*?```json\s*\n([\s\S]*?)\n```/],
     ["../docs/benchmark-methodology-guide.md", /## Fixed grep workload and Rust[\s\S]*?```json\s*\n([\s\S]*?)\n```/],
     ["../docs/benchmark-rust-patterns.md", /## The fixed workload[\s\S]*?```json\s*\n([\s\S]*?)\n```/],
-    ["../docs/benchmark-rust-pattern-caveat.md", /```json\s*\n([\s\S]*?)\n```/],
-    ["../docs/grep-rust-benchmark-caveat.md", /```json\s*\n([\s\S]*?)\n```/],
     ["../docs/benchmark-pattern-selection.md", /## Recorded workload[\s\S]*?```json\s*\n([\s\S]*?)\n```/],
     ["../docs/benchmark-grep-pattern-list.md", /```json\s*\n([\s\S]*?)\n```/],
     ["../docs/benchmark-grep-patterns.md", /```json\s*\n([\s\S]*?)\n```/],

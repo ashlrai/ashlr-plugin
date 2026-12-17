@@ -31,6 +31,7 @@ import {
 import { readStreaks } from "../servers/_streaks.ts";
 import { costFor } from "../servers/_pricing.ts";
 import { formatTokens } from "../servers/_text-helpers.ts";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -111,7 +112,7 @@ export function writeDigestResumeState(
   homeDir: string = homedir(),
 ): void {
   try {
-    mkdirSync(join(homeDir, ".ashlr"), { recursive: true });
+    mkdirSync(ashlrDir(homeDir), { recursive: true });
     writeFileSync(digestResumePath(homeDir), JSON.stringify(state, null, 2));
   } catch {
     /* best-effort */
