@@ -1,7 +1,7 @@
 # Changelog
 
 <!-- fresh:begin release-summary -->
-Latest documented release: [1.38.13] (2026-12-14). Package version: 1.38.15.
+Latest documented release: [1.38.13] (2026-12-14). Package version: 1.38.16.
 <!-- fresh:end -->
 
 All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
