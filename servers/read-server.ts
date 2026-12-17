@@ -61,11 +61,25 @@ import { recordSaving } from "./_stats";
 import { clampToCwd, primaryProjectRoot } from "./_cwd-clamp";
 import { getCached, setCached } from "./_read-cache";
 import { CliError, formatCliError } from "../scripts/lib/cli-errors";
-import { schedulePrefetch, type PrefetchTier } from "./_prefetch";
-import { resolveLanguage } from "./_ast-languages";
-import { renderAstSkeleton } from "./_ast-skeleton";
+import type { PrefetchTier } from "./_prefetch";
 import { isProSync } from "./_pro";
 import { homeWithOverride } from "./_home.ts";
+
+// _prefetch, _ast-languages and _ast-skeleton stay out of the eager import
+// graph: prefetch is fire-and-forget anyway, and the AST pair (which pulls in
+// web-tree-sitter) is only needed when a read actually renders a skeleton.
+// Importing them eagerly cost ~25 ms on the first ashlr__read of a session.
+const astLanguage = async (abs: string): Promise<boolean> => {
+  try {
+    const { resolveLanguage } = await import("./_ast-languages");
+    const lang = resolveLanguage(abs);
+    return lang === "typescript" || lang === "tsx" || lang === "javascript";
+  } catch {
+    // A failed AST-language load degrades to the snipCompact path, the same
+    // outcome an unsupported language produces.
+    return false;
+  }
+};
 
 /**
  * Minimum content byte-length before AST skeleton rendering is attempted.
@@ -162,15 +176,13 @@ export async function ashlrRead(input: { path: string; bypassSummary?: boolean; 
     (mode === "ast" ||
       (isCodeFile(abs) &&
         content.length > AST_THRESHOLD &&
-        (() => {
-          const lang = resolveLanguage(abs);
-          return (
-            lang === "typescript" || lang === "tsx" || lang === "javascript"
-          );
-        })()));
+        (await astLanguage(abs))));
 
   if (wantAst) {
-    const skel = await renderAstSkeleton(abs, content).catch(() => null);
+    // Falls back to snipCompact on ANY failure — including the module itself.
+    const skel = await import("./_ast-skeleton")
+      .then((m) => m.renderAstSkeleton(abs, content))
+      .catch(() => null);
     if (skel !== null && skel.length < content.length) {
       await recordSaving(content.length, skel.length, "ashlr__read");
       const skelBadgeOpts = {
@@ -249,17 +261,22 @@ export async function ashlrRead(input: { path: string; bypassSummary?: boolean; 
   // imports via lightweight regex and pre-caches the top-N neighbours so the
   // next ashlr__read on any of them is instant.
   //
-  // MUST NOT be awaited. setImmediate inside schedulePrefetch defers the work
-  // to the next tick, so the user's read response goes out first.
+  // MUST NOT be awaited. The module loads lazily so its import cost lands
+  // after the reply; setImmediate inside schedulePrefetch then defers the
+  // real work to a later tick.
   try {
     const tier: PrefetchTier = isProSync() ? "pro" : "free";
     // Pro tier is the conservative default — team plans get bumped via cap.
     // schedulePrefetch clamps to per-tier cap regardless of what we pass.
-    void schedulePrefetch(abs, {
-      tier,
-      maxNeighbors: 10,
-      cwd: primaryProjectRoot(),
-    });
+    void import("./_prefetch")
+      .then(({ schedulePrefetch }) =>
+        schedulePrefetch(abs, {
+          tier,
+          maxNeighbors: 10,
+          cwd: primaryProjectRoot(),
+        }),
+      )
+      .catch(() => undefined);
   } catch {
     // Never let prefetch failures touch the read path.
   }
