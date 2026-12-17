@@ -99,6 +99,32 @@ export async function withServer<T>(fn: (cap: Capture) => Promise<T>, responseDe
 // Use Bun's subprocess API instead of Node child_process event notifications,
 // which have been lost in parallel macOS workers. Bound both exit and stderr
 // collection so a stalled child or pipe cannot hang the test.
+// Windows subprocesses need SystemRoot (Winsock/DNS for fetch) and standard OS
+// vars (COMSPEC/PATHEXT/TEMP) even when tests isolate the rest of process.env.
+const WINDOWS_SPAWN_VARS = [
+  "SystemRoot",
+  "windir",
+  "COMSPEC",
+  "PATHEXT",
+  "TEMP",
+  "TMP",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "SYSTEMDRIVE",
+] as const;
+
+function hookBaseEnv(): Record<string, string> {
+  const base: Record<string, string> = {
+    PATH: process.env.PATH ?? "",
+    ASHLR_PULSE_TIMEOUT_MS: String(DELIVERY_TIMEOUT_MS),
+  };
+  for (const key of WINDOWS_SPAWN_VARS) {
+    const value = process.env[key];
+    if (value) base[key] = value;
+  }
+  return base;
+}
+
 const KILL_AFTER_MS = 15_000;
 const DELIVERY_TIMEOUT_MS = 8_000;
 
@@ -122,7 +148,7 @@ export async function runHook(
   const cwd = realpathSync(opts.cwd ?? mkdtempSync(join(tmpdir(), "pulse-emit-cwd-")));
   const child = Bun.spawn([process.execPath, "run", opts.script ?? HOOK], {
     cwd,
-    env: { PATH: process.env.PATH ?? "", ASHLR_PULSE_TIMEOUT_MS: String(DELIVERY_TIMEOUT_MS), ...env },
+    env: { ...hookBaseEnv(), ...env },
     stdin: "pipe",
     stdout: "ignore",
     stderr: "pipe",
