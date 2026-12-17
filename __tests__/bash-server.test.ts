@@ -11,7 +11,7 @@ import { spawn } from "bun";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
-import { timingBudgetMs } from "../scripts/timing-budget";
+import { timingBudgetMs, windowsCiTimingBudgetMs } from "../scripts/timing-budget";
 
 interface RpcRequest {
   jsonrpc: "2.0";
@@ -495,7 +495,7 @@ describe("ashlr-bash · tail mode", () => {
         clearTimeout(releaseTimer);
       }
     } finally { await s.close(); }
-  });
+  }, windowsCiTimingBudgetMs(15_000));
 
   test.each([
     ["the default signal", undefined],
