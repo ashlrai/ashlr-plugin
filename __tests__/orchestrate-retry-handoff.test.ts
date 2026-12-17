@@ -6,7 +6,8 @@
  *   - Retry: single-attempt success, retries followed by success, 3 fails, dry-run
  *     short-circuit, telemetry payload includes retryCount + finalAttempt.
  *   - Handoff budget: sub-cap unchanged, over-cap truncated with marker,
- *     multiple-predecessor aggregation, empty predecessor list.
+ *     multiple-predecessor aggregation, ordered handoffs across retries,
+ *     empty predecessor list.
  *
  * Uses the same DI seam pattern (_setSpawnForTests + mocked Bun.spawn) as
  * __tests__/orchestrate-run.test.ts. No real subprocesses or network.
@@ -191,6 +192,39 @@ describe("retry-with-backoff", () => {
       expect(flaky.error).toBeUndefined();
       expect(spawns.map((spawn) => spawn.nodeId)).toEqual(["node-flaky", "node-flaky", "node-child"]);
       expect(spawns[2]!.env.HANDOFF_PAYLOAD).toBe("[from node-flaky]\nsuccessful-output");
+    } finally {
+      restore();
+    }
+  });
+
+  test("retry preserves the content and declared order of a multi-predecessor handoff", async () => {
+    const restore = compressShortTimers();
+    try {
+      const { fn, spawns } = mockSpawnQueued({
+        "node-a": [{ exitCode: 0, stdout: "Updated parser\nAdded parser tests" }],
+        "node-z": [{ exitCode: 0, stdout: "Reviewed schema\nRecorded café example" }],
+        "node-child": [
+          { exitCode: 1, stderr: "temporary failure" },
+          { exitCode: 0, stdout: "received handoff" },
+        ],
+      });
+      _setSpawnForTests(fn);
+
+      const r = await runTaskGraph({
+        graph: makeGraph([
+          makeNode("node-a"),
+          makeNode("node-z"),
+          makeNode("node-child", ["node-z", "node-a"]),
+        ]),
+        maxConcurrency: 1,
+      });
+      expect(r.ok).toBe(true);
+      expect(r.handoffsTruncated).toBe(0);
+      expect(spawns.map((spawn) => spawn.nodeId)).toEqual(["node-a", "node-z", "node-child", "node-child"]);
+
+      const expected = "[from node-z]\nReviewed schema\nRecorded café example\n---\n[from node-a]\nUpdated parser\nAdded parser tests";
+      const childSpawns = spawns.filter((spawn) => spawn.nodeId === "node-child");
+      expect(childSpawns.map((spawn) => spawn.env.HANDOFF_PAYLOAD)).toEqual([expected, expected]);
     } finally {
       restore();
     }

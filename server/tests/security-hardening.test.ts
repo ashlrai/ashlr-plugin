@@ -12,18 +12,16 @@
 import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
 import { Database } from "bun:sqlite";
 import app from "../src/index.js";
-import { _setDb, _resetDb, createUser, setUserTier } from "../src/db.js";
+import { _setDb, _resetDb } from "../src/db.js";
 import {
   _clearBuckets,
   _clearSlidingWindows,
+  _clearIpBuckets,
   evictStaleBuckets,
   evictStaleSlidingWindows,
-} from "../src/lib/ratelimit.js";
-import {
-  _clearIpBuckets,
   evictStaleIpBuckets,
   _getBucket,
-} from "../src/lib/rate-limit.js";
+} from "../src/lib/ratelimit.js";
 import { __resetKeyForTests } from "../src/lib/crypto.js";
 import { _clearLlmCache, evictExpiredLlmCache, _llmCacheSize } from "../src/routes/llm.js";
 
@@ -582,13 +580,9 @@ describe("M4 — eviction of expired entries in rate-limit maps and LLM cache", 
   it("evictStaleSlidingWindows removes windows idle longer than the threshold", async () => {
     const { checkRateLimitBucket } = await import("../src/lib/ratelimit.js");
 
-    // Create an entry then backdate its timestamps
+    // Create an entry, then evict with a 0ms threshold (everything older than
+    // "now" gets evicted).
     checkRateLimitBucket("sw-evict-key", 60_000, 10);
-    // Manually reach into the module to backdate — use backdateBucket as a proxy
-    // by clearing and re-inserting with an old timestamp via a helper
-    const { _clearSlidingWindows: clear } = await import("../src/lib/ratelimit.js");
-    // Re-seed with a very old timestamp: insert one request then immediately
-    // evict with a 0ms threshold (everything older than "now" gets evicted)
     evictStaleSlidingWindows(0);
 
     // After eviction the sliding window should be fresh — all 10 slots available
@@ -600,7 +594,7 @@ describe("M4 — eviction of expired entries in rate-limit maps and LLM cache", 
   });
 
   it("evictStaleIpBuckets removes IP buckets whose reset window has passed", async () => {
-    const { ipRateLimit } = await import("../src/lib/rate-limit.js");
+    const { ipRateLimit } = await import("../src/lib/ratelimit.js");
 
     // Create a mock context with the minimal interface ipRateLimit needs
     const mockC = {
@@ -622,15 +616,9 @@ describe("M4 — eviction of expired entries in rate-limit maps and LLM cache", 
     expect(_getBucket("ip-evict-test")).toBeUndefined();
   });
 
-  it("evictExpiredLlmCache removes entries past their TTL", async () => {
-    const { setCached } = await import("../src/routes/llm.js") as {
-      setCached?: (key: string, entry: { summary: string; inputTokens: number; outputTokens: number }) => void;
-    };
-
-    // We can't call setCached (it's not exported) but we can populate via the
-    // route and then test that eviction works through the exported helpers.
-    // Instead, test the exported evictExpiredLlmCache via side-effect:
-    // cache is empty → evict → still empty (size=0).
+  it("evictExpiredLlmCache removes entries past their TTL", () => {
+    // The cache setter is module-private, so test eviction through the
+    // exported helpers: cache is empty → evict → still empty (size=0).
     expect(_llmCacheSize()).toBe(0);
     evictExpiredLlmCache();
     expect(_llmCacheSize()).toBe(0);

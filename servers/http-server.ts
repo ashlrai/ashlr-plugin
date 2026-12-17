@@ -8,17 +8,11 @@
  * response headers). Tracks savings in ~/.ashlr/stats.json.
  */
 
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
 import { confidenceBadge, confidenceTier, summarizeIfLarge, PROMPTS } from "./_summarize";
 import { recordSavingAccurate } from "./_accounting";
 import { logEvent } from "./_events";
-export { isPrivateHost, compressHtml, compressJson } from "./_http-helpers";
-import { compressHtml, compressJson, safeFetch } from "./_http-helpers";
+import { compressHtml, compressJson, safeFetch, wrapFetchError } from "./_http-helpers";
+import { CliError, exitWithError } from "../scripts/lib/cli-errors";
 
 // ---------- fetch ----------
 
@@ -32,12 +26,54 @@ export interface HttpArgs {
   timeoutMs?: number;
 }
 
+/**
+ * Read at most `maxBytes` of the body, then cancel the stream. Reading the
+ * whole body first (arrayBuffer) let a huge or endless response exhaust memory
+ * even though the cap was documented as bounding it.
+ */
+async function readCappedBody(res: Response, maxBytes: number): Promise<Uint8Array> {
+  if (!res.body) return new Uint8Array(0);
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (total < maxBytes) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    total += value.byteLength;
+  }
+  if (total >= maxBytes) await reader.cancel().catch(() => {});
+  const out = new Uint8Array(Math.min(total, maxBytes));
+  let off = 0;
+  for (const c of chunks) {
+    const n = Math.min(c.byteLength, out.length - off);
+    out.set(c.subarray(0, n), off);
+    off += n;
+    if (off >= out.length) break;
+  }
+  return out;
+}
+
+const VALID_HTTP_MODES = new Set(["readable", "raw", "json", "headers"]);
+
 export async function doFetch(args: HttpArgs): Promise<string> {
   const { url, method = "GET", headers = {}, body, mode: reqMode, maxBytes = 2_000_000, timeoutMs = 15_000 } = args;
 
+  if (reqMode !== undefined && !VALID_HTTP_MODES.has(reqMode)) {
+    throw new CliError({
+      what: `invalid mode '${String(reqMode)}'`,
+      why: 'ashlr__http accepts "readable", "json", "raw", or "headers"',
+      fix: 'pass mode: "readable", "json", "raw", or "headers", or omit mode to auto-detect from Content-Type',
+    });
+  }
+
+  // One deadline covers headers AND body. It used to be cleared once headers
+  // arrived, so a server that stalled mid-body hung the tool indefinitely.
   const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), timeoutMs);
+  let timedOut = false;
+  const t = setTimeout(() => { timedOut = true; ctl.abort(); }, timeoutMs);
   let res: Response;
+  let bytes: Uint8Array | null = null;
   try {
     // safeFetch handles URL validation + scheme + isPrivateHost + SSRF-safe
     // manual redirect validation (each hop re-checked against isPrivateHost).
@@ -47,15 +83,17 @@ export async function doFetch(args: HttpArgs): Promise<string> {
       body,
       signal: ctl.signal,
     });
+    if (reqMode === "headers") await res.body?.cancel().catch(() => {});
+    else bytes = await readCappedBody(res, maxBytes);
   } catch (err) {
+    throw wrapFetchError(url, err, { timedOut, timeoutMs, tool: "ashlr__http" });
+  } finally {
     clearTimeout(t);
-    throw new Error(`fetch failed: ${(err as Error).message}`);
   }
-  clearTimeout(t);
 
   const ct = res.headers.get("content-type") ?? "";
 
-  if (reqMode === "headers") {
+  if (bytes === null) {
     const wanted = ["content-type", "content-length", "etag", "last-modified", "location", "cache-control"];
     const lines = [`${method} ${url} · ${res.status}`];
     for (const h of wanted) {
@@ -66,8 +104,7 @@ export async function doFetch(args: HttpArgs): Promise<string> {
     return lines.join("\n");
   }
 
-  const buf = await res.arrayBuffer();
-  const raw = new TextDecoder().decode(buf.slice(0, maxBytes));
+  const raw = new TextDecoder().decode(bytes);
 
   let extracted: string;
   const mode = reqMode ?? (ct.includes("json") ? "json" : ct.includes("html") ? "readable" : "raw");
@@ -104,46 +141,10 @@ export async function doFetch(args: HttpArgs): Promise<string> {
   return header + "\n\n" + compact + confidenceBadge(httpBadgeOpts);
 }
 
-// ---------- MCP wiring ----------
-
-const server = new Server(
-  { name: "ashlr-http", version: "0.5.0" },
-  { capabilities: { tools: {} } },
-);
-
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [{
-    name: "ashlr__http",
-    description: "HTTP fetch with compressed output. Readable-extracts main content from HTML, pretty-prints + array-elides JSON, bounded byte cap. Refuses non-http/https schemes and private hosts by default.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        url:       { type: "string" },
-        method:    { type: "string", description: "HTTP method (default GET)" },
-        headers:   { type: "object", description: "Request headers" },
-        body:      { type: "string", description: "Request body for POST/PUT" },
-        mode:      { type: "string", description: "'readable' (HTML→main content) | 'raw' | 'json' | 'headers'" },
-        maxBytes:  { type: "number", description: "Response body cap before compression (default 2_000_000)" },
-        timeoutMs: { type: "number", description: "Request timeout (default 15000)" },
-      },
-      required: ["url"],
-    },
-  }],
-}));
-
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  if (req.params.name !== "ashlr__http") {
-    return { content: [{ type: "text", text: `Unknown tool: ${req.params.name}` }], isError: true };
-  }
-  try {
-    const text = await doFetch(req.params.arguments as unknown as HttpArgs);
-    return { content: [{ type: "text", text }] };
-  } catch (err) {
-    return { content: [{ type: "text", text: `ashlr__http error: ${(err as Error).message}` }], isError: true };
-  }
-});
+// ---------- Standalone entry: same registry and dispatch the router uses ----------
 
 if (import.meta.main) {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+  await import("./http-server-handlers");
+  const { runStandalone } = await import("./_tool-base");
+  await runStandalone("ashlr-http", "0.5.0").catch(exitWithError("ashlr-http", 1));
 }

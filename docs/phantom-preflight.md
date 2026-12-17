@@ -1,6 +1,6 @@
-# Phantom agent preflight in `ashlr doctor`
+# Phantom agent preflight in `/ashlr-doctor`
 
-`ashlr doctor` can run Phantom's value-free agent preflight,
+`/ashlr-doctor` (`bun run scripts/doctor.ts` from a checkout) can run Phantom's value-free agent preflight,
 `phantom agent doctor --json --strict`, and show its verdict as a
 `phantom preflight` line in the install section. It is off by default.
 

@@ -1,5 +1,5 @@
 {
-  "version": "1.38.13",
+  "version": "1.38.14",
   "release": {
     "version": "1.38.13",
     "date": "2026-12-14",
@@ -8,6 +8,7 @@
   "install": {
     "bootstrap": "curl -fsSL https://plugin.ashlr.ai/install.sh | bash",
     "claude": "curl -fsSL https://plugin.ashlr.ai/install.sh | bash\n/plugin marketplace add ashlrai/ashlr-plugin\n/plugin install ashlr@ashlr-marketplace\n/reload-plugins",
+    "claudeSlash": "/plugin marketplace add ashlrai/ashlr-plugin\n/plugin install ashlr@ashlr-marketplace\n/reload-plugins",
     "codex": "codex plugin marketplace add ashlrai/ashlr-plugin\ncodex plugin add ashlr@ashlr-marketplace\nashlr-plugin codex-doctor --json",
     "cursor": "npm install -g ashlr-plugin\nashlr-plugin tools --json\nmkdir -p .cursor\ncat > .cursor/mcp.json <<'EOF'\n{\n  \"mcpServers\": {\n    \"ashlr\": {\n      \"command\": \"ashlr-mcp\",\n      \"args\": [],\n      \"env\": {\n        \"ASHLR_MCP_HOST\": \"cursor\"\n      }\n    }\n  }\n}\nEOF",
     "goose": "npm install -g ashlr-plugin\nashlr-plugin tools --json\ncat > ashlr-goose.yaml <<'EOF'\nversion: \"1.0\"\ntitle: ashlr token-efficiency suite\ndescription: Registers the ashlr MCP router as one Goose extension.\nextensions:\n  - name: ashlr\n    type: stdio\n    cmd: ashlr-mcp\n    args: []\n    env:\n      ASHLR_MCP_HOST: generic\nEOF\ngoose run --recipe ashlr-goose.yaml",
@@ -39,6 +40,14 @@
       "description": "Read files instead of native Read with compact head/tail or AST summaries. Pass bypassSummary:true for full content, or startLine/endLine for an unsummarized range."
     },
     {
+      "name": "ashlr__grep",
+      "description": "Search instead of native Grep. Uses genome sections, merged PRs and closed issues when available; otherwise ripgrep with LLM summarization for large results. Returns compact relevant chunks."
+    },
+    {
+      "name": "ashlr__edit",
+      "description": "Replace one literal match instead of native Edit; returns a compact diff. Strict mode requires one match. Use ashlr__multi_edit for multiple files or ashlr__edit_structural for symbol renames."
+    },
+    {
       "name": "ashlr__flush",
       "description": "Flush all queued ashlr__edit writes to disk immediately and return a summary of what was committed. Use when you need to read a file you just edited, or at the end of a multi-edit sequence."
     },
@@ -55,10 +64,6 @@
       "description": "Apply bulk regex substitutions instead of native Edit; supports captures, flags and dryRun. Returns match counts. Use ashlr__edit for literals or ashlr__edit_structural for symbol renames."
     },
     {
-      "name": "ashlr__websearch",
-      "description": "Search the web instead of WebSearch with domain deduplication and compact snippets. query is required; maxResults defaults to 5, summarize to true."
-    },
-    {
       "name": "ashlr__task_list",
       "description": "List tasks instead of TaskList with compact id, status, subject and age columns. Filter by status or owner; limit defaults to 30."
     },
@@ -69,6 +74,10 @@
     {
       "name": "ashlr__notebook_edit",
       "description": "Edit one Jupyter notebook cell instead of NotebookEdit. Returns the edited cell and neighbors, eliding unrelated cells. Accepts notebookPath, cellIndex, newSource and optional cellType."
+    },
+    {
+      "name": "ashlr__write",
+      "description": "Write a file without echoing its contents. Existing files use ashlr__edit for compact full-file replacement; new files return path, byte count and hash."
     },
     {
       "name": "ashlr__pipe",
@@ -124,18 +133,6 @@
       "description": "Read fleet resource availability, cap headroom, slot targets, throughput and exhaustion estimates. Refreshes missing or stale (>60s) ledger via ashlr resources --json. No arguments or paths."
     },
     {
-      "name": "ashlr__grep",
-      "description": "Search instead of native Grep. Uses genome sections, merged PRs and closed issues when available; otherwise ripgrep with LLM summarization for large results. Returns compact relevant chunks."
-    },
-    {
-      "name": "ashlr__edit",
-      "description": "Replace one literal match instead of native Edit; returns a compact diff. Strict mode requires one match. Use ashlr__multi_edit for multiple files or ashlr__edit_structural for symbol renames."
-    },
-    {
-      "name": "ashlr__write",
-      "description": "Write a file without echoing its contents. Existing files use ashlr__edit for compact full-file replacement; new files return path, byte count and hash."
-    },
-    {
       "name": "ashlr__http",
       "description": "HTTP fetch with compressed output. Readable-extracts main content from HTML, pretty-prints + array-elides JSON, bounded byte cap. Refuses non-http/https schemes and private hosts by default."
     },
@@ -146,6 +143,10 @@
     {
       "name": "ashlr__sql",
       "description": "Run SQLite or Postgres queries and return compact text results. Supports SELECT, DDL, DML, EXPLAIN and schema introspection in one call."
+    },
+    {
+      "name": "ashlr__multi_edit",
+      "description": "Apply edits across files atomically instead of separate Edit calls; rolls back on failure and returns one diff summary. Use ashlr__edit for one file or ashlr__edit_structural for symbol renames."
     },
     {
       "name": "ashlr__diff_semantic",
@@ -188,22 +189,6 @@
       "description": "Show pending proposals and recent mutations for the current genome. Compact report suitable for inline context."
     },
     {
-      "name": "ashlr__fleet_ghosts",
-      "description": "Read ghost slots, stalled jobs and reported versus live counts by lane from ~/.ashlr/fleet/runs. Read-only JSON; unknown liveness and missing sources remain explicit. No arguments or paths."
-    },
-    {
-      "name": "ashlr__fleet_dirty_triage",
-      "description": "Rank DIRTY PRs as recut-worthy, superseded or stale with C1-C6 reasons. repos defaults to current repo; staleDays to 14. Read-only pinned Locus queries; reports partial errors and truncation."
-    },
-    {
-      "name": "ashlr__multi_edit",
-      "description": "Apply edits across files atomically instead of separate Edit calls; rolls back on failure and returns one diff summary. Use ashlr__edit for one file or ashlr__edit_structural for symbol renames."
-    },
-    {
-      "name": "ashlr__orient",
-      "description": "Answer how a project works in one call: scan tree, retrieve relevant files, then ask a local LLM for a compact synthesis and suggested next tool. Uses genome when available, else ripgrep. Read-only."
-    },
-    {
       "name": "ashlr__bash",
       "description": "Run commands instead of native Bash for verbose output. Compresses stdout above 2 KB and summarizes common commands; stderr stays intact. Refuses catastrophic patterns; use ashlr__read for cat."
     },
@@ -226,6 +211,18 @@
     {
       "name": "ashlr__test",
       "description": "Run bun test, vitest, jest, pytest, go test or a generic runner. Returns compact pass/fail/skip counts and failures with file, line, message and stack for efficient debugging."
+    },
+    {
+      "name": "ashlr__fleet_ghosts",
+      "description": "Read ghost slots, stalled jobs and reported versus live counts by lane from ~/.ashlr/fleet/runs. Read-only JSON; unknown liveness and missing sources remain explicit. No arguments or paths."
+    },
+    {
+      "name": "ashlr__fleet_dirty_triage",
+      "description": "Rank DIRTY PRs as recut-worthy, superseded or stale with C1-C6 reasons. repos defaults to current repo; staleDays to 14. Read-only pinned Locus queries; reports partial errors and truncation."
+    },
+    {
+      "name": "ashlr__orient",
+      "description": "Answer how a project works in one call: scan tree, retrieve relevant files, then ask a local LLM for a compact synthesis and suggested next tool. Uses genome when available, else ripgrep. Read-only."
     },
     {
       "name": "ashlr__savings",
@@ -441,7 +438,7 @@
     }
   ],
   "counts": {
-    "mcpTools": 54,
+    "mcpTools": 53,
     "slashCommands": 39
   }
 }

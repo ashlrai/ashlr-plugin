@@ -24,7 +24,8 @@
 
 import { execFileSync } from "child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import { dirname, join, relative, resolve } from "path";
+import { join, relative, resolve } from "path";
+import { escapeRegExp } from "../servers/_text-helpers.ts";
 
 export const HOOK_MARKER_BEGIN = "# >>> ashlr genome-commit-watcher >>>";
 export const HOOK_MARKER_END = "# <<< ashlr genome-commit-watcher <<<";
@@ -147,7 +148,7 @@ export function installPostCommitHook(args: InstallerArgs): InstallResult {
   } else if (hasMarker) {
     // Replace the marker block (force path).
     const re = new RegExp(
-      `${escapeRegex(HOOK_MARKER_BEGIN)}[\\s\\S]*?${escapeRegex(HOOK_MARKER_END)}\\n?`,
+      `${escapeRegExp(HOOK_MARKER_BEGIN)}[\\s\\S]*?${escapeRegExp(HOOK_MARKER_END)}\\n?`,
       "g",
     );
     next = existing.replace(re, `${block}\n`);
@@ -166,10 +167,6 @@ export function installPostCommitHook(args: InstallerArgs): InstallResult {
   return { installed: true, hookPath };
 }
 
-function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 // ---------------------------------------------------------------------------
 // CLI
 // ---------------------------------------------------------------------------
@@ -183,7 +180,7 @@ export function main(argv: string[] = process.argv.slice(2)): number {
     return 0;
   }
   if (res.reason === "no-git") {
-    console.error("not a git repo — skipped");
+    console.error("ashlr: post-commit hook not installed: this folder is not a git repository\n  fix: cd into your repo (or run `git init`), then rerun this command");
     return 1;
   }
   // eslint-disable-next-line no-console

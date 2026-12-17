@@ -759,7 +759,8 @@ describe("MCP dependency readiness in npm consumer layouts", () => {
       expect(code).toBe(1);
       expect(await Bun.file(f.marker).json()).toEqual(["bun", "install", "--silent"]);
       expect(stderr).toContain("first-run: installing");
-      expect(stderr).toContain("bun install failed");
+      expect(stderr).toContain("could not install its dependencies");
+      expect(stderr).toContain("\n  fix: ");
     } finally {
       await rm(f.consumer, { recursive: true, force: true });
     }

@@ -8,10 +8,11 @@
 
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { existsSync, readdirSync, statSync } from "fs";
-import { resolve } from "path";
+import { dirname, resolve } from "path";
 import { spawnSync } from "child_process";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // Types + constants
@@ -36,42 +37,51 @@ const DEFAULT_MAX = 80;
 // Core logic (exported for tests)
 // ---------------------------------------------------------------------------
 
-function listDir(rootAbs: string): Entry[] | { error: string } {
+function listDir(rootAbs: string): Entry[] {
   let names: string[];
-  if (!existsSync(rootAbs)) return { error: `No such path: ${rootAbs}` };
-  try {
-    const st = statSync(rootAbs);
-    if (!st.isDirectory()) return { error: `Not a directory: ${rootAbs}` };
-  } catch (err) {
-    return { error: `Cannot stat ${rootAbs}: ${String(err)}` };
+  if (!existsSync(rootAbs)) {
+    throw new CliError({
+      what: `No such path: ${rootAbs}`,
+      why: "no file or folder is at that path (relative paths resolve from the project root)",
+      fix: `check the spelling, or list the parent with ashlr__ls {"path": "${dirname(rootAbs)}"} and pick the right entry`,
+    });
+  }
+  const st = statSync(rootAbs);
+  if (!st.isDirectory()) {
+    throw new CliError({
+      what: `Not a directory: ${rootAbs}`,
+      why: "ashlr__ls lists the entries of a folder; this path resolves to a file",
+      fix: `read the file with ashlr__read {"path": "${rootAbs}"}, or pass its parent directory`,
+    });
   }
 
-  const git = spawnSync("git", ["-C", rootAbs, "rev-parse", "--is-inside-work-tree"], {
-    encoding: "utf-8",
-  });
-  if (git.status === 0 && git.stdout.trim() === "true") {
+  // One git call does the whole probe: it exits non-zero outside a work tree
+  // (the same signal the old `rev-parse --is-inside-work-tree` pre-check
+  // produced) and lists tracked + non-ignored untracked paths in a single
+  // spawn. -z keeps filenames with newlines as one record. Same command as
+  // tree-server and glob-server use.
+  const git = spawnSync(
+    "git",
+    ["-C", rootAbs, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    { encoding: "utf-8", timeout: 5000, maxBuffer: 50 * 1024 * 1024 },
+  );
+  if (git.status === 0) {
     const set = new Set<string>();
-    const collectTopLevel = (args: string[]): void => {
-      const result = spawnSync("git", ["-C", rootAbs, ...args], { encoding: "utf-8" });
-      if (result.status !== 0) return;
-      for (const line of result.stdout.split("\n")) {
-        const first = line.split("/")[0];
-        if (first) set.add(first);
-      }
-    };
-    collectTopLevel(["ls-files"]);
-    collectTopLevel(["ls-files", "--others", "--exclude-standard"]);
+    for (const line of git.stdout.split("\0")) {
+      const first = line.split("/")[0];
+      if (first) set.add(first);
+    }
     if (set.size > 0) {
       names = Array.from(set);
     } else {
-      try { names = readdirSync(rootAbs); } catch (err) {
-        return { error: `readdir failed: ${String(err)}` };
-      }
+      // Fallback for an empty index (fresh repo / all files ignored). Exclude
+      // ".git" so the fallback can't leak the repo internals the git-aware
+      // path never lists. A thrown fs error keeps its code + path so the
+      // caller sees the shared permission/missing-path fix text.
+      names = readdirSync(rootAbs).filter((n) => n !== ".git");
     }
   } else {
-    try { names = readdirSync(rootAbs); } catch (err) {
-      return { error: `readdir failed: ${String(err)}` };
-    }
+    names = readdirSync(rootAbs);
   }
 
   const entries: Entry[] = [];
@@ -112,7 +122,7 @@ function renderEntries(entries: Entry[], sizes: boolean, maxEntries: number, eli
     }
   }
   if (elided > 0) {
-    lines.push(`[… ${elided} entries elided — pass bypassSummary:true to see the full list]`);
+    lines.push(`[… ${elided} ${elided === 1 ? "entry" : "entries"} elided — pass bypassSummary:true to see the full list]`);
   }
   return lines.join("\n");
 }
@@ -127,7 +137,6 @@ export async function handleLs(args: LsOptions): Promise<string> {
   const rootAbs = clamp.abs;
 
   const result = listDir(rootAbs);
-  if ("error" in result) return result.error;
 
   const total = result.length;
   const max = bypass ? total : maxEntries;
@@ -137,7 +146,7 @@ export async function handleLs(args: LsOptions): Promise<string> {
   const baseline = result.reduce((acc, e) => acc + e.name.length + 12, 0);
   await recordSavingCore(baseline, rendered.length, "ashlr__ls");
 
-  const header = `${rootAbs}  ·  ${total} entries${elided ? ` (${max} shown)` : ""}`;
+  const header = `${rootAbs}  ·  ${total} ${total === 1 ? "entry" : "entries"}${elided ? ` (${max} shown)` : ""}`;
   return `${header}\n${rendered}`;
 }
 

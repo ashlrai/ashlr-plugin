@@ -18,7 +18,7 @@
  *   - At most one proposal per invocation.
  */
 
-import { createHash, randomInt } from "node:crypto";
+import { randomInt } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
@@ -28,6 +28,8 @@ import {
 } from "fs";
 import { homedir } from "os";
 import { dirname, join, resolve } from "path";
+import { sha256Hex } from "../servers/_hash";
+import { genomeAutoEnabled } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // 5A Pre-filter constants
@@ -110,26 +112,12 @@ interface PostToolUsePayload {
   tool_response?: unknown;
 }
 
-interface AshlrConfig {
-  genomeAuto?: boolean;
-}
-
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
 function isAutoEnabled(): boolean {
-  if (process.env.ASHLR_GENOME_AUTO === "0") return false;
-  const cfgPath = join(homedir(), ".ashlr", "config.json");
-  if (existsSync(cfgPath)) {
-    try {
-      const cfg = JSON.parse(readFileSync(cfgPath, "utf-8")) as AshlrConfig;
-      if (cfg.genomeAuto === false) return false;
-    } catch {
-      /* ignore */
-    }
-  }
-  return true;
+  return genomeAutoEnabled(homedir());
 }
 
 function isInterestingTool(name: string | undefined): boolean {
@@ -261,9 +249,6 @@ function loadSeen(): SeenCache {
   return { hashes: [] };
 }
 
-function sha256(input: string): string {
-  return createHash("sha256").update(input).digest("hex");
-}
 
 /** ULID-like sortable id. Not a strict ULID — good enough for dedup + ordering. */
 function makeId(): string {
@@ -371,7 +356,7 @@ export function isRecentDuplicate(contentHash: string, proposalsPath: string): b
  */
 export function normalizedContentHash(content: string): string {
   const normalized = content.replace(/\s+/g, " ").trim();
-  return sha256(normalized);
+  return sha256Hex(normalized);
 }
 
 export interface ProposeOptions {
@@ -466,7 +451,7 @@ export function runPropose(
 
   // Dedup via SHA-256 of first 500 chars.
   const head = decision.text.slice(0, 500);
-  const hash = sha256(head);
+  const hash = sha256Hex(head);
   const seenPath = opts.seenPath ?? SEEN_PATH;
   const seen = loadSeenFrom(seenPath);
   if (seen.hashes.includes(hash)) {

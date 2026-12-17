@@ -22,6 +22,7 @@ import { existsSync, readFileSync, writeFileSync, copyFileSync, mkdirSync } from
 import { homedir } from "os";
 import { dirname, join, resolve } from "path";
 import { c, sym, box, isColorEnabled, prefix } from "./ui.ts";
+import { CliError, exitWithError } from "./lib/cli-errors.ts";
 
 interface StatusLineCmd {
   type: "command";
@@ -55,12 +56,11 @@ function main(): void {
     try {
       settings = JSON.parse(raw) as ClaudeSettings;
     } catch (err) {
-      const msg = (err as Error).message;
-      const head = isColorEnabled()
-        ? `${c.red(sym.cross)} ${c.bold("refusing to touch")} ${c.cyan(SETTINGS_PATH)}`
-        : `refusing to touch ${SETTINGS_PATH}`;
-      console.error(`${head}: not valid JSON (${msg})`);
-      process.exit(1);
+      throw new CliError({
+        what: `${SETTINGS_PATH} is not valid JSON, so it was left untouched`,
+        why: (err as Error).message,
+        fix: `repair the JSON in that file, then run: bun run "${import.meta.path}"`,
+      });
     }
     // Backup before any write.
     const backup = `${SETTINGS_PATH}.bak-${Date.now()}`;
@@ -137,14 +137,20 @@ function main(): void {
   }
 }
 
+const USAGE = `usage: bun run scripts/install-status-line.ts
+  wire the ashlr status line into ~/.claude/settings.json (backs up first,
+  never replaces another statusLine, only fills missing ashlr toggles).
+`;
+
 if (import.meta.main) {
+  // --help must not touch the user's settings file.
+  if (process.argv.slice(2).some((a) => a === "--help" || a === "-h")) {
+    process.stdout.write(USAGE);
+    process.exit(0);
+  }
   try {
     main();
   } catch (err) {
-    const head = isColorEnabled()
-      ? `${c.red(sym.cross)} ${c.bold("install-status-line failed:")}`
-      : "install-status-line failed:";
-    console.error(`${head} ${(err as Error).message}`);
-    process.exit(1);
+    exitWithError("ashlr install-status-line", 1)(err);
   }
 }

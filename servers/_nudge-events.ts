@@ -14,11 +14,14 @@
  * Contract: every public function is best-effort; none throw.
  */
 
-import { createHash, randomUUID } from "crypto";
+import { randomUUID } from "crypto";
 import { appendFile, mkdir, readFile, rename, stat, writeFile } from "fs/promises";
 import { existsSync, readFileSync } from "fs";
-import { homedir } from "os";
 import { dirname, join } from "path";
+import { proTokenPath } from "./_ashlr-config.ts";
+import { home as homeDir } from "./_home.ts";
+import { sha256Hex } from "./_hash";
+import { ppidSessionId } from "./_stats-session";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -43,7 +46,7 @@ export interface NudgeEvent {
 // ---------------------------------------------------------------------------
 
 function home(override?: string): string {
-  return override ?? process.env.HOME ?? homedir();
+  return override ?? homeDir();
 }
 
 export function nudgeEventsPath(homeOverride?: string): string {
@@ -54,17 +57,13 @@ function sessionStatePath(homeOverride?: string): string {
   return join(home(homeOverride), ".ashlr", "nudge-session-state.json");
 }
 
-function proTokenPath(homeOverride?: string): string {
-  return join(home(homeOverride), ".ashlr", "pro-token");
-}
-
 // ---------------------------------------------------------------------------
 // Hashing / bucketing
 // ---------------------------------------------------------------------------
 
 /** Hash a raw session id to a short, non-reversible digest. */
 export function hashSessionId(raw: string): string {
-  return createHash("sha256").update(`ashlr-nudge:${raw}`).digest("hex").slice(0, 16);
+  return sha256Hex(`ashlr-nudge:${raw}`).slice(0, 16);
 }
 
 /**
@@ -148,10 +147,7 @@ async function appendJsonl(rec: NudgeEvent, homeOverride?: string): Promise<void
 function rawSessionId(): string {
   const explicit = process.env.CLAUDE_SESSION_ID ?? process.env.ASHLR_SESSION_ID;
   if (explicit && explicit.trim().length > 0) return explicit.trim();
-  const seed = `ppid:${process.ppid ?? "?"}:${process.env.HOME ?? ""}`;
-  let h = 0;
-  for (let i = 0; i < seed.length; i++) h = ((h << 5) - h + seed.charCodeAt(i)) | 0;
-  return `p${(h >>> 0).toString(16)}`;
+  return ppidSessionId();
 }
 
 // ---------------------------------------------------------------------------
@@ -381,7 +377,7 @@ async function readProToken(): Promise<string | null> {
   const env = process.env["ASHLR_PRO_TOKEN"];
   if (env && env.trim()) return env.trim();
   try {
-    const raw = await readFile(proTokenPath(), "utf-8");
+    const raw = await readFile(proTokenPath(homeDir()), "utf-8");
     const tok = raw.trim();
     return tok.length > 0 ? tok : null;
   } catch { return null; }

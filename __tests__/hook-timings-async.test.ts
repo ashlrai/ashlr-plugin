@@ -15,6 +15,7 @@ import { mkdir, mkdtemp, readFile, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { HOOK_TIMING_BATCH_MAX_BYTES } from "../hooks/_hook-timing-ledger";
+import { timingBudgetMs } from "../scripts/timing-budget";
 
 // Reset module-level batcher state between tests by reimporting after
 // patching HOME. Since Bun caches modules, we manipulate HOME before the
@@ -24,9 +25,13 @@ import {
   recordHookTiming,
 } from "../hooks/pretooluse-common";
 
+const ENV_KEYS = ["HOME", "ASHLR_HOOK_TIMINGS"] as const;
 let home: string;
+let savedEnv: Record<string, string | undefined>;
 
 beforeEach(async () => {
+  await flushHookTimings();
+  savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
   home = await mkdtemp(join(tmpdir(), "ashlr-async-timings-"));
   process.env.HOME = home;
   await mkdir(join(home, ".ashlr"), { recursive: true });
@@ -34,6 +39,11 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  await flushHookTimings();
+  for (const k of ENV_KEYS) {
+    if (savedEnv[k] === undefined) delete process.env[k];
+    else process.env[k] = savedEnv[k];
+  }
   await rm(home, { recursive: true, force: true }).catch(() => {});
 });
 
@@ -159,7 +169,7 @@ describe("async hook timings — non-blocking contract", () => {
     // Now queue is empty — resolve should be immediate.
     const start = Date.now();
     await flushHookTimings();
-    expect(Date.now() - start).toBeLessThan(50);
+    expect(Date.now() - start).toBeLessThan(timingBudgetMs(50));
   });
 
   test("records written by flushHookTimings are well-formed JSONL", async () => {

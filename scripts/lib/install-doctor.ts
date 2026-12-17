@@ -47,14 +47,12 @@ function installChecks(root: string, plugin: ReturnType<typeof readJson>): Docto
   // Compare against the shipped inventory, never one inferred from damaged files.
   const problems: string[] = [];
   const total = Object.keys(inventory.files).length;
-  // Resolved once, not once per file. A missing root fails each file lookup below.
-  let rootPrefix = "";
-  try { rootPrefix = realpathSync(root) + sep; } catch { /* per-file realpath reports it */ }
+  let realRoot: string | undefined;
   for (const [path, expected] of Object.entries(inventory.files)) {
     let status: string | undefined;
     try {
       // Do not follow an installed symlink outside the selected plugin tree.
-      if (!realpathSync(join(root, path)).startsWith(rootPrefix)) status = "unreadable";
+      if (!realpathSync(join(root, path)).startsWith((realRoot ??= realpathSync(root)) + sep)) status = "unreadable";
       else if (fileDigest(join(root, path)) !== expected) status = "stale";
     } catch (error) {
       status = (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "unreadable";
@@ -124,7 +122,10 @@ function probeServer(s: Servers[string], root: string, timeoutMs: number): Promi
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      child.stdin?.end();
+      child.stdout?.destroy();
       child.kill();
+      child.unref();
       done(result);
     };
     const timer = setTimeout(() => finish(`no answer within ${timeoutMs / 1000}s`), timeoutMs);

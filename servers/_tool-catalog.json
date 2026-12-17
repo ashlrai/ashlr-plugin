@@ -185,6 +185,74 @@
     "module": "./read-server-handlers"
   },
   {
+    "name": "ashlr__grep",
+    "description": "Search instead of native Grep. Uses genome sections, merged PRs and closed issues when available; otherwise ripgrep with LLM summarization for large results. Returns compact relevant chunks.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pattern": {
+          "type": "string",
+          "description": "Query or regex"
+        },
+        "cwd": {
+          "type": "string",
+          "description": "Working directory (default: process.cwd())"
+        },
+        "bypassSummary": {
+          "type": "boolean",
+          "description": "Skip LLM summarization, return rg output as-is (default: false)"
+        },
+        "include_prs": {
+          "type": "boolean",
+          "description": "Include matching merged PRs from the cloud genome. Default: true. Set to false to skip PR retrieval entirely."
+        },
+        "include_issues": {
+          "type": "boolean",
+          "description": "Include matching closed issues from the cloud genome. Default: true. Set to false to skip issue retrieval entirely."
+        },
+        "since_days": {
+          "type": "number",
+          "description": "Optional freshness window — drop PRs / issues older than N days. Default: undefined (no filter)."
+        }
+      },
+      "required": [
+        "pattern"
+      ]
+    },
+    "module": "./grep-server-handlers"
+  },
+  {
+    "name": "ashlr__edit",
+    "description": "Replace one literal match instead of native Edit; returns a compact diff. Strict mode requires one match. Use ashlr__multi_edit for multiple files or ashlr__edit_structural for symbol renames.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Absolute or cwd-relative file path"
+        },
+        "search": {
+          "type": "string",
+          "description": "Exact text to find"
+        },
+        "replace": {
+          "type": "string",
+          "description": "Replacement text"
+        },
+        "strict": {
+          "type": "boolean",
+          "description": "Require exactly one match (default: true)"
+        }
+      },
+      "required": [
+        "path",
+        "search",
+        "replace"
+      ]
+    },
+    "module": "./edit-server-handlers"
+  },
+  {
     "name": "ashlr__flush",
     "description": "Flush all queued ashlr__edit writes to disk immediately and return a summary of what was committed. Use when you need to read a file you just edited, or at the end of a multi-edit sequence.",
     "inputSchema": {
@@ -374,31 +442,6 @@
     "module": "./search-replace-regex-server-handlers"
   },
   {
-    "name": "ashlr__websearch",
-    "description": "Search the web instead of WebSearch with domain deduplication and compact snippets. query is required; maxResults defaults to 5, summarize to true.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "query": {
-          "type": "string",
-          "description": "Search query"
-        },
-        "maxResults": {
-          "type": "number",
-          "description": "Max results to return (default 5)"
-        },
-        "summarize": {
-          "type": "boolean",
-          "description": "Whether to synthesize a summary paragraph (default true)"
-        }
-      },
-      "required": [
-        "query"
-      ]
-    },
-    "module": "./websearch-server-handlers"
-  },
-  {
     "name": "ashlr__task_list",
     "description": "List tasks instead of TaskList with compact id, status, subject and age columns. Filter by status or owner; limit defaults to 30.",
     "inputSchema": {
@@ -473,6 +516,28 @@
       ]
     },
     "module": "./notebook-edit-server-handlers"
+  },
+  {
+    "name": "ashlr__write",
+    "description": "Write a file without echoing its contents. Existing files use ashlr__edit for compact full-file replacement; new files return path, byte count and hash.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "filePath": {
+          "type": "string",
+          "description": "Absolute or cwd-relative path to write (`path` is accepted too)"
+        },
+        "content": {
+          "type": "string",
+          "description": "File content to write"
+        }
+      },
+      "required": [
+        "filePath",
+        "content"
+      ]
+    },
+    "module": "./write-server-handlers"
   },
   {
     "name": "ashlr__pipe",
@@ -1176,96 +1241,6 @@
     "module": "./fleet-resources-server-handlers"
   },
   {
-    "name": "ashlr__grep",
-    "description": "Search instead of native Grep. Uses genome sections, merged PRs and closed issues when available; otherwise ripgrep with LLM summarization for large results. Returns compact relevant chunks.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "pattern": {
-          "type": "string",
-          "description": "Query or regex"
-        },
-        "cwd": {
-          "type": "string",
-          "description": "Working directory (default: process.cwd())"
-        },
-        "bypassSummary": {
-          "type": "boolean",
-          "description": "Skip LLM summarization, return rg output as-is (default: false)"
-        },
-        "include_prs": {
-          "type": "boolean",
-          "description": "Include matching merged PRs from the cloud genome. Default: true. Set to false to skip PR retrieval entirely."
-        },
-        "include_issues": {
-          "type": "boolean",
-          "description": "Include matching closed issues from the cloud genome. Default: true. Set to false to skip issue retrieval entirely."
-        },
-        "since_days": {
-          "type": "number",
-          "description": "Optional freshness window — drop PRs / issues older than N days. Default: undefined (no filter)."
-        }
-      },
-      "required": [
-        "pattern"
-      ]
-    },
-    "module": "./grep-server-handlers"
-  },
-  {
-    "name": "ashlr__edit",
-    "description": "Replace one literal match instead of native Edit; returns a compact diff. Strict mode requires one match. Use ashlr__multi_edit for multiple files or ashlr__edit_structural for symbol renames.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string",
-          "description": "Absolute or cwd-relative file path"
-        },
-        "search": {
-          "type": "string",
-          "description": "Exact text to find"
-        },
-        "replace": {
-          "type": "string",
-          "description": "Replacement text"
-        },
-        "strict": {
-          "type": "boolean",
-          "description": "Require exactly one match (default: true)"
-        }
-      },
-      "required": [
-        "path",
-        "search",
-        "replace"
-      ]
-    },
-    "module": "./edit-server-handlers"
-  },
-  {
-    "name": "ashlr__write",
-    "description": "Write a file without echoing its contents. Existing files use ashlr__edit for compact full-file replacement; new files return path, byte count and hash.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "filePath": {
-          "type": "string",
-          "description": "Absolute or cwd-relative path to write (`path` is accepted too)"
-        },
-        "content": {
-          "type": "string",
-          "description": "File content to write"
-        }
-      },
-      "required": [
-        "filePath",
-        "content"
-      ]
-    },
-    "module": "./write-server-handlers"
-  },
-  {
     "name": "ashlr__http",
     "description": "HTTP fetch with compressed output. Readable-extracts main content from HTML, pretty-prints + array-elides JSON, bounded byte cap. Refuses non-http/https schemes and private hosts by default.",
     "inputSchema": {
@@ -1375,6 +1350,49 @@
       }
     },
     "module": "./sql-server-handlers"
+  },
+  {
+    "name": "ashlr__multi_edit",
+    "description": "Apply edits across files atomically instead of separate Edit calls; rolls back on failure and returns one diff summary. Use ashlr__edit for one file or ashlr__edit_structural for symbol renames.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "edits": {
+          "type": "array",
+          "description": "Ordered list of edits to apply atomically.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Absolute or cwd-relative file path. File must exist."
+              },
+              "search": {
+                "type": "string",
+                "description": "Exact string to find in the file."
+              },
+              "replace": {
+                "type": "string",
+                "description": "String to replace it with."
+              },
+              "strict": {
+                "type": "boolean",
+                "description": "Default true: require exactly one match (error if 0 or 2+). Pass false to replace all occurrences."
+              }
+            },
+            "required": [
+              "path",
+              "search",
+              "replace"
+            ]
+          }
+        }
+      },
+      "required": [
+        "edits"
+      ]
+    },
+    "module": "./multi-edit-server-handlers"
   },
   {
     "name": "ashlr__diff_semantic",
@@ -1685,114 +1703,6 @@
     "module": "./genome-server-handlers"
   },
   {
-    "name": "ashlr__fleet_ghosts",
-    "description": "Read ghost slots, stalled jobs and reported versus live counts by lane from ~/.ashlr/fleet/runs. Read-only JSON; unknown liveness and missing sources remain explicit. No arguments or paths.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {},
-      "additionalProperties": false
-    },
-    "module": "./fleet-health-server-handlers"
-  },
-  {
-    "name": "ashlr__fleet_dirty_triage",
-    "description": "Rank DIRTY PRs as recut-worthy, superseded or stale with C1-C6 reasons. repos defaults to current repo; staleDays to 14. Read-only pinned Locus queries; reports partial errors and truncation.",
-    "inputSchema": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "repos": {
-          "type": "array",
-          "maxItems": 20,
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
-          }
-        },
-        "staleDays": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 365,
-          "default": 14
-        }
-      }
-    },
-    "module": "./fleet-health-server-handlers"
-  },
-  {
-    "name": "ashlr__multi_edit",
-    "description": "Apply edits across files atomically instead of separate Edit calls; rolls back on failure and returns one diff summary. Use ashlr__edit for one file or ashlr__edit_structural for symbol renames.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "edits": {
-          "type": "array",
-          "description": "Ordered list of edits to apply atomically.",
-          "items": {
-            "type": "object",
-            "properties": {
-              "path": {
-                "type": "string",
-                "description": "Absolute or cwd-relative file path. File must exist."
-              },
-              "search": {
-                "type": "string",
-                "description": "Exact string to find in the file."
-              },
-              "replace": {
-                "type": "string",
-                "description": "String to replace it with."
-              },
-              "strict": {
-                "type": "boolean",
-                "description": "Default true: require exactly one match (error if 0 or 2+). Pass false to replace all occurrences."
-              }
-            },
-            "required": [
-              "path",
-              "search",
-              "replace"
-            ]
-          }
-        }
-      },
-      "required": [
-        "edits"
-      ]
-    },
-    "module": "./multi-edit-server-handlers"
-  },
-  {
-    "name": "ashlr__orient",
-    "description": "Answer how a project works in one call: scan tree, retrieve relevant files, then ask a local LLM for a compact synthesis and suggested next tool. Uses genome when available, else ripgrep. Read-only.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "query": {
-          "type": "string",
-          "description": "Question about the codebase: 'how does auth work', 'where is X defined', 'what's the deploy flow'"
-        },
-        "dir": {
-          "type": "string",
-          "description": "Project root (default: process.cwd())"
-        },
-        "depth": {
-          "type": "string",
-          "enum": [
-            "quick",
-            "thorough"
-          ],
-          "description": "'quick' (1 tool call + 3 reads, ~2s) | 'thorough' (tree + grep + 6 reads, ~4s, default)"
-        }
-      },
-      "required": [
-        "query"
-      ]
-    },
-    "module": "./orient-server-handlers"
-  },
-  {
     "name": "ashlr__bash",
     "description": "Run commands instead of native Bash for verbose output. Compresses stdout above 2 KB and summarizes common commands; stderr stays intact. Refuses catastrophic patterns; use ashlr__read for cat.",
     "inputSchema": {
@@ -1957,6 +1867,71 @@
       "required": []
     },
     "module": "./test-server-handlers"
+  },
+  {
+    "name": "ashlr__fleet_ghosts",
+    "description": "Read ghost slots, stalled jobs and reported versus live counts by lane from ~/.ashlr/fleet/runs. Read-only JSON; unknown liveness and missing sources remain explicit. No arguments or paths.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "module": "./fleet-health-server-handlers"
+  },
+  {
+    "name": "ashlr__fleet_dirty_triage",
+    "description": "Rank DIRTY PRs as recut-worthy, superseded or stale with C1-C6 reasons. repos defaults to current repo; staleDays to 14. Read-only pinned Locus queries; reports partial errors and truncation.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repos": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+          }
+        },
+        "staleDays": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365,
+          "default": 14
+        }
+      }
+    },
+    "module": "./fleet-health-server-handlers"
+  },
+  {
+    "name": "ashlr__orient",
+    "description": "Answer how a project works in one call: scan tree, retrieve relevant files, then ask a local LLM for a compact synthesis and suggested next tool. Uses genome when available, else ripgrep. Read-only.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Question about the codebase: 'how does auth work', 'where is X defined', 'what's the deploy flow'"
+        },
+        "dir": {
+          "type": "string",
+          "description": "Project root (default: process.cwd())"
+        },
+        "depth": {
+          "type": "string",
+          "enum": [
+            "quick",
+            "thorough"
+          ],
+          "description": "'quick' (1 tool call + 3 reads, ~2s) | 'thorough' (tree + grep + 6 reads, ~4s, default)"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "module": "./orient-server-handlers"
   },
   {
     "name": "ashlr__savings",

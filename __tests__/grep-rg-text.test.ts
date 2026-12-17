@@ -5,13 +5,14 @@
  * last 1000 chars, so a 20-match search came back as ~4 matches of JSON.
  */
 
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { spawn } from "bun";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, realpathSync } from "fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, realpathSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 
-import { rgStopReason, truncateRgText, RG_TEXT_BUDGET } from "../servers/_rg-text";
+import { resolveRg, rgStopReason, truncateRgText, RG_TEXT_BUDGET } from "../servers/_rg-text";
+import { escapeRegExp } from "../servers/_text-helpers.ts";
 
 const ROUTER = join(import.meta.dir, "../servers/_router.ts");
 const RG_AVAILABLE = Bun.which("rg") !== null;
@@ -113,8 +114,56 @@ describe.skipIf(!RG_AVAILABLE)("ashlr__grep ripgrep fallback", () => {
     const hits = text.split("\n").filter((l) => l.includes("zebraNeedle"));
     expect(hits).toHaveLength(24);
     const portableProject = project.replaceAll("\\", "/");
-    const escapedProject = portableProject.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const escapedProject = escapeRegExp(portableProject);
     const hitPattern = new RegExp(`^${escapedProject}/src/m\\d\\.ts:\\d+:export const marker_`);
     for (const h of hits) expect(h.replaceAll("\\", "/")).toMatch(hitPattern);
   }, 30_000);
+});
+
+describe("resolveRg", () => {
+  test("prefers Bun's executable lookup", () => {
+    const which = spyOn(Bun, "which").mockReturnValue("/test/bin/rg");
+    try {
+      expect(resolveRg()).toBe("/test/bin/rg");
+      expect(which).toHaveBeenCalledWith("rg");
+    } finally {
+      which.mockRestore();
+    }
+  });
+
+  test("falls back to a fixed install path, then to bare rg", () => {
+    const which = spyOn(Bun, "which").mockReturnValue(null);
+    try {
+      const fixed = [
+        "/opt/homebrew/bin/rg",
+        "/usr/local/bin/rg",
+        "/usr/bin/rg",
+        "/opt/homebrew/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/path/rg",
+        "/opt/homebrew/lib/node_modules/@openai/codex/bin/rg",
+      ];
+      const expected = fixed.find((p) => existsSync(p)) ?? "rg";
+      expect(resolveRg()).toBe(expected);
+    } finally {
+      which.mockRestore();
+    }
+  });
+});
+
+test("every rg caller shares the one resolver", () => {
+  const root = join(import.meta.dir, "..");
+  const callers = [
+    "servers/efficiency-search.ts",
+    "servers/grep-server.ts",
+    "servers/orient-server.ts",
+    "servers/rename-file-server.ts",
+    "servers/search-replace-regex-server.ts",
+    "servers/_ast-refactor/cross-file-rename.ts",
+    "scripts/calibrate-grep.ts",
+    "scripts/run-benchmark.ts",
+  ];
+  for (const rel of callers) {
+    const src = readFileSync(join(root, rel), "utf8");
+    expect(src).toMatch(/import \{[^}]*\bresolveRg\b[^}]*\} from "\.{1,2}\/(servers\/|\.\.\/)?_rg-text"/);
+    expect(src).not.toMatch(/function (resolveRg|rgBinary)\(/);
+  }
 });

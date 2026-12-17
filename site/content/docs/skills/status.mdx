@@ -17,7 +17,7 @@ Prints a compact status block:
 4. **Core library** — the installed `@ashlr/core-efficiency` version, or `core: not installed` with a hint to run `bun install` in the plugin folder
 5. **Session savings** from `ashlr__savings`
 
-It always appends a **Telemetry snapshot** from `scripts/telemetry-status.ts`: the LLM provider that would be picked now, embedding-cache hit rate, genome sections and `ashlr__grep` genome fire-rate, the 24h block-to-ashlr conversion rate, and the opt-in telemetry mode. Any field without data shows `—` instead of an error.
+It always appends a **Telemetry snapshot** from `scripts/telemetry-status.ts`: the LLM provider that would be picked now, embedding-cache hit rate, genome sections and `ashlr__grep` genome fire-rate, and the opt-in telemetry mode. Any field without data shows `—` instead of an error.
 
 `/ashlr-status --context` also appends an **Embedding cache** section from `scripts/context-status.ts`. With `ASHLR_CONTEXT_DB_DISABLE=1` set, that section reads `ashlr context-db: disabled (ASHLR_CONTEXT_DB_DISABLE=1)`.
 
@@ -26,7 +26,7 @@ It always appends a **Telemetry snapshot** from `scripts/telemetry-status.ts`: t
 Versions, state and counts are illustrative and vary by install and session.
 
 ```
-ashlr-plugin v1.38.13
+ashlr-plugin v1.38.14
   server:  ✓ reachable
   genome:  ✓ (.ashlrcode/genome found)
   core:    @ashlr/core-efficiency@0.3.0
@@ -36,7 +36,6 @@ ashlr-plugin v1.38.13
   llm-provider:   anthropic (ANTHROPIC_API_KEY set)
   embed-cache:    0 entries · —
   genome:         1 sections · last-50 grep fire-rate —
-  block→ashlr:    — (no data yet)
   opt-in telemetry: OFF (default) · to enable: ASHLR_TELEMETRY=on or config.json { "telemetry": "opt-in" }
 ```
 

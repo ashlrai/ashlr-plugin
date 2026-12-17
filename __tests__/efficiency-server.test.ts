@@ -58,7 +58,6 @@ interface RpcRequest {
 }
 
 const SERVER_PATH = join(import.meta.dir, "..", "servers", "efficiency-server.ts");
-const PROJECT_ROOT = join(import.meta.dir, "..");
 
 function rpc(reqs: RpcRequest[], cwd?: string): Promise<Array<{ id: number; result?: any; error?: any }>> {
   return withSpawnSlot(() => rpcUnbounded(reqs, cwd ?? testCwd.getStore()));

@@ -22,6 +22,7 @@
 import { getTool, type ToolCallContext } from "./_tool-base";
 import { recordSaving, _withSuppressedAccounting } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -83,7 +84,11 @@ function makeDeadline(ms: number): Promise<never> {
     // internal timeout mechanism, NOT user-supplied code. The deny-list
     // blocks "setTimeout" only in user expressions (expr).
     (globalThis as unknown as { setTimeout: (fn: () => void, ms: number) => void }).setTimeout(
-      () => reject(new Error(`ashlr__pipe: timed out after ${ms}ms`)),
+      () => reject(new CliError({
+        what: `the expression timed out after ${ms}ms`,
+        why: `the pipe deadline (timeout_ms) was ${ms}ms and the expression did not finish in time`,
+        fix: `narrow the expression — a tighter grep pattern or fewer ctx calls — or pass a larger timeout_ms up to ${MAX_TIMEOUT_MS} (e.g. {"timeout_ms": ${Math.min(ms * 2, MAX_TIMEOUT_MS)}})`,
+      })),
       ms,
     ),
   );
@@ -123,7 +128,11 @@ function buildCtx(parentCtx: ToolCallContext): {
 
   async function callTool(name: string, args: Record<string, unknown>): Promise<string> {
     const handler = getTool(name);
-    if (!handler) throw new Error(`ashlr__pipe: tool "${name}" is not registered`);
+    if (!handler) throw new CliError({
+      what: `tool "${name}" is not registered`,
+      why: "a ctx call resolves to a tool this MCP server loaded; that name does not exist",
+      fix: "ctx only exposes ctx.grep, ctx.read, ctx.ls and ctx.glob (plus ctx.bash when enabled) — call one of those",
+    });
 
     // Suppress savings accounting for this intermediate call, scoped to this
     // call's async tree only (AsyncLocalStorage). Concurrent unrelated tool
@@ -158,9 +167,11 @@ function buildCtx(parentCtx: ToolCallContext): {
     proxy.bash = (args: unknown) => callTool("ashlr__bash", args as Record<string, unknown>);
   } else {
     proxy.bash = async () => {
-      throw new Error(
-        "ctx.bash is disabled; set ASHLR_PIPE_ALLOW_BASH=1 to enable shell access in pipes",
-      );
+      throw new CliError({
+        what: "ctx.bash is not enabled",
+        why: "shell access inside pipes is a separate opt-in on top of ASHLR_PIPE_ENABLE=1",
+        fix: "call ashlr__bash directly for the shell step, or set ASHLR_PIPE_ALLOW_BASH=1 in the MCP server env and restart the host",
+      });
     };
   }
 
@@ -177,22 +188,29 @@ export async function ashlrPipe(args: PipeArgs, ctx: ToolCallContext): Promise<P
   // --- Input validation ---
 
   if (typeof expr !== "string" || expr.length === 0) {
-    throw new Error("ashlr__pipe: expr must be a non-empty string");
+    throw new CliError({
+      what: "expr must be a non-empty string",
+      why: "expr is the JavaScript function body the pipe runs",
+      fix: 'pass a function body that returns a value, e.g. {"expr": "return await ctx.grep({\\"pattern\\": \\"needle\\"});"}',
+    });
   }
 
   if (expr.length > MAX_EXPR_LENGTH) {
-    throw new Error(
-      `ashlr__pipe: expr exceeds ${MAX_EXPR_LENGTH} characters (got ${expr.length})`,
-    );
+    throw new CliError({
+      what: `expr exceeds ${MAX_EXPR_LENGTH} characters (got ${expr.length})`,
+      why: "pipes stay short so each one remains a quick, auditable step",
+      fix: "split the work into two or more ashlr__pipe calls and pass results between them",
+    });
   }
 
   // Deny-list check — must happen BEFORE constructing/executing the function.
   for (const token of DENY_TOKENS) {
     if (expr.includes(token)) {
-      throw new Error(
-        `ashlr__pipe: expr contains disallowed token "${token}" — ` +
-          `process/Bun/require/import/globalThis/eval/fetch and similar globals are blocked`,
-      );
+      throw new CliError({
+        what: `expr contains disallowed token "${token}"`,
+        why: "process/Bun/require/import/globalThis/eval/fetch and similar globals are blocked so a pipe cannot escape its sandbox",
+        fix: "rewrite the expression without that token; shell work goes through ctx.bash (with ASHLR_PIPE_ALLOW_BASH=1) or a separate ashlr__bash call",
+      });
     }
   }
 
@@ -200,9 +218,11 @@ export async function ashlrPipe(args: PipeArgs, ctx: ToolCallContext): Promise<P
   const timeoutMs = (() => {
     if (timeout_ms === undefined) return DEFAULT_TIMEOUT_MS;
     if (!Number.isFinite(timeout_ms) || timeout_ms <= 0) {
-      throw new Error(
-        `ashlr__pipe: timeout_ms must be a positive finite number (got ${timeout_ms})`,
-      );
+      throw new CliError({
+        what: `timeout_ms must be a positive finite number (got ${timeout_ms})`,
+        why: "the pipe deadline must be a number of milliseconds",
+        fix: `pass timeout_ms between 1 and ${MAX_TIMEOUT_MS} (default ${DEFAULT_TIMEOUT_MS})`,
+      });
     }
     return Math.min(timeout_ms, MAX_TIMEOUT_MS);
   })();
@@ -210,9 +230,11 @@ export async function ashlrPipe(args: PipeArgs, ctx: ToolCallContext): Promise<P
   const maxOutputBytes = (() => {
     if (max_output_bytes === undefined) return DEFAULT_MAX_OUTPUT_BYTES;
     if (!Number.isFinite(max_output_bytes) || max_output_bytes <= 0) {
-      throw new Error(
-        `ashlr__pipe: max_output_bytes must be a positive finite number (got ${max_output_bytes})`,
-      );
+      throw new CliError({
+        what: `max_output_bytes must be a positive finite number (got ${max_output_bytes})`,
+        why: "the output cap must be a number of bytes",
+        fix: `pass max_output_bytes > 0 (default ${DEFAULT_MAX_OUTPUT_BYTES})`,
+      });
     }
     return max_output_bytes;
   })();
@@ -242,7 +264,19 @@ export async function ashlrPipe(args: PipeArgs, ctx: ToolCallContext): Promise<P
   // deny-list (token-splitting). Strict mode makes `this` undefined and turns
   // implicit-global access into a ReferenceError — the deny-list is then a
   // second layer, not the only one.
-  const fn = new AsyncFunction("ctx", `"use strict";\n${expr}`);
+  // A SyntaxError here is the caller's: expr never ran, so name it as a
+  // compile failure rather than letting it reach the boundary as a crash.
+  let fn: (ctx: unknown) => Promise<unknown>;
+  try {
+    fn = new AsyncFunction("ctx", `"use strict";\n${expr}`);
+  } catch (err) {
+    const first = (err instanceof Error ? err.message : String(err)).split("\n")[0];
+    throw new CliError({
+      what: `the expression does not compile: ${first}`,
+      why: "expr becomes the body of an async function, so it must be valid JavaScript",
+      fix: "fix the syntax and retry — expr is a function body: it needs `return`, and tools are awaited as ctx.grep(...)/ctx.read(...)/ctx.ls(...)/ctx.glob(...)",
+    });
+  }
 
   // --- Execute with deadline race ---
 
@@ -252,8 +286,17 @@ export async function ashlrPipe(args: PipeArgs, ctx: ToolCallContext): Promise<P
   try {
     rawValue = await Promise.race([fn(proxy), makeDeadline(timeoutMs)]);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    throw new Error(msg);
+    // Keep a refusal from an inner ctx.* call (CliError, or an errno-coded fs
+    // error the dispatch boundary maps to a path fix) exactly as thrown —
+    // wrapping it would hide the remedy. Anything else is the expr failing.
+    if (err instanceof CliError) throw err;
+    if ((err as { code?: unknown } | null)?.code !== undefined) throw err;
+    const first = (err instanceof Error ? err.message : String(err)).split("\n")[0];
+    throw new CliError({
+      what: `the expression threw: ${first}`,
+      why: "the error came from inside your expr (a ReferenceError, TypeError, or a ctx.* call), not from ashlr",
+      fix: "fix the expression and retry; ctx exposes grep/read/ls/glob (ctx.bash only with ASHLR_PIPE_ALLOW_BASH=1)",
+    });
   }
 
   // --- Serialize return value ---

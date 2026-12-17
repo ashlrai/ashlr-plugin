@@ -3,21 +3,11 @@
  */
 
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
-import { mkdtemp, rm, writeFile, readFile, mkdir } from "fs/promises";
+import { mkdtemp, rm, writeFile, readFile } from "fs/promises";
 import { join } from "path";
 import { tmpdir } from "os";
 
-import {
-  generateBadgeSvg,
-  extractData,
-  fmtTokens,
-  fmtDollars,
-  fmtCalls,
-  rightLabel,
-  PRICING,
-  costFor,
-  type BadgeOptions,
-} from "../scripts/generate-badge.ts";
+import { generateBadgeSvg, extractData, fmtTokens, fmtDollars, fmtCalls, PRICING, costFor, type BadgeOptions } from "../scripts/generate-badge.ts";
 import type { StatsFile } from "../servers/_stats.ts";
 
 // ---------------------------------------------------------------------------

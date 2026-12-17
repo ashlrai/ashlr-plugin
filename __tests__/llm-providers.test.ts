@@ -49,27 +49,18 @@ function startOpenAIStub(reply: string): { url: string } {
   );
 }
 
-function startAnthropicStub(
-  reply: string,
-  opts: { status?: number; inTokens?: number; outTokens?: number } = {},
-): { url: string; baseUrl: string } {
-  const srv = Bun.serve({
-    port: 0,
-    fetch: () => {
-      if (opts.status && opts.status !== 200) {
-        return new Response("err", { status: opts.status });
-      }
-      return Response.json({
-        content: [{ type: "text", text: reply }],
-        usage: { input_tokens: opts.inTokens ?? 100, output_tokens: opts.outTokens ?? 50 },
-      });
-    },
-  });
-  stubs.push(srv);
-  return { url: `http://127.0.0.1:${srv.port}/v1/messages`, baseUrl: `http://127.0.0.1:${srv.port}` };
-}
+const ENV_KEYS = [
+  "HOME",
+  "ASHLR_STATS_SYNC",
+  "ANTHROPIC_API_KEY",
+  "ASHLR_LLM_PROVIDER",
+  "ASHLR_LLM_URL",
+  "ASHLR_PRO_TOKEN",
+] as const;
+let savedEnv: Record<string, string | undefined>;
 
 beforeEach(async () => {
+  savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
   tmp = await mkdtemp(join(tmpdir(), "ashlr-providers-"));
   process.env.HOME = tmp;
   process.env.ASHLR_STATS_SYNC = "1";
@@ -90,6 +81,10 @@ afterEach(async () => {
   stopAllStubs();
   _resetAnthropicAvailabilityCache();
   _resetLocalAvailabilityCache();
+  for (const k of ENV_KEYS) {
+    if (savedEnv[k] === undefined) delete process.env[k];
+    else process.env[k] = savedEnv[k];
+  }
   await rm(tmp, { recursive: true, force: true });
 });
 
@@ -175,32 +170,8 @@ describe("anthropic provider", () => {
     expect(await anthropicProvider.isAvailable()).toBe(false);
   });
 
-  test("summarize(): calls Anthropic messages API with correct shape", async () => {
+  test("summarize(): rejects when the Anthropic API call fails", async () => {
     process.env.ANTHROPIC_API_KEY = "sk-ant-test";
-
-    let capturedBody: unknown = null;
-    let capturedHeaders: Record<string, string> = {};
-    const srv = Bun.serve({
-      port: 0,
-      async fetch(req) {
-        capturedBody = await req.json();
-        capturedHeaders["x-api-key"] = req.headers.get("x-api-key") ?? "";
-        capturedHeaders["anthropic-version"] = req.headers.get("anthropic-version") ?? "";
-        return Response.json({
-          content: [{ type: "text", text: "summarized content" }],
-          usage: { input_tokens: 200, output_tokens: 80 },
-        });
-      },
-    });
-    stubs.push(srv);
-
-    // Monkey-patch the API base for this test by overriding env indirectly
-    // We test via summarizeIfLarge with providerOverride + stub Anthropic API
-    // Instead test the provider directly via fetch interception isn't straightforward
-    // without patching the module. Test via the facade with a mock key and local stub.
-    srv.stop();
-
-    // Simpler: verify provider returns correct shape with a real-ish response
     const { anthropicProvider, _resetAnthropicAvailabilityCache: reset } = await import("../servers/_llm-providers/anthropic.ts");
     reset();
     // Without hitting the real API, check that it throws on network error (no real endpoint)

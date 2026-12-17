@@ -13,7 +13,7 @@ export class AshlrStatusBar implements vscode.Disposable {
   private timer: ReturnType<typeof setInterval> | null = null;
   private claudeRunning = false;
 
-  constructor(private readonly showDashboardCmd: string) {
+  constructor(showDashboardCmd: string) {
     this.item = vscode.window.createStatusBarItem(
       vscode.StatusBarAlignment.Right,
       // priority: place near the right edge, after language selector

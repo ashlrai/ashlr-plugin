@@ -18,7 +18,7 @@ import {
 } from "./hook-timing-reader.ts";
 
 export { readHookTimingsDetailed } from "./hook-timing-reader.ts";
-export type { HookTimingReadQuality, HookTimingRecord } from "./hook-timing-reader.ts";
+export type { HookTimingRecord } from "./hook-timing-reader.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -62,7 +62,12 @@ export function readHookTimings(path?: string): HookTimingRecord[] {
 // Aggregation
 // ---------------------------------------------------------------------------
 
-function percentile(sorted: number[], p: number): number {
+/**
+ * Linear-interpolated percentile of an ascending-sorted sample, rounded to
+ * whole milliseconds. Shared by the hook timing report, the hook perf
+ * telemetry emitter and the SessionEnd regression nudge.
+ */
+export function percentile(sorted: number[], p: number): number {
   if (sorted.length === 0) return 0;
   if (sorted.length === 1) return sorted[0]!;
   const idx = (p / 100) * (sorted.length - 1);

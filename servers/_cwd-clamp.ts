@@ -40,7 +40,8 @@
 
 import { readFileSync, realpathSync, statSync } from "fs";
 import { homedir } from "os";
-import { isAbsolute, join, relative, resolve, sep } from "path";
+import { delimiter, isAbsolute, join, relative, resolve, sep } from "path";
+import { ashlrDir } from "./_ashlr-config.ts";
 
 export type ClampResult =
   | { ok: true; abs: string }
@@ -312,7 +313,7 @@ export function primaryProjectRoot(): string {
   const home = canonical(homedir());
   const homeConfigDirs = new Set([
     canonical(join(home, ".claude")),
-    canonical(join(home, ".ashlr")),
+    canonical(ashlrDir(home)),
   ]);
   for (const root of allowedRoots()) {
     if (cwdLooksLikePluginRoot(root)) continue;
@@ -358,7 +359,12 @@ export function clampToCwd(
   const absInput = rootAbs;
   return {
     ok: false,
-    message: `${toolName}: refused path outside working directory: ${absInput}${jailDiag}\n(cwd is ${primary}${extra})`,
+    message:
+      `${toolName}: refused path outside working directory: ${absInput}${jailDiag}\n(cwd is ${primary}${extra})\n` +
+      // Deliberately no concrete folder in the suggestion: a refused
+      // /etc/passwd must not read as "allow /etc". The user picks the folder.
+      `  fix: use a path inside ${primary}; if the user wants this folder reachable, they set ` +
+      `ASHLR_ALLOW_PROJECT_PATHS=<absolute folder> (multiple joined with '${delimiter}') and restart the host`,
   };
 }
 

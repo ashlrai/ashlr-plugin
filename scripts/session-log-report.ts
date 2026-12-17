@@ -14,7 +14,7 @@ import { existsSync, readFileSync } from "fs";
 import { basename } from "path";
 import { homedir } from "os";
 import { join } from "path";
-import { formatTokens } from "./savings-status-line.ts";
+import { formatTokens } from "../servers/_text-helpers.ts";
 
 // ---------------------------------------------------------------------------
 // Schema
@@ -387,8 +387,6 @@ function renderWindow(agg: Aggregated, windowHours: number, now: number): string
   // We don't have token counts in tool_call records — this is an approximation.
   let lifetimeOutBytes = 0;
   let windowOutBytes = 0;
-
-  const windowStart = now - windowHours * 60 * 60 * 1000;
 
   // Recalculate per-record for accuracy (agg already processed but we need
   // per-record window split for bytes).

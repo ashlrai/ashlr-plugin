@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { escapeRegExp as escape } from "../servers/_text-helpers.ts";
 
 // The "When a check fails" table in CONTRIBUTING.md and on the website's
 // Contributing page maps each step CI Gate depends on to a local command.
@@ -20,8 +21,6 @@ const ROWS: Array<[string, string, string]> = [
   ["fast checks", "Site release facts", "bun run site/scripts/gen-docs.ts --check --skip-corpus"],
   ["Secret-shape scan", "Scan candidate diff (fail closed)", "perl .github/tests/secret-shape/scrub.pl --check --allow-fixtures"],
 ];
-
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 describe("contributor check-failure guide", () => {
   test("every step the table names exists in its ci.yml job", () => {

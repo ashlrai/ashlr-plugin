@@ -11,15 +11,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  utimesSync,
-  writeFileSync,
-} from "fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 
@@ -204,6 +196,38 @@ describe("scan: cache", () => {
 
     const second = scan({ dir: projectDir, home: homeDir });
     expect(second.cache.cached).toBe(false);
+  });
+
+  test("a repo over 500 files whose package.json is newer than the early files still hits the cache", () => {
+    // newestMtime() samples only the first 500 files. The probe also watches
+    // package.json, so a package.json touched after that sample used to look
+    // "newer than the cache" on every call and force a full re-scan.
+    // A git repo lists files path-sorted, so aaa/* fills the 500-file sample.
+    spawnSync("git", ["init", "-q"], { cwd: projectDir });
+    for (let i = 0; i < 520; i++) write(`aaa/f${String(i).padStart(3, "0")}.ts`, "x\n");
+    write("package.json", "{}");
+    const old = (Date.now() - 3_600_000) / 1000;
+    for (let i = 0; i < 520; i++) utimesSync(join(projectDir, `aaa/f${String(i).padStart(3, "0")}.ts`), old, old);
+    const first = scan({ dir: projectDir, home: homeDir });
+    expect(first.cache.cached).toBe(false);
+    expect(first.newestMtime).toBeGreaterThan(old * 1000 + 1000);
+    expect(scan({ dir: projectDir, home: homeDir }).cache.cached).toBe(true);
+  });
+
+  test("a cache hit reports the live branch and genome, not the cached ones", () => {
+    const git = (...args: string[]) => spawnSync("git", args, { cwd: projectDir, encoding: "utf-8" });
+    git("init", "-q", "-b", "before");
+    write("a.ts", "x\n");
+    expect(scan({ dir: projectDir, home: homeDir }).git.branch).toBe("before");
+    git("checkout", "-q", "-b", "after");
+    mkdirSync(join(projectDir, ".ashlrcode", "genome"), { recursive: true });
+    const hit = scan({ dir: projectDir, home: homeDir });
+    // Creating .ashlrcode/genome moves a probed path, so also pin the git half
+    // on its own with a second, genuinely cached call.
+    const again = scan({ dir: projectDir, home: homeDir });
+    expect(again.cache.cached).toBe(true);
+    expect(again.git.branch).toBe("after");
+    expect(hit.git.branch).toBe("after");
   });
 
   test("--no-cache bypasses cache", () => {

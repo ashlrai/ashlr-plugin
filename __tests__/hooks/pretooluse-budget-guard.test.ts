@@ -5,17 +5,11 @@
  * Integration tests use Bun.spawn to run the hook with stdin + env overrides.
  */
 
-import { describe, expect, test, beforeEach, afterEach } from "bun:test";
-import { mkdirSync, writeFileSync, rmSync, existsSync } from "fs";
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
-import {
-  decide,
-  readSessionBytes,
-  bytesToTokens,
-  tokensToUsd,
-  type DecideOpts,
-} from "../../hooks/pretooluse-budget-guard";
+import { decide, readSessionBytes, bytesToTokens, tokensToUsd } from "../../hooks/pretooluse-budget-guard";
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -82,6 +76,24 @@ describe("readSessionBytes", () => {
       '{"session":"test-session","input_size":100,"output_size":200}\nNOT_JSON\n{"session":"test-session","input_size":50,"output_size":50}\n',
     );
     expect(readSessionBytes(home, "test-session")).toBe(400);
+  });
+
+  test("still counts sessionless and empty-session lines toward the total", () => {
+    // The pre-parse filter may only skip lines carrying a non-empty session
+    // field for a different session; legacy sessionless entries count for all.
+    const home = tmpHome();
+    const dir = join(home, ".ashlr");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "session-log.jsonl"),
+      [
+        '{"input_size":10,"output_size":20}',
+        '{"session":"","input_size":30,"output_size":40}',
+        '{"session":"other-session","input_size":9999,"output_size":9999}',
+        '{"session":"test-session","input_size":50,"output_size":50}',
+      ].join("\n") + "\n",
+    );
+    expect(readSessionBytes(home, "test-session")).toBe(200);
   });
 });
 

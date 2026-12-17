@@ -22,7 +22,7 @@ The Claude Code wiring entry point is `.claude-plugin/plugin.json`. The Codex wi
 
 ## 2. MCP Server Map
 
-Source of truth: `.claude-plugin/plugin.json:mcpServers`. As of v1.13, **a single `ashlr` router entry** replaces the previous 16 per-server entries. The router at `servers/_router.ts` dispatches all 54 tools through the shared `registerTool` / `getTool` registry in `servers/_tool-base.ts`. `plugin.json` has one `mcpServers` entry:
+Source of truth: `.claude-plugin/plugin.json:mcpServers`. As of v1.13, **a single `ashlr` router entry** replaces the previous 16 per-server entries. The router at `servers/_router.ts` dispatches all 53 tools through the shared `registerTool` / `getTool` registry in `servers/_tool-base.ts`. `plugin.json` has one `mcpServers` entry:
 
 ```json
 "ashlr": {
@@ -31,11 +31,11 @@ Source of truth: `.claude-plugin/plugin.json:mcpServers`. As of v1.13, **a singl
 }
 ```
 
-The node bootstrap (`scripts/bootstrap.mjs`) ensures Bun is available before handing off to the bun-native entrypoint (`scripts/mcp-entrypoint.ts`). The entrypoint replaces the legacy bash wrapper so the plugin runs on Windows without Git Bash. It handles first-run `bun install`, stale-sibling version cache cleanup, and `CLAUDE_SESSION_ID` forwarding. The dedicated `ashlr-mcp` bin launches the same router path for Codex and other MCP hosts without invoking the stats CLI.
+The node bootstrap (`scripts/bootstrap.mjs`) ensures Bun is available before handing off to the bun-native entrypoint (`scripts/mcp-entrypoint.ts`). The entrypoint replaces the legacy bash wrapper so the plugin runs on Windows without Git Bash. It handles first-run `bun install`, stale-sibling version cache cleanup, and `CLAUDE_SESSION_ID` forwarding. It then runs the router (`servers/_router.ts`) in its own process through the router's exported `startRouter()`, so a host launch has one bun process, not an idle bun parent plus a router child. Any other server script still gets a `bun run <script>` child. The dedicated `ashlr-mcp` bin launches the same router path for Codex and other MCP hosts without invoking the stats CLI.
 
 `ASHLR_ROUTER_DISABLE=1` exits the router. The current manifest has no legacy per-server entries, so this disables its tools rather than restoring another server mode.
 
-### Tool registry (all 54 default tools; `ashlr__pipe` is opt-in)
+### Tool registry (all 53 default tools; `ashlr__pipe` is opt-in)
 
 | Tool | Handler module (catalog `module`) | Replaces (native) |
 |---|---|---|
@@ -67,7 +67,6 @@ The node bootstrap (`scripts/bootstrap.mjs`) ensures Bun is available before han
 | `ashlr__write` | `servers/write-server-handlers.ts` | `Write` |
 | `ashlr__rename_file` | `servers/rename-file-server-handlers.ts` | — (moves a file and rewrites every import specifier that resolves to it) |
 | `ashlr__search_replace_regex` | `servers/search-replace-regex-server-handlers.ts` | — (bulk regex substitution across files) |
-| `ashlr__websearch` | `servers/websearch-server-handlers.ts` | `WebSearch` |
 | `ashlr__task_list` / `_get` | `servers/task-server-handlers.ts` | — (task-graph viewer) |
 | `ashlr__notebook_edit` | `servers/notebook-edit-server-handlers.ts` | `NotebookEdit` |
 | `ashlr__fleet_state` / `_events` / `_intent` / `_session` / `_act` / `_snapshot` / `_direction` / `_lanes` / `_proposals` / `_propose` / `_ghosts` / `_dirty_triage` / `_browser` / `_resources` | `servers/fleet-*-server-handlers.ts` | — (fleet coordination plane: reads, intents, steering, health) |
@@ -208,10 +207,9 @@ PreToolUse
     │                                                      ASHLR_PRO_TOKEN)
     ├──► Read          hooks/pretooluse-read.ts          ┐ redirect to ashlr__read, grep,
     ├──► Grep          hooks/pretooluse-grep.ts          │ edit, write, notebook_edit,
-    ├──► Edit|Write|MultiEdit  hooks/pretooluse-edit.ts  │ websearch, task_list or task_get
+    ├──► Edit|Write|MultiEdit  hooks/pretooluse-edit.ts  │ task_list or task_get
     ├──► Write         hooks/pretooluse-write.ts         │ with permissionDecision "deny" when
-    ├──► NotebookEdit  hooks/pretooluse-notebookedit.ts  │ ASHLR_HOOK_MODE=redirect
-    ├──► WebSearch     hooks/pretooluse-websearch.ts     │ (the default)
+    ├──► NotebookEdit  hooks/pretooluse-notebookedit.ts  │ ASHLR_HOOK_MODE=redirect (default)
     ├──► TaskList|TaskGet  hooks/pretooluse-task.ts      ┘
     ├──► Bash          hooks/commit-attribution.ts        (Assisted-By trailer on git commit -m)
     │                  hooks/pretooluse-bash.ts           (nudge only, never blocks)
@@ -242,8 +240,7 @@ PostToolUse  (one --group entry; each hook keeps its own --match filter)
     ├──► hooks/session-log-append.ts          (JSONL append)
     ├──► hooks/pulse-emit.ts                  (OTLP span; no-op unless
     │                                          ASHLR_PULSE_OTLP_ENDPOINT is set)
-    ├──► hooks/posttooluse-stale-result.ts    (track read and grep results for staleness)
-    └──► hooks/posttooluse-dedupe-output.ts   (elide repeated read and grep output)
+    └──► hooks/posttooluse-stale-result.ts    (track read and grep results for staleness; elide repeats)
     │
     ▼  (end of each sub-agent, end of each assistant turn)
 SubagentStop ──► hooks/subagent-stop-rollup.ts   (sub-agent savings rollup, genome consolidation)
@@ -257,7 +254,7 @@ SessionEnd
     └──► hooks/session-end-stats-gc.ts     (drop session bucket, append summary to log)
 ```
 
-PreToolUse hooks are matcher-filtered: Claude Code fires an entry only for the tools its matcher names. The budget guard has no matcher, so it sees every call. SessionStart and PostToolUse each have one entry that runs `scripts/hook-bootstrap.mjs --group`: a single node launcher starts every hook for the event as its own `bun` process, in parallel, and merges their output. In PostToolUse a `--match` before a hook keeps that hook's own tool filter, and the entry's matcher is the union of them. PostToolUse has a pipe-separated matcher covering both native tools and the ashlr MCP variants (canonical prefix `mcp__plugin_ashlr_ashlr__ashlr__*` as of v1.13 router consolidation; all matchers in `hooks/hooks.json` renamed to this form in v1.18 after legacy `mcp__ashlr-efficiency__*` / `mcp__ashlr-multi-edit__*` stopped matching post-router-migration). The [Automatic hooks](https://plugin.ashlr.ai/docs/concepts/hooks) page describes SubagentStop and Stop in more detail.
+PreToolUse, SessionStart, PostToolUse and SessionEnd each have one entry that runs `scripts/hook-bootstrap.mjs --group`: a single node launcher starts every hook for the event as its own `bun` process, in parallel, and merges their output. A `--match` before a hook keeps that hook's own tool filter, and a PostToolUse entry's matcher is the union of them (the PreToolUse entry has none). `--if-env NAME[,NAME]` skips an opt-in hook (`policy-enforce`, `audit-upload`, the budget guard, the eco router) unless one of the variables is set. `--inline` marks a hook that exports `decide(payload)`: the selected inline hooks of an event (the six SessionStart skill hooks, five of the PostToolUse nudges) share one `bun` process, `hooks/_inline-group.ts`, instead of starting one each. PostToolUse has a pipe-separated matcher covering both native tools and the ashlr MCP variants (canonical prefix `mcp__plugin_ashlr_ashlr__ashlr__*` as of v1.13 router consolidation; all matchers in `hooks/hooks.json` renamed to this form in v1.18 after legacy `mcp__ashlr-efficiency__*` / `mcp__ashlr-multi-edit__*` stopped matching post-router-migration). The [Automatic hooks](https://plugin.ashlr.ai/docs/concepts/hooks) page describes SubagentStop and Stop in more detail.
 
 ---
 

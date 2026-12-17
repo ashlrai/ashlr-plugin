@@ -117,12 +117,12 @@ export interface RunResult {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function todayUtc(): string {
+export function todayUtc(): string {
   const d = new Date();
   return d.toISOString().slice(0, 10);
 }
 
-function isoDateNDaysBefore(dateStr: string, n: number): string {
+export function isoDateNDaysBefore(dateStr: string, n: number): string {
   // Parse YYYY-MM-DD as midnight UTC, then subtract n days.
   const base = new Date(`${dateStr}T00:00:00Z`).getTime();
   const earlier = new Date(base - n * 86_400_000);

@@ -16,13 +16,13 @@ npm install -g ashlr-plugin
 ```
 <!-- fresh:end -->
 
-2. Run `ashlr-plugin tools --json`. You should see a JSON object with `schema: "ashlr-plugin.tools.v1"`, `count`, and a `tools` list that includes `ashlr__read` and `ashlr__grep`.
+2. Run `ashlr-plugin tools --json`. You should see a JSON object with `schema: "ashlr-plugin.tools.v1"`, `count`, and a `tools` list whose entries include tools named `ashlr__read` and `ashlr__grep`.
 3. Add the [MCP server configuration for your host](#mcp-server), then restart the host so it loads the tools.
 4. Open a project and ask your agent to read a file in it with `ashlr__read`. Run `ashlr-plugin stats --json` to see the local ledger. `lifetime.calls` starts at zero and increases as the plugin records tool use.
 
-Agents spend their context on tool output. Shorter results leave more room for the task. On the 2026-10-17 reference run, reads were about 75% smaller and greps about 27% smaller per call. That is not a whole-session total. The same run's per-repo means were about 60% on vercel/ai, about 63% on pandas, and about 55% on tokio. Reproduce it with `bun run scripts/run-benchmark.ts --compare`. [Methodology](docs/benchmarks.md).
+Agents spend their context on tool output. Shorter results leave more room for the task. On the 2026-10-17 reference run, reads were about 75% smaller and greps about 27% smaller per call. That is not a whole-session total. The same run's per-repo means were about 60% on vercel/ai, about 63% on pandas, and about 55% on tokio. Reproduce the three-repo run with `bun run scripts/benchmark-refs.ts --dry-run`, or measure your own checkout with `bun run scripts/run-benchmark.ts --repo <path> --dry-run --compare`. [Methodology](docs/benchmarks.md).
 
-The local plugin is MIT licensed. No account required. Telemetry is off unless you opt in (`ASHLR_TELEMETRY=on`): opt-in telemetry only. It ships 54 default MCP tools and the full slash-command catalog. The [MCP tool catalog](servers/_tool-catalog.json) also lists the opt-in `ashlr__pipe` tool.
+The local plugin is MIT licensed. Telemetry is off unless you opt in (`ASHLR_TELEMETRY=on`). It ships 53 default MCP tools and the full slash-command catalog. The [MCP tool catalog](servers/_tool-catalog.json) also lists the opt-in `ashlr__pipe` tool.
 
 Agent index: [llms.txt](llms.txt). Runnable reference: [llms-full.txt](llms-full.txt). Rendered docs: [llms.txt](https://plugin.ashlr.ai/llms.txt) and [llms-full.txt](https://plugin.ashlr.ai/llms-full.txt).
 
@@ -219,14 +219,14 @@ Read the ledger:
 | Group | Tools |
 |---|---|
 | Files | `ashlr__glob` (file globs), `ashlr__ls` (directory listing), `ashlr__write` (write without echo), `ashlr__multi_edit` (atomic edits across files), `ashlr__edit_structural` (AST rename/extract), `ashlr__rename_file` (move and fix imports), `ashlr__search_replace_regex` (bulk regex replace), `ashlr__flush` (write queued edits now) |
-| Web and data | `ashlr__webfetch`, `ashlr__websearch`, `ashlr__http`, `ashlr__logs`, `ashlr__sql` |
+| Web and data | `ashlr__webfetch`, `ashlr__http`, `ashlr__logs`, `ashlr__sql` |
 | Questions | `ashlr__ask` (routes a plain question to the right tool) |
 | GitHub | `ashlr__pr_comment`, `ashlr__pr_approve`, `ashlr__issue_create`, `ashlr__issue_close` |
 | Genome | `ashlr__genome_propose`, `ashlr__genome_consolidate`, `ashlr__genome_status` |
 | Tasks | `ashlr__task_list`, `ashlr__task_get` |
 | Fleet | `ashlr__fleet_state`, `ashlr__fleet_events`, `ashlr__fleet_intent`, `ashlr__fleet_session`, `ashlr__fleet_act`, `ashlr__fleet_snapshot`, `ashlr__fleet_direction`, `ashlr__fleet_lanes`, `ashlr__fleet_proposals`, `ashlr__fleet_propose`, `ashlr__fleet_browser`, `ashlr__fleet_resources`, `ashlr__fleet_ghosts`, `ashlr__fleet_dirty_triage` |
 
-54 MCP tools are registered by default. One experimental tool, `ashlr__pipe`, stays off until `ASHLR_PIPE_ENABLE=1`.
+53 MCP tools are registered by default. One experimental tool, `ashlr__pipe`, stays off until `ASHLR_PIPE_ENABLE=1`.
 
 ## FAQ
 
@@ -248,7 +248,7 @@ Claude Code gets slash commands, hook redirects, and the status line. Codex gets
 
 ### What is Pro?
 
-The local plugin is the free product. Pro ($12/month or $120/year) adds cloud summarization and cross-machine stats. Team ($24/user/month, or $20/user/month billed annually, minimum 3) adds a shared encrypted genome. Prices and limits: [docs/pricing.md](docs/pricing.md).
+The local plugin is the free product: every MCP tool, slash command, the genome scribe loop and the benchmarks, with no account. Pro ($12/month or $120/year, 7-day trial) adds cloud summarization, cross-machine stats, hosted embedding retrieval and a live savings badge. Team ($24/user/month, or $20/user/month billed annually, minimum 3) adds a shared encrypted genome, an org dashboard, policy packs and SSO. Run `/ashlr-upgrade` in Claude Code to upgrade. Prices and limits: [docs/pricing.md](docs/pricing.md).
 
 ## Star
 
@@ -344,7 +344,7 @@ phantom exec -- codex
 
 # Plugin scripts work the same way
 phantom exec -- bun run scripts/doctor.ts
-phantom exec -- bun run scripts/run-benchmark.ts --validate-tokenizer
+phantom exec -- bun run scripts/run-benchmark.ts --dry-run --validate-tokenizer
 ```
 
 Inside a session:
@@ -482,14 +482,6 @@ The registered events come from [Claude hooks](hooks/hooks.json) and [Codex hook
 | `SubagentStart` | None registered. | Add response-format guidance. |
 | `SubagentStop` | Roll up sub-agent accounting. | Roll up sub-agent accounting. |
 | `Stop` | Reconcile turn accounting. | Reconcile turn accounting. |
-
-## Free vs Pro
-
-The free tier is the product: 54 MCP tools, the full slash-command catalog, the full genome scribe loop, and every benchmark included. No account required.
-
-Pro ($12/mo, 7-day trial) adds cloud infrastructure for developers who need it: cross-machine stats sync, hosted embedding retrieval, cloud LLM summarizer (no local Ollama required), and a live auto-updating savings badge. Team ($24/user/mo, min 3) adds shared encrypted team genome, org savings dashboard, policy packs, and SSO.
-
-Run `/ashlr-upgrade` to upgrade, or see [plugin.ashlr.ai/docs/pro/pricing](https://plugin.ashlr.ai/docs/pro/pricing) for the full comparison.
 
 ## Architecture
 

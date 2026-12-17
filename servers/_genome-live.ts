@@ -16,7 +16,7 @@
 
 import { readFile, writeFile, unlink } from "fs/promises";
 import { existsSync } from "fs";
-import { dirname, basename, join } from "path";
+import { dirname, basename } from "path";
 
 import {
   genomeExists,

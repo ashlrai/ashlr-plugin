@@ -6,7 +6,7 @@
  * bun:test mock() — no real network traffic.
  */
 
-import { describe, it, expect, beforeEach, afterEach, mock, spyOn } from "bun:test";
+import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
 import { Database } from "bun:sqlite";
 import app from "../src/index.js";
 import {
@@ -14,8 +14,7 @@ import {
   _resetDb,
   storePendingAuthTokenBySid,
 } from "../src/db.js";
-import { _clearBuckets } from "../src/lib/ratelimit.js";
-import { _clearIpBuckets } from "../src/lib/rate-limit.js";
+import { _clearBuckets, _clearIpBuckets } from "../src/lib/ratelimit.js";
 import { __resetKeyForTests } from "../src/lib/crypto.js";
 
 // ---------------------------------------------------------------------------

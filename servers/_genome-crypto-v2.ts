@@ -203,9 +203,10 @@ export function unwrapDek(envelopeB64url: string, recipientPrivB64url: string): 
 // Local key storage — ~/.ashlr/member-keys/<userId>.json
 // ---------------------------------------------------------------------------
 
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import { homedir } from "os";
+import { chmodSync, mkdirSync, writeFileSync } from "fs";
+import { readJsonFile } from "./_json-file";
 import { dirname, join, resolve } from "path";
+import { home as homeDir } from "./_home.ts";
 
 // userId arrives from the API server, so it can never become a raw path
 // component: no separators, no parent segments, bounded length. Without this
@@ -220,7 +221,7 @@ function assertMemberId(userId: string): string {
 }
 
 export function memberKeyPath(userId: string): string {
-  const dir = resolve(join(process.env.HOME ?? homedir(), ".ashlr", "member-keys"));
+  const dir = resolve(join(homeDir(), ".ashlr", "member-keys"));
   const path = resolve(dir, `${assertMemberId(userId)}.json`);
   if (dirname(path) !== dir) throw new Error("member userId escapes member-keys directory");
   return path;
@@ -253,10 +254,5 @@ export function loadKeypair(userId: string): StoredKeypair | null {
   } catch {
     return null; // unsafe id — no key file can exist for it
   }
-  if (!existsSync(path)) return null;
-  try {
-    return JSON.parse(readFileSync(path, "utf-8")) as StoredKeypair;
-  } catch {
-    return null;
-  }
+  return readJsonFile<StoredKeypair>(path);
 }

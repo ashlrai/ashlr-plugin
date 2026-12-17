@@ -7,13 +7,14 @@
  */
 
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
-import { readdirSync, lstatSync } from "fs";
-import { join, relative, sep } from "path";
+import { readdirSync, lstatSync, statSync } from "fs";
+import { join, relative } from "path";
 import { spawnSync } from "child_process";
 import { Glob } from "bun";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
 import { summarizeIfLarge, PROMPTS } from "./_summarize";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -36,18 +37,6 @@ interface GlobOptions {
 // ---------------------------------------------------------------------------
 // Git helpers
 // ---------------------------------------------------------------------------
-
-function isGitRepo(abs: string): boolean {
-  try {
-    const res = spawnSync("git", ["-C", abs, "rev-parse", "--is-inside-work-tree"], {
-      encoding: "utf-8",
-      timeout: 2000,
-    });
-    return res.status === 0 && (res.stdout || "").trim() === "true";
-  } catch {
-    return false;
-  }
-}
 
 function listGitFiles(abs: string): string[] | null {
   const res = spawnSync(
@@ -134,14 +123,20 @@ function formatOutput(matches: string[], pattern: string, limit: number): string
 
     for (const [dir, files] of groups) {
       const count = files.length;
-      const first5 = files.slice(0, 5);
-      const last2 = files.slice(-2);
+      // Group members share the `dir/` prefix already printed in the header.
+      const strip = (p: string) => {
+        const n = p.replace(/\\/g, "/");
+        return dir !== "." && n.startsWith(`${dir}/`) ? n.slice(dir.length + 1) : n;
+      };
+      const shown = files.map(strip);
+      const first5 = shown.slice(0, 5);
+      const last2 = shown.slice(-2);
 
       if (count <= 7) {
-        lines.push(`${dir}/ · ${count} files (${files.join(", ")})`);
+        lines.push(`${dir}/ · ${count} files (${shown.join(", ")})`);
       } else {
-        const shown = [...new Set([...first5, ...last2])];
-        lines.push(`${dir}/ · ${count} files (${shown.slice(0, 5).join(", ")}, …, ${shown.slice(-2).join(", ")})`);
+        const deduped = [...new Set([...first5, ...last2])];
+        lines.push(`${dir}/ · ${count} files (${deduped.slice(0, 5).join(", ")}, …, ${deduped.slice(-2).join(", ")})`);
       }
     }
   }
@@ -163,22 +158,41 @@ function formatOutput(matches: string[], pattern: string, limit: number): string
 // ---------------------------------------------------------------------------
 
 export async function ashlrGlob(input: GlobOptions): Promise<string> {
+  if (typeof input.pattern !== "string" || input.pattern.trim() === "") {
+    throw new CliError({
+      what: "'pattern' is required",
+      why: "ashlr__glob matches file paths against a glob and none was given",
+      fix: 'pass a glob, for example ashlr__glob {"pattern": "**/*.ts"}',
+    });
+  }
   const clamp = clampToCwd(input.cwd, "ashlr__glob");
   if (!clamp.ok) return clamp.message;
   const cwd = clamp.abs;
-  const limit = typeof input.limit === "number" ? input.limit : DEFAULT_LIMIT;
+  // A missing or non-folder cwd used to answer "0 matches", which reads as
+  // "no such files" rather than "wrong folder".
+  const isDir = (() => { try { return statSync(cwd).isDirectory(); } catch { return false; } })();
+  if (!isDir) {
+    throw new CliError({
+      what: `cwd ${cwd} is not a folder`,
+      why: "ashlr__glob searches under cwd, and nothing at that path can be walked (missing, or a file)",
+      fix: 'omit cwd to search the project root, or list what is there with ashlr__ls {"path": "."} and pass an existing folder',
+    });
+  }
+  // Slice(0, -1) drops a match and NaN lies about the applied bound — clamp.
+  const limit =
+    typeof input.limit === "number" && Number.isFinite(input.limit)
+      ? Math.max(1, Math.min(10_000, Math.floor(input.limit)))
+      : DEFAULT_LIMIT;
   const { pattern } = input;
 
   const deadline = Date.now() + TIMEOUT_MS;
 
-  let candidates: string[];
-  if (isGitRepo(cwd)) {
-    candidates = listGitFiles(cwd) ?? walkFs(cwd, deadline);
-  } else {
-    candidates = walkFs(cwd, deadline);
-  }
+  // listGitFiles returns null outside a work tree, so a single spawn both
+  // probes the repo and lists candidates; the fs walk is the fallback.
+  const candidates = listGitFiles(cwd) ?? walkFs(cwd, deadline);
 
-  let matches = matchPaths(pattern, candidates);
+  // readdirSync order is filesystem-arbitrary — sort for a deterministic slice.
+  let matches = matchPaths(pattern, candidates).sort((a, b) => a.localeCompare(b));
   matches = matches.slice(0, limit);
 
   const rawBaseline = matches.join("\n").length;

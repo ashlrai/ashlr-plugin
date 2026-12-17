@@ -11,23 +11,8 @@
  * Contract: never throws, always exits 0.
  */
 
-import { existsSync, readFileSync } from "fs";
-import { homedir } from "os";
-import { join } from "path";
-
-import { noteHookError } from "./_hook-errors";
+import { isSkillEnabled, sessionStartOutput, type SkillLookupOpts } from "./_skill-config";
 import { resolveActiveLevel } from "./sessionstart-brief";
-
-interface SkillConfig {
-  enabled?: boolean;
-}
-
-interface HookOutput {
-  hookSpecificOutput: {
-    hookEventName: "SessionStart";
-    additionalContext?: string;
-  };
-}
 
 const SKILL_KEY = "efficient";
 
@@ -43,64 +28,20 @@ ashlr-brief: reduces prose volume (drops filler words, padding, restating-the-qu
 ashlr-efficient: reshapes structure (answer-first, inline code for identifiers, tables for 3+ comparisons, no transitional filler, file:line citations).
 Auto-clarity exceptions (both suspended): destructive actions, security findings, error messages/stack traces, multi-step migrations, code blocks/diffs.`;
 
-function safeReadJson<T>(path: string): T | null {
-  if (!existsSync(path)) return null;
-  try {
-    return JSON.parse(readFileSync(path, "utf-8")) as T;
-  } catch (e) {
-    noteHookError(`sessionstart-${SKILL_KEY}`, `parse:${path}`, e);
-    return null;
-  }
-}
-
-function findRepoRoot(start: string): string | null {
-  let cur = start;
-  for (let i = 0; i < 10; i++) {
-    if (existsSync(join(cur, ".git")) || existsSync(join(cur, "package.json"))) return cur;
-    const parent = join(cur, "..");
-    if (parent === cur) return null;
-    cur = parent;
-  }
-  return null;
-}
-
-export function isEnabled(opts?: { homeDir?: string; cwd?: string }): boolean {
-  const h = opts?.homeDir ?? (process.env.HOME ?? homedir());
-  const cwd = opts?.cwd ?? process.cwd();
-
-  const repoRoot = findRepoRoot(cwd);
-  if (repoRoot) {
-    const cfg = safeReadJson<SkillConfig>(join(repoRoot, ".ashlr", `${SKILL_KEY}.json`));
-    if (cfg !== null) return cfg.enabled === true;
-  }
-
-  const userCfg = safeReadJson<SkillConfig>(join(h, ".ashlr", `${SKILL_KEY}.json`));
-  return userCfg?.enabled === true;
+export function isEnabled(opts?: SkillLookupOpts): boolean {
+  return isSkillEnabled(SKILL_KEY, opts);
 }
 
 /** Returns the context string. Detects if ashlr-brief is also active and merges. */
-export function buildAdditionalContext(opts?: { homeDir?: string; cwd?: string }): string {
+export function buildAdditionalContext(opts?: SkillLookupOpts): string {
   const { level } = resolveActiveLevel(opts);
   const briefActive = level !== "off";
   return briefActive ? COMBINED_RULESET : EFFICIENT_RULESET;
 }
 
-async function main(): Promise<void> {
-  try {
-    const enabled = isEnabled();
-    const out: HookOutput = {
-      hookSpecificOutput: {
-        hookEventName: "SessionStart",
-        ...(enabled ? { additionalContext: buildAdditionalContext() } : {}),
-      },
-    };
-    process.stdout.write(JSON.stringify(out));
-  } catch (e) {
-    noteHookError(`sessionstart-${SKILL_KEY}`, "main", e);
-    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart" } }));
-  }
+/** Hook entry: shared by the stdio run below and hooks/_inline-group.ts. */
+export function decide() {
+  return sessionStartOutput(`sessionstart-${SKILL_KEY}`, () => (isEnabled() ? buildAdditionalContext() : null));
 }
 
-if (import.meta.main) {
-  void main();
-}
+if (import.meta.main) process.stdout.write(JSON.stringify(decide()));

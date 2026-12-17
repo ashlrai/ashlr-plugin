@@ -10,3 +10,4 @@ export function hasBun(): boolean;
 export function prependBunToPath(): void;
 export function bunBinaryOnDisk(): string | null;
 export function resolveBunExecutable(options?: { includeUserBin?: boolean }): string | null;
+export const BUN_INSTALL_FIX: string;

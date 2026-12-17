@@ -14,23 +14,16 @@
 
 import {
   buildPassThrough,
-  flushHookTimings,
+  createHookExit,
   getHookModeFor,
+  installHookTimeout,
   parsePayload,
   readStdin,
-  recordHookTiming,
 } from "./pretooluse-common";
-import { installHookTimeout } from "./pretooluse-common";
 
 if (import.meta.main) installHookTimeout("pretooluse-glob");
 
-const hookStartedAt = Date.now();
-
-async function exit(code: number, outcome: "ok" | "bypass" | "block" | "error", tool?: string): Promise<never> {
-  recordHookTiming({ hook: "pretooluse-glob", tool, durationMs: Date.now() - hookStartedAt, outcome });
-  await flushHookTimings();
-  process.exit(code);
-}
+const exit = createHookExit("pretooluse-glob");
 
 const raw = await readStdin();
 const payload = parsePayload(raw);

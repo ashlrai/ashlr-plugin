@@ -10,7 +10,7 @@
  * real sign-up via Clerk.
  */
 
-import { createUser, getUserByToken, getDb } from "../db.js";
+import { createUser, getDb } from "../db.js";
 
 function generateToken(): string {
   // 32 random bytes → 64-char hex string

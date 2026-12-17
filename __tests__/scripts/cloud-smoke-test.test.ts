@@ -5,7 +5,7 @@
  * Verifies: pass/fail/skip logic, timing field, exit-code semantics.
  */
 
-import { describe, expect, test, afterAll } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
   checkHealth,
   checkTelemetry,

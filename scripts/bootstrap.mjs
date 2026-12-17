@@ -23,7 +23,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { platform } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { hasBun, prependBunToPath, resolveBunExecutable } from "./bun-resolve.mjs";
+import { BUN_INSTALL_FIX, hasBun, prependBunToPath, resolveBunExecutable } from "./bun-resolve.mjs";
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const IS_WINDOWS = platform() === "win32";
@@ -32,11 +32,19 @@ function log(msg) {
   process.stderr.write(`[ashlr:bootstrap] ${msg}\n`);
 }
 
+/** Print what happened, why, and the fix, then exit 1. The MCP server never started. */
+function fail({ what, why, fix }) {
+  log(`${what}\n  why: ${why}\n  fix: ${fix}`);
+  process.exit(1);
+}
+
 function autoInstallBun() {
   if (process.env.ASHLR_NO_AUTO_INSTALL === "1") {
-    log("bun not found and ASHLR_NO_AUTO_INSTALL=1 — refusing to auto-install.");
-    log("install manually: https://bun.sh/docs/installation");
-    process.exit(1);
+    fail({
+      what: "bun not found, so the ashlr MCP server did not start",
+      why: "ASHLR_NO_AUTO_INSTALL=1 is set, so bun was not installed for you",
+      fix: `${BUN_INSTALL_FIX} and restart your editor (or unset ASHLR_NO_AUTO_INSTALL)`,
+    });
   }
   log("bun not found on PATH — installing from https://bun.sh ...");
   const result = IS_WINDOWS
@@ -59,13 +67,19 @@ function autoInstallBun() {
         { stdio: ["ignore", 2, "inherit"] },
       );
   if (result.status !== 0) {
-    log("bun installer failed. Install manually: https://bun.sh/docs/installation");
-    process.exit(1);
+    fail({
+      what: "the bun installer failed, so the ashlr MCP server did not start",
+      why: `the install command exited ${result.status ?? "without a status"}${result.error ? ` (${result.error.message})` : ""}; its output is above`,
+      fix: `run it yourself to see the error: ${BUN_INSTALL_FIX} and restart your editor`,
+    });
   }
   prependBunToPath();
   if (!hasBun()) {
-    log("bun installed but still not visible — open a new terminal and retry.");
-    process.exit(1);
+    fail({
+      what: "bun installed but still not visible, so the ashlr MCP server did not start",
+      why: "the installer finished, but bun is not on PATH or in ~/.bun/bin for this process",
+      fix: "open a new terminal, confirm `bun --version` prints a version, then restart your editor",
+    });
   }
   log("bun installed successfully.");
 }
@@ -86,13 +100,24 @@ process.env.ASHLR_LAUNCH_CWD ||= process.cwd();
 // Invoke bun by its resolved absolute path rather than a PATH lookup.
 const bun = resolveBunExecutable();
 if (!bun) {
-  log("bun passed the probe but could not be resolved — open a new terminal and retry.");
-  process.exit(1);
+  fail({
+    what: "bun answered `bun --version` but its path could not be resolved",
+    why: "PATH changed under this process, usually during a Bun install or upgrade",
+    fix: "open a new terminal, confirm `which bun` prints a path, then restart your editor",
+  });
 }
 const child = spawn(bun, ["run", "--", entrypoint, ...process.argv.slice(2)], {
   cwd: PLUGIN_ROOT,
   stdio: ["inherit", "inherit", "inherit"],
   env: process.env,
+});
+
+child.on("error", (e) => {
+  fail({
+    what: "bun was found but could not be started",
+    why: `${bun} failed to launch (${e.code ?? e.message})`,
+    fix: "run `bun --version` to see the error, reinstall Bun if it fails, then run this again",
+  });
 });
 
 for (const signal of ["SIGINT", "SIGTERM"]) {

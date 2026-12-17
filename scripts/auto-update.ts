@@ -76,6 +76,33 @@ export function writeUpdateStamp(
 }
 
 /**
+ * Day of the last successful release lookup. The notice is already limited to
+ * once per day per version, so the lookup is too: without this, every session
+ * start made a GitHub API call (60 requests per hour per IP unauthenticated)
+ * and the hook process could not exit until it settled, 250 ms to 2 s.
+ */
+export function updateCheckPath(home: string = homedir()): string {
+  return join(home, ".ashlr", "last-update-check");
+}
+
+function checkedToday(home: string, today: string): boolean {
+  try {
+    return readFileSync(updateCheckPath(home), "utf-8").trim() === today;
+  } catch {
+    return false;
+  }
+}
+
+function writeCheckStamp(home: string, today: string): void {
+  try {
+    mkdirSync(dirname(updateCheckPath(home)), { recursive: true });
+    writeFileSync(updateCheckPath(home), today);
+  } catch {
+    /* never throw from a hook helper */
+  }
+}
+
+/**
  * Returns true if we have already notified about this version today.
  * Parses stamp format: "<YYYY-MM-DD>/<version>".
  */
@@ -136,6 +163,7 @@ export async function fetchLatestRelease(
  * available and we haven't notified about it today.
  *
  * Never throws. Never blocks (call without await or use fire-and-forget).
+ * Looks up the latest release at most once per day (see updateCheckPath).
  */
 export async function checkForUpdate(opts: {
   currentVersion: string;
@@ -159,8 +187,10 @@ export async function checkForUpdate(opts: {
 
     if (!currentVersion) return;
 
+    if (checkedToday(home, today)) return;
     const release = await fetchFn(repo);
     if (!release) return;
+    writeCheckStamp(home, today);
 
     const upstreamVersion = release.tag_name.replace(/^v/, "");
     if (!isNewerVersion(currentVersion, upstreamVersion)) return;

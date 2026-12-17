@@ -20,18 +20,18 @@
  * can ride v1.32 once we verify engagement with the text version.)
  */
 
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, statSync, writeFileSync } from "fs";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { homedir } from "os";
 import { join } from "path";
 import {
-  buildDigestBanner,
-  isoWeekKey,
   priorWeekKey,
   weekDayKeys,
-  type DigestStats,
 } from "../servers/_weekly-digest.ts";
 import { readStreaks } from "../servers/_streaks.ts";
 import { costFor } from "../servers/_pricing.ts";
+import { formatTokens } from "../servers/_text-helpers.ts";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -100,17 +100,11 @@ interface DigestResumeState {
 }
 
 export function readDigestResumeState(homeDir: string = homedir()): DigestResumeState {
-  try {
-    const p = digestResumePath(homeDir);
-    if (!existsSync(p)) return { last_digest_shown_ts: null };
-    const raw = JSON.parse(readFileSync(p, "utf-8")) as Partial<DigestResumeState>;
-    return {
-      last_digest_shown_ts:
-        typeof raw.last_digest_shown_ts === "string" ? raw.last_digest_shown_ts : null,
-    };
-  } catch {
-    return { last_digest_shown_ts: null };
-  }
+  const raw = readJsonFile<Partial<DigestResumeState>>(digestResumePath(homeDir));
+  return {
+    last_digest_shown_ts:
+      typeof raw?.last_digest_shown_ts === "string" ? raw.last_digest_shown_ts : null,
+  };
 }
 
 export function writeDigestResumeState(
@@ -118,7 +112,7 @@ export function writeDigestResumeState(
   homeDir: string = homedir(),
 ): void {
   try {
-    mkdirSync(join(homeDir, ".ashlr"), { recursive: true });
+    mkdirSync(ashlrDir(homeDir), { recursive: true });
     writeFileSync(digestResumePath(homeDir), JSON.stringify(state, null, 2));
   } catch {
     /* best-effort */
@@ -151,25 +145,12 @@ interface StatsFile {
 }
 
 function readStats(homeDir: string): StatsFile | null {
-  try {
-    const p = join(homeDir, ".ashlr", "stats.json");
-    if (!existsSync(p)) return null;
-    return JSON.parse(readFileSync(p, "utf-8")) as StatsFile;
-  } catch {
-    return null;
-  }
+  return readJsonFile<StatsFile>(join(homeDir, ".ashlr", "stats.json"));
 }
 
 // ---------------------------------------------------------------------------
 // Formatting helpers
 // ---------------------------------------------------------------------------
-
-function fmtTokens(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return "0";
-  if (n < 1000) return String(Math.floor(n));
-  if (n < 1_000_000) return (n / 1000).toFixed(1) + "K";
-  return (n / 1_000_000).toFixed(1) + "M";
-}
 
 function fmtDollars(n: number): string {
   if (!Number.isFinite(n) || n < 0.01) return "$0.00";
@@ -205,7 +186,7 @@ export function renderTopToolsSection(
   const lines: string[] = ["### Top tools (all time)"];
   for (const e of top) {
     const pct = totalTokens > 0 ? Math.round((e.tokens / totalTokens) * 100) : 0;
-    lines.push(`- **${e.name}**: ${e.calls} calls · ${fmtTokens(e.tokens)} tokens saved (${pct}%)`);
+    lines.push(`- **${e.name}**: ${e.calls} calls · ${formatTokens(e.tokens)} tokens saved (${pct}%)`);
   }
   return lines.join("\n");
 }
@@ -298,7 +279,7 @@ export function renderWeeklyDigest(opts: WeeklyDigestOpts = {}): string {
   // Savings summary
   sections.push("### Savings this week");
   if (weekTokens > 0) {
-    sections.push(`- **${fmtTokens(weekTokens)}** tokens saved`);
+    sections.push(`- **${formatTokens(weekTokens)}** tokens saved`);
     sections.push(`- **${fmtDollars(weekDollars)}** estimated value`);
   } else {
     sections.push("- No savings recorded last week");

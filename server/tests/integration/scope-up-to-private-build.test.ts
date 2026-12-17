@@ -17,7 +17,6 @@ import {
   createUser,
   setUserTier,
   upsertGitHubIdentity,
-  getDb,
 } from "../../src/db.js";
 import { _clearBuckets } from "../../src/lib/ratelimit.js";
 import { __resetKeyForTests, encrypt } from "../../src/lib/crypto.js";

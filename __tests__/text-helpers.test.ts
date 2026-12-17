@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { STOPWORDS, extractKeywords, truncateToUnits } from "../servers/_text-helpers.ts";
+import { STOPWORDS, extractKeywords, formatTokens } from "../servers/_text-helpers.ts";
 
 describe("extractKeywords", () => {
   test("keeps content words and drops stopwords", () => {
@@ -100,5 +100,36 @@ describe("extractKeywords", () => {
   });
   test("every stopword over three characters is filtered when uppercased", () => {
     for (const w of STOPWORDS) if (w.length > 3) expect(extractKeywords(w.toUpperCase())).toEqual([]);
+  });
+});
+
+describe("formatTokens", () => {
+  test("zero, negative, NaN and infinite counts render as 0", () => {
+    for (const n of [0, -100, NaN, Infinity]) {
+      expect(formatTokens(n)).toBe("0");
+      expect(formatTokens(n, { fine: true })).toBe("0");
+    }
+  });
+
+  test("under 1k stays an integer", () => {
+    expect(formatTokens(420)).toBe("420");
+    expect(formatTokens(999)).toBe("999");
+    expect(formatTokens(12.7)).toBe("12");
+  });
+
+  test("thousands use K with one decimal in both modes", () => {
+    expect(formatTokens(1234)).toBe("1.2K");
+    expect(formatTokens(12_345)).toBe("12.3K");
+    expect(formatTokens(1500, { fine: true })).toBe("1.5K");
+  });
+
+  test("default mode: M with one decimal and no B tier", () => {
+    expect(formatTokens(1_234_567)).toBe("1.2M");
+    expect(formatTokens(2_500_000_000)).toBe("2500.0M");
+  });
+
+  test("fine mode: M with two decimals, then B", () => {
+    expect(formatTokens(2_500_000, { fine: true })).toBe("2.50M");
+    expect(formatTokens(1_250_000_000, { fine: true })).toBe("1.25B");
   });
 });

@@ -21,7 +21,6 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from "fs";
-import { readFile, writeFile } from "fs/promises";
 import { homedir } from "os";
 import { join } from "path";
 import { spawn } from "child_process";
@@ -30,6 +29,9 @@ import { randomBytes } from "crypto";
 import { recordNudgeClicked, maybeSyncToCloud as maybeSyncNudgeEvents } from "../servers/_nudge-events.ts";
 import { validateProToken } from "../servers/_pro.ts";
 import { PLAINTEXT_FALLBACK_WARNING, storeProToken } from "../servers/_pro-token-keychain.ts";
+import { exitWithError } from "./lib/cli-errors.ts";
+import { setTimeout as sleep } from "node:timers/promises";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -37,7 +39,7 @@ import { PLAINTEXT_FALLBACK_WARNING, storeProToken } from "../servers/_pro-token
 
 const API_URL = process.env["ASHLR_API_URL"] ?? "https://api.ashlr.ai";
 const SITE_URL = process.env["ASHLR_SITE_URL"] ?? "https://plugin.ashlr.ai";
-const ASHLR_DIR = join(homedir(), ".ashlr");
+const ASHLR_DIR = ashlrDir(homedir());
 const TOKEN_FILE = join(ASHLR_DIR, "pro-token");
 const ENV_FILE = join(ASHLR_DIR, "env");
 const NO_BROWSER = process.env["ASHLR_NO_BROWSER"] === "1";
@@ -305,7 +307,7 @@ async function openBrowser(url: string): Promise<void> {
     // noticeably later than POSIX `open` / `xdg-open`, so we wait longer
     // there to avoid a false "Opened checkout" message.
     const settleMs = process.platform === "win32" ? 500 : 50;
-    await new Promise((resolve) => setTimeout(resolve, settleMs));
+    await sleep(settleMs);
     if (!errored) {
       ok("Opened checkout in your browser. Complete payment to activate Pro.");
     }
@@ -644,10 +646,6 @@ async function pollActivation(token: string): Promise<boolean> {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
-}
-
 function printActivationSuccess(
   tier: string,
   opts: { trialEndsAt?: string | null } = {},
@@ -800,8 +798,5 @@ async function main(): Promise<number> {
 }
 
 if (import.meta.main) {
-  main().then((code) => process.exit(code)).catch((err) => {
-    process.stderr.write(`upgrade-flow: fatal — ${err instanceof Error ? err.message : String(err)}\n`);
-    process.exit(1);
-  });
+  main().then((code) => process.exit(code)).catch(exitWithError("ashlr upgrade", 1));
 }

@@ -7,8 +7,13 @@ import { DEFAULT_THRESHOLD_BYTES, PROMPTS, summarizeIfLarge } from "../servers/_
 
 let tmp: string;
 let stubServer: { stop(): void; port: number; lastBody: any };
+// A developer/CI ANTHROPIC_API_KEY would make "auto" routing pick Anthropic
+// before the stubbed endpoints; isolate it per test.
+let savedAnthropicKey: string | undefined;
 
 beforeEach(async () => {
+  savedAnthropicKey = process.env.ANTHROPIC_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY;
   tmp = await mkdtemp(join(tmpdir(), "ashlr-summ-"));
   process.env.HOME = tmp;
   // Tests inspect on-disk stats.json directly after bumpStat; force sync
@@ -18,6 +23,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  if (savedAnthropicKey !== undefined) process.env.ANTHROPIC_API_KEY = savedAnthropicKey;
   if (stubServer) stubServer.stop();
   await rm(tmp, { recursive: true, force: true });
 });
@@ -469,6 +475,48 @@ describe("summarizeIfLarge", () => {
     }
   });
 
+  test("read summary detects FIXME despite a cached summary from another prompt", async () => {
+    const markerLine = "  // FIXME: Preserve the original record ID when retrying.";
+    const source = ["export function save() {", markerLine, "  return write();", "}"].join("\n");
+    const options = {
+      toolName: "ashlr__read",
+      systemPrompt: PROMPTS.read,
+      thresholdBytes: 1,
+      endpointOverride: "http://127.0.0.1:1/v1",
+    };
+    const withoutFixme = { ...options, systemPrompt: "Summarize the function in one sentence." };
+    const fetchStub = spyOn(globalThis, "fetch").mockImplementation((async (_input, init) => {
+      const { messages } = JSON.parse(String(init?.body)) as {
+        messages: Array<{ content: string }>;
+      };
+      const markers = messages[0]!.content.match(
+        /Preserve VERBATIM with line numbers:\s*(?:[^;]*;\s*)*every ([A-Z-]+(?:\|[A-Z-]+)*) marker;/,
+      )?.[1].split("|");
+      const lines = messages[1]!.content.split("\n");
+      const markerIndex = lines.findIndex((line) => /^\s*\/\/ FIXME:/.test(line));
+      const summary = ["Saves a record."];
+      if (markers?.includes("FIXME") && markerIndex >= 0) {
+        summary.push(`${markerIndex + 1}: ${lines[markerIndex]}`);
+      }
+      return Response.json({ choices: [{ message: { content: summary.join("\n") } }] });
+    }) as typeof fetch);
+
+    try {
+      await summarizeIfLarge(source, withoutFixme);
+      const cached = await summarizeIfLarge(source, withoutFixme);
+      expect(cached.wasCached).toBe(true);
+      expect(cached.text).not.toContain("FIXME");
+      expect(fetchStub).toHaveBeenCalledTimes(1);
+
+      const result = await summarizeIfLarge(source, options);
+      expect(fetchStub).toHaveBeenCalledTimes(2);
+      expect(result).toMatchObject({ summarized: true, wasCached: false, fellBack: false });
+      expect(result.text.split("\n")).toContain(`2: ${markerLine}`);
+    } finally {
+      fetchStub.mockRestore();
+    }
+  });
+
   test("cache hit: second call returns cached without calling LLM", async () => {
     const stub = startStubLLM({ reply: "first call summary" });
     const big = "y".repeat(DEFAULT_THRESHOLD_BYTES + 100);
@@ -509,6 +557,88 @@ describe("summarizeIfLarge", () => {
       expect(cached.text).toBe(fresh.text);
     } finally {
       fetchStub.mockRestore();
+    }
+  });
+
+  test("configured local provider returns the numbered SAFETY line in a read summary", async () => {
+    const markedLine = "  // SAFETY: the buffer stays pinned until the write completes.";
+    const source = [
+      "export function writeFrame(buffer: Uint8Array) {",
+      "  const frame = pin(buffer);",
+      markedLine,
+      "  return write(frame);",
+      "}",
+    ].join("\n");
+    const numberedLine = `3: ${markedLine}`;
+    const originalUrl = process.env.ASHLR_LLM_URL;
+    const endpoint = "http://127.0.0.1:1/v1";
+    process.env.ASHLR_LLM_URL = endpoint;
+    const fetchStub = spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ choices: [{ message: { content: `Writes a pinned frame.\n${numberedLine}` } }] }),
+    );
+
+    try {
+      const result = await summarizeIfLarge(source, {
+        toolName: "ashlr__read",
+        systemPrompt: PROMPTS.read,
+        thresholdBytes: 1,
+        providerOverride: "local",
+      });
+
+      expect(result).toMatchObject({ summarized: true, wasCached: false, fellBack: false });
+      expect(result.text.split("\n").slice(0, 2)).toEqual(["Writes a pinned frame.", numberedLine]);
+      expect(fetchStub).toHaveBeenCalledTimes(1);
+      const [url, request] = fetchStub.mock.calls[0]!;
+      expect(String(url)).toBe(`${endpoint}/chat/completions`);
+      const { messages } = JSON.parse(String(request?.body)) as {
+        messages: Array<{ role: string; content: string }>;
+      };
+      expect(messages).toEqual([
+        { role: "system", content: expect.stringMatching(/Preserve VERBATIM with line numbers:.*\bSAFETY\b.*marker;/) },
+        { role: "user", content: source },
+      ]);
+    } finally {
+      fetchStub.mockRestore();
+      if (originalUrl === undefined) delete process.env.ASHLR_LLM_URL;
+      else process.env.ASHLR_LLM_URL = originalUrl;
+    }
+  });
+
+  test("fresh read summary retains an inline FIXME and its Unicode text", async () => {
+    const markedLine = "  return label.normalize(); // FIXME: Keep ‘café’ unchanged in legacy exports.";
+    const source = ["export function exportLabel(label: string) {", markedLine, "}"].join("\n");
+    const summary = `Exports a label.\n2: ${markedLine}`;
+    const originalUrl = process.env.ASHLR_LLM_URL;
+    const endpoint = "http://127.0.0.1:1/v1";
+    process.env.ASHLR_LLM_URL = endpoint;
+    const fetchStub = spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ choices: [{ message: { content: summary } }] }),
+    );
+
+    try {
+      const result = await summarizeIfLarge(source, {
+        toolName: "ashlr__read",
+        systemPrompt: PROMPTS.read,
+        thresholdBytes: 1,
+        providerOverride: "local",
+      });
+
+      expect(fetchStub.mock.calls.length).toBe(1);
+      const [url, request] = fetchStub.mock.calls[0]!;
+      expect(String(url)).toBe(`${endpoint}/chat/completions`);
+      const { messages } = JSON.parse(String(request?.body)) as {
+        messages: Array<{ role: string; content: string }>;
+      };
+      expect(messages).toEqual([
+        { role: "system", content: expect.stringMatching(/Preserve VERBATIM with line numbers:.*every (?:[A-Z-]+\|)*FIXME(?:\|[A-Z-]+)* marker;/) },
+        { role: "user", content: source },
+      ]);
+      expect(result).toMatchObject({ summarized: true, wasCached: false, fellBack: false });
+      expect(result.text).toStartWith(`${summary}\n[ashlr summary ·`);
+    } finally {
+      fetchStub.mockRestore();
+      if (originalUrl === undefined) delete process.env.ASHLR_LLM_URL;
+      else process.env.ASHLR_LLM_URL = originalUrl;
     }
   });
 

@@ -26,7 +26,6 @@ import {
   buildStatusLineNudge,
   checkAndFireStatusLineNudge,
   computeStatusLineNudge,
-  formatTokens,
   isStatusLineConfigured,
   readFirstRunAtMs,
   readStatsLite,
@@ -91,26 +90,6 @@ const emptyState: StatusLineNudgeState = { last_status_line_nudge_at: 0 };
 // ---------------------------------------------------------------------------
 // Pure: text helpers
 // ---------------------------------------------------------------------------
-
-describe("formatTokens", () => {
-  test("zero / negative / nan → '0'", () => {
-    expect(formatTokens(0)).toBe("0");
-    expect(formatTokens(-100)).toBe("0");
-    expect(formatTokens(NaN)).toBe("0");
-  });
-
-  test("sub-1k → integer", () => {
-    expect(formatTokens(420)).toBe("420");
-  });
-
-  test("k scale", () => {
-    expect(formatTokens(1500)).toBe("1.5K");
-  });
-
-  test("m scale", () => {
-    expect(formatTokens(2_500_000)).toBe("2.50M");
-  });
-});
 
 describe("buildStatusLineNudge", () => {
   test("includes formatted token count + install command + toggle hint", () => {

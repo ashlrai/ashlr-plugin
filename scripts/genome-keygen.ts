@@ -24,8 +24,6 @@
  */
 
 import { existsSync, readFileSync } from "fs";
-import { homedir } from "os";
-import { join } from "path";
 
 import {
   generateKeyPair,
@@ -34,16 +32,21 @@ import {
   saveKeypair,
   type StoredKeypair,
 } from "../servers/_genome-crypto-v2";
+import { accountLookupFailed, apiCallFailed, exitWithError, formatCliError, notSignedIn, type CliErrorParts } from "./lib/cli-errors.ts";
+import { proTokenPath } from "../servers/_ashlr-config.ts";
+import { home as homeDir } from "../servers/_home.ts";
+
+const NAME = "ashlr genome-keygen";
+
+function fail(parts: CliErrorParts): void {
+  process.stderr.write(formatCliError(parts, NAME));
+}
 
 const DEFAULT_API = process.env.ASHLR_API_URL ?? "https://api.ashlr.ai";
 const ALG = "x25519-v1";
 
-function proTokenPath(): string {
-  return join(process.env.HOME ?? homedir(), ".ashlr", "pro-token");
-}
-
 function readProToken(): string | null {
-  const path = proTokenPath();
+  const path = proTokenPath(homeDir());
   if (!existsSync(path)) return null;
   const t = readFileSync(path, "utf-8").trim();
   return t || null;
@@ -95,14 +98,14 @@ export async function run(argv: string[]): Promise<number> {
 
   const token = readProToken();
   if (!token) {
-    err("No Ashlr Pro token found. Run /ashlr-upgrade first.");
+    fail(notSignedIn("you are not signed in to Ashlr on this machine"));
     return 2;
   }
 
   // Resolve user id.
   const me = await api<{ userId: string; email: string }>("GET", `${args.endpoint}/user/me`, token);
   if (me.status !== 200 || !me.body) {
-    err(`Couldn't resolve your Ashlr account (status ${me.status}).`);
+    fail(accountLookupFailed(me.status));
     return 3;
   }
   const userId = me.body.userId;
@@ -147,7 +150,10 @@ export async function run(argv: string[]): Promise<number> {
     { pubkey: publicKey, alg: ALG },
   );
   if (up.status !== 200) {
-    err(`Upload failed: HTTP ${up.status}`);
+    fail({
+      ...apiCallFailed("could not upload your public key", up.status, "/ashlr-genome-keygen --force"),
+      why: `the key was generated and saved at ${path}, but the server did not register it, so teammates cannot wrap the team key for you yet`,
+    });
     return 3;
   }
 
@@ -164,5 +170,5 @@ export async function run(argv: string[]): Promise<number> {
 if (import.meta.main) {
   run(process.argv.slice(2))
     .then((code) => process.exit(code))
-    .catch((e) => { err(`fatal: ${(e as Error).message}`); process.exit(1); });
+    .catch(exitWithError(NAME, 1));
 }

@@ -9,7 +9,47 @@
  *
  * Here ripgrep prints `path:line:text`; if that exceeds the budget, whole
  * lines are kept from the head and tail and the omitted count is stated.
+ *
+ * This module also owns `resolveRg`, the one ripgrep binary lookup shared by
+ * every server and script that spawns rg.
  */
+
+import { accessSync, statSync } from "fs";
+import { CliError } from "../scripts/lib/cli-errors";
+
+/**
+ * Fixed locations tried when Bun's PATH lookup finds nothing: Homebrew
+ * (Apple Silicon, Intel), the distro path, then the ripgrep bundled with the
+ * Codex CLI (the vendored executable first, not its dotslash wrapper).
+ */
+const RG_FALLBACK_PATHS = [
+  "/opt/homebrew/bin/rg",
+  "/usr/local/bin/rg",
+  "/usr/bin/rg",
+  "/opt/homebrew/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/path/rg",
+  "/opt/homebrew/lib/node_modules/@openai/codex/bin/rg",
+];
+
+/**
+ * Locate the ripgrep binary. Shell aliases (such as Claude Code's own rg
+ * wrapper) do not resolve under spawn, so this returns a real executable:
+ * `Bun.which("rg")` first, then the first fallback path that exists. Returns
+ * the bare `"rg"` as a last resort so spawn can surface a useful error.
+ */
+export function resolveRg(): string {
+  const bun = (globalThis as { Bun?: { which(bin: string): string | null } }).Bun;
+  const fromPath = bun ? bun.which("rg") : null;
+  if (fromPath) return fromPath;
+  for (const p of RG_FALLBACK_PATHS) {
+    try {
+      accessSync(p);
+      return p;
+    } catch {
+      // Not here; try the next location.
+    }
+  }
+  return "rg";
+}
 
 /** ripgrep arguments for compact `path:line:text` output. */
 export function rgTextArgs(pattern: string, searchRoot: string): string[] {
@@ -57,6 +97,52 @@ export function rgStopReason(res: {
   if (code === "ENOBUFS" || /stdout capped at/.test(res.stderr ?? "")) return "its output passed the size cap";
   if (res.signal) return `it was killed (${res.signal})`;
   return null;
+}
+
+/**
+ * Refuse an ashlr__grep call ripgrep cannot answer meaningfully: an empty
+ * pattern matches every line of every file, and a missing search root used to
+ * come back as an rg exit-2 with "fix the pattern" advice.
+ */
+export function assertGrepInput(pattern: unknown, cwd: string): void {
+  if (typeof pattern !== "string" || pattern === "") {
+    throw new CliError({
+      what: "'pattern' is required",
+      why: "an empty pattern matches every line in the project, which is never the search you meant",
+      fix: 'pass a word or regex, for example ashlr__grep {"pattern": "handleRequest"}; to list files use ashlr__glob',
+    });
+  }
+  let exists = false;
+  try { statSync(cwd); exists = true; } catch { /* missing: reported below */ }
+  if (!exists) {
+    throw new CliError({
+      what: `cwd ${cwd} does not exist`,
+      why: "ashlr__grep searches under cwd (a folder or one file), and nothing is at that path",
+      fix: 'omit cwd to search the project root, or pass an existing folder (check with ashlr__ls {"path": "."})',
+    });
+  }
+}
+
+/**
+ * ripgrep exited 2 or higher with no output. Its first stderr line says why;
+ * the fix follows it: a regex parse error needs a new pattern, anything else
+ * (an unreadable path, an internal error) does not.
+ */
+export function rgExitError(status: number, stderr: string | null | undefined): CliError {
+  const detail = (stderr ?? "").trim().split("\n")[0] ?? "";
+  const what = `ripgrep exited ${status}${detail ? ` — ${detail}` : ""}`;
+  if (/regex parse error|error parsing regex/i.test(stderr ?? "")) {
+    return new CliError({
+      what,
+      why: "ripgrep compiles the pattern as a regex and this one does not parse",
+      fix: "rewrite it in Rust regex syntax: escape metacharacters ( ) [ ] { } * + ? . | ^ $ \\ with a backslash to match them literally, then retry",
+    });
+  }
+  return new CliError({
+    what,
+    why: "ripgrep could not read part of the search root (a permission or IO error), so it returned nothing usable",
+    fix: "check the path in the message above with: ls -ld <path>   then fix its permissions, or narrow cwd to a readable folder",
+  });
 }
 
 /**

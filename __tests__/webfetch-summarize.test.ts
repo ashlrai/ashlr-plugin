@@ -25,6 +25,7 @@ import { spawn } from "bun";
 import { mkdtemp, readFile, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
+import { readReplies } from "./_rpc-replies";
 
 // ---------------------------------------------------------------------------
 // Shared fixtures
@@ -133,10 +134,8 @@ async function rpcHttp(reqs: object[], extraEnv: Record<string, string> = {}): P
     env: { ...process.env, ASHLR_HTTP_ALLOW_PRIVATE: "1", HOME: tmp, ...extraEnv },
   });
   proc.stdin.write(reqs.map((r) => JSON.stringify(r)).join("\n") + "\n");
-  await proc.stdin.end();
-  const out = await new Response(proc.stdout).text();
-  await proc.exited;
-  return out.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+  proc.stdin.flush();
+  return readReplies(proc, reqs.length);
 }
 
 function webfetchCall(id: number, url: string, extra: Record<string, unknown> = {}) {

@@ -22,14 +22,15 @@
  *   - Safe to run concurrently (pending-file write uses atomic rename when possible).
  */
 
-import { existsSync, readFileSync, writeFileSync, mkdirSync, unlinkSync } from "fs";
-import { stat, writeFile } from "fs/promises";
+import { existsSync, readFileSync, unlinkSync } from "fs";
+import { stat } from "fs/promises";
 import { homedir } from "os";
 import { join, dirname, resolve, isAbsolute } from "path";
 
 import { genomeExists } from "@ashlr/core-efficiency/genome";
 import { refreshGenomeAfterEdit } from "../servers/_genome-live";
 import { PENDING_FILE_NAME } from "../hooks/posttooluse-genome-refresh";
+import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -261,7 +262,7 @@ export async function fullRebuild(
 
   if (!existsSync(initScript)) {
     if (!opts.quiet)
-      process.stderr.write("[genome-refresh-worker] genome-init.ts not found — skipping full rebuild\n");
+      process.stderr.write("[genome-refresh-worker] genome-init.ts not found, skipping full rebuild\n  why: the plugin install is incomplete\n  fix: npm install -g ashlr-plugin@latest   (then: ashlr-plugin doctor)\n");
     return;
   }
 
@@ -363,9 +364,7 @@ if (import.meta.main) {
   run(args)
     .then(() => process.exit(0))
     .catch((err) => {
-      process.stderr.write(
-        `[genome-refresh-worker] fatal: ${err instanceof Error ? err.message : String(err)}\n`,
-      );
+      process.stderr.write(formatError(err, debugEnabled(), "ashlr genome-refresh"));
       process.exit(1);
     });
 }

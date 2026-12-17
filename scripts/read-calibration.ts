@@ -11,13 +11,13 @@
  */
 
 import { existsSync, readFileSync } from "fs";
-import { homedir } from "os";
 import { join } from "path";
+import { home as homeDir } from "../servers/_home.ts";
 
 // Use process.env.HOME when set so test subprocesses on Windows can override
 // the home directory (os.homedir() on Windows reads USERPROFILE, not HOME).
 export const CALIBRATION_PATH = join(
-  process.env.HOME ?? homedir(),
+  homeDir(),
   ".ashlr",
   "calibration.json",
 );

@@ -7,7 +7,6 @@
  *
  *   - recordHookTiming appends a well-formed JSONL line (after flush).
  *   - ASHLR_HOOK_TIMINGS=0 disables the write (privacy/perf kill switch).
- *   - withHookTiming records duration + outcome for success and error paths.
  *   - End-to-end: spawning pretooluse-read.ts writes a timing record that
  *     correctly classifies bypass/block/ok outcomes.
  *
@@ -15,13 +14,13 @@
  * before asserting on file contents.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { spawn } from "bun";
 import { mkdir, mkdtemp, readFile, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join, resolve } from "path";
 
-import { flushHookTimings, recordHookTiming, withHookTiming } from "../hooks/pretooluse-common";
+import { createHookExit, flushHookTimings, recordHookTiming } from "../hooks/pretooluse-common";
 import { computeAggregates, readHookTimings } from "../scripts/hook-timings-report";
 
 const HOOK_READ = resolve(__dirname, "..", "hooks", "pretooluse-read.ts");
@@ -31,9 +30,13 @@ const HOOK_POLICY = resolve(__dirname, "..", "hooks", "policy-enforce.ts");
 const HOOK_EMBEDDING = resolve(__dirname, "..", "hooks", "post-tool-use-embedding.ts");
 const HOOK_GENOME = resolve(__dirname, "..", "hooks", "post-tool-use-genome.ts");
 
+const ENV_KEYS = ["HOME", "ASHLR_HOOK_TIMINGS"] as const;
 let home: string;
+let savedEnv: Record<string, string | undefined>;
 
 beforeEach(async () => {
+  await flushHookTimings();
+  savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
   home = await mkdtemp(join(tmpdir(), "ashlr-hook-timings-"));
   process.env.HOME = home;
   await mkdir(join(home, ".ashlr"), { recursive: true });
@@ -41,6 +44,11 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  await flushHookTimings();
+  for (const k of ENV_KEYS) {
+    if (savedEnv[k] === undefined) delete process.env[k];
+    else process.env[k] = savedEnv[k];
+  }
   await rm(home, { recursive: true, force: true }).catch(() => {});
 });
 
@@ -117,34 +125,6 @@ describe("recordHookTiming", () => {
     await expect(flushHookTimings()).resolves.toBeUndefined();
     // Re-create for afterEach cleanup.
     await mkdir(join(home, ".ashlr"), { recursive: true });
-  });
-});
-
-describe("withHookTiming", () => {
-  test("records duration + outcome for success", async () => {
-    const out = await withHookTiming("hook-test", async () => {
-      await Bun.sleep(5);
-      return { value: 42, outcome: "bypass" as const, tool: "Grep" };
-    });
-    expect(out).toBe(42);
-    await flushHookTimings();
-    const rows = await readTimings();
-    expect(rows[0]!.hook).toBe("hook-test");
-    expect(rows[0]!.outcome).toBe("bypass");
-    expect(rows[0]!.tool).toBe("Grep");
-    expect(Number(rows[0]!.durationMs)).toBeGreaterThanOrEqual(5);
-  });
-
-  test("records error outcome and re-throws", async () => {
-    await expect(
-      withHookTiming("hook-err", async () => {
-        throw new Error("boom");
-      }),
-    ).rejects.toThrow("boom");
-    await flushHookTimings();
-    const rows = await readTimings();
-    expect(rows[0]!.outcome).toBe("error");
-    expect(rows[0]!.hook).toBe("hook-err");
   });
 });
 
@@ -361,5 +341,48 @@ describe("post-tool-use-genome · end-to-end timing record", () => {
     expect(exitCode).toBe(0);
     expect(rows[0]!.hook).toBe("post-tool-use-genome");
     expect(rows[0]!.outcome).toBe("ok");
+  });
+});
+
+describe("createHookExit", () => {
+  test("records one flushed timing row, then exits with the given code", async () => {
+    const exitSpy = spyOn(process, "exit").mockImplementation(((code?: number) => {
+      throw new Error(`exit:${code}`);
+    }) as typeof process.exit);
+    try {
+      const exit = createHookExit("pretooluse-example");
+      await expect(exit(2, "block", "Read")).rejects.toThrow("exit:2");
+      // The row is on disk before process.exit runs: no extra flush here.
+      const rows = await readTimings();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ hook: "pretooluse-example", tool: "Read", outcome: "block" });
+      expect(rows[0]!.durationMs).toBeGreaterThanOrEqual(0);
+      expect(exitSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      exitSpy.mockRestore();
+    }
+  });
+
+  test("each exit function times from its own creation and omits an unknown tool", async () => {
+    const exitSpy = spyOn(process, "exit").mockImplementation((() => {
+      throw new Error("exit");
+    }) as typeof process.exit);
+    try {
+      const first = createHookExit("pretooluse-first");
+      await Bun.sleep(25);
+      const second = createHookExit("pretooluse-second");
+      await expect(second(0, "ok")).rejects.toThrow("exit");
+      await expect(first(0, "bypass")).rejects.toThrow("exit");
+      const rows = await readTimings();
+      expect(rows.map((r) => [r.hook, r.outcome])).toEqual([
+        ["pretooluse-second", "ok"],
+        ["pretooluse-first", "bypass"],
+      ]);
+      expect(rows[0]!.tool ?? null).toBeNull();
+      expect(rows[1]!.durationMs as number).toBeGreaterThanOrEqual(20);
+      expect(rows[0]!.durationMs as number).toBeLessThan(rows[1]!.durationMs as number);
+    } finally {
+      exitSpy.mockRestore();
+    }
   });
 });

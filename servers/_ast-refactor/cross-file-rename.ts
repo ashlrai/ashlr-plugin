@@ -21,10 +21,11 @@
 import { writeFile } from "fs/promises";
 import { dirname, isAbsolute, resolve as pathResolve } from "path";
 import { runWithTimeout } from "../_run-with-timeout";
+import { resolveRg } from "../_rg-text";
 import { parseFile, walkNodes, walkSubtree } from "../_ast-helpers";
 import type Parser from "web-tree-sitter";
 import { planRenameInFile, planRenameFromParsed } from "./file-local-rename";
-import { type RangeEdit, type RefactorKind } from "./_shared";
+import { applyRangeEdits, type RangeEdit, type RefactorKind, validateIdentifier } from "./_shared";
 
 /** Hard cap on the number of candidate files a cross-file rename may touch. */
 const CROSS_FILE_MAX_CANDIDATES = 200;
@@ -68,34 +69,6 @@ export type CrossFileRenameResult =
   | { ok: false; reason: string };
 
 // ---------------------------------------------------------------------------
-// resolveRg — locate ripgrep binary
-// ---------------------------------------------------------------------------
-
-function resolveRg(): string {
-  const candidates = [
-    "/opt/homebrew/bin/rg",
-    "/usr/local/bin/rg",
-    "/usr/bin/rg",
-    // codex vendor bundle (present on some macOS dev machines)
-    "/opt/homebrew/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/path/rg",
-  ];
-  return (
-    (typeof (globalThis as { Bun?: { which(bin: string): string | null } }).Bun !== "undefined"
-      ? (globalThis as { Bun: { which(bin: string): string | null } }).Bun.which("rg")
-      : null) ??
-    candidates.find((p) => {
-      try {
-        require("fs").accessSync(p);
-        return true;
-      } catch {
-        return false;
-      }
-    }) ??
-    "rg"
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
@@ -115,12 +88,20 @@ export async function planCrossFileRename(
     ? pathResolve(options.anchorFile)
     : undefined;
 
+  // Refuse non-identifiers before anything reaches ripgrep. `oldName` is
+  // caller-controlled (MCP tool input); a value such as `--pre=<cmd>` would
+  // otherwise be read by rg as a flag and execute <cmd> on every candidate.
+  for (const [field, value] of [["name", oldName], ["newName", newName]] as const) {
+    const err = value ? validateIdentifier(value) : `${field} is empty`;
+    if (err) return { ok: false, reason: `invalid ${field}: ${err}` };
+  }
+
   // Build rg args: search for the literal symbol text, list files only.
+  // The pattern goes through `--regexp` and the root after `--`, so neither
+  // can be parsed as an rg flag.
   const rgArgs: string[] = [
     "--files-with-matches",
     "--fixed-strings",
-    oldName,
-    rootDir,
   ];
 
   // Include globs: use caller-provided ones, or default to TS/JS extensions.
@@ -134,6 +115,7 @@ export async function planCrossFileRename(
   for (const g of excludes) {
     rgArgs.push("--glob", `!${g}`);
   }
+  rgArgs.push("--regexp", oldName, "--", rootDir);
 
   const rgRes = await runWithTimeout({ command: resolveRg(), args: rgArgs, timeoutMs: 15_000 });
   // rg exits 0 = matches found, 1 = no matches, 2 = error
@@ -227,7 +209,7 @@ export async function applyCrossFileRenameEdits(
 ): Promise<number> {
   let count = 0;
   for (const fe of fileEdits) {
-    const after = applyRangeEditsLocal(fe.source, fe.edits);
+    const after = applyRangeEdits(fe.source, fe.edits);
     if (after !== fe.source) {
       await writeFile(fe.path, after, "utf-8");
       count++;
@@ -532,29 +514,4 @@ function collectBindingsFromRequire(
       }
     });
   }
-}
-
-// ---------------------------------------------------------------------------
-// Internal applyRangeEdits (avoids circular import; same logic as _shared.ts)
-// ---------------------------------------------------------------------------
-
-function applyRangeEditsLocal(source: string, edits: RangeEdit[]): string {
-  const sorted = [...edits].sort((a, b) => b.start - a.start);
-  let out = source;
-  let prevStart: number | null = null;
-  for (const edit of sorted) {
-    if (edit.start < 0 || edit.end > source.length || edit.start > edit.end) {
-      throw new Error(
-        `applyRangeEdits: invalid range [${edit.start}, ${edit.end}] for source of length ${source.length}`,
-      );
-    }
-    if (prevStart !== null && edit.end > prevStart) {
-      throw new Error(
-        `applyRangeEdits: overlapping edits at [${edit.start}, ${edit.end}] vs prior start ${prevStart}`,
-      );
-    }
-    out = out.slice(0, edit.start) + edit.replacement + out.slice(edit.end);
-    prevStart = edit.start;
-  }
-  return out;
 }

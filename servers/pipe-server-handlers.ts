@@ -17,9 +17,10 @@
 import { registerTool, toErrorResult, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { ashlrPipe, type PipeArgs } from "./pipe-server";
 
-// Guard: only register when the rollout flag is set.
-if (process.env.ASHLR_PIPE_ENABLE === "1") {
-  registerTool({
+/** Register `ashlr__pipe` when `ASHLR_PIPE_ENABLE=1`. */
+export function registerPipeHandlerIfEnabled(): void {
+  if (process.env.ASHLR_PIPE_ENABLE === "1") {
+    registerTool({
     name: "ashlr__pipe",
     description:
       "[EXPERIMENTAL] Executes model-authored JS code server-side — off by default, enable with ASHLR_PIPE_ENABLE=1. " +
@@ -65,5 +66,8 @@ if (process.env.ASHLR_PIPE_ENABLE === "1") {
         return toErrorResult("ashlr__pipe error", err);
       }
     },
-  });
+    });
+  }
 }
+
+registerPipeHandlerIfEnabled();

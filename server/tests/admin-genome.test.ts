@@ -91,7 +91,6 @@ function insertConflict(db: Database, genomeId: string, path: string, detectedAt
   );
 }
 
-const NOW = new Date().toISOString();
 const RECENT = new Date(Date.now() - 5 * 86_400_000).toISOString();    // 5 days ago
 const OLD    = new Date(Date.now() - 40 * 86_400_000).toISOString();   // 40 days ago
 

@@ -39,8 +39,8 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, unlinkSync } from "fs";
 import { homedir } from "os";
-import { createHash } from "node:crypto";
 import { dirname, join } from "path";
+import { sha256Hex } from "../servers/_hash";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -198,7 +198,7 @@ export function findGenomeIdForCwd(home: string, cwd: string): string | null {
     if (url.endsWith(".git")) url = url.slice(0, -4);
     url = url.replace(/\/+$/, "");
 
-    const hash = createHash("sha256").update(url).digest("hex").slice(0, 8);
+    const hash = sha256Hex(url).slice(0, 8);
     const marker = join(home, ".ashlr", "genomes", hash, ".ashlr-cloud-genome");
     if (!existsSync(marker)) return null;
     const parsed = JSON.parse(readFileSync(marker, "utf-8")) as { genomeId?: string };
@@ -276,7 +276,7 @@ export function cloudSectionIdentity(payloadNumber: number | null | undefined, s
   if (Number.isFinite(candidate)) return { id: String(candidate), githubNumber: candidate };
   // Reuse this module's SHA-256 convention, without machine/quarter salts: the
   // same cloud source must keep its identity across hosts and later replays.
-  return { id: `source-${createHash("sha256").update(sourceSha).digest("hex")}`, githubNumber: null };
+  return { id: `source-${sha256Hex(sourceSha)}`, githubNumber: null };
 }
 
 function writePrSection(cwd: string, delta: CloudDelta): string {

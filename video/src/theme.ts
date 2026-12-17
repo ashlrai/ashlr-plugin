@@ -11,24 +11,13 @@
 
 export const paper = "#F3EADB";
 export const paperDeep = "#ECE2CE";
-export const ink = "#121212";
 export const inkSoft = "rgba(18, 18, 18, 0.82)";
 export const inkMid = "rgba(18, 18, 18, 0.55)";
 export const inkFaint = "rgba(18, 18, 18, 0.28)";
-export const inkWhisper = "rgba(18, 18, 18, 0.09)";
 
 // Accountant's red — the "debit" column color and the brand accent.
 export const debit = "#8B2E1A";
 export const debitDeep = "#5E1E11";
-
-// Ledger green (rare accent, not the terminal sparkline).
-export const credit = "#4F5B3F";
-
-// Status-line sparkline palette — mirrors BRAND_DARK / BRAND_LIGHT in
-// servers/_status-line-cells.ts.
-export const brandDark = "#00d09c";
-export const brandLight = "#7cffd6";
-export const pulseWhite = "#FFFFFF";
 
 // Terminal chrome used in beats B1-B4.
 export const terminalBg = "#0C0C0A";

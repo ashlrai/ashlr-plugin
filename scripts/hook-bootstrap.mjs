@@ -29,9 +29,19 @@
  *        "${CODEX_PLUGIN_ROOT}/hooks/<hook>.ts" [args...]
  *
  * Group mode runs several hooks for one event from a single node process:
- *   node hook-bootstrap.mjs --group [--match <tools>] <hook>.ts [--match <tools>] <hook>.ts ...
+ *   node hook-bootstrap.mjs --group [--match <tools>] [--if-env <NAME>[,<NAME>...]] <hook>.ts ...
  * `--match` takes a Claude Code matcher (`Read|Grep`) and applies to the next
- * hook only; a hook without one always runs. Each hook still runs as its own
+ * hook only; a hook without one always runs. `--if-env NAMES` also applies to
+ * the next hook only and skips it unless at least one of the comma-separated
+ * variables is set and non-empty — for opt-in hooks (pulse-emit.ts,
+ * policy-enforce.ts, audit-upload.ts, pretooluse-budget-guard.ts) that would
+ * otherwise start a bun process on every tool call just to exit at once.
+ * `--inline` also applies to the next hook only and marks a hook that exports
+ * a synchronous-safe `decide(payload)`: every selected inline hook of the
+ * event shares ONE `bun run hooks/_inline-group.ts` process instead of
+ * starting a bun each (a bun start is ~30ms of CPU, and an Edit used to pay
+ * for seven).
+ * Every other hook still runs as its own
  * `bun run` process, in parallel, with the same stdin. Their outputs are
  * merged: `additionalContext` strings are joined, plain-text output is kept,
  * and exit code 2 from any hook wins. Starting node once per event instead of
@@ -47,7 +57,7 @@ import { prependBunToPath, resolveBunExecutable } from "./bun-resolve.mjs";
 const groupMode = process.argv[2] === "--group";
 const hookPath = process.argv[2];
 if (!hookPath) {
-  process.stderr.write("[ashlr:hook-bootstrap] missing hook path argument\n");
+  process.stderr.write("[ashlr:hook-bootstrap] no hook path was given\n  why: the host hook config is missing the script argument\n  fix: run `ashlr-plugin doctor` (or /ashlr-doctor) to repair the hook config\n");
   process.exit(0); // still don't gate the harness
 }
 
@@ -83,16 +93,40 @@ const MAX_HOOK_ARG_LENGTH = 4096;
 // execvp argument or a file path — anything containing one is malformed
 // input, not a hook argument.
 const CONTROL_CHARS = /[\x00-\x1f\x7f]/;
+// `--if-env` names a plain environment variable; anything else drops its hook.
+// Declared up here: runGroup() runs at top level before later consts exist.
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+/** Weakest to strictest: when hooks disagree, the strictest PreToolUse decision wins. */
+const DECISION_RANK = ["allow", "ask", "deny"];
 // Every hook spawn uses the same fixed argv prefix: `bun run -- <hook>`.
 // The `--` ends bun's own option parsing, so validated arguments after it
 // can only ever reach the hook as data.
 const BUN_RUN_PREFIX = Object.freeze(["run", "--"]);
+
+// A group run tests the same handful of matchers against every hook entry;
+// compiling once per pattern keeps the mcp__* alternation regexes out of the
+// per-hook loop. Must live above the `await runGroup(...)` dispatch below —
+// module-level `const`s initialize in order, and the dispatch runs during
+// module evaluation.
+const _matcherCache = new Map();
 
 /** Path of `child` relative to `dir`, or null when it escapes `dir`. */
 function relativeInside(dir, child) {
   const rel = relative(dir, child);
   if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null;
   return rel;
+}
+
+// Canonical roots are invariant for the process; resolving them once keeps
+// two realpathSync walks off the per-hook validation path (a full PreToolUse
+// group validates ~15 hook files per event).
+let _realPluginRoot;
+let _realHooksDir;
+function realPluginRoot() {
+  return (_realPluginRoot ??= realpathSync(PLUGIN_ROOT));
+}
+function realHooksDir() {
+  return (_realHooksDir ??= realpathSync(HOOKS_DIR));
 }
 
 /**
@@ -113,8 +147,8 @@ function validHookFile(candidate) {
     if (!statSync(real).isFile()) return null;
     // The hooks directory itself may be a symlink; it cannot authorize
     // execution outside the canonical plugin root.
-    if (relativeInside(realpathSync(PLUGIN_ROOT), real) === null) return null;
-    return relativeInside(realpathSync(HOOKS_DIR), real) === null ? null : real;
+    if (relativeInside(realPluginRoot(), real) === null) return null;
+    return relativeInside(realHooksDir(), real) === null ? null : real;
   } catch {
     return null;
   }
@@ -152,7 +186,7 @@ function bunExecutable() {
 }
 
 function refuseInvalid(what) {
-  process.stderr.write(`[ashlr:hook-bootstrap] refusing to run: invalid ${what}\n`);
+  process.stderr.write(`[ashlr:hook-bootstrap] refusing to run: invalid ${what}\n  why: the hook path or arguments are outside this plugin or malformed\n  fix: run \`ashlr-plugin doctor\` to rewrite the hook config\n`);
 }
 
 if (groupMode) {
@@ -174,7 +208,7 @@ function runSingle() {
   // spawnSync inherits the current environment, including PATH after recovery.
   const result = spawnSync(bun, [...BUN_RUN_PREFIX, hook, ...forwarded], { stdio: "inherit" });
   if (result.error) {
-    process.stderr.write(`[ashlr:hook-bootstrap] ${result.error.message}\n`);
+    process.stderr.write(`[ashlr:hook-bootstrap] could not start the hook: ${result.error.message}\n  fix: run \`bun --version\`; if it fails, reinstall bun (curl -fsSL https://bun.sh/install | bash)\n`);
     process.exit(0);
   }
   process.exit(result.status ?? 0);
@@ -185,7 +219,12 @@ function matches(matcher, toolName) {
   if (!matcher || matcher === "*") return true;
   if (!toolName) return true;
   try {
-    return new RegExp(`^(?:${matcher})$`).test(toolName);
+    let re = _matcherCache.get(matcher);
+    if (!re) {
+      re = new RegExp(`^(?:${matcher})$`);
+      _matcherCache.set(matcher, re);
+    }
+    return re.test(toolName);
   } catch {
     return matcher === toolName;
   }
@@ -202,22 +241,47 @@ function validMatcher(matcher) {
 function parseGroup(args) {
   const hooks = [];
   let matcher = null;
+  let ifEnv = null;
+  let inline = false;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--match") {
       matcher = args[++i] ?? null;
       continue;
     }
-    hooks.push({ path: args[i], matcher });
+    if (args[i] === "--if-env") {
+      ifEnv = args[++i] ?? "";
+      continue;
+    }
+    if (args[i] === "--inline") {
+      inline = true;
+      continue;
+    }
+    hooks.push({ path: args[i], matcher, ifEnv, inline });
     matcher = null;
+    ifEnv = null;
+    inline = false;
   }
   return hooks;
 }
 
-function runHook(bun, path, input) {
+/** True when the hook has no `--if-env` gate, or at least one of its
+ * comma-separated variables is set and non-empty. */
+function envGateOpen(ifEnv) {
+  return ifEnv === null || ifEnv.split(",").some((name) => Boolean(process.env[name]));
+}
+
+/** Validate a comma-separated `--if-env` list: every part must name a plain
+ * environment variable, else the whole gate is malformed. */
+function validEnvGate(ifEnv) {
+  return ifEnv.split(",").every((name) => ENV_NAME.test(name));
+}
+
+/** Run `bun run -- <script> [args...]` with `input` on stdin and collect its output. */
+function runHook(bun, scriptAndArgs, input) {
   return new Promise((resolveRun) => {
     let child;
     try {
-      child = spawn(bun, [...BUN_RUN_PREFIX, path], { stdio: ["pipe", "pipe", "pipe"], env: process.env });
+      child = spawn(bun, [...BUN_RUN_PREFIX, ...scriptAndArgs], { stdio: ["pipe", "pipe", "pipe"], env: process.env });
     } catch (error) {
       resolveRun({ error, status: 0, stdout: "", stderr: "" });
       return;
@@ -261,29 +325,53 @@ async function runGroup(args) {
       process.stderr.write(`[ashlr:hook-bootstrap] skipping hook with invalid --match pattern\n`);
       continue;
     }
-    if (!matches(entry.matcher, toolName)) continue;
+    if (entry.ifEnv !== null && !validEnvGate(entry.ifEnv)) {
+      process.stderr.write(`[ashlr:hook-bootstrap] skipping hook with invalid --if-env name\n`);
+      continue;
+    }
+    if (!matches(entry.matcher, toolName) || !envGateOpen(entry.ifEnv)) continue;
     const file = validHookFile(entry.path);
     if (!file) {
       process.stderr.write(`[ashlr:hook-bootstrap] skipping invalid hook path ${JSON.stringify(entry.path)}\n`);
       continue;
     }
-    selected.push(file);
+    selected.push({ file, inline: entry.inline });
   }
   if (selected.length === 0) process.exit(0);
   const bun = bunExecutable();
   if (!bun) process.exit(0);
 
-  const results = await Promise.all(selected.map((file) => runHook(bun, file, input)));
+  // Inline hooks share one bun process, started where the first of them sat.
+  // Without the runner (a damaged install) each falls back to its own process.
+  const inlineFiles = selected.filter((s) => s.inline).map((s) => s.file);
+  const runner = inlineFiles.length > 0 ? validHookFile(join(HOOKS_DIR, "_inline-group.ts")) : null;
+  const jobs = [];
+  let inlineJob = -1;
+  for (const { file, inline } of selected) {
+    if (!inline || !runner) jobs.push([file]);
+    else if (inlineJob === -1) inlineJob = jobs.push([runner, ...inlineFiles]) - 1;
+  }
+  const results = await Promise.all(jobs.map((job) => runHook(bun, job, input)));
+  if (inlineJob !== -1) {
+    // The runner prints one JSON line per hook; feed each through the merge
+    // below as if that hook had been its own process.
+    const r = results[inlineJob];
+    const lines = r.stdout.split("\n").filter(Boolean);
+    results.splice(inlineJob, 1, { ...r, stdout: lines.shift() ?? "" }, ...lines.map((stdout) => ({ ...r, stderr: "", stdout })));
+  }
 
   const contexts = [];
   const plain = [];
   let merged = null;
+  let decision = null; // strictest PreToolUse permissionDecision across hooks
+  const decisionReasons = [];
+  let updatedInput = null;
   let blocking = null;
   let failure = 0;
   for (const r of results) {
     if (r.stderr) process.stderr.write(r.stderr);
     if (r.error) {
-      process.stderr.write(`[ashlr:hook-bootstrap] ${r.error.message}\n`);
+      process.stderr.write(`[ashlr:hook-bootstrap] could not start a hook: ${r.error.message}\n  fix: run \`bun --version\`; if it fails, reinstall bun (curl -fsSL https://bun.sh/install | bash)\n`);
       continue;
     }
     if (r.status === 2 && blocking === null) blocking = r;
@@ -305,6 +393,20 @@ async function runGroup(args) {
     if (hookSpecificOutput && typeof hookSpecificOutput.additionalContext === "string" && hookSpecificOutput.additionalContext) {
       contexts.push(hookSpecificOutput.additionalContext);
     }
+    if (hookSpecificOutput && typeof hookSpecificOutput.permissionDecision === "string") {
+      const rank = (d) => DECISION_RANK.indexOf(d);
+      const d = hookSpecificOutput.permissionDecision;
+      if (decision === null || rank(d) > rank(decision)) {
+        decision = d;
+        decisionReasons.length = 0;
+      }
+      if (d === decision && typeof hookSpecificOutput.permissionDecisionReason === "string") {
+        decisionReasons.push(hookSpecificOutput.permissionDecisionReason);
+      }
+    }
+    if (hookSpecificOutput?.updatedInput && typeof hookSpecificOutput.updatedInput === "object") {
+      updatedInput = { ...(updatedInput ?? {}), ...hookSpecificOutput.updatedInput };
+    }
     if (hookSpecificOutput && !event && typeof hookSpecificOutput.hookEventName === "string") {
       merged.__event = hookSpecificOutput.hookEventName;
     }
@@ -312,7 +414,7 @@ async function runGroup(args) {
 
   if (blocking) process.exit(2);
 
-  if (merged === null && contexts.length === 0) {
+  if (merged === null && contexts.length === 0 && decision === null && updatedInput === null) {
     // Every hook printed plain text (or nothing): keep it as plain text.
     if (plain.length > 0) process.stdout.write(plain.join("\n\n") + "\n");
     process.exit(failure);
@@ -321,8 +423,14 @@ async function runGroup(args) {
   // Mixed output: plain text joins the JSON's context so nothing is lost.
   const allContext = [...contexts, ...plain];
   const output = { ...top };
-  if (allContext.length > 0) {
-    output.hookSpecificOutput = { hookEventName: event || __event, additionalContext: allContext.join("\n\n") };
+  if (allContext.length > 0 || decision !== null || updatedInput !== null) {
+    output.hookSpecificOutput = { hookEventName: event || __event };
+    if (allContext.length > 0) output.hookSpecificOutput.additionalContext = allContext.join("\n\n");
+    if (decision !== null) {
+      output.hookSpecificOutput.permissionDecision = decision;
+      if (decisionReasons.length > 0) output.hookSpecificOutput.permissionDecisionReason = decisionReasons.join("\n\n");
+    }
+    if (updatedInput !== null) output.hookSpecificOutput.updatedInput = updatedInput;
   }
   process.stdout.write(JSON.stringify(output));
   process.exit(failure);

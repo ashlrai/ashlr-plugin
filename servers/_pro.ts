@@ -16,10 +16,11 @@
  *   - Network error → falls back to cached result if < 7 days old.
  */
 
-import { existsSync, renameSync, statSync } from "fs";
+import { renameSync, statSync } from "fs";
 import { readFile, writeFile, mkdir } from "fs/promises";
-import { homedir } from "os";
 import { join, dirname } from "path";
+import { ashlrDir as ashlrDirFor, proTokenPath as proTokenPathFor } from "./_ashlr-config.ts";
+import { home as homeDir } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -55,11 +56,11 @@ export function isProAssumeEnabled(env: NodeJS.ProcessEnv = process.env): boolea
 // ---------------------------------------------------------------------------
 
 function ashlrDir(homeOverride?: string): string {
-  return join(homeOverride ?? process.env.HOME ?? homedir(), ".ashlr");
+  return ashlrDirFor(homeOverride ?? homeDir());
 }
 
 export function proTokenPath(homeOverride?: string): string {
-  return join(ashlrDir(homeOverride), "pro-token");
+  return proTokenPathFor(homeOverride ?? homeDir());
 }
 
 export function proTokenCachePath(homeOverride?: string): string {

@@ -17,8 +17,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
-import { mkdtempSync, rmSync, existsSync, readFileSync } from "fs";
-import { tmpdir, homedir } from "os";
+import { mkdtempSync, rmSync } from "fs";
+import { tmpdir } from "os";
 import { join } from "path";
 
 import {
@@ -207,8 +207,10 @@ describe("pricing consistency", () => {
     delete process.env.ASHLR_PRICING_MODEL;
     process.env.CLAUDE_CODE_MODEL = "claude-opus-4-7";
     try {
-      // The "claude-" prefix is stripped so it resolves to a table entry.
-      expect(pricingModel()).toBe("opus-4-7");
+      // The "claude-" prefix is stripped and "4-7" becomes "4.7" so the real
+      // Claude Code model id resolves to its own table entry.
+      expect(pricingModel()).toBe("opus-4.7");
+      expect(costFor(1_000_000)).toBeCloseTo(18.0, 6);
     } finally {
       if (priorPricing === undefined) delete process.env.ASHLR_PRICING_MODEL;
       else process.env.ASHLR_PRICING_MODEL = priorPricing;

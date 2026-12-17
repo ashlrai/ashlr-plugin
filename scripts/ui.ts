@@ -53,7 +53,6 @@ export function isStderrTTY(): boolean {
 // ---------------------------------------------------------------------------
 
 const ESC = "\u001b[";
-const RESET = `${ESC}0m`;
 
 function wrap(open: string, close: string, s: string): string {
   if (!isColorEnabled()) return s;
@@ -267,7 +266,6 @@ export class ProgressBar {
   private stream: NodeJS.WriteStream;
   private enabled: boolean;
   private started = false;
-  private lastLen = 0;
 
   constructor(opts: ProgressBarOpts = {}) {
     this.width = opts.width ?? 24;
@@ -324,7 +322,6 @@ export class ProgressBar {
     const label = this.label ? ` ${this.label}` : "";
     const line = `[${coloredBar}] ${countStr} (${isColorEnabled() ? c.dim(pctStr) : pctStr})${label}`;
     this.stream.write(`${CLEAR_LINE}${line}`);
-    this.lastLen = line.length;
   }
 }
 
@@ -362,8 +359,10 @@ export function box(content: string, opts: BoxOpts = {}): string {
 
   const rawLines = content.split("\n");
   const titleLen = opts.title ? visibleWidth(opts.title) + 2 /* spaces */ : 0;
-  const contentW = Math.max(...rawLines.map(visibleWidth), titleLen);
-  const innerW = contentW + padding * 2;
+  // The top border needs at least one rule glyph on each side of the title,
+  // so a title wider than the body (notably with padding 0) widens the box.
+  const innerW = Math.max(Math.max(...rawLines.map(visibleWidth)) + padding * 2, titleLen + 2);
+  const contentW = innerW - padding * 2;
 
   const h = color(sym.h);
   const v = color(sym.v);

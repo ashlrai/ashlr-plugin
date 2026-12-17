@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { sha256Hex } from "../servers/_hash";
 
 const MAX_REPORT_BYTES = 32 * 1024 * 1024;
 type Element = { name: string; attrs: Record<string, string>; children: Element[] };
@@ -182,12 +182,12 @@ function verifyRootTestTree(receipt: Element, expectedFiles: string[], root: str
   if (inventory.some(path => path === ".." || path.startsWith("../"))) throw new Error("Test inventory escaped its source root");
   return { schema: "ashlr.root-test-completion.v1", files: observed.size, ...total,
     platform: process.platform, bunVersion: Bun.version,
-    inventorySha256: createHash("sha256").update(inventory.join("\n") + "\n").digest("hex"),
+    inventorySha256: sha256Hex(inventory.join("\n") + "\n"),
     failures: 0, errors: 0, reportSha256 };
 }
 
 export function verifyRootTestCompletion(xml: string, expectedFiles: string[], root: string) {
-  return verifyRootTestTree(successTree(xml), expectedFiles, root, createHash("sha256").update(xml).digest("hex"));
+  return verifyRootTestTree(successTree(xml), expectedFiles, root, sha256Hex(xml));
 }
 
 function readReport(path: string, notBeforeMs?: number): string {
@@ -236,7 +236,7 @@ export function readPartitionedRootTestCompletion(
     failures: "0", errors: "0",
   }, children };
   // Windows reportSha256 binds the ordered pair of actual child-report hashes.
-  const digest = createHash("sha256").update("ashlr.root-test-partitions.v1\n" + reports.join("\n") + "\n").digest("hex");
+  const digest = sha256Hex("ashlr.root-test-partitions.v1\n" + reports.join("\n") + "\n");
   return verifyRootTestTree(combined, expectedFiles, root, digest);
 }
 

@@ -42,10 +42,13 @@
  */
 
 import { access, readFile, rename, stat, writeFile } from "fs/promises";
-import { accessSync, realpathSync, statSync } from "fs";
+import { realpathSync, statSync } from "fs";
 import { spawnSync } from "child_process";
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "path";
 import { clampToCwd } from "./_cwd-clamp";
+import { resolveRg } from "./_rg-text";
+import { refusalError, refuse, rolledBack, type ToolRefusal } from "./_tool-base";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -84,7 +87,7 @@ export interface RenameFilePlan {
 
 export type RenameFileResult =
   | { ok: true; plan: RenameFilePlan; written: number; renamed: boolean }
-  | { ok: false; reason: string };
+  | ToolRefusal;
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -111,33 +114,6 @@ const BINARY_EXTS = new Set([
   ".so", ".dylib", ".dll", ".exe", ".class",
   ".db", ".sqlite", ".sqlite3",
 ]);
-
-// ---------------------------------------------------------------------------
-// rg resolver (duplicated from efficiency-server to avoid circular import)
-// ---------------------------------------------------------------------------
-
-function resolveRg(): string {
-  const candidates = [
-    "/opt/homebrew/bin/rg",
-    "/usr/local/bin/rg",
-    "/usr/bin/rg",
-    // codex vendor bundle (present on some macOS dev machines)
-    "/opt/homebrew/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/path/rg",
-    "/opt/homebrew/lib/node_modules/@openai/codex/bin/rg",
-  ];
-  const bun = (globalThis as { Bun?: { which(bin: string): string | null } }).Bun;
-  const fromBun = bun ? bun.which("rg") : null;
-  if (fromBun) return fromBun;
-  for (const p of candidates) {
-    try {
-      accessSync(p);
-      return p;
-    } catch {
-      // keep trying
-    }
-  }
-  return "rg";
-}
 
 // ---------------------------------------------------------------------------
 // Specifier resolution
@@ -368,7 +344,10 @@ function discoverCandidates(
       "--glob", "*.jsx",
       "--glob", "*.mjs",
       "--glob", "*.cjs",
-      needle,
+      // `--regexp` + `--`: a basename such as `-foo` must stay a pattern,
+      // never become an rg flag.
+      "--regexp", needle,
+      "--",
       ...searchRoots,
     ];
     const res = spawnSync(rg, args, { encoding: "utf-8", timeout: 15_000 });
@@ -407,10 +386,10 @@ export async function planRenameFile(args: RenameFileArgs): Promise<RenameFileRe
   const { from, to, maxFiles = DEFAULT_MAX_FILES, roots } = args;
 
   if (!from || typeof from !== "string") {
-    return { ok: false, reason: "'from' is required" };
+    return refuse("'from' is required", "ashlr__rename_file needs the file to move", `pass both paths, for example: ashlr__rename_file {"from": "src/old.ts", "to": "src/new.ts"}`);
   }
   if (!to || typeof to !== "string") {
-    return { ok: false, reason: "'to' is required" };
+    return refuse("'to' is required", "ashlr__rename_file needs the new path for the file", `pass both paths, for example: ashlr__rename_file {"from": "src/old.ts", "to": "src/new.ts"}`);
   }
 
   const fromClamp = clampToCwd(from, "ashlr__rename_file");
@@ -424,7 +403,11 @@ export async function planRenameFile(args: RenameFileArgs): Promise<RenameFileRe
   // Same-path is a no-op refusal so the caller can't accidentally truncate
   // the file via self-rename.
   if (fromAbs === toAbs) {
-    return { ok: false, reason: `'from' and 'to' resolve to the same path: ${fromAbs}` };
+    return refuse(
+      `'from' and 'to' resolve to the same path: ${fromAbs}`,
+      "a rename onto itself would change nothing",
+      "pass a different 'to'; nothing was changed",
+    );
   }
 
   // `from` must be a regular file.
@@ -432,26 +415,46 @@ export async function planRenameFile(args: RenameFileArgs): Promise<RenameFileRe
   try {
     fromStat = await stat(fromAbs);
   } catch {
-    return { ok: false, reason: `'from' does not exist: ${from}` };
+    return refuse(
+      `'from' does not exist: ${from}`,
+      `no file is at ${fromAbs} (relative paths resolve from the project root)`,
+      `find the file with ashlr__glob {"pattern": "**/${basename(from)}"} and pass that path as 'from'`,
+    );
   }
   if (!fromStat.isFile()) {
-    return { ok: false, reason: `'from' is not a regular file: ${from}` };
+    return refuse(
+      `'from' is not a regular file: ${from}`,
+      "ashlr__rename_file moves one file and rewrites the imports that point at it; it does not move folders",
+      `to move a folder run: git mv "${from}" "${to}"  then fix imports with ashlr__search_replace_regex`,
+    );
   }
 
   // Binary-file refusal.
   const fromExt = extname(fromAbs).toLowerCase();
   if (BINARY_EXTS.has(fromExt)) {
-    return { ok: false, reason: `binary files are not supported (extension ${fromExt}): ${from}` };
+    return refuse(
+      `binary files are not supported (extension ${fromExt}): ${from}`,
+      "this tool rewrites import paths, and a binary file has none it can read",
+      `move it with: git mv "${from}" "${to}"`,
+    );
   }
   const toExt = extname(toAbs).toLowerCase();
   if (BINARY_EXTS.has(toExt)) {
-    return { ok: false, reason: `binary files are not supported (extension ${toExt}): ${to}` };
+    return refuse(
+      `binary files are not supported (extension ${toExt}): ${to}`,
+      "the new name has a binary extension, so imports of it cannot be rewritten",
+      `keep a source extension in 'to', or move it with: git mv "${from}" "${to}"`,
+    );
   }
 
   // `to` must NOT exist.
   try {
     await access(toAbs);
-    return { ok: false, reason: `'to' already exists: ${to}` };
+    return refuse(
+      `'to' already exists: ${to}`,
+      "the rename would overwrite that file, so nothing was changed",
+      `pick a free path for 'to', or remove the existing file first (git rm "${to}") and call this again`,
+    );
   } catch {
     // desired: does not exist
   }
@@ -461,10 +464,18 @@ export async function planRenameFile(args: RenameFileArgs): Promise<RenameFileRe
   try {
     const s = await stat(toDir);
     if (!s.isDirectory()) {
-      return { ok: false, reason: `destination parent is not a directory: ${toDir}` };
+      return refuse(
+        `destination parent is not a directory: ${toDir}`,
+        "a file is where the destination folder should be",
+        `pick a 'to' inside a real folder; list it with ashlr__ls {"path": "${dirname(toDir)}"}`,
+      );
     }
   } catch {
-    return { ok: false, reason: `destination directory does not exist (create it first): ${toDir}` };
+    return refuse(
+      `destination directory does not exist (create it first): ${toDir}`,
+      "ashlr__rename_file does not create folders",
+      `run: mkdir -p "${toDir}"  then call this again`,
+    );
   }
 
   // Determine the search roots. If the caller passed `roots`, clamp each.
@@ -592,7 +603,11 @@ export async function applyRenameFilePlan(
         }
       }
       const msg = err instanceof Error ? err.message : String(err);
-      throw new Error(`failed to write ${fe.path}: ${msg}`);
+      throw new CliError({
+        what: `failed to write ${fe.path}: ${msg.split("\n")[0]}`,
+        why: `an importer could not be rewritten, so the rename was cancelled; ${rolledBack(rollbackWarnings)}`,
+        fix: `check the file with: ls -l "${fe.path}"  make it writable (chmod u+w), then call this again`,
+      });
     }
   }
 
@@ -612,7 +627,11 @@ export async function applyRenameFilePlan(
       }
     }
     const msg = err instanceof Error ? err.message : String(err);
-    throw new Error(`failed to rename ${plan.from} → ${plan.to}: ${msg}`);
+    throw new CliError({
+      what: `failed to rename ${plan.from} → ${plan.to}: ${msg.split("\n")[0]}`,
+      why: `the operating system refused the move; ${rolledBack(rollbackWarnings)}`,
+      fix: `check both folders with: ls -ld "${dirname(plan.from)}" "${dirname(plan.to)}"  make them writable, then call this again`,
+    });
   }
 
   return { written: writtenPaths.length, renamed: true, rollbackWarnings };
@@ -646,7 +665,7 @@ function applyEditsToSource(source: string, edits: ImporterEdit[]): string {
 export async function ashlrRenameFile(args: RenameFileArgs): Promise<string> {
   const planRes = await planRenameFile(args);
   if (!planRes.ok) {
-    throw new Error(planRes.reason);
+    throw refusalError(planRes);
   }
   const { plan } = planRes;
   const dryRun = args.dryRun === true;

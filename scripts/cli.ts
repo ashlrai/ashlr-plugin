@@ -9,8 +9,20 @@ import { homedir } from "os";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { jsonText } from "./lib/json-output.ts";
+import { debugEnabled, formatCliError, formatError, REINSTALL_FIX, suggestCommand } from "./lib/cli-errors.ts";
+import { home as homeDir } from "../servers/_home.ts";
 
 const STATS_PATH = join(homedir(), ".ashlr", "stats.json");
+
+const SUBCOMMANDS = [
+  "stats", "tools", "manifest", "mcp", "codex-start", "codex-resume", "codex-end", "codex-doctor",
+  "doctor", "codex-install", "genome-refresh", "selftest", "recut-plan", "version", "help",
+] as const;
+
+function fail(parts: Parameters<typeof formatCliError>[0], exitCode = 1): never {
+  process.stderr.write(formatCliError(parts));
+  process.exit(exitCode);
+}
 
 function usage(exitCode = 1): never {
   process.stderr.write(
@@ -63,8 +75,11 @@ function loadStats(): Record<string, unknown> {
   try {
     return JSON.parse(readFileSync(STATS_PATH, "utf-8"));
   } catch (err) {
-    process.stderr.write(`ashlr-plugin: ${STATS_PATH} is not valid JSON (${String(err)})\n`);
-    process.exit(1);
+    fail({
+      what: `${STATS_PATH} is not valid JSON`,
+      why: `the savings ledger is unreadable (${err instanceof Error ? err.message : String(err)})`,
+      fix: `mv "${STATS_PATH}" "${STATS_PATH}.bad" && ashlr-plugin stats --json   (a fresh ledger starts empty)`,
+    });
   }
 }
 
@@ -106,7 +121,23 @@ function parseArgs(argv: string[]): { subcommand: string; flags: Record<string, 
 // ---------------------------------------------------------------------------
 
 function runStats(flags: Record<string, string | boolean>): void {
-  if (!flags.json) usage();
+  if (!flags.json) {
+    process.stderr.write(formatCliError({
+      what: "stats needs --json",
+      why: "the savings ledger is only printed as JSON",
+      fix: "ashlr-plugin stats --json",
+    }));
+    usage();
+  }
+  for (const name of ["session", "since", "tool"] as const) {
+    if (flags[name] === true) {
+      fail({
+        what: `--${name} needs a value`,
+        why: `--${name} narrows the ledger to one ${name === "since" ? "start date" : name}, and none was given`,
+        fix: `ashlr-plugin stats --json --${name} ${name === "since" ? "2026-01-01" : `<${name}>`}`,
+      });
+    }
+  }
 
   const stats = loadStats();
   let output: unknown = stats;
@@ -124,8 +155,11 @@ function runStats(flags: Record<string, string | boolean>): void {
     output = byTool[tool] ?? null;
   } else if (since) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) {
-      process.stderr.write(`ashlr-plugin: --since must be YYYY-MM-DD (got ${since})\n`);
-      process.exit(1);
+      fail({
+        what: `--since must be YYYY-MM-DD (got "${since}")`,
+        why: "the ledger keys its daily totals by ISO date",
+        fix: "ashlr-plugin stats --json --since 2026-01-01",
+      });
     }
     // The ledger keeps per-day totals in lifetime.byDay (older builds of this
     // command read a `daily` key that the ledger never had).
@@ -151,22 +185,35 @@ async function runMcp(): Promise<void> {
   // The router runs from the plugin root; keep the caller's folder (the
   // user's project) so the router can move back into it.
   process.env.ASHLR_LAUNCH_CWD ||= process.cwd();
-  const proc = Bun.spawn(
-    ["bun", "run", join(root, "scripts", "mcp-entrypoint.ts"), "servers/_router.ts"],
-    {
+  const entry = join(root, "scripts", "mcp-entrypoint.ts");
+  if (!existsSync(entry)) {
+    fail({
+      what: `MCP entrypoint missing: ${entry}`,
+      why: "the plugin install is incomplete or partly deleted",
+      fix: REINSTALL_FIX,
+    });
+  }
+  let proc;
+  try {
+    proc = Bun.spawn(["bun", "run", entry, "servers/_router.ts"], {
       cwd: root,
       stdio: ["inherit", "inherit", "inherit"],
       env: process.env,
-    },
-  );
+    });
+  } catch {
+    fail({
+      what: "could not start the MCP router",
+      why: "bun is not on PATH for this process",
+      fix: "curl -fsSL https://bun.sh/install | bash   (then open a new terminal and rerun: ashlr-plugin mcp)",
+    });
+  }
   const code = await proc.exited;
   process.exit(code);
 }
 
 async function runTools(flags: Record<string, string | boolean>): Promise<void> {
-  // Same source as the stdio router: the generated catalog, not 40 eagerly
-  // imported handler modules (about 140 ms). __tests__/router-lazy-handshake
-  // keeps the catalog and the handlers in step.
+  // Same catalog the stdio router serves: no handler module is imported, so
+  // listing tools no longer pays for (or side-effects) every server at load.
   const { registerLazyTools } = await import("../servers/_lazy-tools");
   const { listTools } = await import("../servers/_tool-base");
   registerLazyTools();
@@ -218,8 +265,11 @@ async function runCodexDoctor(flags: JsonFlagMap): Promise<void> {
 
 function runCodexInstall(flags: JsonFlagMap): void {
   if (!flags["dry-run"]) {
-    process.stderr.write("ashlr: codex-install currently supports --dry-run only\n");
-    process.exit(1);
+    fail({
+      what: "codex-install only supports --dry-run",
+      why: "it previews the ~/.codex/config.toml change but never writes it",
+      fix: "ashlr-plugin codex-install --dry-run   (then add the printed mcp_servers.ashlr block to ~/.codex/config.toml yourself)",
+    });
   }
   const root = repoRootFromCli();
   const plan = {
@@ -257,17 +307,27 @@ async function runGenomeRefresh(flags: JsonFlagMap): Promise<void> {
   const root = repoRootFromCli();
   const worker = join(root, "scripts", "genome-refresh-worker.ts");
   if (!existsSync(worker)) {
-    process.stderr.write("ashlr: genome refresh worker missing\n");
-    process.exit(1);
+    fail({
+      what: `genome refresh worker missing: ${worker}`,
+      why: "the plugin install is incomplete or partly deleted",
+      fix: REINSTALL_FIX,
+    });
   }
   const { run } = await import("./genome-refresh-worker");
-  const debounceRaw = typeof flags.debounce === "string" ? parseInt(flags.debounce, 10) : NaN;
+  const debounceRaw = typeof flags.debounce === "string" && /^\d+$/.test(flags.debounce) ? parseInt(flags.debounce, 10) : NaN;
+  if (flags.debounce !== undefined && !Number.isFinite(debounceRaw)) {
+    fail({
+      what: `--debounce must be a whole number of milliseconds (got ${flags.debounce === true ? "no value" : `"${flags.debounce}"`})`,
+      why: "it sets how long a refresh waits after the last file change",
+      fix: "ashlr-plugin genome-refresh --debounce 2000   (omit --debounce to refresh right away)",
+    });
+  }
   const summary = await run({
     full: flags.full === true,
     dryRun: flags["dry-run"] === true,
     quiet: flags.json === true || flags.quiet === true,
     debounceMs: Number.isFinite(debounceRaw) ? debounceRaw : 0,
-    home: process.env.ASHLR_HOME_OVERRIDE ?? process.env.HOME ?? homedir(),
+    home: process.env.ASHLR_HOME_OVERRIDE ?? homeDir(),
   });
   if (flags.json) {
     process.stdout.write(jsonText("genome-refresh", { ok: true, command: "genome-refresh", worker, summary }));
@@ -312,7 +372,20 @@ async function main(): Promise<void> {
       await runCodexDoctor(flags);
       break;
     case "doctor": {
-      if (flags.root === true) usage();
+      if (flags.root === true) {
+        fail({
+          what: "--root needs a folder",
+          why: "doctor checks one plugin folder and none was given",
+          fix: "ashlr-plugin doctor --root <plugin-folder>   (omit --root to check this install)",
+        });
+      }
+      if (typeof flags.root === "string" && !existsSync(join(flags.root, ".claude-plugin", "plugin.json"))) {
+        fail({
+          what: `no ashlr plugin at ${flags.root}`,
+          why: ".claude-plugin/plugin.json is not in that folder, so it is not a plugin install",
+          fix: "pass the folder that holds .claude-plugin/plugin.json (npm root -g shows the global install location), or omit --root to check this install",
+        });
+      }
       const { buildDoctorReport, formatDoctorReport } = await import("./lib/install-doctor.ts");
       const report = await buildDoctorReport(typeof flags.root === "string" ? flags.root : repoRootFromCli());
       process.stdout.write(flags.json ? jsonText("doctor", report) : formatDoctorReport(report));
@@ -328,10 +401,10 @@ async function main(): Promise<void> {
     case "selftest": {
       // Forward the raw tail (selftest parses its own flags: --json, --only,
       // --keep-tmp, --timeout-ms) so cli.ts never has to mirror its options.
-      const { runSelftest, formatReport, parseSelftestArgs, SELFTEST_USAGE } = await import("./selftest.ts");
+      const { runSelftest, formatReport, parseSelftestArgs, selftestUsage } = await import("./selftest.ts");
       const opts = parseSelftestArgs(process.argv.slice(3));
       if (opts.help) {
-        process.stdout.write(SELFTEST_USAGE);
+        process.stdout.write(selftestUsage("ashlr-plugin selftest"));
         process.exit(0);
       }
       const { report, code } = await runSelftest(opts);
@@ -346,7 +419,11 @@ async function main(): Promise<void> {
           args.length % 2 !== 0 || typeof flags.base !== "string" ||
           (flags.head !== undefined && typeof flags.head !== "string") ||
           new Set(args.filter((_, i) => i % 2 === 0)).size !== args.length / 2) {
-        process.stderr.write("usage: ashlr-plugin recut-plan --base <ref> [--head <ref>]\n");
+        process.stderr.write(formatCliError({
+          what: "recut-plan needs --base <ref>, and --head <ref> is optional",
+          why: "it diagnoses a merge between two local Git refs; each flag takes exactly one value",
+          fix: "ashlr-plugin recut-plan --base origin/main --head HEAD",
+        }));
         process.exitCode = 2;
         break;
       }
@@ -356,7 +433,11 @@ async function main(): Promise<void> {
         process.stdout.write(jsonText("recut-plan", plan));
         if (plan.status === "unavailable") process.exitCode = 2;
       } catch {
-        process.stderr.write("ashlr-plugin: unable to diagnose the merge; check Git and the repository\n");
+        process.stderr.write(formatCliError({
+          what: "unable to diagnose the merge",
+          why: `git could not resolve "${flags.base}"${flags.head ? ` or "${flags.head}"` : ""} in ${process.cwd()}`,
+          fix: "git fetch origin && git rev-parse --verify <ref>   (run from inside the repository)",
+        }));
         process.exitCode = 2;
       }
       break;
@@ -372,9 +453,23 @@ async function main(): Promise<void> {
       usage(0);
       break;
     default:
-      process.stderr.write(`ashlr-plugin: unknown subcommand "${subcommand}"\n`);
-      usage();
+      {
+        const near = suggestCommand(subcommand, SUBCOMMANDS);
+        process.stderr.write(formatCliError({
+          what: `unknown subcommand "${subcommand}"`,
+          why: "it is not one of the commands this version ships",
+          fix: near ? `ashlr-plugin ${near}   (or: ashlr-plugin help)` : "ashlr-plugin help",
+        }));
+        usage();
+      }
   }
 }
 
-await main();
+try {
+  await main();
+} catch (err) {
+  // CliError (thrown by subcommand modules) renders as written; bugs get the
+  // doctor pointer, with the stack only under --debug.
+  process.stderr.write(formatError(err, debugEnabled()));
+  process.exit(1);
+}

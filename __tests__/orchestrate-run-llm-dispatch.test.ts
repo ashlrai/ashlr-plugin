@@ -437,8 +437,11 @@ describe("executor dispatch — telemetry mode field", () => {
     _setOrchestrationTelemetryUrl("http://test.local/v1/orchestration-runs");
 
     let capturedBody: string | null = null;
+    let resolveCalled!: () => void;
+    const fetchCalled = new Promise<void>((resolve) => { resolveCalled = resolve; });
     const fakeFetch = (async (_url: unknown, init?: { body?: string }) => {
       capturedBody = init?.body ?? null;
+      resolveCalled();
       return new Response("", { status: 202 });
     }) as unknown as typeof fetch;
     _setOrchestrationTelemetryFetch(fakeFetch);
@@ -447,8 +450,7 @@ describe("executor dispatch — telemetry mode field", () => {
       graph: makeGraph([makeNode("node-a")]),
     });
 
-    // Telemetry is fire-and-forget — give the microtask queue a beat to flush.
-    await new Promise((r) => setTimeout(r, 20));
+    await fetchCalled;
 
     expect(capturedBody).not.toBeNull();
     const parsed = JSON.parse(capturedBody!) as { mode: string };
@@ -465,8 +467,11 @@ describe("executor dispatch — telemetry mode field", () => {
     _setOrchestrationTelemetryUrl("http://test.local/v1/orchestration-runs");
 
     let capturedBody: string | null = null;
+    let resolveCalled!: () => void;
+    const fetchCalled = new Promise<void>((resolve) => { resolveCalled = resolve; });
     const fakeFetch = (async (_url: unknown, init?: { body?: string }) => {
       capturedBody = init?.body ?? null;
+      resolveCalled();
       return new Response("", { status: 202 });
     }) as unknown as typeof fetch;
     _setOrchestrationTelemetryFetch(fakeFetch);
@@ -475,7 +480,7 @@ describe("executor dispatch — telemetry mode field", () => {
       graph: makeGraph([makeNode("node-a")]),
     });
 
-    await new Promise((r) => setTimeout(r, 20));
+    await fetchCalled;
 
     expect(capturedBody).not.toBeNull();
     const parsed = JSON.parse(capturedBody!) as { mode: string };

@@ -12,7 +12,7 @@
 
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawn } from "bun";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "fs/promises";
 import { homedir, tmpdir } from "os";
 import { join, resolve } from "path";
 import { timingBudgetMs } from "../scripts/timing-budget.ts";
@@ -150,8 +150,7 @@ const EXPECTED_TOOLS = [
   // v1.22 Track C: notebook cell editor + write-without-echo
   "ashlr__notebook_edit",
   "ashlr__write",
-  // v1.22 Track B: WebSearch + Task tool wrappers
-  "ashlr__websearch",
+  // v1.22 Track B: Task tool wrappers
   "ashlr__task_list",
   "ashlr__task_get",
   "ashlr__fleet_state",

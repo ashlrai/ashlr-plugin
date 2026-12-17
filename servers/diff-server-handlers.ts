@@ -13,6 +13,7 @@ import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_s
 import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
 import { clampToCwd } from "./_cwd-clamp";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // snipCompact for full-mode oversized diffs
@@ -51,6 +52,16 @@ function resolveRefArgs(ref: string): { args: string[]; label: string } {
   }
   if (r === "unstaged" || r === "working") {
     return { args: [], label: r };
+  }
+  // A ref is the one caller value git reads before `--`, so a leading dash
+  // would be parsed as an option: `--output=<file>` writes the patch to any
+  // path, and `--no-index` diffs files outside the cwd clamp.
+  if (r.startsWith("-")) {
+    throw new CliError({
+      what: `ref must be a commit, branch or range, not an option: ${r}`,
+      why: "git would read a value starting with '-' as a git diff option",
+      fix: 'pass a ref such as "HEAD~1", "main...HEAD", "staged" or "unstaged"',
+    });
   }
   return { args: [r], label: r };
 }
@@ -202,10 +213,18 @@ export async function ashlrDiff(args: DiffArgs): Promise<string> {
   if (!clamp.ok) return clamp.message;
   const cwd = clamp.abs;
   if (!existsSync(cwd)) {
-    throw new Error(`cwd does not exist: ${cwd}`);
+    throw new CliError({
+      what: `cwd does not exist: ${cwd}`,
+      why: "no file or folder is at that path (relative paths resolve from the project root)",
+      fix: `check the spelling, or list the parent with ashlr__ls {"path": "${cwd.replace(/[/\\][^/\\]+$/, "") || "."}"} and pick the right entry`,
+    });
   }
   if (!isGitRepo(cwd)) {
-    throw new Error(`not a git repository: ${cwd}`);
+    throw new CliError({
+      what: `not a git repository: ${cwd}`,
+      why: "ashlr__diff shells out to git diff, which needs a work tree",
+      fix: `pass the repository root as {"cwd": "<repo>"} — check with: git -C "${cwd}" rev-parse --is-inside-work-tree`,
+    });
   }
 
   const refIn = args.ref ?? "HEAD~1";
@@ -214,8 +233,12 @@ export async function ashlrDiff(args: DiffArgs): Promise<string> {
 
   const numstat = runGit(cwd, ["diff", "--numstat", ...refArgs, ...pathArgs]);
   if (!numstat.ok) {
-    const msg = numstat.stderr.trim() || "git diff failed";
-    throw new Error(`git diff failed: ${msg}`);
+    const msg = numstat.stderr.trim().split("\n")[0] || "git diff failed";
+    throw new CliError({
+      what: `git diff failed: ${msg}`,
+      why: `git refused the "${label}" diff — usually an unknown or ambiguous ref, or a path outside the repo`,
+      fix: `list valid refs with: git -C "${cwd}" log --oneline -5   (the default ref is HEAD~1 — a repo with one commit does not have it)`,
+    });
   }
   const files = parseNumstat(numstat.stdout);
   const totalChangedLines = files.reduce((s, f) => s + f.added + f.deleted, 0);

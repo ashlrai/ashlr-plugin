@@ -88,19 +88,23 @@ function makeResult(overrides: Partial<RunResult> = {}): RunResult {
 interface CapturedFetch {
   calls: Array<{ url: string; init: RequestInit | undefined }>;
   fn: typeof fetch;
+  called: Promise<void>;
 }
 
 function captureFetch(opts: { reject?: boolean } = {}): CapturedFetch {
   const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
+  let resolveCalled!: () => void;
+  const called = new Promise<void>((resolve) => { resolveCalled = resolve; });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const fn = ((url: string, init?: RequestInit) => {
     calls.push({ url, init });
+    resolveCalled();
     if (opts.reject) {
       return Promise.reject(new Error("network down"));
     }
     return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 202 }));
   }) as unknown as typeof fetch;
-  return { calls, fn };
+  return { calls, fn, called };
 }
 
 // ---------------------------------------------------------------------------
@@ -152,7 +156,7 @@ describe("consent gate", () => {
     _setOrchestrationTelemetryFetch(cap.fn);
 
     await emitOrchestrationRunTelemetry(makeResult(), makeGraph([makeNode("n1")]), "stub");
-    await new Promise((r) => setTimeout(r, 10));
+    await cap.called;
     expect(cap.calls.length).toBe(1);
     const call = cap.calls[0]!;
     expect(call.url).toBe("http://mock-host/v1/orchestration-runs");
@@ -225,7 +229,8 @@ describe("error handling", () => {
     ).resolves.toBeUndefined();
 
     // Let the rejected promise settle so any unhandled rejection would have fired.
-    await new Promise((r) => setTimeout(r, 10));
+    await cap.called;
+    await new Promise((r) => setImmediate(r));
     expect(cap.calls.length).toBe(1); // attempt did fire
   });
 });
@@ -273,8 +278,8 @@ describe("runner integration", () => {
     });
     expect(result.ok).toBe(true);
 
-    // Give the fire-and-forget POST a microtask to enqueue.
-    await new Promise((r) => setTimeout(r, 10));
+    // Wait deterministically for the fire-and-forget POST to invoke fetch.
+    await cap.called;
     expect(cap.calls.length).toBe(1);
     const body = JSON.parse(cap.calls[0]!.init?.body as string) as OrchestrationRunTelemetryPayload;
     expect(body.mode).toBe("stub");

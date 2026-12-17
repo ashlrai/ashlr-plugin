@@ -24,9 +24,13 @@
  * only — no jsonl tailing required.
  */
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
+import { mkdirSync, renameSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
+
+import { readJsonFile } from "../servers/_json-file.ts";
+import { formatTokens } from "../servers/_text-helpers.ts";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Thresholds + windows
@@ -57,19 +61,14 @@ export function statusLineNudgeStatePath(homeDir: string = homedir()): string {
 export function readStatusLineNudgeState(
   homeDir: string = homedir(),
 ): StatusLineNudgeState {
-  try {
-    const p = statusLineNudgeStatePath(homeDir);
-    if (!existsSync(p)) return defaultState();
-    const raw = JSON.parse(readFileSync(p, "utf-8")) as Partial<StatusLineNudgeState>;
-    return {
-      last_status_line_nudge_at:
-        typeof raw.last_status_line_nudge_at === "number"
-          ? raw.last_status_line_nudge_at
-          : 0,
-    };
-  } catch {
-    return defaultState();
-  }
+  const raw = readJsonFile<Partial<StatusLineNudgeState>>(statusLineNudgeStatePath(homeDir));
+  if (raw === null) return defaultState();
+  return {
+    last_status_line_nudge_at:
+      typeof raw.last_status_line_nudge_at === "number"
+        ? raw.last_status_line_nudge_at
+        : 0,
+  };
 }
 
 export function writeStatusLineNudgeState(
@@ -77,7 +76,7 @@ export function writeStatusLineNudgeState(
   homeDir: string = homedir(),
 ): void {
   try {
-    const dir = join(homeDir, ".ashlr");
+    const dir = ashlrDir(homeDir);
     mkdirSync(dir, { recursive: true });
     const finalPath = statusLineNudgeStatePath(homeDir);
     const tmpPath = `${finalPath}.${process.pid}.tmp`;
@@ -98,34 +97,23 @@ export interface StatsLite {
 }
 
 export function readStatsLite(homeDir: string = homedir()): StatsLite | null {
-  try {
-    const p = join(homeDir, ".ashlr", "stats.json");
-    if (!existsSync(p)) return null;
-    const raw = JSON.parse(readFileSync(p, "utf-8")) as {
-      lifetime?: { calls?: number; tokensSaved?: number };
-    };
-    const calls = raw.lifetime?.calls;
-    const toks = raw.lifetime?.tokensSaved;
-    return {
-      lifetimeCalls: typeof calls === "number" ? calls : 0,
-      lifetimeTokensSaved: typeof toks === "number" ? toks : 0,
-    };
-  } catch {
-    return null;
-  }
+  const raw = readJsonFile<{ lifetime?: { calls?: number; tokensSaved?: number } }>(
+    join(homeDir, ".ashlr", "stats.json"),
+  );
+  if (raw === null) return null;
+  const calls = raw.lifetime?.calls;
+  const toks = raw.lifetime?.tokensSaved;
+  return {
+    lifetimeCalls: typeof calls === "number" ? calls : 0,
+    lifetimeTokensSaved: typeof toks === "number" ? toks : 0,
+  };
 }
 
 export function readFirstRunAtMs(homeDir: string = homedir()): number | null {
-  try {
-    const p = join(homeDir, ".ashlr", "session-state.json");
-    if (!existsSync(p)) return null;
-    const raw = JSON.parse(readFileSync(p, "utf-8")) as { firstRunAt?: unknown };
-    if (typeof raw.firstRunAt !== "string") return null;
-    const t = Date.parse(raw.firstRunAt);
-    return Number.isFinite(t) ? t : null;
-  } catch {
-    return null;
-  }
+  const raw = readJsonFile<{ firstRunAt?: unknown }>(join(homeDir, ".ashlr", "session-state.json"));
+  if (typeof raw?.firstRunAt !== "string") return null;
+  const t = Date.parse(raw.firstRunAt);
+  return Number.isFinite(t) ? t : null;
 }
 
 /**
@@ -139,47 +127,28 @@ export function readFirstRunAtMs(homeDir: string = homedir()): number | null {
  * default is true, so a missing value is NOT an opt-out.
  */
 export function isStatusLineConfigured(homeDir: string = homedir()): boolean {
-  try {
-    const p = join(homeDir, ".claude", "settings.json");
-    if (!existsSync(p)) return false;
-    const raw = JSON.parse(readFileSync(p, "utf-8")) as {
-      statusLine?: unknown;
-      ashlr?: { statusLine?: unknown };
-    };
-    // Explicit opt-out wins: never nudge.
-    if (raw.ashlr && raw.ashlr.statusLine === false) return true;
-    // Check the Claude Code statusLine pointer.
-    const sl = raw.statusLine;
-    if (!sl || typeof sl !== "object") return false;
-    const cmd = (sl as { command?: unknown }).command;
-    return typeof cmd === "string" && cmd.includes("savings-status-line");
-  } catch {
-    // Read/parse failure: assume not configured (so the nudge can fire),
-    // but the install-status-line script itself refuses to overwrite a
-    // corrupt settings.json, so the worst case is one wasted suggestion.
-    return false;
-  }
+  // Read/parse failure: assume not configured (so the nudge can fire), but the
+  // install-status-line script itself refuses to overwrite a corrupt
+  // settings.json, so the worst case is one wasted suggestion.
+  const raw = readJsonFile<{ statusLine?: unknown; ashlr?: { statusLine?: unknown } }>(
+    join(homeDir, ".claude", "settings.json"),
+  );
+  if (!raw) return false;
+  // Explicit opt-out wins: never nudge.
+  if (raw.ashlr && raw.ashlr.statusLine === false) return true;
+  // Check the Claude Code statusLine pointer.
+  const sl = raw.statusLine;
+  if (!sl || typeof sl !== "object") return false;
+  const cmd = (sl as { command?: unknown }).command;
+  return typeof cmd === "string" && cmd.includes("savings-status-line");
 }
 
 // ---------------------------------------------------------------------------
 // Pure: build the nudge text
 // ---------------------------------------------------------------------------
 
-/**
- * Format a token count tersely (e.g. "1.2K", "340", "2.1M").
- * Mirrors scripts/savings-status-line.ts → formatTokens so the nudge
- * shows the same scale as the future status line.
- */
-export function formatTokens(n: number): string {
-  if (!Number.isFinite(n) || n <= 0) return "0";
-  if (n < 1000) return String(Math.floor(n));
-  if (n < 1_000_000) return (n / 1000).toFixed(1) + "K";
-  if (n < 1_000_000_000) return (n / 1_000_000).toFixed(2) + "M";
-  return (n / 1_000_000_000).toFixed(2) + "B";
-}
-
 export function buildStatusLineNudge(lifetimeTokens: number): string {
-  const tok = formatTokens(lifetimeTokens);
+  const tok = formatTokens(lifetimeTokens, { fine: true });
   return [
     `ashlr saved you +${tok} tokens already — see your savings live in your status bar.`,
     `  Run /ashlr-settings install-status-line (or --set statusLine true if already installed).`,

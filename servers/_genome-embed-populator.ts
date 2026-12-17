@@ -31,14 +31,15 @@
  *   - AST chunking of markdown genome sections — chunks are a code concern.
  */
 
-import { existsSync, readFileSync, mkdirSync, renameSync, writeFileSync, statSync } from "fs";
-import { createHash } from "crypto";
-import { homedir } from "os";
+import { existsSync, readFileSync, mkdirSync, renameSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
+import { home as defaultHome } from "./_home.ts";
 
 import { loadManifest, sectionPath } from "@ashlr/core-efficiency";
 import type { ContextDb } from "./_embedding-cache";
 import { embed, upsertCorpus } from "./_embedding-model";
+import { manifestMtime } from "./_genome-cache";
+import { sha256Hex } from "./_hash";
 
 // ---------------------------------------------------------------------------
 // Watermark I/O
@@ -55,7 +56,7 @@ interface WatermarkFile {
 }
 
 function watermarkPath(home?: string): string {
-  return join(home ?? homedir(), ".ashlr", "embed-watermark.json");
+  return join(home ?? defaultHome(), ".ashlr", "embed-watermark.json");
 }
 
 function readWatermark(home?: string): WatermarkFile {
@@ -82,17 +83,6 @@ function writeWatermark(wm: WatermarkFile, home?: string): void {
   renameSync(tmp, path);
 }
 
-function manifestMtime(genomeRoot: string): number {
-  try {
-    return statSync(join(genomeRoot, ".ashlrcode", "genome", "manifest.json")).mtimeMs;
-  } catch {
-    return 0;
-  }
-}
-
-function sha256(s: string): string {
-  return createHash("sha256").update(s).digest("hex").slice(0, 16);
-}
 
 // ---------------------------------------------------------------------------
 // In-process guard: avoid concurrent populate runs for the same project.
@@ -176,7 +166,7 @@ async function populateInner(
       continue; // missing or invalid path — skip this section
     }
 
-    const hash = sha256(content);
+    const hash = sha256Hex(content).slice(0, 16);
     nextSections[section.path] = hash;
 
     if (prev.sections[section.path] === hash) {

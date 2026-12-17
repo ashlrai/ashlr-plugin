@@ -26,11 +26,11 @@ describe("contributor docs describe current CI diagnostics", () => {
   test("platform gates are documented outside the required CI Gate dependencies", () => {
     const needs = job("gate").match(/^    needs: \[([^\]]+)\]/m)?.[1].split(/,\s*/);
     expect(needs).toBeDefined();
-    for (const id of ["os-fast-windows", "os-fast-macos", "install-smoke-linux", "install-smoke-windows", "install-smoke-macos"]) {
+    for (const id of ["install-smoke-linux", "install-smoke-windows", "install-smoke-macos"]) {
       expect(needs).not.toContain(id);
     }
     expect(job("install-smoke-linux")).toContain("github.event_name == 'pull_request'");
-    for (const id of ["os-fast-windows", "os-fast-macos", "install-smoke-windows", "install-smoke-macos"]) {
+    for (const id of ["install-smoke-windows", "install-smoke-macos"]) {
       const condition = job(id).match(/^    if: (.+)$/m)?.[1] ?? "";
       expect(condition, id).not.toContain("pull_request");
       expect(condition, id).not.toContain("merge_group");
@@ -39,7 +39,6 @@ describe("contributor docs describe current CI diagnostics", () => {
       const text = read(path);
       expect(text, path).toContain("Linux install smoke");
       expect(text, path).toContain("outside `CI Gate`");
-      expect(text, path).toContain("`scripts/os-path-gate.mjs`");
       for (const os of ["linux", "windows", "macos"]) {
         const name = job(`gate-${os}`).match(/^    name: (.+)$/m)?.[1];
         expect(name).toBeDefined();
@@ -72,7 +71,7 @@ describe("contributor docs describe current CI diagnostics", () => {
     expect(testing).toContain(`\`${FAILURE_LOG.replaceAll("\\", "/")}\``);
     expect(testing).toContain("`unit-test-failure-<OS>`");
     expect(testing).toContain("Local runs omit `--bail=1`");
-    for (const id of ["linux", "other-os", "os-fast-windows", "os-fast-macos"]) {
+    for (const id of ["linux", "other-os"]) {
       const body = job(id);
       expect(body).toContain("name: unit-test-failure-${{ runner.os }}");
       expect(body).toContain(`path: ${FAILURE_LOG.replaceAll("\\", "/")}`);

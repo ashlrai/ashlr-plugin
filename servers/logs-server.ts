@@ -11,26 +11,13 @@
  * Savings are persisted to the shared ~/.ashlr/stats.json.
  */
 
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
-import { existsSync, statSync } from "fs";
-import { glob } from "fs/promises";
+import { closeSync, existsSync, openSync, readSync, statSync } from "fs";
 import { join, isAbsolute } from "path";
 import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_summarize";
-import { recordSaving as recordSavingCore } from "./_stats";
+import { recordSaving } from "./_stats";
 import { logEvent } from "./_events";
-
-async function recordSaving(
-  rawBytes: number,
-  compactBytes: number,
-  tool: "ashlr__logs",
-): Promise<number> {
-  return recordSavingCore(rawBytes, compactBytes, tool);
-}
+import { runStandalone } from "./_tool-base";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // Last-N-lines reader. Seeks from end of file and reads 64KB chunks backward
@@ -38,7 +25,7 @@ async function recordSaving(
 // ---------------------------------------------------------------------------
 
 function readLastLines(absPath: string, nLines: number): string[] {
-  const fd = require("fs").openSync(absPath, "r");
+  const fd = openSync(absPath, "r");
   try {
     const size = statSync(absPath).size;
     const chunk = 64 * 1024;
@@ -49,18 +36,20 @@ function readLastLines(absPath: string, nLines: number): string[] {
       const toRead = Math.min(chunk, offset);
       offset -= toRead;
       const b = Buffer.alloc(toRead);
-      require("fs").readSync(fd, b, 0, toRead, offset);
+      readSync(fd, b, 0, toRead, offset);
       buf = Buffer.concat([b, buf]);
       for (let i = 0; i < b.length; i++) if (b[i] === 10) newlines++;
     }
     const text = buf.toString("utf-8");
-    const all = text.split("\n");
-    // Trim trailing empty (file ended with \n).
+    // CRLF logs (Windows services, many Java/.NET apps) must not leak "\r"
+    // into every rendered line.
+    const all = text.split(/\r?\n/);
+    // Trim trailing empty (file ended with a newline).
     if (all.length && all[all.length - 1] === "") all.pop();
     if (all.length <= nLines) return all;
     return all.slice(all.length - nLines);
   } finally {
-    try { require("fs").closeSync(fd); } catch { /* ignore */ }
+    try { closeSync(fd); } catch { /* ignore */ }
   }
 }
 
@@ -151,8 +140,10 @@ async function resolvePath(input: string, cwd: string): Promise<string[]> {
   // Detect glob characters.
   if (/[*?\[]/.test(input)) {
     const results: string[] = [];
-    for await (const f of glob(input, { cwd })) {
-      results.push(join(cwd, f));
+    // Files only: a directory match used to surface as an EISDIR "read error"
+    // block and inflate the file count.
+    for await (const path of new Bun.Glob(input).scan({ cwd, absolute: true, onlyFiles: true })) {
+      results.push(path);
     }
     return results;
   }
@@ -161,7 +152,13 @@ async function resolvePath(input: string, cwd: string): Promise<string[]> {
 }
 
 export async function ashlrLogs(args: LogsArgs): Promise<string> {
-  if (!args.path) throw new Error("'path' is required");
+  if (!args.path) {
+    throw new CliError({
+      what: "'path' is required",
+      why: "ashlr__logs tails one log file (or glob) and none was given",
+      fix: 'call ashlr__logs with {"path": "<log file or glob>"}, e.g. {"path": "logs/*.log", "lines": 100}',
+    });
+  }
   const cwd = args.cwd ?? process.cwd();
   const nLines = typeof args.lines === "number" && args.lines > 0 ? args.lines : 200;
   const levelFilter = args.level ?? "all";
@@ -169,20 +166,26 @@ export async function ashlrLogs(args: LogsArgs): Promise<string> {
 
   const sinceMs = args.since ? Date.parse(args.since) : null;
   if (args.since && Number.isNaN(sinceMs as number)) {
-    throw new Error(`'since' is not a parseable ISO timestamp: ${args.since}`);
+    throw new CliError({
+      what: `'since' is not a parseable ISO timestamp: ${args.since}`,
+      why: "Date.parse could not read it — the filter compares line timestamps against it",
+      fix: 'pass an ISO 8601 timestamp like "2026-01-01T00:00:00Z" (or omit since to tail without a time filter)',
+    });
   }
 
   const paths = await resolvePath(args.path, cwd);
   const existing = paths.filter((p) => existsSync(p));
   if (existing.length === 0) {
-    throw new Error(`no files matched: ${args.path}`);
+    throw new CliError({
+      what: `no files matched: ${args.path}`,
+      why: "the path or glob resolved to nothing that exists on disk (relative paths resolve from cwd)",
+      fix: `list the folder with ashlr__ls {"path": "${isAbsolute(args.path) ? args.path.replace(/[/\\][^/\\]+$/, "") || "." : (args.cwd ?? ".")}"} to see what is there, then retry with an existing file or a wider glob`,
+    });
   }
 
   const blocks: string[] = [];
   let totalRawBytes = 0;
-  let totalScanned = 0;
   let totalErrors = 0;
-  let totalWarnings = 0;
 
   for (const p of existing) {
     let lines: string[];
@@ -194,7 +197,6 @@ export async function ashlrLogs(args: LogsArgs): Promise<string> {
     }
     const rawBytesForFile = lines.reduce((s, l) => s + l.length + 1, 0);
     totalRawBytes += rawBytesForFile;
-    totalScanned += lines.length;
 
     // Filter + level-tag pass.
     interface Tagged { raw: string; level: Level; ts: number | null }
@@ -231,7 +233,6 @@ export async function ashlrLogs(args: LogsArgs): Promise<string> {
     }
 
     totalErrors += errCount;
-    totalWarnings += warnCount;
 
     // Dedupe consecutive identical lines.
     const out: string[] = [];
@@ -259,12 +260,6 @@ export async function ashlrLogs(args: LogsArgs): Promise<string> {
   }
 
   let body = blocks.join("\n\n---\n\n");
-
-  // If the emitted body is still bigger than the raw tail, we didn't save
-  // anything — just surface the raw. But keep the header block either way.
-  void totalErrors;
-  void totalWarnings;
-  void totalScanned;
 
   // LLM summarization: trigger when raw tail is large OR many errors detected.
   const trigger = totalRawBytes > 16_384 || totalErrors > 5;
@@ -298,60 +293,12 @@ export async function ashlrLogs(args: LogsArgs): Promise<string> {
 }
 
 // ---------------------------------------------------------------------------
-// MCP wiring
+// Standalone entry point. The tool metadata and dispatch live in
+// logs-server-handlers.ts (the same module the in-process router loads);
+// runStandalone serves the registry on stdio without the MCP SDK.
 // ---------------------------------------------------------------------------
 
-const server = new Server(
-  { name: "ashlr-logs", version: "0.1.0" },
-  { capabilities: { tools: {} } },
-);
-
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
-      name: "ashlr__logs",
-      description:
-        "Tail a log file efficiently. Reads the last N lines (default 200), detects severity from bracketed tags, bare prefixes, JSON/logfmt level fields, and Python tracebacks, filters by level and/or ISO timestamp, and collapses runs of identical consecutive lines into '(42x) ...'. Supports glob paths. Lines with no parseable timestamp are skipped (never fatal) when 'since' is set.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          path: { type: "string", description: "Log file path (supports glob)" },
-          lines: { type: "number", description: "Tail window (default 200)" },
-          level: {
-            type: "string",
-            description: "Filter: 'all' (default) | 'error' | 'warn' | 'error+warn'",
-          },
-          since: { type: "string", description: "ISO timestamp \u2014 only lines after this" },
-          dedupe: {
-            type: "boolean",
-            description: "Collapse repeated consecutive lines with count (default: true)",
-          },
-          bypassSummary: {
-            type: "boolean",
-            description: "If true, skip LLM summarization and return the full rendered log tail.",
-          },
-        },
-        required: ["path"],
-      },
-    },
-  ],
-}));
-
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  const { name, arguments: args } = req.params;
-  try {
-    if (name === "ashlr__logs") {
-      const text = await ashlrLogs((args ?? {}) as unknown as LogsArgs);
-      return { content: [{ type: "text", text }] };
-    }
-    return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return { content: [{ type: "text", text: `ashlr__logs error: ${message}` }], isError: true };
-  }
-});
-
 if (import.meta.main) {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+  await import("./logs-server-handlers");
+  await runStandalone("ashlr-logs", "0.1.0");
 }

@@ -17,7 +17,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawn } from "bun";
 import { mkdir, mkdtemp, rm } from "fs/promises";
-import { homedir, tmpdir } from "os";
+import { tmpdir } from "os";
 import { join, resolve } from "path";
 import { timingBudgetMs } from "../scripts/timing-budget.ts";
 
@@ -145,9 +145,9 @@ afterEach(async () => {
 
 describe("router · cold-start latency", () => {
   test("timestamps the valid response before delayed exit while still measuring successful lifecycle", async () => {
-    const script = `process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:1,result:{serverInfo:{name:"ashlr-router"}}})+"\\n");setTimeout(()=>process.exit(0),250);`;
+    const script = `process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:1,result:{serverInfo:{name:"ashlr-router"}}})+"\\n");setTimeout(()=>process.exit(0),1000);`;
     const sample = await measureColdStart(home, [process.execPath, "-e", script]);
-    expect(sample.lifecycleMs - sample.wallMs).toBeGreaterThanOrEqual(150);
+    expect(sample.lifecycleMs - sample.wallMs).toBeGreaterThanOrEqual(500);
     await expect(measureColdStart(home, [process.execPath, "-e", script.replace("process.exit(0)", "process.exit(7)")])).rejects.toThrow();
   });
 

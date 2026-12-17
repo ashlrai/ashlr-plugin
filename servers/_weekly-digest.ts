@@ -14,9 +14,13 @@
  *   Streak: 5d · top tool: ashlr__grep (43% of savings)
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { mkdirSync, writeFileSync } from "fs";
+import { readJsonFile } from "./_json-file";
 import { homedir } from "os";
 import { join } from "path";
+
+import { ashlrDir, readAshlrConfig } from "./_ashlr-config.ts";
+import { currentIsoWeek, todayKey } from "./_stats-schema";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -127,14 +131,7 @@ export function buildComparison(dollars: number): string {
  * Week 1 = the week containing the first Thursday of the year.
  */
 export function isoWeekKey(date: Date = new Date()): string {
-  // Copy and move to Thursday of the same week to determine the year.
-  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-  // Day of week: 0=Sun, 1=Mon … 6=Sat. ISO: Mon=1..Sun=7.
-  const dow = d.getUTCDay() || 7; // convert Sun(0) → 7
-  d.setUTCDate(d.getUTCDate() + 4 - dow); // move to Thursday
-  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-  const weekNum = Math.ceil(((d.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
-  return `${d.getUTCFullYear()}-${String(weekNum).padStart(2, "0")}`;
+  return currentIsoWeek(date).replace("-W", "-");
 }
 
 /**
@@ -167,7 +164,7 @@ export function weekDayKeys(weekKey: string): string[] {
   for (let i = 0; i < 7; i++) {
     const d = new Date(targetMonday);
     d.setUTCDate(d.getUTCDate() + i);
-    keys.push(d.toISOString().slice(0, 10));
+    keys.push(todayKey(d.getTime()));
   }
   return keys;
 }
@@ -177,7 +174,7 @@ export function weekDayKeys(weekKey: string): string[] {
 // ---------------------------------------------------------------------------
 
 export function digestStatePath(home: string = homedir()): string {
-  return join(home, ".ashlr", "weekly-digest.json");
+  return join(ashlrDir(home), "weekly-digest.json");
 }
 
 // ---------------------------------------------------------------------------
@@ -185,21 +182,13 @@ export function digestStatePath(home: string = homedir()): string {
 // ---------------------------------------------------------------------------
 
 export function readDigestState(home: string = homedir()): DigestState {
-  try {
-    const p = digestStatePath(home);
-    if (!existsSync(p)) return { lastShownWeek: "" };
-    const raw = JSON.parse(readFileSync(p, "utf-8")) as Partial<DigestState>;
-    return {
-      lastShownWeek: typeof raw.lastShownWeek === "string" ? raw.lastShownWeek : "",
-    };
-  } catch {
-    return { lastShownWeek: "" };
-  }
+  const raw = readJsonFile<Partial<DigestState>>(digestStatePath(home));
+  return { lastShownWeek: typeof raw?.lastShownWeek === "string" ? raw.lastShownWeek : "" };
 }
 
 export function writeDigestState(data: DigestState, home: string = homedir()): void {
   try {
-    mkdirSync(join(home, ".ashlr"), { recursive: true });
+    mkdirSync(ashlrDir(home), { recursive: true });
     writeFileSync(digestStatePath(home), JSON.stringify(data, null, 2));
   } catch {
     /* best-effort */
@@ -214,14 +203,7 @@ export function isDigestDisabled(home: string = homedir()): boolean {
   // Env var opt-out.
   if (process.env.ASHLR_DISABLE_DIGEST === "1") return true;
   // Config file opt-out.
-  try {
-    const cfgPath = join(home, ".ashlr", "config.json");
-    if (!existsSync(cfgPath)) return false;
-    const raw = JSON.parse(readFileSync(cfgPath, "utf-8")) as Record<string, unknown>;
-    return raw.digest === "off";
-  } catch {
-    return false;
-  }
+  return readAshlrConfig(home).digest === "off";
 }
 
 // ---------------------------------------------------------------------------

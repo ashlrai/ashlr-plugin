@@ -22,7 +22,7 @@
  *   stdin  → { tool_name, tool_input? }
  *   stdout → { hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext? } }
  *             OR (when injecting): { hookSpecificOutput: { hookEventName: "PreToolUse",
- *                                    toolInputOverride: { ...original_input, subagent_type: "ashlr:ashlr:explore" } } }
+ *                                    updatedInput: { ...original_input, subagent_type: "ashlr:ashlr:explore" } } }
  */
 
 import { appendFileSync, mkdirSync } from "fs";
@@ -41,7 +41,7 @@ interface HookOutput {
   hookSpecificOutput: {
     hookEventName: "PreToolUse";
     additionalContext?: string;
-    toolInputOverride?: Record<string, unknown>;
+    updatedInput?: Record<string, unknown>;
   };
 }
 
@@ -139,7 +139,7 @@ export function buildOutput(payload: Payload, result: RouteResult): HookOutput {
       hookEventName: "PreToolUse",
       additionalContext:
         `[ashlr eco] Task routed to ${TARGET_SUBAGENT} (question-shaped prompt, eco mode on).`,
-      toolInputOverride: overrideInput,
+      updatedInput: overrideInput,
     },
   };
 }

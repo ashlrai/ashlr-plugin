@@ -31,11 +31,8 @@ import {
 } from "fs";
 import { homedir } from "os";
 import { anthropicBaseUrl, openaiBaseUrl } from "../servers/_base-urls.ts";
+import { genomeAutoEnabled } from "../servers/_ashlr-config.ts";
 import { dirname, join, resolve } from "path";
-// Imported for API-surface parity with the MCP server; the auto-consolidator
-// uses the direct-fallback path so it stays offline and deterministic.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { consolidateProposals } from "@ashlr/core-efficiency/genome";
 import { summarizeIfLarge as _summarizeIfLargeImpl, PROMPTS, type SummarizeResult, type SummarizeOpts } from "../servers/_summarize";
 import { safeKeyedFetch } from "../servers/_gateway-target.ts";
 
@@ -117,10 +114,6 @@ interface Proposal {
   generation: number;
 }
 
-interface AshlrConfig {
-  genomeAuto?: boolean;
-}
-
 const LOG_PATH = join(homedir(), ".ashlr", "genome-consolidation.log");
 
 // ---------------------------------------------------------------------------
@@ -141,17 +134,7 @@ export function parseArgs(argv: string[]): { dir?: string } {
 // ---------------------------------------------------------------------------
 
 function isAutoEnabled(): boolean {
-  if (process.env.ASHLR_GENOME_AUTO === "0") return false;
-  const cfgPath = join(homedir(), ".ashlr", "config.json");
-  if (existsSync(cfgPath)) {
-    try {
-      const cfg = JSON.parse(readFileSync(cfgPath, "utf-8")) as AshlrConfig;
-      if (cfg.genomeAuto === false) return false;
-    } catch {
-      /* ignore */
-    }
-  }
-  return true;
+  return genomeAutoEnabled(homedir());
 }
 
 // ---------------------------------------------------------------------------

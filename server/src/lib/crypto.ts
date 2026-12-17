@@ -60,11 +60,11 @@ export function __resetKeyForTests(): void {
   _key = null;
 }
 
-function toBase64Url(buf: Buffer): string {
+export function toBase64Url(buf: Buffer): string {
   return buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function fromBase64Url(s: string): Buffer {
+export function fromBase64Url(s: string): Buffer {
   const padded = s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (s.length % 4)) % 4);
   return Buffer.from(padded, "base64");
 }

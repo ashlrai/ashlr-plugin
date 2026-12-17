@@ -22,7 +22,8 @@
 /* eslint-disable no-console */
 
 import { spawn } from "bun";
-import { DEFAULT_OLLAMA_BASE_URL, ollamaBaseUrl } from "../servers/_base-urls.ts";
+import { ollamaBaseUrl } from "../servers/_base-urls.ts";
+import { exitWithError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Colored output (zero deps, respects NO_COLOR / FORCE_COLOR / !isTTY)
@@ -80,7 +81,6 @@ function printFix(cmd: string): void {
 // Types + constants
 // ---------------------------------------------------------------------------
 
-export const OLLAMA_BASE_URL = DEFAULT_OLLAMA_BASE_URL;
 const TAGS_TIMEOUT_MS = 3000;
 const SMOKE_TIMEOUT_MS = 30000;
 
@@ -497,8 +497,5 @@ async function main(): Promise<number> {
 if (import.meta.main) {
   main()
     .then((code) => process.exit(code))
-    .catch((err) => {
-      process.stderr.write(`ashlr ollama-setup: ${err instanceof Error ? err.message : String(err)}\n`);
-      process.exit(2);
-    });
+    .catch(exitWithError("ashlr ollama-setup", 2));
 }

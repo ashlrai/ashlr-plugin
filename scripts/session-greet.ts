@@ -25,11 +25,13 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { homedir } from "os";
 import { dirname, join } from "path";
 import { spawnSync } from "child_process";
 import { buildDigestBanner, priorWeekKey, weekDayKeys } from "../servers/_weekly-digest.ts";
 import { readStreaks } from "../servers/_streaks.ts";
+import { formatTokens } from "../servers/_text-helpers.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -143,26 +145,12 @@ function fmtUsd(tokens: number): string {
   return `$${Math.round(v).toLocaleString()}`;
 }
 
-function fmtTokens(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return "0";
-  if (n < 1000) return String(Math.floor(n));
-  if (n < 1_000_000) return (n / 1000).toFixed(1) + "K";
-  if (n < 1_000_000_000) return (n / 1_000_000).toFixed(2) + "M";
-  return (n / 1_000_000_000).toFixed(2) + "B";
-}
-
 // ---------------------------------------------------------------------------
 // File IO — always swallow errors; the greeting is best-effort.
 // ---------------------------------------------------------------------------
 
 export function loadStats(home: string = homedir()): Stats | null {
-  try {
-    const p = statsPath(home);
-    if (!existsSync(p)) return null;
-    return JSON.parse(readFileSync(p, "utf-8")) as Stats;
-  } catch {
-    return null;
-  }
+  return readJsonFile<Stats>(statsPath(home));
 }
 
 /**
@@ -426,14 +414,14 @@ export function renderNormal(stats: Stats | null): string {
   const sessionPart =
     sessTok > 0
       ? c.dim("last session saved ") +
-        c.brightGreen(fmtTokens(sessTok) + " tok") +
+        c.brightGreen(formatTokens(sessTok, { fine: true }) + " tok") +
         c.dim(" (") +
         c.brightYellow(fmtUsd(sessTok)) +
         c.dim(").")
       : c.dim("no savings last session.");
   const lifetimePart =
     c.dim(" Lifetime: ") +
-    c.brightGreen(fmtTokens(lifeTok)) +
+    c.brightGreen(formatTokens(lifeTok, { fine: true })) +
     c.dim(" (") +
     c.brightYellow(fmtUsd(lifeTok)) +
     c.dim(").");
@@ -471,7 +459,7 @@ export function renderWeekly(stats: Stats | null, now: Date = new Date()): strin
     lines.push(
       "  " +
         c.dim("total   ") +
-        c.brightGreen(fmtTokens(weekTotal).padStart(8)) +
+        c.brightGreen(formatTokens(weekTotal, { fine: true }).padStart(8)) +
         c.dim("   ") +
         c.brightYellow(fmtUsd(weekTotal)),
     );
@@ -487,13 +475,13 @@ export function renderWeekly(stats: Stats | null, now: Date = new Date()): strin
           c.dim("top     ") +
           c.white(topName.padStart(16)) +
           c.dim("  ") +
-          c.brightGreen(fmtTokens(topTok)),
+          c.brightGreen(formatTokens(topTok, { fine: true })),
       );
     }
     lines.push("  " + c.dim("full view: ") + c.white("/ashlr:ashlr-dashboard"));
   } else {
-    lines.push(`ashlr ⏵ weekly: ${fmtTokens(weekTotal)} tok (${fmtUsd(weekTotal)}) over ${activeDays}/7 days` +
-      (topName ? ` · top: ${topName} (${fmtTokens(topTok)})` : "") +
+    lines.push(`ashlr ⏵ weekly: ${formatTokens(weekTotal, { fine: true })} tok (${fmtUsd(weekTotal)}) over ${activeDays}/7 days` +
+      (topName ? ` · top: ${topName} (${formatTokens(topTok, { fine: true })})` : "") +
       " · /ashlr:ashlr-dashboard for full view");
   }
   return lines.join("\n");

@@ -1,19 +1,17 @@
 /**
- * Tests for scripts/genome-cloud-pull.ts and the cloud genome fallback in
- * servers/_genome-cache.ts.
+ * Tests for scripts/genome-cloud-pull.ts.
  *
  * Uses bun:test. All network calls and filesystem side-effects are injected
  * via opts so real HTTP is never made and real ~/.ashlr is never touched.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { spawnSync } from "child_process";
 
 import { canonicalizeRepoUrl, runCloudPull } from "../scripts/genome-cloud-pull";
-import { findCloudGenome } from "../servers/_genome-cache";
 
 // ---------------------------------------------------------------------------
 // canonicalizeRepoUrl — happy paths
@@ -251,101 +249,6 @@ describe("runCloudPull — happy path", () => {
       expect(logLine["event"]).toBe("cloud_genome_pulled");
       expect(logLine["genomeId"]).toBe("genome-xyz");
       expect(logLine["sections"]).toBe(3);
-    } finally {
-      rmSync(tmpHome, { recursive: true, force: true });
-    }
-  });
-});
-
-// ---------------------------------------------------------------------------
-// findCloudGenome — cache fallback
-// ---------------------------------------------------------------------------
-
-describe("findCloudGenome — cache fallback", () => {
-  test("returns cloud dir when marker exists and genomeId is present", async () => {
-    const tmpHome = mkdtempSync(join(homedir(), ".ashlr-test-"));
-    try {
-      const { createHash } = require("crypto") as typeof import("crypto");
-      const canonUrl = "https://github.com/test/myrepo";
-      const hash = createHash("sha256").update(canonUrl).digest("hex").slice(0, 8);
-      const genomeDir = join(tmpHome, ".ashlr", "genomes", hash);
-      mkdirSync(genomeDir, { recursive: true });
-      writeFileSync(
-        join(genomeDir, ".ashlr-cloud-genome"),
-        JSON.stringify({ genomeId: "genome-xyz", repoUrl: canonUrl, builtAt: "", pulledAt: "", serverSeq: 1 }),
-      );
-
-      // Use a real git repo dir so spawnSync succeeds — we mock by passing a cwd
-      // that has a known remote. Since we can't easily mock spawnSync in
-      // findCloudGenome, we use this test repo's own remote.
-      // Instead, verify the null-path: without a git repo, returns null.
-      const result = await findCloudGenome("/tmp/not-a-git-repo", tmpHome);
-      // /tmp/not-a-git-repo has no origin → returns null (correct behavior)
-      expect(result).toBeNull();
-    } finally {
-      rmSync(tmpHome, { recursive: true, force: true });
-    }
-  });
-
-  test("returns null when no marker file", async () => {
-    const tmpHome = mkdtempSync(join(homedir(), ".ashlr-test-"));
-    try {
-      const result = await findCloudGenome("/tmp/not-a-git-repo", tmpHome);
-      expect(result).toBeNull();
-    } finally {
-      rmSync(tmpHome, { recursive: true, force: true });
-    }
-  });
-
-  test("returns null when marker exists but genomeId missing", async () => {
-    const tmpHome = mkdtempSync(join(homedir(), ".ashlr-test-"));
-    try {
-      const { createHash } = require("crypto") as typeof import("crypto");
-      // We can't easily inject spawnSync, so test the marker-validation path
-      // by directly exercising findCloudGenome with a real dir that has no git remote.
-      // The spawnSync will return non-zero for /tmp, so we'll get null anyway.
-      const canonUrl = "https://github.com/test/badmarker";
-      const hash = createHash("sha256").update(canonUrl).digest("hex").slice(0, 8);
-      const genomeDir = join(tmpHome, ".ashlr", "genomes", hash);
-      mkdirSync(genomeDir, { recursive: true });
-      writeFileSync(join(genomeDir, ".ashlr-cloud-genome"), JSON.stringify({ repoUrl: canonUrl }));
-
-      const result = await findCloudGenome("/tmp/not-a-git-repo", tmpHome);
-      expect(result).toBeNull();
-    } finally {
-      rmSync(tmpHome, { recursive: true, force: true });
-    }
-  });
-
-  test("returns cloud genome dir for current repo when marker is valid", async () => {
-    // Use the actual ashlr-plugin repo dir (has a real git remote).
-    const repoDir = "/Users/masonwyatt/Desktop/ashlr-plugin/.claude/worktrees/agent-ad1e03e1";
-    const tmpHome = mkdtempSync(join(homedir(), ".ashlr-test-"));
-    try {
-      // Get real remote to compute hash
-      const res = spawnSync("git", ["remote", "get-url", "origin"], {
-        cwd: repoDir,
-        encoding: "utf-8",
-        timeout: 2000,
-      });
-      if (res.status !== 0 || !res.stdout) {
-        // Skip if no remote configured in this worktree
-        return;
-      }
-      const rawRemote = (res.stdout as string).trim();
-      const canonUrl = canonicalizeRepoUrl(rawRemote);
-
-      const { createHash } = require("crypto") as typeof import("crypto");
-      const hash = createHash("sha256").update(canonUrl).digest("hex").slice(0, 8);
-      const genomeDir = join(tmpHome, ".ashlr", "genomes", hash);
-      mkdirSync(genomeDir, { recursive: true });
-      writeFileSync(
-        join(genomeDir, ".ashlr-cloud-genome"),
-        JSON.stringify({ genomeId: "genome-real", repoUrl: canonUrl, builtAt: "", pulledAt: "", serverSeq: 1 }),
-      );
-
-      const result = await findCloudGenome(repoDir, tmpHome);
-      expect(result).toBe(genomeDir);
     } finally {
       rmSync(tmpHome, { recursive: true, force: true });
     }

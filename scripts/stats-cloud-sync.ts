@@ -24,13 +24,15 @@
  * untouched so the next call will retry the full accumulation.
  */
 
-import { createHash } from "crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { hostname } from "os";
 import { join } from "path";
 
+import { statsSkipMessage } from "./lib/cli-errors.ts";
 import { userHome } from "./lib/user-home.ts";
 
+import { ashlrDir as ashlrDirFor, proTokenPath, readAshlrConfig } from "../servers/_ashlr-config.ts";
+import { sha256Hex } from "../servers/_hash.ts";
 import { readStats } from "../servers/_stats.ts";
 
 // ---------------------------------------------------------------------------
@@ -38,15 +40,11 @@ import { readStats } from "../servers/_stats.ts";
 // ---------------------------------------------------------------------------
 
 function ashlrDir(): string {
-  return join(userHome(), ".ashlr");
+  return ashlrDirFor(userHome());
 }
 
 export function cursorPath(): string {
   return join(ashlrDir(), "stats-sync-cursor.json");
-}
-
-export function proTokenPath(): string {
-  return join(ashlrDir(), "pro-token");
 }
 
 /**
@@ -55,16 +53,10 @@ export function proTokenPath(): string {
  * the user's current setting). Default is therefore OFF.
  */
 export function readLeaderboardOptIn(): boolean | undefined {
-  try {
-    const cfg = JSON.parse(readFileSync(join(ashlrDir(), "config.json"), "utf-8")) as {
-      leaderboard?: unknown;
-    };
-    if (cfg.leaderboard === "public") return true;
-    if (cfg.leaderboard === "off") return false;
-    return undefined;
-  } catch {
-    return undefined;
-  }
+  const { leaderboard } = readAshlrConfig(userHome());
+  if (leaderboard === "public") return true;
+  if (leaderboard === "off") return false;
+  return undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -76,7 +68,7 @@ export function resolveProToken(): string | null {
   const env = process.env["ASHLR_PRO_TOKEN"];
   if (env && env.trim().length > 0) return env.trim();
   try {
-    const p = proTokenPath();
+    const p = proTokenPath(userHome());
     if (!existsSync(p)) return null;
     const tok = readFileSync(p, "utf-8").trim();
     return tok.length > 0 ? tok : null;
@@ -91,7 +83,7 @@ export function resolveProToken(): string | null {
 // ---------------------------------------------------------------------------
 
 export function machineId(): string {
-  return createHash("sha256").update(hostname()).digest("hex").slice(0, 16);
+  return sha256Hex(hostname()).slice(0, 16);
 }
 
 // ---------------------------------------------------------------------------
@@ -253,11 +245,11 @@ export function maybeCloudSync(): void {
 if (import.meta.main) {
   const result = await pushStatsToCloud({});
   if (result.skipped) {
-    process.stderr.write(`[ashlr:stats-sync] skipped (${result.reason})\n`);
+    process.stderr.write(`[ashlr:stats-sync] ${statsSkipMessage(result.reason)}\n`);
   } else if (result.ok) {
     process.stderr.write(`[ashlr:stats-sync] pushed ok (HTTP ${result.status})\n`);
   } else {
-    process.stderr.write(`[ashlr:stats-sync] failed: ${result.error}\n`);
+    process.stderr.write(`[ashlr:stats-sync] failed: ${result.error}\n  why: the cloud stats upload did not go through; local stats are unaffected\n  fix: check your network and token with \`ashlr-plugin doctor\`, then rerun: bun run scripts/stats-cloud-sync.ts\n`);
   }
   process.exit(0);
 }

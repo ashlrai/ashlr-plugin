@@ -21,7 +21,7 @@
 import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
 import { Database } from "bun:sqlite";
 import app from "../src/index.js";
-import { _setDb, _resetDb, createUser, setUserTier, setUserAdmin, getDb, _resetBroadcastRateLimit } from "../src/db.js";
+import { _setDb, _resetDb, createUser, setUserTier, setUserAdmin, _resetBroadcastRateLimit } from "../src/db.js";
 import { _clearBuckets } from "../src/lib/ratelimit.js";
 import * as stripeLib from "../src/lib/stripe.js";
 
@@ -97,9 +97,7 @@ describe("admin endpoints", () => {
   let adminToken: string;
   let regularToken: string;
   let adminUserId: string;
-  let regularUserId: string;
   let targetUserId: string;
-  let targetToken: string;
 
   beforeEach(() => {
     db = makeTestDb();
@@ -111,7 +109,6 @@ describe("admin endpoints", () => {
     // Create a regular (non-admin) user
     const regular = createUser("regular@example.com", "tok-regular-0000000000000000000000000000");
     regularToken = regular.api_token;
-    regularUserId = regular.id;
 
     // Create admin user
     const admin = createUser("admin@example.com", "tok-admin-000000000000000000000000000000");
@@ -121,7 +118,6 @@ describe("admin endpoints", () => {
 
     // Create a target user for detail/comp/refund tests
     const target = createUser("target@example.com", "tok-target-00000000000000000000000000000");
-    targetToken = target.api_token;
     targetUserId = target.id;
     setUserTier(targetUserId, "pro");
 

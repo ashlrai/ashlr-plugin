@@ -23,7 +23,6 @@
  * LLM cost accounting.
  */
 
-import { createHash } from "crypto";
 import { existsSync } from "fs";
 import { mkdir, readFile, stat, writeFile } from "fs/promises";
 import { dirname, join } from "path";
@@ -38,6 +37,7 @@ import { cloudProvider, _resetCloudAvailabilityCache } from "./cloud.ts";
 import type { LlmProvider, ProviderName } from "./types.ts";
 import { safeKeyedFetch, safeTargetLabel } from "../_gateway-target.ts";
 import { home } from "../_home.ts";
+import { sha256Hex } from "../_hash.ts";
 
 export type { LlmProvider, ProviderName };
 export { _resetAnthropicAvailabilityCache, _resetLocalAvailabilityCache, _resetCloudAvailabilityCache };
@@ -220,10 +220,7 @@ export async function summarizeIfLarge(
   }
 
   // A tool can use different instructions for the same output (e.g. bash vs. git diff).
-  const cacheKey = createHash("sha256")
-    .update(JSON.stringify([opts.toolName, opts.systemPrompt]))
-    .update(rawText)
-    .digest("hex");
+  const cacheKey = sha256Hex(JSON.stringify([opts.toolName, opts.systemPrompt]) + rawText);
   const cachePath = join(cacheDir(), `${cacheKey}.txt`);
   const cached = await readCache(cachePath);
   if (cached) {

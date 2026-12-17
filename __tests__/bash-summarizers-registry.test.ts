@@ -84,7 +84,7 @@ describe("BASH_SUMMARIZERS registry", () => {
   });
 
   test("every value is a function", () => {
-    for (const [key, fn] of BASH_SUMMARIZERS) {
+    for (const fn of BASH_SUMMARIZERS.values()) {
       expect(typeof fn).toBe("function");
     }
   });

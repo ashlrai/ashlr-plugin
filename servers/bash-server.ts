@@ -12,14 +12,9 @@
  * efficiency server so the status line aggregates cleanly.
  */
 
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
 import { spawn, type ChildProcess } from "child_process";
-import { existsSync } from "fs";
+import { existsSync, statSync } from "fs";
+import { constants as osConstants } from "node:os";
 import {
   summarizeGitStatus,
   summarizeLs,
@@ -42,25 +37,23 @@ import {
  */
 function resolveShell(): [string, string[]] {
   if (process.platform === "win32") {
-    const pwsh =
-      typeof (globalThis as { Bun?: { which(b: string): string | null } }).Bun !== "undefined"
-        ? (globalThis as { Bun: { which(b: string): string | null } }).Bun.which("pwsh") ??
-          (globalThis as { Bun: { which(b: string): string | null } }).Bun.which("powershell")
-        : null;
-    const bin = pwsh ?? "powershell";
+    const bin = globalThis.Bun?.which("pwsh") ?? globalThis.Bun?.which("powershell") ?? "powershell";
     return [bin, ["-NoProfile", "-NonInteractive", "-Command"]];
   }
   return [process.env.SHELL || "/bin/sh", ["-c"]];
 }
 import { mkdir, readFile, writeFile } from "fs/promises";
-import { homedir } from "os";
 import { dirname, join } from "path";
 import { randomBytes } from "crypto";
 import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_summarize";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
 import { clampToCwd } from "./_cwd-clamp";
+import { CliError, describeSpawnFailure } from "../scripts/lib/cli-errors";
+import { runStandalone } from "./_tool-base";
 import { pidAlive } from "./_pid-alive";
+import { home as homeDir } from "./_home.ts";
+import { setTimeout as sleep } from "node:timers/promises";
 
 // Bash always records under the "ashlr__bash" tool bucket.
 async function recordSaving(rawBytes: number, compactBytes: number): Promise<number> {
@@ -247,37 +240,234 @@ interface RunResult {
   timedOut: boolean;
 }
 
-function runRaw(command: string, cwd: string, timeoutMs: number): Promise<RunResult> {
-  return new Promise((resolveP) => {
-    const start = Date.now();
-    // Use resolveShell() for cross-platform shell selection.
-    // On Windows: PowerShell (pwsh/powershell) with -Command.
-    // On POSIX: $SHELL or /bin/sh with -c.
-    const [shell, shellArgs] = resolveShell();
-    // On POSIX, `detached: true` gives the child its own process group so we
-    // can later SIGKILL the whole group (`-pid`) instead of just the shell —
-    // otherwise forked grandchildren (npm install, cargo build, etc.) leak
-    // and keep running after timeout. Windows has no process groups, so we
-    // stick with the default spawn options and fall back to child.kill().
-    const isWin = process.platform === "win32";
-    const child = spawn(shell, [...shellArgs, command], {
+/**
+ * Parse a trailing `__ASHLR_BASH_EXIT_<tag>_<code>__\n` marker written to
+ * stderr by the POSIX lost-exit wrapper (oven-sh/bun#34069), holding back only
+ * a potential partial marker prefix at the end of a chunk so no marker bytes
+ * ever reach callers.
+ */
+function createStderrMarkerSplitter(
+  markerTag: string,
+  onText: (chunk: string) => void,
+  onExitCode: (code: number) => void,
+): { push(chunk: string): void; flush(): void } {
+  const fullMarkerRe = new RegExp(`${markerTag}_(\\d+)__\\n`);
+  const endMarkerRe = new RegExp(`${markerTag}_(\\d+)__\\n?`);
+  let pending = "";
+
+  function findPartialPrefix(text: string): number {
+    const fullIdx = text.lastIndexOf(markerTag);
+    if (fullIdx >= 0) return fullIdx;
+    const maxLen = Math.min(text.length, markerTag.length - 1);
+    for (let len = maxLen; len > 0; len--) {
+      if (markerTag.startsWith(text.slice(text.length - len))) {
+        return text.length - len;
+      }
+    }
+    return text.length;
+  }
+
+  function applyMatch(re: RegExp): boolean {
+    const m = re.exec(pending);
+    if (!m) return false;
+    const before = pending.slice(0, m.index);
+    const after = pending.slice(m.index + m[0].length);
+    pending = "";
+    if (before) onText(before);
+    if (after) onText(after);
+    onExitCode(parseInt(m[1]!, 10));
+    return true;
+  }
+
+  return {
+    push(chunk: string): void {
+      pending += chunk;
+      if (applyMatch(fullMarkerRe)) return;
+      const splitAt = findPartialPrefix(pending);
+      if (splitAt > 0) {
+        const ready = pending.slice(0, splitAt);
+        pending = pending.slice(splitAt);
+        onText(ready);
+      }
+    },
+    flush(): void {
+      if (!pending) return;
+      if (applyMatch(endMarkerRe)) return;
+      const rest = pending;
+      pending = "";
+      onText(rest);
+    },
+  };
+}
+
+/**
+ * Spawn a shell command with a POSIX stderr exit-code trailer so macOS Bun
+ * lost-exit/close drops (oven-sh/bun#34069) still report the real exit code.
+ */
+function spawnShell(
+  command: string,
+  cwd: string,
+  tagPrefix: string,
+): { child: ChildProcess; markerTag: string } {
+  const [shell, shellArgs] = resolveShell();
+  const isWin = process.platform === "win32";
+  if (isWin) {
+    return {
+      child: spawn(shell, [...shellArgs, command], {
+        cwd,
+        env: process.env,
+        stdio: ["ignore", "pipe", "pipe"],
+        detached: false,
+      }),
+      markerTag: "",
+    };
+  }
+  const markerTag = `${tagPrefix}_${randomBytes(6).toString("hex")}`;
+  const child = spawn(
+    "/bin/sh",
+    [
+      "-c",
+      `"$@"; rc=$?; printf '${markerTag}_%s__\\n' "$rc" >&2; exit "$rc"`,
+      "ashlr-bash",
+      shell,
+      ...shellArgs,
+      command,
+    ],
+    {
       cwd,
       env: process.env,
       stdio: ["ignore", "pipe", "pipe"],
-      detached: !isWin,
+      detached: true,
+    },
+  );
+  return { child, markerTag };
+}
+
+/**
+ * Wire stdout, stderr (stripping the POSIX lost-exit trailer), exit/close drain,
+ * and spawn-error handling onto a child created by `spawnShell`. Guarantees
+ * `onExit` runs at most once even if Bun drops `exit`/`close` on macOS.
+ */
+function attachShellLifecycle(
+  child: ChildProcess,
+  markerTag: string,
+  handlers: {
+    onStdout: (chunk: string, rawBytes: number) => void;
+    onStderr: (chunk: string) => void;
+    onExit: (code: number | null, signal: NodeJS.Signals | null) => void;
+    getPendingSignal?: () => NodeJS.Signals | null;
+  },
+): void {
+  let finalized = false;
+  let stdoutEnded = false;
+  let stderrEnded = false;
+  let trailerCode: number | null = null;
+  let eventCode: number | null = null;
+  let eventSignal: NodeJS.Signals | null = null;
+  let drainTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const finalize = (code: number | null, signal: NodeJS.Signals | null) => {
+    if (finalized) return;
+    finalized = true;
+    if (drainTimer) {
+      clearTimeout(drainTimer);
+      drainTimer = null;
+    }
+    stderrSplitter?.flush();
+    handlers.onExit(code, signal);
+  };
+
+  const scheduleDrain = (drainMs: number, fallbackSignal: NodeJS.Signals | null = null) => {
+    if (finalized) return;
+    if (stdoutEnded && stderrEnded && fallbackSignal === null) {
+      finalize(trailerCode ?? eventCode, eventSignal);
+      return;
+    }
+    if (!drainTimer) {
+      drainTimer = setTimeout(
+        () => finalize(trailerCode ?? eventCode, eventSignal ?? fallbackSignal ?? handlers.getPendingSignal?.() ?? null),
+        drainMs,
+      );
+    }
+  };
+
+  const maybeFinishOnEnd = () => {
+    if (!stdoutEnded || !stderrEnded) return;
+    if (trailerCode !== null || eventCode !== null || eventSignal !== null) {
+      finalize(trailerCode ?? eventCode, eventSignal);
+      return;
+    }
+    const pendingSig = handlers.getPendingSignal?.() ?? null;
+    if (pendingSig !== null) {
+      scheduleDrain(100, pendingSig);
+      return;
+    }
+    // Both pipes closed with no trailer and no exit/close event yet: the
+    // wrapper was killed from outside (OOM killer, `kill $PPID`). With the
+    // Bun lost-exit bug nothing else would ever finalize, so give a late
+    // exit/close event a grace window, then finalize with whatever is known.
+    if (!drainTimer) {
+      drainTimer = setTimeout(
+        () => finalize(trailerCode ?? eventCode, eventSignal ?? handlers.getPendingSignal?.() ?? null),
+        1000,
+      );
+    }
+  };
+
+  const stderrSplitter = markerTag
+    ? createStderrMarkerSplitter(markerTag, handlers.onStderr, (code) => {
+        trailerCode = code;
+        scheduleDrain(100);
+      })
+    : null;
+
+  child.stdout?.on("data", (b: Buffer) => {
+    handlers.onStdout(b.toString("utf-8"), b.length);
+  });
+  child.stdout?.on("end", () => {
+    stdoutEnded = true;
+    maybeFinishOnEnd();
+  });
+  child.stderr?.on("data", (b: Buffer) => {
+    const s = b.toString("utf-8");
+    if (stderrSplitter) stderrSplitter.push(s);
+    else handlers.onStderr(s);
+  });
+  child.stderr?.on("end", () => {
+    stderrEnded = true;
+    stderrSplitter?.flush();
+    maybeFinishOnEnd();
+  });
+  if (!process.env.ASHLR_BASH_SIMULATE_LOST_EXIT) {
+    child.on("exit", (code, signal) => {
+      eventCode = code;
+      eventSignal = signal;
+      scheduleDrain(500);
     });
+    child.on("close", (code, signal) => {
+      finalize(trailerCode ?? code, signal);
+    });
+  }
+  child.on("error", (err) => {
+    handlers.onStderr(`\n[could not start the command: ${describeSpawnFailure(err)}]`);
+    finalize(127, null);
+  });
+}
+
+function runRaw(command: string, cwd: string, timeoutMs: number): Promise<RunResult> {
+  return new Promise((resolveP) => {
+    const start = Date.now();
+    const isWin = process.platform === "win32";
+    const { child, markerTag } = spawnShell(command, cwd, "__ASHLR_BASH_RAW");
     let stdout = "";
     let stderr = "";
     let timedOut = false;
+    let pendingSignal: NodeJS.Signals | null = null;
     const cap = 5 * 1024 * 1024; // 5MB hard cap to avoid OOM on runaway output
-    child.stdout.on("data", (b: Buffer) => {
-      if (stdout.length < cap) stdout += b.toString("utf-8");
-    });
-    child.stderr.on("data", (b: Buffer) => {
-      if (stderr.length < cap) stderr += b.toString("utf-8");
-    });
+
     const timer = setTimeout(() => {
       timedOut = true;
+      pendingSignal = "SIGKILL";
       if (isWin) {
         try { child.kill("SIGKILL"); } catch { /* already dead */ }
       } else if (child.pid != null) {
@@ -292,27 +482,22 @@ function runRaw(command: string, cwd: string, timeoutMs: number): Promise<RunRes
         try { child.kill("SIGKILL"); } catch { /* already dead */ }
       }
     }, timeoutMs);
-    child.on("close", (code, signal) => {
-      clearTimeout(timer);
-      resolveP({
-        stdout,
-        stderr,
-        exitCode: code,
-        signal,
-        durationMs: Date.now() - start,
-        timedOut,
-      });
-    });
-    child.on("error", (err) => {
-      clearTimeout(timer);
-      resolveP({
-        stdout,
-        stderr: stderr + `\n[spawn error: ${err.message}]`,
-        exitCode: 127,
-        signal: null,
-        durationMs: Date.now() - start,
-        timedOut,
-      });
+
+    attachShellLifecycle(child, markerTag, {
+      onStdout: (chunk) => { if (stdout.length < cap) stdout += chunk; },
+      onStderr: (chunk) => { if (stderr.length < cap) stderr += chunk; },
+      getPendingSignal: () => pendingSignal,
+      onExit: (code, signal) => {
+        clearTimeout(timer);
+        resolveP({
+          stdout,
+          stderr,
+          exitCode: code,
+          signal,
+          durationMs: Date.now() - start,
+          timedOut,
+        });
+      },
     });
   });
 }
@@ -321,26 +506,65 @@ function runRaw(command: string, cwd: string, timeoutMs: number): Promise<RunRes
 // Main tool
 // ---------------------------------------------------------------------------
 
-export interface BashArgs {
-  command: string;
-  cwd?: string;
-  timeout_ms?: number;
-  compact?: boolean;
-  bypassSummary?: boolean;
+type BashToolArgs = Record<string, unknown>;
+
+function readCwd(value: unknown): string | undefined {
+  if (value == null) return undefined;
+  if (typeof value !== "string") {
+    throw new CliError({
+      what: "cwd must be a string",
+      why: `got ${typeof value}; cwd is the folder the shell starts in`,
+      fix: 'pass a folder path such as {"cwd": "packages/web"}, or omit cwd to run in the project root',
+    });
+  }
+  return value;
 }
 
-export async function ashlrBash(args: BashArgs): Promise<string> {
-  const command = args.command;
-  if (typeof command !== "string" || command.length === 0) {
-    return "ashlr__bash error: 'command' is required";
-  }
+/** The command argument both entry points require. */
+function requireCommand(tool: string, command: unknown): string {
+  if (typeof command === "string" && command.length > 0) return command;
+  throw new CliError({
+    what: "'command' is required",
+    why: `${tool} runs one shell command and none was given`,
+    fix: `pass it as a string, for example ${tool} {"command": "git status"}`,
+  });
+}
+
+/**
+ * The shell's start folder must exist. Spawning in a missing folder fails
+ * with "posix_spawn '/bin/sh' ENOENT", which reads as a missing shell.
+ */
+function requireCwdFolder(cwd: string): void {
+  let isDir = false;
+  try { isDir = statSync(cwd).isDirectory(); } catch { /* missing: reported below */ }
+  if (isDir) return;
+  throw new CliError({
+    what: `cwd ${cwd} is not a folder`,
+    why: "the shell starts in cwd, and nothing at that path is a folder (missing, or a file)",
+    fix: 'omit cwd to run in the project root, or pass an existing folder (check with ashlr__ls {"path": "."})',
+  });
+}
+
+/** A session id this process does not track (finished and reaped, typo, or from before a restart). */
+function unknownSession(tool: string, id: unknown): CliError {
+  return new CliError({
+    what: `no background session with id ${JSON.stringify(id) ?? String(id)}`,
+    why: "the id is mistyped, or the session already ended and was cleaned up",
+    fix: `list live sessions with ashlr__bash_list, then call ${tool} with one of those ids`,
+  });
+}
+
+export async function ashlrBash(args: BashToolArgs): Promise<string> {
+  await sessionsReady;
+  const command = requireCommand("ashlr__bash", args.command);
   // Clamp the shell's working directory to process.cwd() so a prompt-injected
   // caller can't pivot the shell to /, $HOME, or any ancestor — which would
   // defeat the content-focused refusals below (tryCatRefusal only checks the
   // command string, not the effective directory) and expose parent repos.
-  const clamp = clampToCwd(args.cwd, "ashlr__bash");
+  const clamp = clampToCwd(readCwd(args.cwd), "ashlr__bash");
   if (clamp.ok === false) return clamp.message;
   const cwd = clamp.abs;
+  requireCwdFolder(cwd);
   const timeoutCheck = validateNumber(args.timeout_ms, "timeout_ms", MIN_TIMEOUT_MS, MAX_TIMEOUT_MS);
   if (timeoutCheck.ok === false) return `ashlr__bash error: ${timeoutCheck.message}`;
   const timeoutMs = Number.isNaN(timeoutCheck.value) ? 60_000 : timeoutCheck.value;
@@ -446,7 +670,11 @@ export async function ashlrBash(args: BashArgs): Promise<string> {
     ? `\n--- stderr ---\n${res.stderr}`
     : "";
 
-  const trailer = `· ${exitLabel} · ${res.durationMs}ms${savedNote}`;
+  // A timeout is the one exit the caller can fix by changing the call itself.
+  const timeoutFix = res.timedOut
+    ? `\n  fix: pass a larger timeout_ms (up to ${MAX_TIMEOUT_MS}), or run it in the background with ashlr__bash_start and poll ashlr__bash_tail`
+    : "";
+  const trailer = `· ${exitLabel} · ${res.durationMs}ms${savedNote}${timeoutFix}`;
   // Compose: command echo, body, optional stderr, trailer.
   const composed = `$ ${command}\n${body}${body.endsWith("\n") || body.length === 0 ? "" : "\n"}${stderrBlock}${stderrBlock.endsWith("\n") ? "" : "\n"}${trailer}`;
 
@@ -479,9 +707,6 @@ interface Session {
   cwd: string;
   startedAt: number;
   proc: ChildProcess | null;
-  // tracked separately because ChildProcess stdin/stdout/stderr may be null
-  // depending on stdio config — our spawn always uses pipes, but the narrow
-  // type is awkward to express.
   stdout: string;
   stderr: string;
   offset: number;        // bytes of stdout the agent has already seen
@@ -489,6 +714,7 @@ interface Session {
   cumulativeBytes: number;
   exitCode: number | null;
   signal: NodeJS.Signals | null;
+  pendingSignal: NodeJS.Signals | null;
   timeoutTimer: ReturnType<typeof setTimeout> | null;
   lastActivity: number;
   dataEmitter: Set<() => void>; // wait_ms listeners
@@ -499,7 +725,7 @@ const SESSIONS = new Map<string, Session>();
 // Prefer $HOME when explicitly set (matches the rest of the ashlr codebase).
 // On Windows `homedir()` reads USERPROFILE, which causes tests that set HOME
 // to leak into the real user profile; honoring $HOME keeps behavior uniform.
-const ASHLR_HOME = process.env.HOME ?? homedir();
+const ASHLR_HOME = homeDir();
 const SESSIONS_PATH = join(ASHLR_HOME, ".ashlr", "bash-sessions.json");
 const MAX_SESSIONS = 16;
 const MAX_CUMULATIVE_BYTES = 50 * 1024 * 1024;
@@ -582,6 +808,17 @@ interface PersistedSession {
   cumulativeBytes: number;
 }
 
+function isPersistedSession(value: unknown): value is PersistedSession {
+  return typeof value === "object" && value !== null
+    && "id" in value && typeof value.id === "string"
+    && "pid" in value && typeof value.pid === "number"
+    && "command" in value && typeof value.command === "string"
+    && "cwd" in value && typeof value.cwd === "string"
+    && "startedAt" in value && Number.isFinite(value.startedAt)
+    && "exitCode" in value && (value.exitCode === null || typeof value.exitCode === "number")
+    && "cumulativeBytes" in value && typeof value.cumulativeBytes === "number";
+}
+
 async function persistSessions(): Promise<void> {
   await mkdir(dirname(SESSIONS_PATH), { recursive: true });
   const payload: PersistedSession[] = [];
@@ -608,14 +845,15 @@ async function persistSessions(): Promise<void> {
  */
 async function reloadSessions(): Promise<void> {
   if (!existsSync(SESSIONS_PATH)) return;
-  let raw: PersistedSession[];
+  let raw: unknown;
   try {
     raw = JSON.parse(await readFile(SESSIONS_PATH, "utf-8"));
   } catch {
     return;
   }
+  if (!Array.isArray(raw)) return;
   for (const p of raw) {
-    if (!pidAlive(p.pid)) continue; // dead PID — prune
+    if (!isPersistedSession(p) || !sessionAlive(p.pid)) continue;
     SESSIONS.set(p.id, {
       id: p.id,
       pid: p.pid,
@@ -630,6 +868,7 @@ async function reloadSessions(): Promise<void> {
       cumulativeBytes: p.cumulativeBytes,
       exitCode: p.exitCode,
       signal: null,
+      pendingSignal: null,
       timeoutTimer: null,
       lastActivity: Date.now(),
       dataEmitter: new Set(),
@@ -643,57 +882,79 @@ function newId(): string {
   return randomBytes(4).toString("hex");
 }
 
+function isNamedSignal(signal: unknown): signal is NodeJS.Signals {
+  return typeof signal === "string" && Object.hasOwn(osConstants.signals, signal);
+}
+
+/**
+ * Canonical signal for a caller value: `"sigterm"`, `"term"` and `"SIGTERM"`
+ * all become `"SIGTERM"`; integers pass through. Null for anything else, so
+ * an unknown name is refused before a signal is sent instead of failing
+ * every process.kill and reaching only the wrapper shell.
+ */
+function normalizeSignal(signal: unknown): NodeJS.Signals | number | null {
+  if (typeof signal === "number") return Number.isInteger(signal) && signal >= 0 ? signal : null;
+  if (typeof signal !== "string") return null;
+  const upper = signal.trim().toUpperCase();
+  const name = upper.startsWith("SIG") ? upper : `SIG${upper}`;
+  return isNamedSignal(name) ? name : null;
+}
+
+/**
+ * POSIX sessions run in their own process group behind a `/bin/sh` wrapper
+ * (see spawnShell). The wrapper can die from SIGTERM while the command it
+ * runs traps or ignores it, so liveness must look at the whole group, not
+ * only the wrapper pid. Falls back to the bare pid for sessions that are
+ * not group leaders (restored from an older version).
+ */
+function processGroupAlive(pid: number): boolean {
+  if (IS_WINDOWS || !Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+function sessionAlive(pid: number): boolean {
+  return processGroupAlive(pid) || pidAlive(pid);
+}
+
 function signalProcessTree(
   pid: number,
   child: ChildProcess | null,
-  signal: NodeJS.Signals,
-): boolean {
-  if (IS_WINDOWS) {
-    if (child) {
-      try {
-        return child.kill(signal);
-      } catch {
-        return false;
-      }
-    }
-    try {
-      process.kill(pid, signal);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  if (pid > 0) {
+  signal: unknown,
+): void {
+  if (typeof signal !== "string" && typeof signal !== "number") return;
+  if (!IS_WINDOWS && pid > 0) {
     // Background bash sessions are spawned detached on POSIX, so their pid is
     // also the process-group id. Fall back to the bare pid for older restored
     // sessions that may have been started before process-group cleanup existed.
     try {
       process.kill(-pid, signal);
-      return true;
-    } catch {
-      try {
-        process.kill(pid, signal);
-        return true;
-      } catch {
-        // Fall through to ChildProcess.kill below.
-      }
-    }
+      return;
+    } catch { /* try the bare pid */ }
+  }
+  if (IS_WINDOWS ? !child : pid > 0) {
+    try {
+      process.kill(pid, signal);
+      return;
+    } catch { /* try the attached child, if present */ }
   }
 
-  if (child) {
-    try {
-      return child.kill(signal);
-    } catch {
-      return false;
-    }
-  }
-  return false;
+  if (!child) return;
+  const childSignal = typeof signal === "string" ? signal.toUpperCase() : signal;
+  if (typeof childSignal !== "number" && !isNamedSignal(childSignal)) return;
+  try {
+    child.kill(childSignal);
+  } catch { /* the child may have already exited */ }
 }
 
 function killForByteCap(session: Session, child: ChildProcess): void {
   if (session.byteCapExceeded) return;
   session.byteCapExceeded = true;
+  session.pendingSignal = "SIGKILL";
   signalProcessTree(session.pid, child, "SIGKILL");
   session.stderr += `\n[ashlr: session exceeded ${MAX_CUMULATIVE_BYTES} bytes - killed]\n`;
 }
@@ -703,7 +964,7 @@ function gcOldestInactive(): void {
   // Prefer evicting an already-exited session; else evict the one with the
   // oldest lastActivity.
   const entries = [...SESSIONS.values()];
-  const exited = entries.filter((s) => s.exitCode !== null);
+  const exited = entries.filter((s) => s.exitCode !== null || s.signal !== null);
   const candidates = exited.length > 0 ? exited : entries;
   candidates.sort((a, b) => a.lastActivity - b.lastActivity);
   const victim = candidates[0];
@@ -714,20 +975,13 @@ function gcOldestInactive(): void {
   }
 }
 
-export interface StartArgs {
-  command: string;
-  cwd?: string;
-  timeout_ms?: number;
-}
-
-export async function ashlrBashStart(args: StartArgs): Promise<string> {
-  const command = args.command;
-  if (typeof command !== "string" || command.length === 0) {
-    return "ashlr__bash_start error: 'command' is required";
-  }
-  const clamp = clampToCwd(args.cwd, "ashlr__bash_start");
+export async function ashlrBashStart(args: BashToolArgs): Promise<string> {
+  await sessionsReady;
+  const command = requireCommand("ashlr__bash_start", args.command);
+  const clamp = clampToCwd(readCwd(args.cwd), "ashlr__bash_start");
   if (clamp.ok === false) return clamp.message;
   const cwd = clamp.abs;
+  requireCwdFolder(cwd);
   const timeoutCheck = validateNumber(args.timeout_ms, "timeout_ms", MIN_TIMEOUT_MS, MAX_TIMEOUT_MS);
   if (timeoutCheck.ok === false) return `ashlr__bash_start error: ${timeoutCheck.message}`;
   const timeoutMs = Number.isNaN(timeoutCheck.value) ? DEFAULT_START_TIMEOUT_MS : timeoutCheck.value;
@@ -738,13 +992,7 @@ export async function ashlrBashStart(args: StartArgs): Promise<string> {
   gcOldestInactive();
 
   const id = newId();
-  const [shell, shellArgs] = resolveShell();
-  const child = spawn(shell, [...shellArgs, command], {
-    cwd,
-    env: process.env,
-    stdio: ["ignore", "pipe", "pipe"],
-    detached: !IS_WINDOWS,
-  }) as ChildProcess;
+  const { child, markerTag } = spawnShell(command, cwd, "__ASHLR_BASH_START");
   if (!child.stdout || !child.stderr) {
     return `[start] spawn failed: no stdio pipes`;
   }
@@ -763,48 +1011,46 @@ export async function ashlrBashStart(args: StartArgs): Promise<string> {
     cumulativeBytes: 0,
     exitCode: null,
     signal: null,
+    pendingSignal: null,
     timeoutTimer: null,
     lastActivity: Date.now(),
     dataEmitter: new Set(),
     byteCapExceeded: false,
   };
 
-  child.stdout.on("data", (b: Buffer) => {
-    const s = b.toString("utf-8");
-    session.stdout += s;
-    session.cumulativeBytes += b.length;
+  const recordChunk = (bytes: number) => {
+    session.cumulativeBytes += bytes;
     session.lastActivity = Date.now();
     if (session.cumulativeBytes > MAX_CUMULATIVE_BYTES) {
       killForByteCap(session, child);
     }
     for (const fn of [...session.dataEmitter]) fn();
-  });
-  child.stderr.on("data", (b: Buffer) => {
-    session.stderr += b.toString("utf-8");
-    session.cumulativeBytes += b.length;
-    session.lastActivity = Date.now();
-    if (session.cumulativeBytes > MAX_CUMULATIVE_BYTES) {
-      killForByteCap(session, child);
-    }
-    for (const fn of [...session.dataEmitter]) fn();
-  });
-  child.on("close", (code, signal) => {
-    session.exitCode = code;
-    session.signal = signal;
-    if (session.timeoutTimer) clearTimeout(session.timeoutTimer);
-    session.timeoutTimer = null;
-    session.lastActivity = Date.now();
-    for (const fn of [...session.dataEmitter]) fn();
-    persistSessions().catch(() => { /* best-effort */ });
-  });
-  child.on("error", (err) => {
-    session.stderr += `\n[spawn error: ${err.message}]\n`;
-    session.exitCode = 127;
-    for (const fn of [...session.dataEmitter]) fn();
+  };
+
+  attachShellLifecycle(child, markerTag, {
+    onStdout: (s, rawBytes) => {
+      session.stdout += s;
+      recordChunk(rawBytes);
+    },
+    onStderr: (s) => {
+      session.stderr += s;
+      recordChunk(Buffer.byteLength(s, "utf-8"));
+    },
+    getPendingSignal: () => session.pendingSignal,
+    onExit: (code, signal) => {
+      session.exitCode = code;
+      session.signal = signal;
+      if (session.timeoutTimer) clearTimeout(session.timeoutTimer);
+      session.timeoutTimer = null;
+      session.lastActivity = Date.now();
+      for (const fn of [...session.dataEmitter]) fn();
+      persistSessions().catch(() => { /* best-effort */ });
+    },
   });
 
   session.timeoutTimer = setTimeout(() => {
-    if (session.exitCode === null) {
+    if (session.exitCode === null && session.signal === null) {
+      session.pendingSignal = "SIGKILL";
       signalProcessTree(session.pid, child, "SIGKILL");
     }
   }, timeoutMs);
@@ -815,22 +1061,14 @@ export async function ashlrBashStart(args: StartArgs): Promise<string> {
   return `[started] id=${id} · pid=${session.pid} · $ ${command}`;
 }
 
-export interface TailArgs {
-  id: string;
-  max_bytes?: number;
-  wait_ms?: number;
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
-}
-
-export async function ashlrBashTail(args: TailArgs): Promise<string> {
+export async function ashlrBashTail(args: BashToolArgs): Promise<string> {
+  await sessionsReady;
   const id = args.id;
   const maxBytesCheck = validateNumber(args.max_bytes, "max_bytes", MIN_TAIL_BYTES, MAX_TAIL_BYTES);
   if (maxBytesCheck.ok === false) return `ashlr__bash_tail error: ${maxBytesCheck.message}`;
   const waitCheck = validateNumber(args.wait_ms, "wait_ms", MIN_WAIT_MS, MAX_WAIT_MS);
   if (waitCheck.ok === false) return `ashlr__bash_tail error: ${waitCheck.message}`;
+  if (typeof id !== "string") throw unknownSession("ashlr__bash_tail", id);
   const maxBytes = Number.isNaN(maxBytesCheck.value) ? 2048 : maxBytesCheck.value;
   const waitMs = Number.isNaN(waitCheck.value) ? 1500 : waitCheck.value;
 
@@ -842,12 +1080,13 @@ export async function ashlrBashTail(args: TailArgs): Promise<string> {
   }
 
   const s = SESSIONS.get(id);
-  if (!s) return `[tail] unknown id: ${id}`;
+  if (!s) throw unknownSession("ashlr__bash_tail", id);
 
   const hasNew = () =>
     s.stdout.length > s.offset ||
     s.stderr.length > s.stderrOffset ||
-    s.exitCode !== null;
+    s.exitCode !== null ||
+    s.signal !== null;
 
   if (!hasNew() && waitMs > 0) {
     // Event-driven wait: install a one-shot listener that resolves when new
@@ -909,41 +1148,53 @@ export async function ashlrBashTail(args: TailArgs): Promise<string> {
   return output;
 }
 
-export interface StopArgs {
-  id: string;
-  signal?: string;
-}
-
-export async function ashlrBashStop(args: StopArgs): Promise<string> {
+export async function ashlrBashStop(args: BashToolArgs): Promise<string> {
+  await sessionsReady;
   const id = args.id;
-  const signal = (args.signal ?? "SIGTERM") as NodeJS.Signals;
+  if (typeof id !== "string") throw unknownSession("ashlr__bash_stop", id);
+  const signal = normalizeSignal(args.signal ?? "SIGTERM");
+  if (signal === null) {
+    return `[stop] unknown signal: ${String(args.signal)} (use a name such as SIGTERM, SIGINT or SIGKILL)`;
+  }
   // Route to external provider (e.g. test-watch) if it owns this id.
   const ext = findExternalProvider(id);
   if (ext) {
-    const out = ext.stop(id, signal);
+    const out = ext.stop(id, typeof signal === "string" ? signal : undefined);
     if (out !== null) return out;
   }
   const s = SESSIONS.get(id);
-  if (!s) return `[stop] unknown id: ${id}`;
+  if (!s) throw unknownSession("ashlr__bash_stop", id);
 
-  if (s.exitCode !== null) {
+  const isExited = () => s.exitCode !== null || s.signal !== null;
+  if (isExited()) {
     SESSIONS.delete(id);
     await persistSessions();
-    return `[${id}] already exited · exit ${s.exitCode}`;
+    const label = s.signal ? `signal ${s.signal}` : `exit ${s.exitCode}`;
+    return `[${id}] already exited · ${label}`;
   }
 
+  // The group check catches a command that outlives its wrapper shell by
+  // trapping or ignoring the first signal; without it nothing escalates.
+  const stillRunning = () =>
+    processGroupAlive(s.pid) || (!isExited() && (s.pid > 0 ? pidAlive(s.pid) : Boolean(s.proc)));
+
+  if (typeof signal === "string") s.pendingSignal = signal;
   signalProcessTree(s.pid, s.proc, signal);
 
-  // Wait up to 2s; if still alive, SIGKILL.
-  const deadline = Date.now() + 2000;
-  while (Date.now() < deadline && s.exitCode === null && (s.proc || pidAlive(s.pid))) {
-    await sleep(50);
+  const alreadySigkill = signal === "SIGKILL" || signal === 9;
+  if (!alreadySigkill) {
+    // Wait up to 2s; if still alive, escalate to SIGKILL.
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline && stillRunning()) {
+      await sleep(50);
+    }
   }
-  if (s.exitCode === null && (s.proc || pidAlive(s.pid))) {
-    signalProcessTree(s.pid, s.proc, "SIGKILL");
-    // Give the close handler a tick.
+  if (stillRunning()) {
+    s.pendingSignal = "SIGKILL";
+    if (!alreadySigkill) signalProcessTree(s.pid, s.proc, "SIGKILL");
+    // Give the close / pipe-end handler a brief window to settle.
     const kd = Date.now() + 500;
-    while (Date.now() < kd && s.exitCode === null && (s.proc || pidAlive(s.pid))) await sleep(25);
+    while (Date.now() < kd && stillRunning()) await sleep(25);
   }
 
   const exitLabel = s.signal
@@ -958,6 +1209,7 @@ export async function ashlrBashStop(args: StopArgs): Promise<string> {
 }
 
 export async function ashlrBashList(): Promise<string> {
+  await sessionsReady;
   // Collect both native bash sessions and any external providers (test-watch).
   interface Row {
     id: string;
@@ -1007,115 +1259,21 @@ export async function ashlrBashList(): Promise<string> {
   return rows.join("\n");
 }
 
+// Restored sessions load in the background at import so this module never
+// blocks its importer on ~/.ashlr I/O; the first bash tool call awaits
+// sessionsReady (usually already settled). The attached catch marks the
+// promise handled — a reload failure still reaches the caller that awaits it
+// instead of surfacing as an unhandled rejection.
+const sessionsReady = reloadSessions();
+void sessionsReady.catch(() => undefined);
+
 // ---------------------------------------------------------------------------
-// MCP server wiring
+// Standalone entry point. The tool metadata and dispatch live in
+// bash-server-handlers.ts (the same module the in-process router loads);
+// runStandalone serves the registry on stdio without the MCP SDK.
 // ---------------------------------------------------------------------------
-
-const server = new Server(
-  { name: "ashlr-bash", version: "0.1.0" },
-  { capabilities: { tools: {} } },
-);
-
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
-      name: "ashlr__bash",
-      description:
-        "Run a shell command. Auto-compresses stdout > 2KB (head + tail with elided middle), and emits compact structured summaries for common commands (git status, ls, find, ps, npm ls). stderr is never compressed. Refuses catastrophic patterns and `cat <file>` (use ashlr__read instead). Lower-token alternative to the built-in Bash tool.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          command: { type: "string", description: "Shell command to run" },
-          cwd: { type: "string", description: "Working directory (default: process.cwd())" },
-          timeout_ms: { type: "number", description: "Kill after N ms (100..600000; default 60000)" },
-          compact: { type: "boolean", description: "Auto-compress long output (default true)" },
-          bypassSummary: { type: "boolean", description: "Skip LLM summarization of long output" },
-        },
-        required: ["command"],
-      },
-    },
-    {
-      name: "ashlr__bash_start",
-      description:
-        "Spawn a long-running shell command in the background and return a session id. Use ashlr__bash_tail to poll incremental output, ashlr__bash_stop to kill, ashlr__bash_list to enumerate. Ideal for watchers, tails, long builds, and anything where streaming >> one-shot.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          command: { type: "string", description: "Shell command to run" },
-          cwd: { type: "string", description: "Working directory (default: process.cwd())" },
-          timeout_ms: { type: "number", description: "Max lifetime before SIGKILL (100..600000; default 300000 = 5min)" },
-        },
-        required: ["command"],
-      },
-    },
-    {
-      name: "ashlr__bash_tail",
-      description:
-        "Read new stdout/stderr since the last poll for a background session. Auto-compresses the tail window when > 2KB. If wait_ms > 0, blocks (event-driven) until output arrives or the process exits, up to that ceiling.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          id: { type: "string", description: "Session id from ashlr__bash_start" },
-          max_bytes: { type: "number", description: "Tail window size (1..1000000; default 2048)" },
-          wait_ms: { type: "number", description: "Block up to N ms for new output (0..30000; default 1500; 0 = return immediately)" },
-        },
-        required: ["id"],
-      },
-    },
-    {
-      name: "ashlr__bash_stop",
-      description:
-        "Kill a background session by id. Sends SIGTERM (configurable) and escalates to SIGKILL after 2s if still alive.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          id: { type: "string" },
-          signal: { type: "string", description: "Default SIGTERM; escalates to SIGKILL after 2s" },
-        },
-        required: ["id"],
-      },
-    },
-    {
-      name: "ashlr__bash_list",
-      description: "List active background sessions: id | pid | started | cumulative bytes | command.",
-      inputSchema: { type: "object", properties: {} },
-    },
-  ],
-}));
-
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  const { name, arguments: args } = req.params;
-  try {
-    if (name === "ashlr__bash") {
-      const text = await ashlrBash(args as unknown as BashArgs);
-      return { content: [{ type: "text", text }] };
-    }
-    if (name === "ashlr__bash_start") {
-      const text = await ashlrBashStart(args as unknown as StartArgs);
-      return { content: [{ type: "text", text }] };
-    }
-    if (name === "ashlr__bash_tail") {
-      const text = await ashlrBashTail(args as unknown as TailArgs);
-      return { content: [{ type: "text", text }] };
-    }
-    if (name === "ashlr__bash_stop") {
-      const text = await ashlrBashStop(args as unknown as StopArgs);
-      return { content: [{ type: "text", text }] };
-    }
-    if (name === "ashlr__bash_list") {
-      const text = await ashlrBashList();
-      return { content: [{ type: "text", text }] };
-    }
-    return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return { content: [{ type: "text", text: `ashlr__bash error: ${message}` }], isError: true };
-  }
-});
-
-await reloadSessions();
 
 if (import.meta.main) {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+  await import("./bash-server-handlers");
+  await runStandalone("ashlr-bash", "0.1.0");
 }

@@ -20,15 +20,9 @@ import { mkdir, mkdtemp, rm, readFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 
-import {
-  _drainWrites,
-  _resetMemCache,
-  _resetWriteCount,
-  recordSaving,
-  readStats,
-  statsPath,
-} from "../servers/_stats";
+import { _drainWrites, _resetMemCache, _resetWriteCount, recordSaving, readStats } from "../servers/_stats";
 import { buildStatusLine, _resetReadCache } from "../scripts/savings-status-line";
+import { timingBudgetMs } from "../scripts/timing-budget";
 
 let home: string;
 const originalHome = process.env.HOME;
@@ -56,7 +50,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await _drainWrites();
-  process.env.HOME = originalHome;
+  if (originalHome !== undefined) process.env.HOME = originalHome;
+  else delete process.env.HOME;
   if (originalSession !== undefined) process.env.CLAUDE_SESSION_ID = originalSession;
   else delete process.env.CLAUDE_SESSION_ID;
   if (originalSync !== undefined) process.env.ASHLR_STATS_SYNC = originalSync;
@@ -112,7 +107,7 @@ describe("cross-terminal freshness", () => {
 
     // The lifetime total should reflect A's save.
     expect(lifetimeFromB).toBeGreaterThan(0);
-    expect(elapsed).toBeLessThan(500);
+    expect(elapsed).toBeLessThan(timingBudgetMs(500));
   });
 
   test("multiple saves from A accumulate in lifetime visible to B", async () => {
@@ -220,12 +215,11 @@ describe("debounce latency", () => {
 
     process.env.CLAUDE_SESSION_ID = SID_A;
 
-    // Windows hosted CI runners have slower spawn + filesystem latency; widen
-    // the polling deadline AND the wall-clock assertion proportionally so the
-    // test still validates "visible within debounce window" without flaking.
+    // Windows hosted CI runners have slower spawn + filesystem latency; keep
+    // their explicit ceiling and scale POSIX budgets on shared CI runners.
     const isWin = process.platform === "win32";
-    const deadlineMs = isWin ? 1500 : 550;
-    const wallClockMs = isWin ? 1600 : 600;
+    const deadlineMs = isWin ? 1500 : timingBudgetMs(550);
+    const wallClockMs = isWin ? 1600 : timingBudgetMs(600);
 
     const t0 = Date.now();
     // Record — goes to in-memory pending state, schedules 250ms flush.

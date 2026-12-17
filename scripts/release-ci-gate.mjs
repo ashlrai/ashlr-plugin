@@ -12,7 +12,7 @@ const SHA = /^[a-f0-9]{40}$/;
 const HASH = /^[a-f0-9]{64}$/;
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const POLICY_FILES = ['.github/workflows/release.yml', '.github/workflows/ci.yml',
-  'scripts/release-ci-gate.mjs', 'scripts/run-root-tests.ts', 'scripts/root-test-completion.ts'];
+  'scripts/release-ci-gate.mjs', 'scripts/run-root-tests.ts', 'scripts/root-test-completion.ts', 'servers/_hash.ts'];
 export const REQUIRED_JOBS = ['fast checks', 'Secret-shape scan', 'linux checks',
   'checks (macos-latest)', 'checks (windows-latest)', 'integration-windows', 'CI Gate',
   'Daily fixup queue', 'install smoke (linux)', 'install smoke (macos)', 'install smoke (windows)',

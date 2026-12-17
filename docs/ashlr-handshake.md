@@ -33,4 +33,4 @@ The npm launcher (`scripts/ashlr-plugin.mjs`, plain node) answers before it look
 
 ## Consumers
 
-`ashlr doctor` reads companions through this handshake (see commands/ashlr-doctor.md, "Companions"), as does `stack doctor --ecosystem`.
+`/ashlr-doctor` (`scripts/doctor.ts`) reads companions through this handshake (see commands/ashlr-doctor.md, "Companions"), as does `stack doctor --ecosystem`.

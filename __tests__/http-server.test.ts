@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawn } from "bun";
+import { readReplies } from "./_rpc-replies";
 
 let testServer: { stop(): void; port: number };
 
@@ -48,10 +49,8 @@ async function rpc(reqs: object[]): Promise<any[]> {
     env: { ...process.env, ASHLR_HTTP_ALLOW_PRIVATE: "1" },
   });
   proc.stdin.write(reqs.map((r) => JSON.stringify(r)).join("\n") + "\n");
-  await proc.stdin.end();
-  const out = await new Response(proc.stdout).text();
-  await proc.exited;
-  return out.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+  proc.stdin.flush();
+  return readReplies(proc, reqs.length);
 }
 
 const INIT = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "t", version: "1" } } };
@@ -121,10 +120,8 @@ describe("ashlr__http · safety", () => {
     });
     proc.stdin.write(JSON.stringify(INIT) + "\n" +
       JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "ashlr__http", arguments: { url: "http://localhost:1234/" } } }) + "\n");
-    await proc.stdin.end();
-    const out = await new Response(proc.stdout).text();
-    await proc.exited;
-    const lines = out.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+    proc.stdin.flush();
+    const lines = await readReplies(proc, 2);
     const r = lines[1];
     expect(r.result.isError).toBe(true);
     expect(r.result.content[0].text).toContain("private host");

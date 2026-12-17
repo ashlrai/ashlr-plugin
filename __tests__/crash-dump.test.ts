@@ -37,9 +37,11 @@ import {
 } from "../servers/_tool-base";
 
 let home: string;
+let savedHome: string | undefined;
 let registrySnapshot: ReadonlyMap<string, ToolHandler>;
 
 beforeEach(async () => {
+  savedHome = process.env.HOME;
   home = await mkdtemp(join(tmpdir(), "ashlr-crash-dump-"));
   process.env.HOME = home;
   await mkdir(join(home, ".ashlr"), { recursive: true });
@@ -49,6 +51,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   __restoreRegistryForTests(registrySnapshot);
+  if (savedHome === undefined) delete process.env.HOME;
+  else process.env.HOME = savedHome;
   await rm(home, { recursive: true, force: true }).catch(() => undefined);
 });
 

@@ -16,26 +16,24 @@
  */
 
 import { createRequire } from "node:module";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
 
 import type { ContextDb } from "./_embedding-cache";
 import { detectMcpHost, type McpHost } from "./_mcp-host";
 import { isPathRefusal } from "./_cwd-clamp";
+import { CliError, dirnameOf, formatCliError, isSpawnFailure, suggestCommand, systemFailureParts } from "../scripts/lib/cli-errors";
 
 const require = createRequire(import.meta.url);
 
 /**
  * Crash logging, telemetry, and the embedding cache are only needed once a
- * tool runs. Importing them here would pull stats, sqlite, and the embedder
- * into initialize. The cache opener stays synchronous for existing callers.
- * The router always runs under Bun, and Bun can require this .ts file.
- * Node's require cannot. Do not import _tool-base from Node.
- * The async pieces use dynamic import.
+ * tool runs or the stdio server starts. Importing them here would pull
+ * stats, sqlite, and the embedder into every process that only registers or
+ * lists tools (`ashlr-plugin tools`, handler-module unit tests). The cache
+ * opener stays synchronous for existing callers. The router always runs
+ * under Bun, and Bun can require this .ts file. Node's require cannot. Do
+ * not import _tool-base from Node. The async pieces use dynamic import.
+ * (runStandalone is hand-rolled; nothing on the server path imports the MCP
+ * SDK — importing it once cost ~100 ms of zod/ajv eval.)
  */
 type CallDeps = {
   logEvent: typeof import("./_events").logEvent;
@@ -203,134 +201,366 @@ export function getEmbeddingCache(): ContextDb {
 }
 
 /**
- * Build an `isError: true` ToolResult for a caught exception with a
- * tool-specific prefix. Handlers that want to surface expected errors as
- * first-class results (rather than letting the dispatch catch emit a
- * `tool_crashed` event) use this to keep the boilerplate in one place.
+ * Build an `isError: true` ToolResult for an exception a handler caught
+ * itself. `prefix` is `<tool> error`. A caller mistake (CliError, refused
+ * path, bad path on disk) gets the shared what/why/fix text from
+ * describeToolFailure under the tool name; anything else stays
+ * `<prefix>: <message>`. Never includes a stack.
  */
 export function toErrorResult(prefix: string, err: unknown): ToolResult {
+  const failure = describeToolFailure(prefix.replace(/ error$/, ""), err);
   const message = err instanceof Error ? err.message : String(err);
   return {
-    content: [{ type: "text", text: `${prefix}: ${message}` }],
+    content: [{ type: "text", text: failure.expected ? failure.text : `${prefix}: ${message}` }],
     isError: true,
   };
 }
 
+/** A tool's refusal of its arguments: `reason` is what happened; `why` and `fix` make it actionable. */
+export interface ToolRefusal {
+  ok: false;
+  reason: string;
+  why?: string;
+  fix?: string;
+}
+
+export function refuse(reason: string, why: string, fix: string): ToolRefusal {
+  return { ok: false, reason, why, fix };
+}
+
+/** Clause for a multi-file write that failed part-way: were the files already written put back? */
+export function rolledBack(rollbackWarnings: readonly string[]): string {
+  return rollbackWarnings.length === 0
+    ? "every file already rewritten was restored, so nothing changed"
+    : `restoring failed for: ${rollbackWarnings.join("; ")} (review with git diff)`;
+}
+
+/** The error to throw for a refusal. Its message is `reason`; toErrorResult renders the rest. */
+export function refusalError(r: ToolRefusal): Error {
+  return r.fix ? new CliError({ what: r.reason, why: r.why, fix: r.fix }) : new Error(r.reason);
+}
+
+/** Tools that exist but register only behind an opt-in flag. */
+const GATED_TOOLS: Record<string, { env: string; why: string }> = {
+  ashlr__pipe: { env: "ASHLR_PIPE_ENABLE=1", why: "it runs model-written JavaScript on this machine" },
+};
+
 /**
- * Run the current tool registry as a standalone MCP server on stdio. Used by
- * per-server entry points during the v1.12 → v1.13 migration so stale
- * `plugin.json` files keep working. After router migration completes, most
- * callers will go through `_router.ts` instead.
+ * Result for a call to a tool name this process does not register: names the
+ * closest real tool (a typo or a renamed tool) and how to list them all.
+ */
+export function unknownToolResult(name: string, known: readonly string[] = listTools().map((t) => t.name)): ToolResult {
+  const gate = GATED_TOOLS[name];
+  if (gate) {
+    return {
+      content: [{
+        type: "text",
+        text:
+          `Unknown tool: ${name}\n` +
+          `  why: ${name} is off by default (${gate.why})\n` +
+          `  fix: use the regular ashlr tools; if the user wants it, they set ${gate.env} in the MCP server env and restart the host`,
+      }],
+      isError: true,
+    };
+  }
+  const near = suggestCommand(name, known);
+  return {
+    content: [{
+      type: "text",
+      text:
+        `Unknown tool: ${name}\n` +
+        `  why: this ashlr MCP server does not register a tool with that name (a typo, or a plugin older than the caller expects)\n` +
+        `  fix: ${near ? `call ${near} instead` : "call one of the tools this server lists"}; run \`ashlr-plugin tools --json\` to see every tool, and restart the host after /ashlr-update`,
+    }],
+    isError: true,
+  };
+}
+
+/** Filesystem codes that mean the caller asked for a bad path, not that ashlr broke. */
+const PATH_ERROR_FIXES: Record<string, { what: (p: string) => string; why: string; fix: (p: string) => string }> = {
+  ENOENT: {
+    what: (p) => `${p} does not exist`,
+    why: "no file or folder is at that path (relative paths resolve from the project root)",
+    fix: (p) => `check the spelling, or list the parent folder with ashlr__ls {"path": "${dirnameOf(p)}"} or ashlr__glob`,
+  },
+  ENOTDIR: {
+    what: (p) => `${p} is not a valid path`,
+    why: "a part of the path that should be a folder is a file",
+    fix: (p) => `list the parent folder with ashlr__ls {"path": "${dirnameOf(p)}"} and pick the right entry`,
+  },
+  EISDIR: {
+    what: (p) => `${p} is a folder, not a file`,
+    why: "this tool reads or writes one file",
+    fix: (p) => `list it with ashlr__ls {"path": "${p}"}, then call this tool on a file inside it`,
+  },
+  EACCES: {
+    what: (p) => `permission denied on ${p}`,
+    why: "the operating system refused the read or write",
+    fix: (p) => `check who owns it with: ls -ld "${p}"  then make it readable/writable by you (chmod u+rw) and retry`,
+  },
+  EPERM: {
+    what: (p) => `operation not permitted on ${p}`,
+    why: "the operating system refused the read or write (locked, protected, or owned by another user)",
+    fix: (p) => `check it with: ls -ld "${p}"  then fix the owner or permissions and retry`,
+  },
+  EEXIST: {
+    what: (p) => `${p} already exists`,
+    why: "the tool will not overwrite it",
+    fix: (p) => `pick a different name, or remove it first if you are sure: rm -r "${p}"`,
+  },
+  ENOTEMPTY: {
+    what: (p) => `${p} is not empty`,
+    why: "the folder still has files in it",
+    fix: (p) => `list it with ashlr__ls {"path": "${p}"} and move or remove what is inside, then retry`,
+  },
+  EBUSY: {
+    what: (p) => `${p} is in use`,
+    why: "another program has it open or locked",
+    fix: () => "close the program using it (an editor, a dev server, antivirus), then retry",
+  },
+  EROFS: {
+    what: (p) => `${p} is on a read-only file system`,
+    why: "the volume is mounted read-only",
+    fix: () => "write to a folder on a writable volume, or remount this one read-write, then retry",
+  },
+  ENAMETOOLONG: {
+    what: (p) => `the path is too long: ${p.slice(0, 80)}${p.length > 80 ? "..." : ""}`,
+    why: "the operating system limits file and folder name lengths",
+    fix: () => "use a shorter path or file name, then retry",
+  },
+  ELOOP: {
+    what: (p) => `${p} is a symlink loop`,
+    why: "following its symlinks never reaches a real file",
+    fix: (p) => `inspect it with: ls -l "${p}"  then fix or remove the symlink and retry`,
+  },
+  EXDEV: {
+    what: (p) => `cannot move ${p} across file systems`,
+    why: "a rename only works inside one volume",
+    fix: () => "copy the file to the destination, then remove the original",
+  },
+};
+
+/**
+ * Map a handler exception to the text the caller sees. A CliError, a path
+ * refusal, or a filesystem error on a named path is the caller's problem
+ * (`expected: true`): it gets a what/why/fix message and is not recorded as a
+ * crash. Anything else is a bug: the first line keeps the `handler crashed`
+ * shape errors-report and hosts recognise, then says where the redacted record
+ * goes and what to do now. Only that first line of the message is shown, and
+ * stack traces never reach the caller; they live in the crash dump.
+ */
+export function describeToolFailure(toolName: string, err: unknown): { text: string; expected: boolean } {
+  if (err instanceof CliError) return { expected: true, text: formatCliError(err.parts, toolName).trimEnd() };
+  // clampToCwd refusals carry their own fix line; handlers that throw them
+  // (edit, write, notebook_edit) must not turn a refused path into a crash.
+  if (err instanceof Error && isPathRefusal(err.message)) return { expected: true, text: err.message };
+  const { code, path } = (err ?? {}) as { code?: unknown; path?: unknown };
+  const known = typeof code === "string" ? PATH_ERROR_FIXES[code] : undefined;
+  // A failed spawn carries the program name in `path`; that is not a file the caller named.
+  if (known && !isSpawnFailure(err) && typeof path === "string" && path) {
+    return {
+      expected: true,
+      text: `${toolName}: ${known.what(path)}\n  why: ${known.why}\n  fix: ${known.fix(path)}`,
+    };
+  }
+  const system = systemFailureParts(err);
+  if (system) return { expected: true, text: formatCliError(system, toolName).trimEnd() };
+  const msg = err instanceof Error ? err.message : String(err);
+  const first = msg.split("\n")[0] ?? msg;
+  return {
+    expected: false,
+    text:
+      `[ashlr:${toolName}] handler crashed: ${first}\n` +
+      `  why: this is a bug in ashlr, not in your arguments; ashlr keeps a redacted record under ~/.ashlr/crashes/\n` +
+      `  fix: use the matching built-in tool for this step, then run /ashlr-doctor; /ashlr-report-crash --dry-run shows the record before you send it`,
+  };
+}
+
+/** Protocol revisions this server answers `initialize` with, newest first. */
+const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05", "2024-10-07"];
+
+/** A JSON-RPC failure with its wire code; any other throw becomes -32603. */
+class RpcError extends Error {
+  constructor(readonly code: number, message: string) {
+    super(message);
+  }
+}
+
+type RpcRequest = { id?: string | number | null; method?: unknown; params?: unknown };
+
+/** Run one tool call and shape its result. Handler crashes come back as isError, never as a throw. */
+async function callTool(params: unknown): Promise<unknown> {
+  const p = (params ?? {}) as { name?: unknown; arguments?: unknown };
+  if (typeof p.name !== "string") throw new RpcError(-32602, "Invalid params: `name` must be a string");
+  if (p.arguments != null && (typeof p.arguments !== "object" || Array.isArray(p.arguments))) {
+    throw new RpcError(-32602, "Invalid params: `arguments` must be an object");
+  }
+  const args = (p.arguments ?? {}) as Record<string, unknown>;
+  const tool = getTool(p.name);
+  if (!tool) return unknownToolResult(p.name);
+  const ctx: ToolCallContext = {
+    sessionId: process.env.CLAUDE_SESSION_ID || process.env.ASHLR_SESSION_ID || undefined,
+    env: process.env,
+    host: detectMcpHost(),
+  };
+  // Stats, telemetry, and crash dumps load on the first call, not at startup.
+  // The load is inside the try. A failed import returns isError and uses
+  // no-op logging when those modules themselves failed to load.
+  let deps: CallDeps = NO_CALL_DEPS;
+  try {
+    deps = await loadCallDeps();
+    const dispatchStart = Date.now();
+    const result = (await tool.handler(args, ctx)) as unknown;
+    const dispatchMs = Date.now() - dispatchStart;
+
+    // 1.1 — Emit tool_name on every MCP tool dispatch (opt-in, privacy-safe).
+    // tool.name is the MCP tool name (e.g. "ashlr__grep"). No args/paths logged.
+    if (deps.isTelemetryEnabled()) {
+      deps.recordTelemetryEvent({
+        kind: "tool_call",
+        tool: tool.name,
+        tool_name: tool.name,
+        rawBytes: 0, // byte accounting happens inside each handler
+        compactBytes: 0,
+        fellBack: false,
+        providerUsed: "local",
+        durationMs: dispatchMs,
+      });
+    }
+
+    // Path refusals come back from many handlers as plain text; flag them so
+    // hosts and agents see a failed call, not a successful read of a message.
+    const first = (result as { content?: Array<{ text?: unknown }> })?.content?.[0];
+    if (first && isPathRefusal(first.text)) (result as { isError?: boolean }).isError = true;
+
+    return result;
+  } catch (err) {
+    // Per-handler crash isolation: one handler's throw must not take the
+    // whole router down. A bad path is the caller's error, not a crash:
+    // answer it with a fix and log tool_error. A real crash emits
+    // tool_crashed, writes a redacted on-disk crash dump for post-mortem,
+    // then returns a structured error response.
+    const failure = describeToolFailure(tool.name, err);
+    const msg = err instanceof Error ? err.message : String(err);
+    if (failure.expected) {
+      await deps.logEvent("tool_error", { tool: tool.name, reason: msg }).catch(() => undefined);
+      return { content: [{ type: "text" as const, text: failure.text }], isError: true };
+    }
+    const stack = err instanceof Error ? err.stack : undefined;
+    await deps.logEvent("tool_crashed", {
+      tool: tool.name,
+      reason: msg,
+      extra: stack ? { stack: stack.split("\n").slice(0, 5).join("\n") } : undefined,
+    }).catch(() => undefined);
+    await deps.writeCrashDump({ tool: tool.name, args, error: err });
+    return { content: [{ type: "text" as const, text: failure.text }], isError: true };
+  }
+}
+
+/**
+ * Run the current tool registry as an MCP server on stdio (newline-delimited
+ * JSON-RPC 2.0). Serves initialize, ping, tools/list and tools/call, which is
+ * all this server declares. It is hand-rolled, not the MCP SDK: loading the
+ * SDK (zod schemas plus ajv) cost about 100 ms of the ~150 ms cold start and
+ * nothing here needs its client features. Used by `_router.ts` and by the
+ * per-server entry points that keep stale `plugin.json` files working.
  */
 export async function runStandalone(
   serverName: string,
   serverVersion: string = "1.0.0",
+  opts: { onClientReady?: () => void } = {},
 ): Promise<void> {
-  const server = new Server(
-    { name: serverName, version: serverVersion },
-    { capabilities: { tools: {} }, instructions: MCP_EFFICIENCY_INSTRUCTIONS },
-  );
+  const send = (msg: Record<string, unknown>): void => {
+    process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...msg })}\n`);
+  };
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: listTools().map((t) => ({
-      name: t.name,
-      description: t.description,
-      inputSchema: t.inputSchema,
-    })),
-  }));
-
-  // Matches the inline pattern every per-server uses today: TS infers the
-  // object-literal return as a valid variant of the SDK's ServerResult union.
-  server.setRequestHandler(CallToolRequestSchema, async (req) => {
-    const tool = getTool(req.params.name);
-    if (!tool) {
-      return {
-        content: [{ type: "text" as const, text: `Unknown tool: ${req.params.name}` }],
-        isError: true,
-      };
-    }
-    const ctx: ToolCallContext = {
-      sessionId:
-        process.env.CLAUDE_SESSION_ID || process.env.ASHLR_SESSION_ID || undefined,
-      env: process.env,
-      host: detectMcpHost(),
-    };
-    // Stats, telemetry, and crash dumps load on the first call, not at startup.
-    // The load is inside the try. A failed import returns isError and uses
-    // no-op logging when those modules themselves failed to load.
-    let deps: CallDeps = NO_CALL_DEPS;
-    try {
-      deps = await loadCallDeps();
-      // SDK's ServerResult is a union that includes a task-based variant; a
-      // typed ToolResult does not widen to the union from a variable, so we
-      // cast at the call site (same effective shape, glob-server-style).
-      const dispatchStart = Date.now();
-      const result = (await tool.handler(req.params.arguments ?? {}, ctx)) as unknown;
-      const dispatchMs = Date.now() - dispatchStart;
-
-      // 1.1 — Emit tool_name on every MCP tool dispatch (opt-in, privacy-safe).
-      // tool.name is the MCP tool name (e.g. "ashlr__grep"). No args/paths logged.
-      if (deps.isTelemetryEnabled()) {
-        deps.recordTelemetryEvent({
-          kind: "tool_call",
-          tool: tool.name,
-          tool_name: tool.name,
-          rawBytes: 0,       // byte accounting happens inside each handler
-          compactBytes: 0,
-          fellBack: false,
-          providerUsed: "local",
-          durationMs: dispatchMs,
-        });
+  const dispatch = async (req: RpcRequest): Promise<unknown> => {
+    switch (req.method) {
+      case "initialize": {
+        const asked = (req.params as { protocolVersion?: unknown } | undefined)?.protocolVersion;
+        return {
+          protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(asked as string)
+            ? asked
+            : SUPPORTED_PROTOCOL_VERSIONS[0],
+          capabilities: { tools: {} },
+          serverInfo: { name: serverName, version: serverVersion },
+          instructions: MCP_EFFICIENCY_INSTRUCTIONS,
+        };
       }
+      case "ping":
+        return {};
+      case "tools/list":
+        return { tools: listTools().map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) };
+      case "tools/call":
+        return callTool(req.params);
+      default:
+        throw new RpcError(-32601, "Method not found");
+    }
+  };
 
-      // Path refusals come back from many handlers as plain text; flag them so
-      // hosts and agents see a failed call, not a successful read of a message.
-      const first = (result as { content?: Array<{ text?: unknown }> })?.content?.[0];
-      if (first && isPathRefusal(first.text)) (result as { isError?: boolean }).isError = true;
+  let clientReadyFired = false;
+  const fireClientReady = (): void => {
+    if (clientReadyFired) return;
+    clientReadyFired = true;
+    // Defer past the replies already queued this chunk: a pipelined
+    // initialize+initialized write must not let the callback beat the reply.
+    queueMicrotask(() => opts.onClientReady?.());
+  };
 
-      return result as { content: unknown[] };
-    } catch (err) {
-      // Per-handler crash isolation: one handler's throw must not take the
-      // whole router down. Emit a tool_crashed event for observability, write
-      // a redacted on-disk crash dump for post-mortem, then return a
-      // structured error response.
-      const msg = err instanceof Error ? err.message : String(err);
-      const stack = err instanceof Error ? err.stack : undefined;
-      await deps.logEvent("tool_crashed", {
-        tool: tool.name,
-        reason: msg,
-        extra: stack ? { stack: stack.split("\n").slice(0, 5).join("\n") } : undefined,
-      }).catch(() => undefined);
-      await deps.writeCrashDump({
-        tool: tool.name,
-        args: req.params.arguments ?? {},
-        error: err,
-      });
-      return {
-        content: [{ type: "text" as const, text: `[ashlr:${tool.name}] handler crashed: ${msg}` }],
-        isError: true,
-      };
+  const handleLine = (line: string): void => {
+    let req: RpcRequest;
+    try {
+      req = JSON.parse(line);
+    } catch {
+      return; // not JSON: nothing to answer, and no id to answer to
+    }
+    if (!req || typeof req !== "object" || typeof req.method !== "string") return; // a response or junk
+    const id = req.id;
+    if (id === undefined || id === null) {
+      // `notifications/initialized` means the host got our initialize reply —
+      // the one idle window a background warm can use without delaying it.
+      if (req.method === "notifications/initialized") fireClientReady();
+      return; // notification: no reply
+    }
+    dispatch(req)
+      .then(
+        (result) => send({ id, result }),
+        (err) => {
+          const code = err instanceof RpcError ? err.code : -32603;
+          send({ id, error: { code, message: err instanceof Error ? err.message : String(err) } });
+        },
+      );
+  };
+
+  // Warm the per-call deps (events/crash-dump/telemetry) in the background so
+  // the first tools/call does not pay their dynamic imports on the hot path.
+  // A failed warm-up is retried by the call path's own loadCallDeps().
+  void loadCallDeps().catch(() => undefined);
+
+  let buf = "";
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (chunk: string) => {
+    buf += chunk;
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (line) handleLine(line);
     }
   });
-
-  const transport = new StdioServerTransport();
-  const onStdinEnd = () => {
-    // EOF means the host is gone. Close MCP resources, then exit even if a
-    // handler left background timers or connections alive. Bound cleanup too.
-    const deadline = setTimeout(() => process.exit(0), 3_000);
-    deadline.unref();
-    // Give already-buffered requests a bounded grace period to flush replies
-    // before closing the transport (some clients send a batch then EOF).
-    setTimeout(() => {
-      void server.close().finally(() => process.exit(0));
-    }, 2_000);
+  // EOF means the host is gone. Exit even if a handler left background timers
+  // or connections alive. Already-buffered requests get a bounded grace period
+  // to flush their replies (some clients send a batch then EOF); it also lets
+  // the debounced stats flush land before exit. A stdin read error (EIO,
+  // ECONNRESET when the host dies or a Windows pipe is torn down) means the
+  // same thing; without a listener it would crash as an unhandled 'error'.
+  let shuttingDown = false;
+  const shutdown = (): void => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    setTimeout(() => process.exit(0), 2_000);
   };
-  process.stdin.once("end", onStdinEnd);
-  try {
-    await server.connect(transport);
-    if (process.stdin.readableEnded) onStdinEnd();
-  } catch (err) {
-    process.stdin.off("end", onStdinEnd);
-    throw err;
-  }
+  process.stdin.once("end", shutdown);
+  process.stdin.on("error", shutdown);
+  process.stdin.resume();
 }

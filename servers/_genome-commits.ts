@@ -13,10 +13,8 @@
 
 import { readFile } from "fs/promises";
 import { existsSync } from "fs";
-import { join } from "path";
 import {
   type CommitSection,
-  type GenomeManifestV2,
   type SectionMetaV2,
   loadManifestV2,
   parseGenomeSectionKey,

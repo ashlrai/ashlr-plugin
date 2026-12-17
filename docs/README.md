@@ -3,7 +3,7 @@
 <!-- fresh:begin version-table -->
 | Source | Version |
 | --- | --- |
-| package.json | 1.38.13 |
+| package.json | 1.38.14 |
 | Latest released changelog (2026-12-14) | 1.38.13 |
 
 Validate manifests with `bun run version:check`; regenerate the tool catalog with `bun run gen:tool-catalog`.
@@ -79,14 +79,8 @@ The pipe provides `ctx.grep`, `ctx.read`, `ctx.ls`, and `ctx.glob`. Shell access
 | [`benchmark-pattern-language-map.md`](benchmark-pattern-language-map.md) | Pattern-by-pattern language association map |
 | [`benchmark-pattern-purpose.md`](benchmark-pattern-purpose.md) | Purpose of each benchmark grep pattern |
 | [`benchmark-pattern-selection.md`](benchmark-pattern-selection.md) | Why the workload fixes its grep patterns |
-| [`benchmark-rust-interpretation.md`](benchmark-rust-interpretation.md) | Short guide to the Rust match-rate caveat |
-| [`benchmark-rust-pattern-caveat.md`](benchmark-rust-pattern-caveat.md) | The Rust match-rate caveat in the benchmark |
-| [`benchmark-rust-pattern-caveats.md`](benchmark-rust-pattern-caveats.md) | Concrete Rust grep pattern caveats |
-| [`benchmark-rust-pattern-interpretation.md`](benchmark-rust-pattern-interpretation.md) | Interpreting the Rust benchmark patterns |
-| [`benchmark-rust-patterns.md`](benchmark-rust-patterns.md) | Rust patterns in the token-savings benchmark |
+| [`benchmark-rust-patterns.md`](benchmark-rust-patterns.md) | Rust caveat for the fixed grep workload: affected patterns, a worked example, and how to read the saved Rust result |
 | [`grep-benchmark-coverage-questions.md`](grep-benchmark-coverage-questions.md) | Coverage questions for the grep benchmark |
-| [`grep-rust-benchmark-caveat.md`](grep-rust-benchmark-caveat.md) | Rust caveat for the fixed grep workload |
-| [`rust-grep-benchmark-interpretation.md`](rust-grep-benchmark-interpretation.md) | Interpreting the Rust grep benchmark |
 | [`orchestrate-benchmark-interpretation.md`](orchestrate-benchmark-interpretation.md) | How to interpret local orchestrator benchmark results and their limits |
 | [`orchestrate-benchmark-notes.md`](orchestrate-benchmark-notes.md) | Stub orchestrator benchmark workloads and options |
 | [`orchestrate-benchmark-scope.md`](orchestrate-benchmark-scope.md) | What the orchestrator benchmark measures and its stated real-LLM limitation |
@@ -95,6 +89,7 @@ The pipe provides `ctx.grep`, `ctx.read`, `ctx.ls`, and `ctx.glob`. Shell access
 | [`orchestrate-quota-note.md`](orchestrate-quota-note.md) | Orchestration runner and executor limits, accounting, the central Team quota TODO, and the decisions needed before enforcement |
 | [`benchmarks.json`](benchmarks.json) | Single-repo benchmark snapshot (ashlr-plugin source) |
 | [`benchmarks-v2.json`](benchmarks-v2.json) | Cross-language benchmark (TS + Python + Rust) |
+| [`benchmarks-self.json`](benchmarks-self.json) | Weekly self-benchmark snapshot |
 | [`telemetry.md`](telemetry.md) | Telemetry privacy contract: what is and isn't sent |
 | [`pricing.md`](pricing.md) | Internal pricing model and tier definitions |
 | [`genome.md`](genome.md) | Genome auto-refresh: refresh cycle, stale detection, manual refresh, kill switch |
@@ -136,9 +131,11 @@ The pipe provides `ctx.grep`, `ctx.read`, `ctx.ls`, and `ctx.glob`. Shell access
 | [`launch-post.md`](launch-post.md) | Launch post copy |
 | [`social.md`](social.md) | Social copy for current positioning |
 | [`launch/`](launch/README.md) | Versioned launch drafts (HN, Reddit, X) |
+| [`handoff/`](handoff/install-smoke.patch) | Suggested hosted install-smoke workflow, kept as an appliable patch |
 | [`press-kit/`](press-kit/fact-sheet.md) | Fact sheet, founder bio, logo and screenshot plan |
 | [`assets/`](assets/) | README and site image assets |
 | [`index.html`](index.html) | Standalone landing page served with the docs assets |
 | [`CNAME`](CNAME) | Custom domain for GitHub Pages serving |
+| [`.nojekyll`](.nojekyll) | Disables Jekyll processing for GitHub Pages serving |
 
 For public user-facing documentation, see `site/content/docs/` or visit [plugin.ashlr.ai/docs](https://plugin.ashlr.ai/docs).

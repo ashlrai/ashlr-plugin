@@ -8,7 +8,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, mkdir, writeFile, rm } from "fs/promises";
+import { mkdtemp, mkdir, stat, utimes, writeFile, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 
@@ -97,9 +97,10 @@ describe("retrieveCached — manifest mtime invalidation", () => {
     await retrieveCached(root, "foo", 4000, stubRetriever as any);
     expect(retrieveCallCount).toBe(1);
 
-    // Touch the manifest to bump mtime.
-    await new Promise((r) => setTimeout(r, 10)); // ensure different mtime
-    await writeFile(join(root, ".ashlrcode", "genome", "manifest.json"), "{}");
+    // Advance manifest mtime explicitly instead of sleeping on wall clock.
+    const manifestPath = join(root, ".ashlrcode", "genome", "manifest.json");
+    const nextTime = new Date((await stat(manifestPath)).mtimeMs + 2_000);
+    await utimes(manifestPath, nextTime, nextTime);
 
     await retrieveCached(root, "foo", 4000, stubRetriever as any);
     expect(retrieveCallCount).toBe(2);

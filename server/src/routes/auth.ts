@@ -10,7 +10,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { cMagicLinksSent } from "../lib/metrics.js";
 import { sendEmail } from "../lib/email.js";
-import { checkRateLimitBucket } from "../lib/ratelimit.js";
+import { checkRateLimitBucket, extractIp, ipRateLimit } from "../lib/ratelimit.js";
 import {
   getDb,
   getOrCreateUserByEmail,
@@ -29,7 +29,6 @@ import {
   getUserByToken,
 } from "../db.js";
 import { signState, verifyState, encrypt } from "../lib/crypto.js";
-import { extractIp, ipRateLimit } from "../lib/rate-limit.js";
 import { requireAdmin } from "../lib/auth.js";
 
 // ---------------------------------------------------------------------------
@@ -221,9 +220,7 @@ router.get("/auth/status", (c) => {
   // base. 20 req/min is generous for the 3s terminal-poll cadence (20 polls
   // = 60s) but tight enough to prevent a scan. We reuse the sliding-window
   // bucket helper already battle-tested in llm.ts and stats.ts.
-  const ip = c.req.header("x-forwarded-for")?.split(",")[0]?.trim()
-    ?? c.req.header("x-real-ip")
-    ?? "unknown";
+  const ip = extractIp(c);
   if (!checkRateLimitBucket(`auth-status:${ip}`, 60_000, 20)) {
     return c.json({ ready: false }, 429);
   }
@@ -368,7 +365,6 @@ router.get("/auth/github/callback", async (c) => {
   let githubId: string;
   let githubLogin: string;
   let githubEmail: string | null;
-  let githubName: string | null;
   try {
     const userRes = await fetch("https://api.github.com/user", {
       headers: {
@@ -382,12 +378,10 @@ router.get("/auth/github/callback", async (c) => {
       id: number;
       login: string;
       email: string | null;
-      name: string | null;
     };
     githubId    = String(userJson.id);
     githubLogin = userJson.login;
     githubEmail = userJson.email;
-    githubName  = userJson.name;
   } catch {
     return c.html(
       `<html><body><h1>Sign-in failed</h1><p>Could not fetch GitHub profile. Please try again.</p></body></html>`,

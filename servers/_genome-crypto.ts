@@ -27,8 +27,8 @@ import { createCipheriv, createDecipheriv, randomBytes } from "crypto";
 import { readFile, writeFile, mkdir, chmod } from "fs/promises";
 import { existsSync } from "fs";
 import { dirname, join, resolve } from "path";
-import { homedir } from "os";
 import { assertGenomeId } from "./_genome-id.ts";
+import { home as homeDir } from "./_home.ts";
 
 // Emit a per-file warning on Windows since POSIX chmod has no effect on NTFS.
 // Note: Node/Bun's `writeFile(..., { mode: 0o600 })` silently ignores `mode`
@@ -175,7 +175,7 @@ export function parseBlob(str: string): EncryptedBlob {
 // (mirrors memberKeyPath in _genome-crypto-v2). Without this a hostile id
 // like "../../x" would escape team-keys/.
 export function keyFilePath(genomeId: string): string {
-  const dir = resolve(join(process.env.HOME ?? homedir(), ".ashlr", "team-keys"));
+  const dir = resolve(join(homeDir(), ".ashlr", "team-keys"));
   const path = resolve(dir, `${assertGenomeId(genomeId)}.key`);
   if (dirname(path) !== dir) throw new Error("genomeId escapes team-keys directory");
   return path;

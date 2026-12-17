@@ -159,10 +159,7 @@ describe("session-event-emit", () => {
   });
 
   test("resolveRawSessionId falls back to ppid-derived id when env is absent", () => {
-    delete process.env.CLAUDE_SESSION_ID;
-    const id = resolveRawSessionId();
-    expect(id.startsWith("ppid:")).toBe(true);
-    expect(id.length).toBeGreaterThan(5);
+    expect(resolveRawSessionId()).toBe(`ppid:${process.ppid}:${home}`);
   });
 
   test("sha256Hex is deterministic and lowercase hex", () => {

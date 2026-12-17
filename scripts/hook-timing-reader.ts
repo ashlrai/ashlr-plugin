@@ -9,6 +9,7 @@ import {
 } from "fs";
 import { homedir } from "os";
 import { join } from "path";
+import { isPlainObject } from "../servers/_json-file.ts";
 
 export const HOOK_TIMING_CHUNK_BYTES = 64 * 1024;
 export const HOOK_TIMING_MAX_ROW_BYTES = 64 * 1024;
@@ -159,7 +160,7 @@ function scanFile(
       if (normalized.length === 0) return;
       try {
         const parsed: unknown = JSON.parse(normalized.toString("utf8"));
-        if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        if (isPlainObject(parsed)) {
           const row = parsed as Record<string, unknown>;
           quality.parsedRows++;
           if (timingRecord(row) === null) quality.malformedRows++;

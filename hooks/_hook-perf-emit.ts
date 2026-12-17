@@ -10,23 +10,9 @@
  * paths, no tool arguments, no content.
  */
 
-import { readHookTimings, computeAggregates } from "../scripts/hook-timings-report";
+// computeAggregates only exposes p50/p95; percentile supplies the p99.
+import { readHookTimings, computeAggregates, percentile } from "../scripts/hook-timings-report";
 import { logHookPerfEvent, isTelemetryEnabled } from "../servers/_telemetry";
-
-// ---------------------------------------------------------------------------
-// p99 helper (computeAggregates only exposes p95; we need p99 for the spec)
-// ---------------------------------------------------------------------------
-
-function percentile(sorted: number[], p: number): number {
-  if (sorted.length === 0) return 0;
-  if (sorted.length === 1) return sorted[0]!;
-  const idx = (p / 100) * (sorted.length - 1);
-  const lo = Math.floor(idx);
-  const hi = Math.ceil(idx);
-  if (lo === hi) return sorted[lo]!;
-  const frac = idx - lo;
-  return Math.round(sorted[lo]! + frac * (sorted[hi]! - sorted[lo]!));
-}
 
 // ---------------------------------------------------------------------------
 // Public API

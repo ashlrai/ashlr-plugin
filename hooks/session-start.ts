@@ -22,6 +22,7 @@
  *     (an empty additionalContext) rather than hang the session.
  */
 
+import { readJsonFile } from "../servers/_json-file.ts";
 import { keychainLoad, migrateEnvFileToken } from "../servers/_pro-token-keychain.ts";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "fs";
 import { homedir } from "os";
@@ -33,18 +34,17 @@ import { formatBaseline, scan } from "../scripts/baseline-scan";
 import { greet as sessionGreet } from "../scripts/session-greet";
 import { initSessionBucket } from "../servers/_stats";
 import { cwdLooksLikePluginRoot } from "../servers/_cwd-clamp";
+import { readAshlrConfig, writeAshlrConfig } from "../servers/_ashlr-config.ts";
 import {
   isFirstRun,
   writeStamp,
-  stampPath,
   readOnboardingState,
-  onboardingStatePath,
   restartRequiredPath,
 } from "../scripts/onboarding-wizard";
 import { checkForUpdate } from "../scripts/auto-update";
 import { runCloudPull } from "../scripts/genome-cloud-pull";
 import { syncCloudDeltas, type Tier } from "../scripts/genome-cloud-sync";
-import { isTelemetryEnabled, maybeTelemetryConsentNotice } from "../servers/_telemetry";
+import { maybeTelemetryConsentNotice } from "../servers/_telemetry";
 import { maybeCloudPull } from "../scripts/stats-cloud-pull.ts";
 
 /**
@@ -491,9 +491,6 @@ export interface BuildResult {
   notice: string | null;
 }
 
-/** Path to the first-run stamp file. Re-exported for tests. */
-export { stampPath, isFirstRun, writeStamp } from "../scripts/onboarding-wizard";
-
 // ---------------------------------------------------------------------------
 // Onboarding state machine
 // ---------------------------------------------------------------------------
@@ -520,44 +517,6 @@ export function getOnboardingBannerState(home: string = homedir()): OnboardingBa
   if (state.completed) return "done";
   if (state.started) return "in-progress";
   return "first";
-}
-
-/**
- * Path to ~/.ashlr/config.json — used to persist permission consent decisions.
- */
-export function ashlrConfigPath(home: string = homedir()): string {
-  return join(home, ".ashlr", "config.json");
-}
-
-/** Read ~/.ashlr/config.json, returning {} on any error. */
-export function readAshlrConfig(home: string = homedir()): Record<string, unknown> {
-  try {
-    const p = ashlrConfigPath(home);
-    if (!existsSync(p)) return {};
-    const raw = readFileSync(p, "utf-8");
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    /* treat as empty */
-  }
-  return {};
-}
-
-/** Write a partial update into ~/.ashlr/config.json (merge, not replace). */
-export function writeAshlrConfig(
-  patch: Record<string, unknown>,
-  home: string = homedir(),
-): void {
-  try {
-    mkdirSync(join(home, ".ashlr"), { recursive: true });
-    const existing = readAshlrConfig(home);
-    const merged = { ...existing, ...patch };
-    writeFileSync(ashlrConfigPath(home), JSON.stringify(merged, null, 2) + "\n");
-  } catch {
-    /* best-effort */
-  }
 }
 
 /**
@@ -784,12 +743,8 @@ async function detectTierForSync(): Promise<Tier> {
   try {
     const home = process.env.ASHLR_HOME_OVERRIDE?.trim() || homedir();
     const cachePath = join(home, ".ashlr", "pro-token-cache.json");
-    if (!existsSync(cachePath)) return "free";
-    const c = JSON.parse(readFileSync(cachePath, "utf-8")) as {
-      valid?: boolean;
-      validatedAt?: string;
-      plan?: string;
-    };
+    const c = readJsonFile<{ valid?: boolean; validatedAt?: string; plan?: string }>(cachePath);
+    if (c === null) return "free";
     if (c.valid !== true || !c.validatedAt) return "free";
     const age = Date.now() - new Date(c.validatedAt).getTime();
     if (age >= 7 * 24 * 60 * 60 * 1000) return "free";

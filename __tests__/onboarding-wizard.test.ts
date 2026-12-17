@@ -18,36 +18,7 @@ import { mkdtemp, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 
-import {
-  stampPath,
-  isFirstRun,
-  writeStamp,
-  deleteStamp,
-  countSourceFiles,
-  findDemoFile,
-  estimateReadPayload,
-  fileSizeBytes,
-  runDoctorCheck,
-  runWizard,
-  renderDoctorOutput,
-  renderPermissionsSection,
-  renderStatusLineSection,
-  renderRestartCallout,
-  renderLiveDemoSection,
-  renderGenomeSection,
-  renderOllamaSection,
-  detectOllamaState,
-  detectGhAuthState,
-  enableOllamaEmbeddings,
-  computeGenomeAhaDemo,
-  detectTelemetryState,
-  writeTelemetryChoice,
-  renderTelemetrySection,
-  type DoctorResult,
-  type SkippedStep,
-  type GenomeAhaDemo,
-  type TelemetryOfferState,
-} from "../scripts/onboarding-wizard";
+import { stampPath, isFirstRun, writeStamp, deleteStamp, countSourceFiles, findDemoFile, estimateReadPayload, fileSizeBytes, runDoctorCheck, runWizard, renderPermissionsSection, renderStatusLineSection, renderRestartCallout, renderLiveDemoSection, renderGenomeSection, renderOllamaSection, detectOllamaState, enableOllamaEmbeddings, computeGenomeAhaDemo, detectTelemetryState, writeTelemetryChoice, renderTelemetrySection, type GenomeAhaDemo, type TelemetryOfferState } from "../scripts/onboarding-wizard";
 
 import { maybeWizardTrigger } from "../hooks/session-start";
 

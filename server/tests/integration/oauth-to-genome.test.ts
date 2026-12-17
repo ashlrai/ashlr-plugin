@@ -7,15 +7,13 @@
 
 import { describe, it, expect, beforeEach, afterEach, mock, spyOn } from "bun:test";
 import { Database } from "bun:sqlite";
-import { createHmac } from "node:crypto";
 import app from "../../src/index.js";
 import {
   _setDb,
   _resetDb,
   getUserByGitHubId,
 } from "../../src/db.js";
-import { _clearBuckets } from "../../src/lib/ratelimit.js";
-import { _clearIpBuckets } from "../../src/lib/rate-limit.js";
+import { _clearBuckets, _clearIpBuckets } from "../../src/lib/ratelimit.js";
 import { __resetKeyForTests } from "../../src/lib/crypto.js";
 
 // ---------------------------------------------------------------------------

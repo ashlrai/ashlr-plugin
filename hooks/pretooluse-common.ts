@@ -8,10 +8,11 @@
  * blocking the agent with an error.
  */
 
-import { existsSync, readFileSync, realpathSync, statSync } from "fs";
-import { homedir } from "os";
-import { resolve, dirname, join, sep } from "path";
+import { realpathSync, statSync } from "fs";
+import { basename, resolve, dirname, join, sep } from "path";
 import { fileURLToPath } from "url";
+import { home as homeDir } from "../servers/_home.ts";
+import { readJsonFile } from "../servers/_json-file.ts";
 
 // Keep synchronous APIs while loading optional code only on the path using it.
 function timingLedger(): typeof import("./_hook-timing-ledger") {
@@ -102,6 +103,44 @@ export function parsePayload(raw: string): PreToolUsePayload | null {
   }
 }
 
+export interface PostToolUseOutput {
+  hookSpecificOutput: {
+    hookEventName: "PostToolUse";
+    additionalContext?: string;
+  };
+}
+
+/** `{ hookSpecificOutput: { hookEventName: "PostToolUse" } }` — the no-op answer. */
+export function postToolUsePassThrough(): PostToolUseOutput {
+  return { hookSpecificOutput: { hookEventName: "PostToolUse" } };
+}
+
+/**
+ * Shared stdio entry point for the PostToolUse hooks: read the payload from
+ * stdin, run `decide`, print the output. A bad payload or a throwing decide
+ * degrade to a bare pass-through — hooks never throw. `onDecideError` lets a
+ * hook still note the failure (orient-nudge reports to _hook-errors).
+ */
+export async function runPostToolUseHook<P>(
+  decide: (payload: P) => PostToolUseOutput,
+  onDecideError?: (error: unknown) => void,
+): Promise<void> {
+  let payload = {} as P;
+  try {
+    const raw = await readStdin();
+    if (raw.trim()) payload = JSON.parse(raw) as P;
+  } catch {
+    process.stdout.write(JSON.stringify(postToolUsePassThrough()));
+    return;
+  }
+  try {
+    process.stdout.write(JSON.stringify(decide(payload)));
+  } catch (error) {
+    onDecideError?.(error);
+    process.stdout.write(JSON.stringify(postToolUsePassThrough()));
+  }
+}
+
 /** Absolute path to the plugin root, derived from the calling hook's URL. */
 export function pluginRootFrom(moduleUrl: string): string {
   return resolve(dirname(fileURLToPath(moduleUrl)), "..");
@@ -139,7 +178,10 @@ function cachedRealpath(p: string): string {
   try {
     result = realpathSync(p);
   } catch {
-    result = p;
+    // Path doesn't exist yet (e.g. a Write creating a new file): canonicalize
+    // the deepest existing ancestor so a symlinked parent still matches cwd.
+    const parent = dirname(p);
+    result = parent === p ? p : join(cachedRealpath(parent), basename(p));
   }
   _realpathCache.set(p, result);
   return result;
@@ -213,17 +255,9 @@ function normalizeMode(v: unknown): HookMode | null {
  * This helper was ported from the retired hooks/tool-redirect.ts so the
  * settings-based opt-out keeps working after that hook is removed.
  */
-export function isRedirectEnabled(home: string = process.env.HOME ?? homedir()): boolean {
-  try {
-    const settingsPath = join(home, ".ashlr", "settings.json");
-    if (!existsSync(settingsPath)) return true;
-    const raw = JSON.parse(readFileSync(settingsPath, "utf-8")) as {
-      toolRedirect?: boolean;
-    };
-    return raw.toolRedirect !== false;
-  } catch {
-    return true;
-  }
+export function isRedirectEnabled(home: string = homeDir()): boolean {
+  const raw = readJsonFile<{ toolRedirect?: boolean }>(join(home, ".ashlr", "settings.json"));
+  return raw?.toolRedirect !== false;
 }
 
 /**
@@ -236,17 +270,9 @@ export function isRedirectEnabled(home: string = process.env.HOME ?? homedir()):
  */
 function getPerHookOverride(hookKey: string, home: string): HookMode | null {
   for (const file of ["settings.json", "config.json"]) {
-    try {
-      const p = join(home, ".ashlr", file);
-      if (!existsSync(p)) continue;
-      const raw = JSON.parse(readFileSync(p, "utf-8")) as {
-        hookModes?: Record<string, unknown>;
-      };
-      const m = normalizeMode(raw?.hookModes?.[hookKey]);
-      if (m) return m;
-    } catch {
-      /* ignore — try next file */
-    }
+    const raw = readJsonFile<{ hookModes?: Record<string, unknown> }>(join(home, ".ashlr", file));
+    const m = normalizeMode(raw?.hookModes?.[hookKey]);
+    if (m) return m;
   }
   return null;
 }
@@ -255,23 +281,15 @@ function getPerHookOverride(hookKey: string, home: string): HookMode | null {
  * Resolve the active hook mode. Never throws — on any read/parse error we
  * fall through to the default ("redirect").
  */
-export function getHookMode(home: string = process.env.HOME ?? homedir()): HookMode {
+export function getHookMode(home: string = homeDir()): HookMode {
   const envMode = normalizeMode(process.env.ASHLR_HOOK_MODE);
   if (envMode) return envMode;
   if (process.env.ASHLR_MCP_HOST === "codex-cli") {
     const codexMode = normalizeMode(process.env.ASHLR_CODEX_HOOK_MODE);
     return codexMode ?? "nudge";
   }
-  try {
-    const cfgPath = join(home, ".ashlr", "config.json");
-    if (existsSync(cfgPath)) {
-      const raw = JSON.parse(readFileSync(cfgPath, "utf-8")) as { hookMode?: unknown };
-      const fileMode = normalizeMode(raw?.hookMode);
-      if (fileMode) return fileMode;
-    }
-  } catch {
-    /* ignore — fall through to next check */
-  }
+  const fileMode = normalizeMode(readJsonFile<{ hookMode?: unknown }>(join(home, ".ashlr", "config.json"))?.hookMode);
+  if (fileMode) return fileMode;
   // Legacy kill switch: ~/.ashlr/settings.json { toolRedirect: false } → "off"
   if (!isRedirectEnabled(home)) return "off";
   return "redirect";
@@ -298,7 +316,7 @@ export function getHookMode(home: string = process.env.HOME ?? homedir()): HookM
  */
 export function getHookModeFor(
   hookKey: string,
-  home: string = process.env.HOME ?? homedir(),
+  home: string = homeDir(),
 ): HookMode {
   const envMode = normalizeMode(process.env.ASHLR_HOOK_MODE);
   if (envMode) return envMode;
@@ -324,17 +342,9 @@ export function getHookModeFor(
  * other diagnostic surfaces should use this function so the UI reflects
  * the user's current configuration without requiring a Claude Code restart.
  */
-export function getConfiguredHookMode(home: string = process.env.HOME ?? homedir()): HookMode {
-  try {
-    const cfgPath = join(home, ".ashlr", "config.json");
-    if (existsSync(cfgPath)) {
-      const raw = JSON.parse(readFileSync(cfgPath, "utf-8")) as { hookMode?: unknown };
-      const fileMode = normalizeMode(raw?.hookMode);
-      if (fileMode) return fileMode;
-    }
-  } catch {
-    /* ignore — fall through to env */
-  }
+export function getConfiguredHookMode(home: string = homeDir()): HookMode {
+  const fileMode = normalizeMode(readJsonFile<{ hookMode?: unknown }>(join(home, ".ashlr", "config.json"))?.hookMode);
+  if (fileMode) return fileMode;
   const envMode = normalizeMode(process.env.ASHLR_HOOK_MODE);
   if (envMode) return envMode;
   if (!isRedirectEnabled(home)) return "off";
@@ -384,10 +394,10 @@ export function buildRedirectBlock(reason: string): RedirectBlockOutput {
  *   Why: <savings rationale>
  *
  * Style guide for hooks that don't exist in this worktree (Tracks B/C):
- *   - mcpToolName: full canonical name, e.g. "mcp__plugin_ashlr_ashlr__ashlr__websearch"
- *   - shortToolName: short form, e.g. "ashlr__websearch"
+ *   - mcpToolName: full canonical name, e.g. "mcp__plugin_ashlr_ashlr__ashlr__read"
+ *   - shortToolName: short form, e.g. "ashlr__read"
  *   - argsJson: single-line JSON args object, e.g. '{ "query": "<your query>" }'
- *   - why: one sentence, e.g. "native WebSearch returns raw HTML; ashlr__websearch filters to text"
+ *   - why: one sentence, e.g. "ashlr__read snips large files to head and tail"
  *   - savingsPct: estimated token savings (0–100), e.g. 80
  *   - bypassNote: how to disable this redirect, e.g. "set ASHLR_HOOK_MODE=nudge"
  */
@@ -676,7 +686,7 @@ export function fileSize(filePath: string): number | null {
 
 /** Resolve the timings log path at call time so tests overriding HOME work. */
 function hookTimingsPath(): string {
-  return join(process.env.HOME ?? homedir(), ".ashlr", "hook-timings.jsonl");
+  return join(homeDir(), ".ashlr", "hook-timings.jsonl");
 }
 
 function timingsEnabled(): boolean {
@@ -942,23 +952,19 @@ export async function flushHookTimings(): Promise<void> {
 }
 
 /**
- * Wrap a hook's main function in timing instrumentation. The callback returns
- * the hook's outcome classification so the timings log distinguishes
- * "took 2ms and did nothing" from "took 300ms and blocked the call".
+ * Build a hook's `exit`: record one timing row for the run, flush it, then
+ * leave with `code`. The clock starts when this is called, so call it where
+ * the hook should start counting.
  */
-export async function withHookTiming<T>(
-  hookName: string,
-  fn: () => Promise<{ value: T; outcome: HookOutcome; tool?: string }>,
-): Promise<T> {
-  const start = Date.now();
-  try {
-    const { value, outcome, tool } = await fn();
-    recordHookTiming({ hook: hookName, tool, durationMs: Date.now() - start, outcome });
-    return value;
-  } catch (err) {
-    recordHookTiming({ hook: hookName, durationMs: Date.now() - start, outcome: "error" });
-    throw err;
-  }
+export function createHookExit(
+  hook: string,
+): (code: number, outcome: Exclude<HookOutcome, "timeout">, tool?: string) => Promise<never> {
+  const startedAt = Date.now();
+  return async (code, outcome, tool) => {
+    recordHookTiming({ hook, tool, durationMs: Date.now() - startedAt, outcome });
+    await flushHookTimings();
+    process.exit(code);
+  };
 }
 
 /**

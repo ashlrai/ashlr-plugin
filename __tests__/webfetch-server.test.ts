@@ -232,7 +232,6 @@ describe("ashlr__webfetch · plain text", () => {
   });
 
   test("maxBytes cap truncates and adds hint", async () => {
-    const longText = "x".repeat(500);
     // Serve it via a different approach - reuse the test server by passing
     // a small maxBytes; the /text route returns ~190 bytes which fits, so use
     // the HTML page (>190 bytes extracted) with a very small maxBytes.

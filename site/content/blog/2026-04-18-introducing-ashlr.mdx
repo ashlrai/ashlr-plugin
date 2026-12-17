@@ -73,7 +73,7 @@ Enterprise covers on-prem deployment with private inference. Nothing about the f
 
 ## Who it's for
 
-Individual developers today. If you use Codex or Claude Code heavily on real codebases, the free tier will measurably reduce your token consumption within the first session. Run `bun run scripts/run-benchmark.ts --compare` to measure your repo. In Codex sessions, inspect live savings after Ashlr tool calls with `ashlr stats --json` or `ashlr__savings`; in Claude Code, use `/ashlr-benchmark` or `/ashlr-savings`.
+Individual developers today. If you use Codex or Claude Code heavily on real codebases, the free tier will measurably reduce your token consumption within the first session. Run `bun run scripts/run-benchmark.ts --repo <your-repo> --dry-run --compare` from a plugin checkout to measure your repo. In Codex sessions, inspect live savings after Ashlr tool calls with `ashlr-plugin stats --json` or `ashlr__savings`; in Claude Code, use `/ashlr-benchmark` or `/ashlr-savings`.
 
 Teams via Pro. The shared genome becomes worth the overhead at three or more engineers working the same codebase — the retrieval index reflects everyone's edits, not just yours.
 
@@ -93,7 +93,7 @@ Enterprise via on-prem. If your company is sensitive about code leaving the VPC,
 
 ## Open source
 
-The full plugin — every tool, every skill, the genome format, the compression logic — is on GitHub at [github.com/ashlrai/ashlr-plugin](https://github.com/ashlrai/ashlr-plugin). The benchmark script is `scripts/run-benchmark.ts` and the seeded results are in `docs/benchmarks-v2.json`. The CI job at `.github/workflows/ci.yml` runs it on every push and opens a PR on Monday to refresh the data.
+The full plugin — every tool, every skill, the genome format, the compression logic — is on GitHub at [github.com/ashlrai/ashlr-plugin](https://github.com/ashlrai/ashlr-plugin). The benchmark scripts are `scripts/run-benchmark.ts` (one repo) and `scripts/benchmark-refs.ts` (the three reference repos, results in `docs/benchmarks-v2.json`). `.github/workflows/bench.yml` re-runs the three-repo benchmark, and a scheduled job in `.github/workflows/ci.yml` opens a PR that refreshes `docs/benchmarks-self.json`.
 
 860 tests pass. 2 are skipped: a no-genome grep flake that only surfaces in the full-suite parallel environment (passes reliably in isolation) and a benchmark ratio assertion with the same root cause. Both are documented in-line.
 

@@ -13,11 +13,10 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { tmpdir } from "os";
 import { join } from "path";
-import { mkdirSync, rmSync, existsSync } from "fs";
+import { mkdtempSync, rmSync, existsSync } from "fs";
 import { Database } from "bun:sqlite";
 import {
   openContextDb,
-  getSchemaVersion,
   SCHEMA_VERSION,
   type ContextDb,
 } from "../servers/_embedding-cache";
@@ -26,13 +25,14 @@ import {
 // Helpers
 // ---------------------------------------------------------------------------
 
-let tmpHome: string;
 let db: ContextDb;
 
 function makeTmpHome(label: string): string {
-  const dir = join(tmpdir(), `ashlr-test-${label}-${Date.now()}`);
-  mkdirSync(dir, { recursive: true });
-  return dir;
+  return mkdtempSync(join(tmpdir(), `ashlr-test-${label}-`));
+}
+
+function getSchemaVersion(raw: Database): number {
+  return raw.query<{ version: number }, []>("SELECT version FROM schema_version ORDER BY rowid DESC LIMIT 1").get()?.version ?? 0;
 }
 
 function cleanTmp(dir: string): void {
@@ -42,17 +42,6 @@ function cleanTmp(dir: string): void {
 /** Make a Float32Array with given values, not yet normalized. */
 function vec(...values: number[]): Float32Array {
   return new Float32Array(values);
-}
-
-/** Cosine similarity between two arbitrary (unnormalized) vectors — for test verification. */
-function cosineSim(a: Float32Array, b: Float32Array): number {
-  let dot = 0, magA = 0, magB = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i]! * b[i]!;
-    magA += a[i]! * a[i]!;
-    magB += b[i]! * b[i]!;
-  }
-  return dot / (Math.sqrt(magA) * Math.sqrt(magB));
 }
 
 // ---------------------------------------------------------------------------

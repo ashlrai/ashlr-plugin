@@ -15,10 +15,13 @@
  * Off switches: ASHLR_TUNING=off or ASHLR_SESSION_LOG=0. Best-effort, never throws.
  */
 
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { chmodSync, mkdirSync, writeFileSync } from "fs";
 import { extname, join, resolve } from "path";
 
+import { isPlainObject, readJsonFile } from "./_json-file";
+
 import { sha8 } from "./_history-tracker";
+import { currentIsoWeek } from "./_stats-schema";
 
 /** A native re-read within this many turns of a compressed result counts as a miss. */
 export const MISS_WINDOW_TURNS = 3;
@@ -41,13 +44,7 @@ export interface RepoMissFile { tools: MissStats; weeks: Record<string, WeekTota
 
 /** ISO week key, e.g. "2026-W43" (UTC). */
 export function isoWeek(ms: number): string {
-  const d = new Date(ms);
-  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  const day = t.getUTCDay() || 7;
-  t.setUTCDate(t.getUTCDate() + 4 - day);
-  const y = t.getUTCFullYear();
-  const wk = Math.ceil(((t.getTime() - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7);
-  return `${y}-W${String(wk).padStart(2, "0")}`;
+  return currentIsoWeek(new Date(ms));
 }
 
 interface Pending { t: string; tool: string; ext: string; turn: number; missed?: boolean }
@@ -70,9 +67,6 @@ export const KNOWN_TOOLS: ReadonlySet<string> = new Set(["ashlr__read", "ashlr__
 const EXT_RE = /^(\.[a-z0-9_+-]{1,15}|\(none\)|\(other\))$/;
 const WEEK_RE = /^\d{4}-W\d{2}$/;
 
-export function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 export function safeCount(v: unknown): number {
   const n = typeof v === "number" ? v : Number.NaN;
   return Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), MAX_COUNT) : 0;
@@ -160,10 +154,6 @@ function pendingPath(homeDir: string, sessionId: string): string {
   return join(homeDir, ".ashlr", "miss-pending", `${sessionId}.json`);
 }
 
-/** Read and parse JSON; returns undefined on a missing file or any error. */
-export function readJsonSafe(p: string): unknown {
-  try { return existsSync(p) ? JSON.parse(readFileSync(p, "utf-8")) : undefined; } catch { return undefined; }
-}
 /** Write state owner-only: file 0600 in a 0700 directory. */
 export function writeStateJson(p: string, v: unknown): void {
   const dir = join(p, "..");
@@ -183,7 +173,7 @@ export function targetOf(input: unknown, cwd: string = process.cwd()): string | 
 }
 
 export function readRepoMissFile(homeDir: string, cwd: string = process.cwd()): RepoMissFile {
-  return sanitizeRepoMissFile(readJsonSafe(missStatsPath(homeDir, cwd)));
+  return sanitizeRepoMissFile(readJsonFile(missStatsPath(homeDir, cwd)));
 }
 
 export function readMissStats(homeDir: string, cwd: string = process.cwd()): MissStats {
@@ -212,7 +202,7 @@ export function observeToolCall(
     if (!target) return null;
     const t = sha8(target);
     const pp = pendingPath(homeDir, sessionId);
-    const pending = sanitizePending(readJsonSafe(pp)).filter((e) => turn - e.turn <= MISS_WINDOW_TURNS);
+    const pending = sanitizePending(readJsonFile(pp)).filter((e) => turn - e.turn <= MISS_WINDOW_TURNS);
     const file = readRepoMissFile(homeDir, cwd);
     const stats = file.tools;
     const week = (file.weeks[isoWeek(now)] ??= { compressed: 0, misses: 0, refetchBytes: 0 });

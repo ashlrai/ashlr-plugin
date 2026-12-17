@@ -12,12 +12,23 @@ import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { hasBun, prependBunToPath, resolveBunExecutable } from "./bun-resolve.mjs";
+import { BUN_INSTALL_FIX, prependBunToPath, resolveBunExecutable } from "./bun-resolve.mjs";
 import { buildHandshake, wantsHandshake } from "./handshake.mjs";
 
-// Locate bun by file lookup only. Running `bun --version` first cost a whole
-// extra process start on every command.
-if (!resolveBunExecutable({ includeUserBin: false })) prependBunToPath();
+/** Same shape as scripts/lib/cli-errors.ts, which node cannot import. */
+function fail({ what, why, fix }) {
+  process.stderr.write(`ashlr-plugin: ${what}\n  why: ${why}\n  fix: ${fix}\n`);
+  process.exit(1);
+}
+
+// One PATH scan decides both "is bun reachable" and "which binary to exec":
+// hasBun() + resolveBunExecutable() used to walk every PATH dir twice.
+let bun = resolveBunExecutable({ includeUserBin: false });
+if (!bun) {
+  prependBunToPath();
+  bun = resolveBunExecutable({ includeUserBin: false });
+}
+const bunAvailable = bun !== null;
 
 // Companion handshake (docs/ashlr-handshake.md): answered here, before the
 // bun check, so a machine without bun still gets an answer saying so.
@@ -25,25 +36,29 @@ if (wantsHandshake(process.argv.slice(2))) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const phantom = spawnSync("phantom", ["--version"], { stdio: "ignore" }).status === 0;
-  process.stdout.write(`${JSON.stringify(buildHandshake(version, { bun: hasBun(), phantom }))}\n`);
+  process.stdout.write(`${JSON.stringify(buildHandshake(version, { bun: bunAvailable, phantom }))}\n`);
   process.exit(0);
 }
-const bun = resolveBunExecutable();
-if (!bun) {
-  process.stderr.write(
-    "ashlr-plugin needs Bun 1.3 or newer, and bun was not found on PATH or in ~/.bun/bin.\n" +
-      "Install it: curl -fsSL https://bun.sh/install | bash   (Windows: irm bun.sh/install.ps1 | iex)\n" +
-      "Then open a new terminal and run ashlr-plugin again.\n",
-  );
-  process.exit(1);
+if (!bunAvailable) {
+  fail({
+    what: "ashlr-plugin needs Bun 1.3 or newer, and bun was not found",
+    why: "the CLI runs on Bun; it looked on PATH and in ~/.bun/bin",
+    fix: `${BUN_INSTALL_FIX} and run ashlr-plugin again`,
+  });
 }
+
+// bun was located above; resolveBunExecutable's includeUserBin default only
+// matters on the PATH-miss retry, which already ran. Reuse the same path.
 
 const cli = join(dirname(fileURLToPath(import.meta.url)), "cli.ts");
 const child = spawn(bun, ["run", "--", cli, ...process.argv.slice(2)], { stdio: "inherit", env: process.env });
 
-child.on("error", (err) => {
-  process.stderr.write(`ashlr-plugin could not start bun (${err.message}). Reinstall it: curl -fsSL https://bun.sh/install | bash\n`);
-  process.exit(1);
+child.on("error", (e) => {
+  fail({
+    what: "bun was found but could not be started",
+    why: `${bun} failed to launch (${e.code ?? e.message})`,
+    fix: "run `bun --version` to see the error, reinstall Bun if it fails, then run this again",
+  });
 });
 
 for (const signal of ["SIGINT", "SIGTERM"]) {

@@ -14,7 +14,6 @@
 import { parseFile, extractIdentifiers } from "../_ast-helpers";
 import type { ParseResult } from "../_ast-helpers";
 import {
-  applyRangeEdits as _applyRangeEdits, // re-exported via facade
   validateIdentifier,
   isDeclarationSite,
   rangesToNodes,

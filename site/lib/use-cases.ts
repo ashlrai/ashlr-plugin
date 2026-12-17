@@ -15,7 +15,7 @@ export interface UseCase {
   prompt: string;
 }
 
-const CODE = "https://github.com/ashlrai/ashlr-plugin/blob/e17e8f29168b8afb0775ec6c7750ef94fb8e92d6";
+const CODE = "https://github.com/ashlrai/ashlr-plugin/blob/adea42b35cd316e4ba299332ac299ab6674dc68e";
 
 export const useCases: readonly UseCase[] = [
   {
@@ -27,12 +27,12 @@ export const useCases: readonly UseCase[] = [
       {
         heading: "Locate the relevant matches",
         text: "ashlr__grep accepts a pattern and a working directory (cwd). The registered tool describes genome-aware retrieval when an index exists and a ripgrep fallback otherwise. Start with a specific pattern and directory rather than a repository-wide search.",
-        sources: [{ href: `${CODE}/servers/efficiency-server-handlers.ts#L69-L89`, label: "Registered grep inputs and fallback behavior" }],
+        sources: [{ href: `${CODE}/servers/grep-server-handlers.ts#L8-L57`, label: "Registered grep inputs and fallback behavior" }],
       },
       {
         heading: "Treat compact reads as a starting point",
-        text: "ashlr__read preserves the head and tail of large files while eliding the middle. Its bypassSummary option skips model summarization but still returns snip-compacted content; it is not a full-file escape hatch. Use your host's native range reader when you need an omitted region before editing.",
-        sources: [{ href: `${CODE}/servers/efficiency-server-handlers.ts#L39-L59`, label: "Registered read behavior and bypassSummary semantics" }],
+        text: "ashlr__read preserves the head and tail of large files while eliding the middle. Pass startLine and endLine to read an omitted region without summarization, or bypassSummary for the full file, before editing.",
+        sources: [{ href: `${CODE}/servers/read-server-handlers.ts#L8-L42`, label: "Registered read behavior, bypassSummary and range semantics" }],
       },
       {
         heading: "Check your own session ledger",
@@ -57,12 +57,12 @@ export const useCases: readonly UseCase[] = [
       {
         heading: "Ask a concrete architecture question",
         text: "ashlr__orient combines a tree scan, file discovery, compact reads and local model synthesis. Its registered inputs are query, dir and a depth of quick or thorough. Use the discovered paths as leads to inspect, not as a substitute for reading the code.",
-        sources: [{ href: `${CODE}/servers/orient-server-handlers.ts#L13-L45`, label: "Registered orientation workflow and inputs" }],
+        sources: [{ href: `${CODE}/servers/orient-server-handlers.ts#L13-L49`, label: "Registered orientation workflow and inputs" }],
       },
       {
         heading: "Verify before changing behavior",
         text: "Orientation uses compacted file reads, which can omit the middle of a file. Follow the discovered paths and use your host's native range reader to inspect any omitted code before deciding where a fix belongs.",
-        sources: [{ href: `${CODE}/servers/orient-server-handlers.ts`, label: "Orientation discovery" }, { href: `${CODE}/servers/efficiency-server-handlers.ts#L39-L59`, label: "What compact reads preserve" }],
+        sources: [{ href: `${CODE}/servers/orient-server-handlers.ts`, label: "Orientation discovery" }, { href: `${CODE}/servers/read-server-handlers.ts#L8-L42`, label: "What compact reads preserve" }],
       },
     ],
     steps: ["Install and verify the plugin for your coding host.", "Ask for a shallow tree and identify the directories relevant to the report.", "Ask one architecture question, inspect the cited paths, and write a short change plan with tests."],

@@ -26,7 +26,7 @@ describe("tool count synchronization", () => {
     const readme = join(dir, "README.md");
     const original = readFileSync(readme, "utf8");
     expect(cli(dir, "--check").exitCode).toBe(0);
-    writeFileSync(readme, original.replace("54 MCP tools", "47 MCP tools"));
+    writeFileSync(readme, original.replace("53 MCP tools", "47 MCP tools"));
     expect(cli(dir, "--check").exitCode).toBe(1);
     expect(readFileSync(readme, "utf8")).toContain("47 MCP tools");
     expect(cli(dir).exitCode).toBe(0);
@@ -44,9 +44,9 @@ describe("tool count synchronization", () => {
     writeFileSync(catalogPath, JSON.stringify(catalog));
     const generated = join(dir, "site/lib/docs.generated.json");
     const before = readFileSync(generated, "utf8");
-    expect(syncToolCounts(dir, false).count).toBe(55);
+    expect(syncToolCounts(dir, false).count).toBe(54);
     const after = readFileSync(generated, "utf8");
-    expect(after).toContain("55 MCP tools");
+    expect(after).toContain("54 MCP tools");
     expect(after).toContain("Top 3 projects by call count");
     expect(before).toContain("Top 3 projects by call count");
     expect(syncToolCounts(dir, true).changed).toEqual([]);
@@ -55,7 +55,7 @@ describe("tool count synchronization", () => {
   test("invalid catalog and missing target fail without changing copy", () => {
     const dir = fixture();
     const readme = join(dir, "README.md");
-    const original = readFileSync(readme, "utf8").replace("54 MCP tools", "47 MCP tools");
+    const original = readFileSync(readme, "utf8").replace("53 MCP tools", "47 MCP tools");
     writeFileSync(readme, original);
     writeFileSync(join(dir, "servers/_tool-catalog.json"), "[]");
     expect(cli(dir).exitCode).toBe(1);

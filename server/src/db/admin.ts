@@ -91,13 +91,6 @@ export interface IncidentUpdate {
   posted_at: string;
 }
 
-export interface StatusSubscriber {
-  email: string;
-  confirmed_at: string | null;
-  confirm_token: string;
-  confirm_expires_at: string;
-}
-
 // ---------------------------------------------------------------------------
 // Admin user queries
 // ---------------------------------------------------------------------------

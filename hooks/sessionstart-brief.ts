@@ -21,11 +21,9 @@
  *   - Always exits 0.
  */
 
-import { existsSync, readFileSync } from "fs";
-import { join } from "path";
+import { readSkillConfig, sessionStartOutput, skillConfigPaths, type SkillLookupOpts } from "./_skill-config";
 
-import { noteHookError } from "./_hook-errors";
-import { home } from "../servers/_home.ts";
+const HOOK = "sessionstart-brief";
 
 interface BriefConfig {
   level?: "off" | "lite" | "standard" | "concise";
@@ -34,54 +32,23 @@ interface BriefConfig {
   writtenBy?: string;
 }
 
-interface HookOutput {
-  hookSpecificOutput: {
-    hookEventName: "SessionStart";
-    additionalContext?: string;
-  };
-}
-
-function safeReadJson(path: string): BriefConfig | null {
-  if (!existsSync(path)) return null;
-  try {
-    return JSON.parse(readFileSync(path, "utf-8")) as BriefConfig;
-  } catch (e) {
-    noteHookError("sessionstart-brief", `parse:${path}`, e);
-    return null;
-  }
-}
-
-/** Find the repo root by walking up from cwd looking for .git or package.json. */
-function findRepoRoot(start: string): string | null {
-  let cur = start;
-  for (let i = 0; i < 10; i++) {
-    if (existsSync(join(cur, ".git")) || existsSync(join(cur, "package.json"))) return cur;
-    const parent = join(cur, "..");
-    if (parent === cur) return null;
-    cur = parent;
-  }
-  return null;
-}
-
 /** Resolve the active level: project file wins over user file when present. */
-export function resolveActiveLevel(opts?: { homeDir?: string; cwd?: string }): {
+export function resolveActiveLevel(opts?: SkillLookupOpts): {
   level: "off" | "lite" | "standard" | "concise";
   source: "user" | "project" | "none";
 } {
-  const h = opts?.homeDir ?? home();
-  const cwd = opts?.cwd ?? process.cwd();
+  const paths = skillConfigPaths("brief", opts);
 
   // 1. Project file (when in a repo)
-  const repoRoot = findRepoRoot(cwd);
-  if (repoRoot) {
-    const projectCfg = safeReadJson(join(repoRoot, ".ashlr", "brief.json"));
+  if (paths.project) {
+    const projectCfg = readSkillConfig<BriefConfig>(paths.project, HOOK);
     if (projectCfg && projectCfg.level && projectCfg.level !== "off") {
       return { level: projectCfg.level, source: "project" };
     }
   }
 
   // 2. User file
-  const userCfg = safeReadJson(join(h, ".ashlr", "brief.json"));
+  const userCfg = readSkillConfig<BriefConfig>(paths.user, HOOK);
   if (userCfg && userCfg.level && userCfg.level !== "off") {
     return { level: userCfg.level, source: "user" };
   }
@@ -114,23 +81,12 @@ export function buildAdditionalContext(level: "off" | "lite" | "standard" | "con
   return `${ruleset}\n\n${COMMON_RULES}\n\nActive source: ${sourceLabel}. Toggle via /ashlr-brief off.`;
 }
 
-async function main(): Promise<void> {
-  try {
+/** Hook entry: shared by the stdio run below and hooks/_inline-group.ts. */
+export function decide() {
+  return sessionStartOutput(HOOK, () => {
     const { level, source } = resolveActiveLevel();
-    const out: HookOutput = {
-      hookSpecificOutput: {
-        hookEventName: "SessionStart",
-        ...(level !== "off" ? { additionalContext: buildAdditionalContext(level, source) } : {}),
-      },
-    };
-    process.stdout.write(JSON.stringify(out));
-  } catch (e) {
-    noteHookError("sessionstart-brief", "main", e);
-    // Pass-through on any error.
-    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart" } }));
-  }
+    return level !== "off" ? buildAdditionalContext(level, source) : null;
+  });
 }
 
-if (import.meta.main) {
-  void main();
-}
+if (import.meta.main) process.stdout.write(JSON.stringify(decide()));

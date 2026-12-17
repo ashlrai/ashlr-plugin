@@ -22,13 +22,14 @@
  * Both hashes are hex-encoded sha256 (lowercase, 64 chars each). Identical
  * across calls within the same quarter; different across quarters.
  *
- * No new dependencies — uses Node's built-in `crypto.createHash`.
+ * No new dependencies — hashes via the shared `_hash.ts` helper.
  */
 
-import { createHash, randomUUID } from "crypto";
+import { randomUUID } from "crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { home } from "./_home.ts";
+import { sha256Hex } from "./_hash";
 
 // ---------------------------------------------------------------------------
 // Paths
@@ -142,6 +143,3 @@ export function getIdentityHash(opts: { now?: Date; homeDir?: string } = {}): Id
   return { machineHash, githubHash };
 }
 
-function sha256Hex(input: string): string {
-  return createHash("sha256").update(input).digest("hex");
-}

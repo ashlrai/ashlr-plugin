@@ -5,10 +5,10 @@
  * colliding on the shared defaults. The same path always yields the same
  * slot; distinct paths yield distinct slots.
  */
-import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { sha256Hex } from "../servers/_hash";
 
 export interface FleetSlot {
   port: number;
@@ -32,7 +32,7 @@ const canonical = (worktree: string): string => {
 /** Stable slot for a worktree path. The data dir lives under ~/.ashlr-worktrees/, a sibling of ~/.ashlr and ~/.ashlr-runs. */
 export function fleetPortSlot(worktree: string, home: string = homedir()): FleetSlot {
   const dir = canonical(worktree);
-  const hex = createHash("sha256").update(dir).digest("hex");
+  const hex = sha256Hex(dir);
   return {
     port: FLEET_PORT_BASE + 2 * (parseInt(hex.slice(0, 8), 16) % FLEET_PORT_SLOTS),
     dataDir: join(home, ".ashlr-worktrees", `${basename(dir) || "worktree"}-${hex.slice(0, 12)}`),

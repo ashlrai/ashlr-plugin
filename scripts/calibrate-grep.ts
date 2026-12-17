@@ -26,6 +26,7 @@ import { homedir } from "os";
 import { dirname, join, resolve } from "path";
 
 import { type CalibrationFile, type CalibrationSample } from "./read-calibration";
+import { resolveRg } from "../servers/_rg-text";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -39,25 +40,6 @@ interface Workload {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function resolveRg(): string {
-  // Mirror the same resolution logic as efficiency-server.ts so we run the
-  // same binary.
-  return (
-    (typeof (globalThis as { Bun?: { which(b: string): string | null } }).Bun !== "undefined"
-      ? (globalThis as { Bun: { which(b: string): string | null } }).Bun.which("rg")
-      : null) ??
-    ["/opt/homebrew/bin/rg", "/usr/local/bin/rg", "/usr/bin/rg"].find((p) => {
-      try {
-        require("fs").accessSync(p);
-        return true;
-      } catch {
-        return false;
-      }
-    }) ??
-    "rg"
-  );
-}
 
 /**
  * Run `rg --json <pattern> <cwd>` and return the raw stdout bytes.

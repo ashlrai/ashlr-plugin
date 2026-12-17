@@ -12,7 +12,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, mock, spyOn } from "bun:test";
 import { Database } from "bun:sqlite";
-import { _setDb, _resetDb, createUser, setUserTier, getDb, getGenomeById, getUserGenomeKeyEncrypted, upsertGitHubIdentity } from "../src/db.js";
+import { _setDb, _resetDb, createUser, setUserTier, getDb, getUserGenomeKeyEncrypted, upsertGitHubIdentity } from "../src/db.js";
 import {
   buildGenomeFromGitHub,
   buildCloneUrl,
@@ -25,7 +25,6 @@ import {
 } from "../src/services/genome-build.js";
 import { encrypt } from "../src/lib/crypto.js";
 import { _clearSlidingWindows } from "../src/lib/ratelimit.js";
-import { decrypt } from "../src/lib/crypto.js";
 import app from "../src/index.js";
 
 // ---------------------------------------------------------------------------

@@ -18,7 +18,7 @@ import { runWithTimeout } from "../servers/_run-with-timeout.ts";
 import { existsSync, statSync } from "fs";
 import { readFile } from "fs/promises";
 import { devNull, homedir } from "os";
-import { basename, dirname, join, resolve } from "path";
+import { basename, dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { c, sym, box, isColorEnabled } from "./ui.ts";
 import { bunBinaryOnDisk } from "./bun-resolve.mjs";
@@ -26,6 +26,8 @@ import { isModelPresent, modelDir, modelSizeBytes } from "../servers/_llm-provid
 import { selectProvider } from "../servers/_llm-providers/index.ts";
 import { proTokenCachePath, isProAssumeEnabled } from "../servers/_pro.ts";
 import { getDoctorHookHealth } from "./hook-timings-report.ts";
+import { debugEnabled, formatCliError, formatError, pluginRootNotFound } from "./lib/cli-errors.ts";
+import { resolvePluginRoot } from "./lib/plugin-root.ts";
 
 /** `info` is shown with its fix hint but never counted as a warning or failure. */
 export type Status = "ok" | "warn" | "fail" | "info";
@@ -89,22 +91,6 @@ function coloredGlyph(status: Status): string {
   if (status === "warn") return c.yellow(g);
   if (status === "info") return c.dim(g);
   return c.red(g);
-}
-
-// ---------- plugin root resolution ----------
-
-export function resolvePluginRoot(startDir: string, env = process.env): string | null {
-  if (env.CLAUDE_PLUGIN_ROOT && existsSync(join(env.CLAUDE_PLUGIN_ROOT, ".claude-plugin/plugin.json"))) {
-    return env.CLAUDE_PLUGIN_ROOT;
-  }
-  let dir = resolve(startDir);
-  for (let i = 0; i < 10; i++) {
-    if (existsSync(join(dir, ".claude-plugin/plugin.json"))) return dir;
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  return null;
 }
 
 // ---------- plugin.json ----------
@@ -1111,10 +1097,7 @@ async function main(): Promise<number> {
   const here = dirname(fileURLToPath(import.meta.url));
   const root = resolvePluginRoot(here);
   if (!root) {
-    process.stderr.write(
-      "ashlr doctor: could not locate plugin root.\n" +
-        "  set CLAUDE_PLUGIN_ROOT to the plugin install directory, or run this script from inside it.\n",
-    );
+    process.stderr.write(formatCliError(pluginRootNotFound().parts, "ashlr doctor"));
     return 2;
   }
   const report = await buildReport({ root });
@@ -1130,7 +1113,8 @@ if (import.meta.main) {
   main()
     .then((code) => process.exit(code))
     .catch((err) => {
-      process.stderr.write(`ashlr doctor: ${err instanceof Error ? err.message : String(err)}\n`);
+      // One actionable line by default; the stack only under --debug / ASHLR_DEBUG=1.
+      process.stderr.write(formatError(err, debugEnabled(), "ashlr doctor"));
       process.exit(2);
     });
 }

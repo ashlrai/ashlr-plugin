@@ -59,11 +59,13 @@ async function dispatch(
   }
 }
 
+const ENV_KEYS = ["HOME", "ASHLR_STATS_SYNC", "ASHLR_SESSION_LOG"] as const;
 let home: string;
-
+let savedEnv: Record<string, string | undefined>;
 let registrySnapshot: ReadonlyMap<string, ToolHandler>;
 
 beforeEach(async () => {
+  savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
   home = await mkdtemp(join(tmpdir(), "ashlr-crash-"));
   process.env.HOME = home;
   process.env.ASHLR_STATS_SYNC = "1";
@@ -78,6 +80,10 @@ beforeEach(async () => {
 
 afterEach(async () => {
   __restoreRegistryForTests(registrySnapshot);
+  for (const k of ENV_KEYS) {
+    if (savedEnv[k] === undefined) delete process.env[k];
+    else process.env[k] = savedEnv[k];
+  }
   await rm(home, { recursive: true, force: true }).catch(() => {});
 });
 
@@ -135,10 +141,8 @@ describe("_tool-base · per-handler crash isolation", () => {
 
     await dispatch("ashlr__boom", {});
 
-    // Session log is append-only JSONL; scan for the tool_crashed record.
+    // Session log is append-only JSONL; dispatch() awaits logEvent().
     const logFile = join(home, ".ashlr", "session-log.jsonl");
-    // Allow the best-effort append to flush.
-    await Bun.sleep(20);
     const raw = await readFile(logFile, "utf-8").catch(() => "");
     const events = raw
       .trim()

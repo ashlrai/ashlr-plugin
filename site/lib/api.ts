@@ -97,12 +97,6 @@ export interface CrossMachinePoint {
   tokens_saved: number;
 }
 
-export interface TeamAggregates {
-  total_tokens_saved: number;
-  member_count: number;
-  top_tools: { name: string; calls: number }[];
-}
-
 export async function fetchAggregate(token: string): Promise<AggregateStats> {
   return apiFetch<AggregateStats>("/stats/aggregate", token);
 }

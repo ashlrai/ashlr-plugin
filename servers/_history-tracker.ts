@@ -20,7 +20,7 @@
  */
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "fs";
-import { dirname, join } from "path";
+import { join } from "path";
 import { homeWithOverride } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
@@ -153,6 +153,9 @@ export function readCurrentTurn(sessionId: string, homeDir: string = homeWithOve
  * @param sessionId  Override for testing.
  * @param homeDir    Override for testing.
  * @param now        Override for testing.
+ * @param turn       Turn index when the caller already holds the parsed
+ *                   history (entries.length); skips re-reading the file.
+ * @returns The entry written, or null when nothing was written.
  */
 export function recordResult(
   tool: string,
@@ -160,14 +163,14 @@ export function recordResult(
   sessionId: string = resolveSessionId(),
   homeDir: string = homeWithOverride(),
   now: number = Date.now(),
-): void {
-  if (process.env.ASHLR_SESSION_LOG === "0") return;
+  turn: number = readCurrentTurn(sessionId, homeDir),
+): HistoryEntry | null {
+  if (process.env.ASHLR_SESSION_LOG === "0") return null;
 
   try {
     const dir = historyDir(homeDir);
     mkdirSync(dir, { recursive: true });
 
-    const turn = readCurrentTurn(sessionId, homeDir);
     const entry: HistoryEntry = {
       ts: now,
       tool,
@@ -178,8 +181,10 @@ export function recordResult(
     };
 
     appendFileSync(historyPath(sessionId, homeDir), JSON.stringify(entry) + "\n", "utf-8");
+    return entry;
   } catch {
     // Best-effort — never block the tool call.
+    return null;
   }
 }
 
@@ -253,14 +258,16 @@ export function annotateHistory(
 
 /**
  * Compute total byte size of stale results in the current session.
- * Used by the adaptive nudge and /ashlr-compact.
+ * Used by the adaptive nudge and /ashlr-compact. Pass `entries` when the
+ * history is already parsed to avoid reading the file again.
  */
 export function staleByteTotal(
   sessionId: string = resolveSessionId(),
   homeDir: string = homeWithOverride(),
+  entries?: HistoryEntry[],
 ): { staleBytes: number; staleResults: number; sessionTurnCount: number } {
   try {
-    const entries = readHistory(sessionId, homeDir);
+    entries ??= readHistory(sessionId, homeDir);
     const currentTurn = entries.length;
     const annotated = annotateHistory(entries, currentTurn);
     const stale = annotated.filter((e) => e.isStale);

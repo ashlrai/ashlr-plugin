@@ -23,10 +23,11 @@
 import { existsSync } from "fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
-import { dirname, join, resolve } from "path";
+import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { runWithTimeout } from "../servers/_run-with-timeout.ts";
 import { c, isColorEnabled, sym } from "./ui.ts";
+import { CliError, debugEnabled, formatError, pluginRootNotFound } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -337,6 +338,7 @@ export function probeEnv(root: string, fixture: Fixture): Record<string, string>
 // ---------------------------------------------------------------------------
 
 const PRO_T = "No Ashlr Pro token";
+const NOT_SIGNED_IN = "not signed in to Ashlr";
 
 export const PROBES: ProbeSpec[] = [
   // ── Tier 0 ──────────────────────────────────────────────────────────────
@@ -395,11 +397,11 @@ export const PROBES: ProbeSpec[] = [
     run: { kind: "script", argv: ["scripts/genome-cloud-push.ts", "--dry-run", "--json"] } },
   { id: "ashlr-genome-rewrap", commands: ["/ashlr-genome-rewrap"],
     run: { kind: "script", argv: ["scripts/genome-rewrap.ts", "--json"] },
-    expect: { exit: [0, 2], outputIncludes: PRO_T },
+    expect: { exit: [0, 2], outputIncludes: NOT_SIGNED_IN },
     note: "fixture has no Pro token — the clean refusal is the expected outcome" },
   { id: "ashlr-genome-team-init", commands: ["/ashlr-genome-team-init"],
     run: { kind: "script", argv: ["scripts/genome-team-init.ts", "--json"] },
-    expect: { exit: [0, 2], outputIncludes: PRO_T },
+    expect: { exit: [0, 2], outputIncludes: NOT_SIGNED_IN },
     note: "fixture has no Pro token — the clean refusal is the expected outcome" },
 
   // ── Tier 3: power ───────────────────────────────────────────────────────
@@ -775,12 +777,8 @@ export async function runSelftest(opts: RunOpts = {}): Promise<{ report: Selftes
   const started = Date.now();
   const root = opts.root ?? resolvePluginRoot();
   if (!root) {
-    throw new Error("could not locate plugin root (no .claude-plugin/plugin.json above scripts/)");
+    throw pluginRootNotFound();
   }
-
-  const fixture = await buildFixture();
-  fixture.kept = opts.keepTmp === true;
-  opts.onProgress?.(`fixture: ${fixture.dir}${fixture.git ? "" : " (no git)"}`);
 
   // --only selects probes by id or by any command they cover.
   const only = opts.only && opts.only.length > 0 ? new Set(opts.only) : null;
@@ -790,6 +788,17 @@ export async function runSelftest(opts: RunOpts = {}): Promise<{ report: Selftes
     only.has(p.id.split(":").pop()!) ||
     p.commands.some((cmd) => only.has(cmd) || only.has(cmd.replace(/^\//, "")) || only.has(`/${cmd.replace(/^\//, "")}`));
   const selected = PROBES.filter(matches);
+  if (only && selected.length === 0) {
+    throw new CliError({
+      what: `--only matched no selftest probe (got ${opts.only!.join(", ")})`,
+      why: "--only takes a probe id or a command name, and none of those names a probe",
+      fix: "ashlr-plugin selftest   (runs everything and lists every command), or e.g. --only doctor,/ashlr-doctor",
+    });
+  }
+
+  const fixture = await buildFixture();
+  fixture.kept = opts.keepTmp === true;
+  opts.onProgress?.(`fixture: ${fixture.dir}${fixture.git ? "" : " (no git)"}`);
 
   const checks: CheckResult[] = [];
   for (const spec of selected) {
@@ -904,6 +913,8 @@ export function formatReport(report: SelftestReport): string {
 
 export function parseSelftestArgs(argv: string[]): RunOpts & { help: boolean } {
   const opts: RunOpts & { help: boolean } = { help: false };
+  let bad: CliError | undefined;
+  const needs = (flag: string, why: string, fix: string) => (bad ??= new CliError({ what: flag, why, fix }));
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === "--json") opts.json = true;
@@ -912,12 +923,27 @@ export function parseSelftestArgs(argv: string[]): RunOpts & { help: boolean } {
     else if (a.startsWith("--only=")) opts.only = a.slice(7).split(",").map((s) => s.trim()).filter(Boolean);
     else if (a === "--timeout-ms" && argv[i + 1]) opts.timeoutMs = Number(argv[++i]);
     else if (a.startsWith("--timeout-ms=")) opts.timeoutMs = Number(a.slice(13));
-    else if (a === "--help" || a === "-h") opts.help = true;
+    else if (a === "--only" || a === "--timeout-ms") {
+      needs(
+        `${a} needs a value`,
+        a === "--only" ? "--only picks which probes run and none was named" : "--timeout-ms sets the per-probe time limit and none was given",
+        a === "--only" ? "ashlr-plugin selftest --only doctor" : "ashlr-plugin selftest --timeout-ms 30000",
+      );
+    } else if (a === "--help" || a === "-h") opts.help = true;
   }
+  if (opts.timeoutMs !== undefined && !(Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0)) {
+    needs(
+      "--timeout-ms must be a positive number of milliseconds",
+      "the value was not a number above 0",
+      "ashlr-plugin selftest --timeout-ms 30000",
+    );
+  }
+  if (bad && !opts.help) throw bad;
   return opts;
 }
 
-export const SELFTEST_USAGE = `usage: bun run scripts/selftest.ts [--json] [--only <id|command,...>] [--keep-tmp] [--timeout-ms <n>]
+/** Usage text; `command` is how the caller was invoked (CLI vs. direct script). */
+export const selftestUsage = (command = "bun run scripts/selftest.ts"): string => `usage: ${command} [--json] [--only <id|command,...>] [--keep-tmp] [--timeout-ms <n>]
   run every ashlr command's entry point against a throwaway fixture repo.
   --json       print the full report as JSON
   --only       run a subset (probe id or command name, comma-separated)
@@ -926,17 +952,18 @@ export const SELFTEST_USAGE = `usage: bun run scripts/selftest.ts [--json] [--on
 `;
 
 async function main(): Promise<number> {
-  const opts = parseSelftestArgs(process.argv.slice(2));
-  if (opts.help) {
-    process.stdout.write(SELFTEST_USAGE);
-    return 0;
-  }
   let report: SelftestReport;
   let code: number;
+  let opts: ReturnType<typeof parseSelftestArgs>;
   try {
+    opts = parseSelftestArgs(process.argv.slice(2));
+    if (opts.help) {
+      process.stdout.write(selftestUsage());
+      return 0;
+    }
     ({ report, code } = await runSelftest(opts));
   } catch (err) {
-    process.stderr.write(`ashlr selftest: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.stderr.write(formatError(err, debugEnabled(), "ashlr selftest"));
     return 2;
   }
   if (opts.json) {

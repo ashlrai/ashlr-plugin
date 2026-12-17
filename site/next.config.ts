@@ -8,7 +8,7 @@ const withMDX = createMDX();
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   experimental: {
-    optimizePackageImports: ["react-bits", "framer-motion", "lucide-react"],
+    optimizePackageImports: ["lucide-react"],
   },
 
 };

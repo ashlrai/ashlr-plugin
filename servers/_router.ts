@@ -29,9 +29,10 @@
 import { listTools, runStandalone } from "./_tool-base";
 import { detectMcpHost } from "./_mcp-host";
 import { adoptLaunchCwd } from "./_cwd-clamp";
-import { registerLazyTools } from "./_lazy-tools";
+import { registerLazyTools, warmTools } from "./_lazy-tools";
 import { readFileSync } from "fs";
 import { join } from "path";
+import { exitWithError } from "../scripts/lib/cli-errors.ts";
 
 registerLazyTools();
 
@@ -68,12 +69,21 @@ async function main(): Promise<void> {
     `[ashlr-router] starting · ${toolCount} tools registered · version=${VERSION} · host=${host}\n`,
   );
 
-  await runStandalone("ashlr-router", VERSION);
-}
-
-if (import.meta.main) {
-  main().catch((err) => {
-    process.stderr.write(`[ashlr-router] fatal: ${err instanceof Error ? err.stack ?? err.message : String(err)}\n`);
-    process.exit(1);
+  await runStandalone("ashlr-router", VERSION, {
+    // The host handshake leaves an idle window after initialize: import the
+    // most-called handlers then so the first real tools/call skips lazy load.
+    // The other ~50 catalog entries still load on demand.
+    onClientReady: () =>
+      warmTools(["ashlr__read", "ashlr__grep", "ashlr__orient", "ashlr__ls", "ashlr__edit"]),
   });
 }
+
+/**
+ * Start the router on this process's stdio. `scripts/mcp-entrypoint.ts` calls
+ * this in-process, so a host launch runs one bun process instead of two.
+ */
+export function startRouter(): Promise<void> {
+  return main().catch(exitWithError("ashlr-router", 1));
+}
+
+if (import.meta.main) void startRouter();
