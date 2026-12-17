@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { GREP_PATTERNS } from "../scripts/run-benchmark.ts";
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-const doc = () => read("../docs/benchmark-rust-interpretation.md");
+const doc = () => read("../docs/benchmark-rust-patterns.md");
 
-describe("docs/benchmark-rust-interpretation.md", () => {
+describe("docs/benchmark-rust-patterns.md", () => {
   test("lists every workload pattern in the JSON block, in order", () => {
     const block = doc().match(/```json\n([^]*?)\n```/);
     expect(block).not.toBeNull();
@@ -41,6 +41,6 @@ describe("docs/benchmark-rust-interpretation.md", () => {
   });
 
   test("is linked from benchmarks.md", () => {
-    expect(read("../docs/benchmarks.md")).toContain("(benchmark-rust-interpretation.md)");
+    expect(read("../docs/benchmarks.md")).toContain("(benchmark-rust-patterns.md)");
   });
 });
