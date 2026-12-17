@@ -6,7 +6,7 @@
  * nudge-variant selection.
  */
 import { afterEach, describe, expect, test } from "bun:test";
-import { join, sep } from "path";
+import { join, resolve, sep } from "path";
 import { pathToFileURL } from "url";
 import {
   NUDGE_READ_THRESHOLD,
@@ -122,18 +122,18 @@ describe("parsePayload", () => {
 
 describe("pluginRootFrom / isInsidePluginRoot", () => {
   test("pluginRootFrom resolves the parent of the hooks directory", () => {
-    const hook = join(sep, "opt", "plugin", "hooks", "pretooluse-read.ts");
-    expect(pluginRootFrom(pathToFileURL(hook).href)).toBe(join(sep, "opt", "plugin"));
+    const hook = resolve(sep, "opt", "plugin", "hooks", "pretooluse-read.ts");
+    expect(pluginRootFrom(pathToFileURL(hook).href)).toBe(resolve(sep, "opt", "plugin"));
   });
 
   test("contains the root itself and descendants", () => {
-    const root = join(sep, "opt", "plugin");
+    const root = resolve(sep, "opt", "plugin");
     expect(isInsidePluginRoot(root, root)).toBe(true);
     expect(isInsidePluginRoot(join(root, "hooks", "a.ts"), root)).toBe(true);
   });
 
   test("a sibling that merely shares the name prefix is outside", () => {
-    const root = join(sep, "opt", "plugin");
+    const root = resolve(sep, "opt", "plugin");
     expect(isInsidePluginRoot(root + "-evil", root)).toBe(false);
     expect(isInsidePluginRoot(join(sep, "opt"), root)).toBe(false);
   });
