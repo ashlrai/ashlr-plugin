@@ -69,21 +69,20 @@ export function isSkillEnabled(key: string, opts?: SkillLookupOpts): boolean {
 }
 
 /**
- * Run a SessionStart hook: emit `{ hookSpecificOutput }` with
+ * A SessionStart hook's answer: `{ hookSpecificOutput }` with
  * additionalContext when `build()` returns a non-empty string. Any throw is
  * recorded and degrades to a bare pass-through. Never throws.
  */
-export function runSessionStartHook(hookName: string, build: () => string | null): void {
+export function sessionStartOutput(hookName: string, build: () => string | null): SessionStartOutput {
+  let ctx: string | null = null;
   try {
-    const ctx = build();
-    process.stdout.write(JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: "SessionStart",
-        ...(ctx ? { additionalContext: ctx } : {}),
-      },
-    }));
+    ctx = build();
   } catch (e) {
     noteHookError(hookName, "main", e);
-    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart" } }));
   }
+  return { hookSpecificOutput: { hookEventName: "SessionStart", ...(ctx ? { additionalContext: ctx } : {}) } };
+}
+
+export interface SessionStartOutput {
+  hookSpecificOutput: { hookEventName: "SessionStart"; additionalContext?: string };
 }
