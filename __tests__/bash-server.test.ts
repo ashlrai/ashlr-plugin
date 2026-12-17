@@ -473,7 +473,10 @@ describe("ashlr-bash · tail mode", () => {
     );
     try {
       await s.send(INIT);
-      const command = `${JSON.stringify(process.execPath)} ${JSON.stringify(emitterScript)}`;
+      // Windows runs commands through PowerShell, where a quoted executable path
+      // parses as a string expression unless invoked with the call operator.
+      const invocation = `${JSON.stringify(process.execPath)} ${JSON.stringify(emitterScript)}`;
+      const command = process.platform === "win32" ? `& ${invocation}` : invocation;
       const startResp = await s.send(callNamed(2, "ashlr__bash_start", { command }));
       const id = text(startResp).match(/id=([a-f0-9]+)/)![1];
       // Drain the initial "no new output" state while the gate is still closed.
