@@ -5066,6 +5066,25 @@ describe("ashlr__search_replace_regex · capture groups", () => {
     expect(await readFile(file, "utf-8")).toBe("sale $5.00\r\nregular $125.50\nalready priced: $9.00");
   });
 
+  test("writes a literal currency dollar next to a numbered capture through the tool", async () => {
+    const file = join(tmpProj, "catalog-prices.txt");
+    const original = "café: tea=5.00\r\nkeep $9.00\ncoffee=125.50";
+    const expected = "café: $5.00 (tea)\r\nkeep $9.00\n$125.50 (coffee)";
+    await writeFile(file, original);
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    const result = await tool!.handler({
+      pattern: "([a-z]+)=([0-9]+\\.[0-9]{2})",
+      replacement: "$$$2 ($1)", // $$ writes a dollar before $2 expands.
+      roots: [file],
+    }, { env: {} });
+
+    expect(result.isError).not.toBe(true);
+    expect(result.content[0]?.text).toContain("1 file written, 2 total replacements");
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
   test("writes an escaped named-capture token as literal replacement text", async () => {
     const file = join(tmpProj, "price-template.txt");
     const original = "Café: price=5; price=pending\r\nkeep $9; price=125";
