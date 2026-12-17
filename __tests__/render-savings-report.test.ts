@@ -290,7 +290,7 @@ async function rpcWithHome(
     stdin: "pipe",
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, HOME: home },
+    env: { ...process.env, HOME: home, USERPROFILE: home },
   });
   const reader = proc.stdout.getReader();
   const decoder = new TextDecoder();
