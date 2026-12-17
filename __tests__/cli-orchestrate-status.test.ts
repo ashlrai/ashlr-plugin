@@ -361,7 +361,7 @@ describe("main — detail mode", () => {
       stderr,
     });
     expect(code).toBe(1);
-    expect(cap.err).toContain("No run found with id g-does-not-exist");
+    expect(cap.err).toContain("no run found with id g-does-not-exist");
   });
 
   test("path-traversal attempts are rejected before fs lookup", async () => {
@@ -374,7 +374,7 @@ describe("main — detail mode", () => {
       stderr,
     });
     expect(code).toBe(1);
-    expect(cap.err).toContain("Invalid graph id");
+    expect(cap.err).toContain("invalid run id");
   });
 
   test("--json <id> → parseable JSON for the single run", async () => {

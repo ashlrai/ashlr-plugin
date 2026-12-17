@@ -23,7 +23,7 @@
 import { existsSync, readdirSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
-import { exitWithError } from "./lib/cli-errors.ts";
+import { exitWithError, formatCliError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Types — mirror the shape persisted by orchestrate-run.ts. We intentionally
@@ -85,6 +85,8 @@ export interface ParsedArgs {
   graphId: string | null;
   json: boolean;
   last: number;
+  /** --last was given without a positive whole number. */
+  badLast?: string;
 }
 
 const DEFAULT_LAST = 10;
@@ -97,8 +99,9 @@ export function parseArgs(argv: string[]): ParsedArgs {
       out.json = true;
     } else if (a === "--last") {
       const v = argv[++i];
-      const n = Number.parseInt(v ?? "", 10);
+      const n = /^\d+$/.test(v ?? "") ? Number.parseInt(v!, 10) : NaN;
       if (Number.isFinite(n) && n > 0) out.last = n;
+      else out.badLast ??= v ?? "";
     } else if (a && !a.startsWith("--")) {
       out.graphId = a;
     }
@@ -309,17 +312,35 @@ export async function main(deps: MainDeps): Promise<number> {
   const home = (deps.home ?? homedir)();
   const args = parseArgs(deps.argv);
   const dir = orchestrationsDir(home);
+  const fail = (what: string, why: string, fix: string): number => {
+    err(formatCliError({ what, why, fix }, "ashlr orchestrate-status"));
+    return 1;
+  };
+
+  if (args.badLast !== undefined) {
+    return fail(
+      args.badLast ? `--last must be a whole number above 0 (got "${args.badLast}")` : "--last needs a number",
+      "--last sets how many recent runs to list",
+      "ashlr orchestrate-status --last 5",
+    );
+  }
 
   // Detail mode (single graph id, no --json or --json with id).
   if (args.graphId) {
     if (!isSafeGraphId(args.graphId)) {
-      err(`Invalid graph id ${JSON.stringify(args.graphId)} — must be alphanumeric + hyphen/underscore.\n`);
-      return 1;
+      return fail(
+        `invalid run id ${JSON.stringify(args.graphId)}`,
+        "run ids are letters, digits, hyphen and underscore only (up to 128 characters)",
+        "copy an id from the list: ashlr orchestrate-status",
+      );
     }
     const rec = loadRecord(home, args.graphId, { warn: err });
     if (!rec) {
-      err(`No run found with id ${args.graphId}\n`);
-      return 1;
+      return fail(
+        `no run found with id ${args.graphId}`,
+        `there is no ${join(dir, args.graphId, "result.json")}; the id may be mistyped, or the run was deleted or never finished`,
+        "list recent runs and copy an id: ashlr orchestrate-status",
+      );
     }
     if (args.json) {
       out(JSON.stringify(rec, null, 2) + "\n");
