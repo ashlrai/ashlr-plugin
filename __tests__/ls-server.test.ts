@@ -19,7 +19,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { spawnSync } from "child_process";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -156,6 +156,42 @@ describe("ashlr__ls — git-aware mode", () => {
     const [, ...rest] = lines(text);
     expect(rest).not.toContain(".git/");
     expect(rest).not.toContain(".git");
+  });
+
+  // The git-aware listing used to spend three spawns per call (rev-parse +
+  // ls-files + ls-files --others); it now does one. A PATH shim records every
+  // git invocation so a regression back to a probe-plus-list split fails.
+  // Bun resolves bare command names through the PATH captured at process
+  // start, so the shim has to win inside a child spawned with it.
+  test.skipIf(process.platform === "win32")("a work-tree listing runs a single git spawn", async () => {
+    gitInit();
+    write("tracked.txt");
+    git("add", ".");
+    const shimDir = realpathSync(mkdtempSync(join(tmpdir(), "ashlr-ls-shim-")));
+    const callsLog = join(shimDir, "git-calls.log");
+    const realGit = spawnSync("which", ["git"], { encoding: "utf-8" }).stdout.trim();
+    writeFileSync(
+      join(shimDir, "git"),
+      `#!/bin/sh\necho "$@" >> "${callsLog}"\nexec "${realGit}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    const handlerPath = join(import.meta.dir, "../servers/ls-server-handlers.ts");
+    const child = spawnSync("bun", ["-e", `
+      process.env.CLAUDE_PROJECT_DIR = ${JSON.stringify(dir)};
+      const { handleLs } = await import(${JSON.stringify(handlerPath)});
+      await handleLs({ path: ${JSON.stringify(dir)} });
+    `], {
+      encoding: "utf-8",
+      env: { ...process.env, PATH: `${shimDir}:${process.env.PATH}` },
+    });
+    let calls: string[] = [];
+    try {
+      calls = readFileSync(callsLog, "utf-8").split("\n").filter(Boolean);
+    } catch { /* log missing means git never ran */ }
+    rmSync(shimDir, { recursive: true, force: true });
+    expect(child.status).toBe(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain("ls-files");
   });
 });
 

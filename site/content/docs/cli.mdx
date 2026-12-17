@@ -32,7 +32,7 @@ ashlr-plugin version
 | `mcp` | Starts the stdio MCP router. `ashlr-mcp` is the same server as a standalone program. |
 | `codex-start`, `codex-resume`, `codex-end` | Print Codex session guidance. No hooks run. |
 | `codex-doctor` | Checks the plugin install and its Codex packaging. Reports invalid JSON separately from missing configuration files. |
-| `doctor` | Compares installed skills, commands, and hooks against the shipped file manifest. Offline and read-only. Exits 0 when clean and 1 when repairs are needed. `--root` checks a host's cached plugin copy. |
+| `doctor` | Checks installed skills, commands, and hooks against the shipped file manifest, validates `plugin.json` and MCP server configuration, and probes each configured MCP server (5 second timeout). Read-only; exits 0 when no check fails and 1 on any failure. `--root` checks a host's cached plugin copy. |
 | `codex-install` | Supports `--dry-run` only and writes nothing. Shows the `ashlr` MCP server entry an install would add to `~/.codex/config.toml`, plus the plugin manifest paths. Without `--dry-run` it exits 1. |
 | `genome-refresh` | Processes pending changed paths in the project genome. `--full` rebuilds affected genomes, `--dry-run` previews, `--quiet` (implied by `--json`) silences worker messages, and `--debounce` defaults to 0. |
 | `selftest` | Runs every command's entry point against a throwaway fixture repository. Run `ashlr-plugin selftest --help` for its options. |

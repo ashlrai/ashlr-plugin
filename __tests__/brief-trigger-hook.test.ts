@@ -1,137 +1,142 @@
 /**
- * Behavior tests for hooks/userpromptsubmit-brief-trigger.ts, the
- * UserPromptSubmit hook that toggles ashlr-brief from natural-language
- * phrases. It runs on every prompt the user types, so the contract is:
- * always exit 0 with a valid UserPromptSubmit JSON body, persist the level
- * to ~/.ashlr/brief.json only on a real change, and confirm the change in
- * additionalContext. brief-skill.test.ts covers the basic phrase table;
- * these run the real hook as a subprocess and pin the phrase edge cases.
+ * hooks/userpromptsubmit-brief-trigger.ts runs on every prompt a user sends
+ * and persists ~/.ashlr/brief.json. These tests drive the real hook process
+ * (stdin payload in, hook JSON out, file on disk) to pin its public contract.
+ *
+ * Regression: "brief on" without "mode" and a bare "brief <level>" used to
+ * toggle, so prompts like "give me a brief on the auth flow" or "write a brief
+ * standard operating procedure" silently switched the user into brief mode
+ * for every later session.
  */
-
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-
+import { spawnSync } from "child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { join, resolve } from "path";
 import { detectToggle } from "../hooks/userpromptsubmit-brief-trigger.ts";
 
 const HOOK = resolve(import.meta.dir, "..", "hooks", "userpromptsubmit-brief-trigger.ts");
 
-let home: string;
-
+let home = "";
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), "brief-trigger-"));
+  home = mkdtempSync(join(tmpdir(), "ashlr-brief-trigger-"));
 });
-
 afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
-function runHook(stdin: string) {
-  const env: Record<string, string> = { HOME: home, USERPROFILE: home, PATH: process.env.PATH ?? "" };
-  if (process.env.TMPDIR) env.TMPDIR = process.env.TMPDIR;
-  const res = Bun.spawnSync({
-    cmd: [process.execPath, HOOK],
-    env,
-    stdin: new TextEncoder().encode(stdin),
-    stdout: "pipe",
-    stderr: "pipe",
+const cfgPath = () => join(home, ".ashlr", "brief.json");
+const readCfg = () => JSON.parse(readFileSync(cfgPath(), "utf-8")) as { level: string; source: string; setAt: string };
+
+function runHook(stdin: string): { status: number | null; ctx: string | undefined; event: string } {
+  const r = spawnSync(process.execPath, [HOOK], {
+    input: stdin,
+    encoding: "utf8",
+    env: { ...process.env, HOME: home, USERPROFILE: home },
     timeout: 15_000,
   });
-  const out = JSON.parse(res.stdout.toString()) as {
-    hookSpecificOutput: { hookEventName: string; additionalContext?: string };
-  };
-  return { code: res.exitCode, out: out.hookSpecificOutput };
+  const out = JSON.parse(r.stdout) as { hookSpecificOutput: { hookEventName: string; additionalContext?: string } };
+  return { status: r.status, ctx: out.hookSpecificOutput.additionalContext, event: out.hookSpecificOutput.hookEventName };
 }
 
 const prompt = (p: string) => JSON.stringify({ prompt: p });
-const configPath = () => join(home, ".ashlr", "brief.json");
-const config = () => JSON.parse(readFileSync(configPath(), "utf-8")) as Record<string, unknown>;
 
-describe("brief-trigger hook · subprocess contract", () => {
-  test("an ordinary prompt passes through: no context, no config written", () => {
-    const res = runHook(prompt("refactor the parser"));
-    expect(res.code).toBe(0);
-    expect(res.out).toEqual({ hookEventName: "UserPromptSubmit" });
-    expect(existsSync(configPath())).toBe(false);
+describe("brief trigger hook · turning brief mode on and off", () => {
+  test("'be brief' persists standard level and confirms it to the model", () => {
+    const r = runHook(prompt("please be brief from now on"));
+    expect(r.status).toBe(0);
+    expect(r.event).toBe("UserPromptSubmit");
+    expect(r.ctx).toContain('activated at level "standard"');
+    expect(r.ctx).toContain("stop being brief");
+    const cfg = readCfg();
+    expect(cfg.level).toBe("standard");
+    expect(cfg.source).toBe("user");
+    expect(Number.isNaN(Date.parse(cfg.setAt))).toBe(false);
   });
 
-  test("an activation phrase persists the level and confirms it", () => {
-    const res = runHook(prompt("please be brief from here on"));
-    expect(res.code).toBe(0);
-    expect(res.out.additionalContext).toContain('activated at level "standard"');
-    expect(config()).toMatchObject({ level: "standard", source: "user" });
-    expect(typeof config().setAt).toBe("string");
-  });
-
-  test("an explicit level wins over the default level", () => {
-    runHook(prompt("brief on lite"));
-    expect(config().level).toBe("lite");
-  });
-
-  test("repeating the current level is a silent no-op that leaves the file alone", () => {
+  test("repeating the same request changes nothing and says nothing", () => {
     runHook(prompt("be brief"));
-    const before = readFileSync(configPath(), "utf-8");
-    const res = runHook(prompt("be terse"));
-    expect(res.out.additionalContext).toBeUndefined();
-    expect(readFileSync(configPath(), "utf-8")).toBe(before);
+    const before = readFileSync(cfgPath(), "utf-8");
+    const r = runHook(prompt("be brief"));
+    expect(r.status).toBe(0);
+    expect(r.ctx).toBeUndefined();
+    expect(readFileSync(cfgPath(), "utf-8")).toBe(before);
   });
 
-  test("a deactivation phrase turns brief off and says so", () => {
-    runHook(prompt("be brief"));
-    const res = runHook(prompt("stop being brief"));
-    expect(res.out.additionalContext).toContain("disabled");
-    expect(config().level).toBe("off");
+  test("'stop being brief' turns it off and says full verbosity is back", () => {
+    runHook(prompt("tldr"));
+    expect(readCfg().level).toBe("concise");
+    const r = runHook(prompt("ok, stop being brief"));
+    expect(r.ctx).toContain("disabled");
+    expect(readCfg().level).toBe("off");
   });
 
-  test("turning off when already off (no config yet) writes nothing", () => {
-    const res = runHook(prompt("brief off"));
-    expect(res.out.additionalContext).toBeUndefined();
-    expect(existsSync(configPath())).toBe(false);
+  test("the slash command form with a level is honored", () => {
+    runHook(prompt("/ashlr-brief on concise"));
+    expect(readCfg().level).toBe("concise");
+    runHook(prompt("/ashlr-brief off"));
+    expect(readCfg().level).toBe("off");
   });
 
-  test("a corrupt brief.json counts as off and is replaced on activation", () => {
+  test("'stop being brief' with no saved setting is a no-op (already off)", () => {
+    const r = runHook(prompt("stop being brief"));
+    expect(r.ctx).toBeUndefined();
+    expect(existsSync(cfgPath())).toBe(false);
+  });
+
+  test("a corrupt brief.json counts as off and is replaced", () => {
     mkdirSync(join(home, ".ashlr"), { recursive: true });
-    writeFileSync(configPath(), "{ nope");
-    runHook(prompt("be brief"));
-    expect(config().level).toBe("standard");
-  });
-
-  test.each([
-    ["empty stdin", ""],
-    ["malformed JSON", "not json"],
-    ["non-string prompt", JSON.stringify({ prompt: 42 })],
-  ])("%s exits 0 with a bare UserPromptSubmit body", (_label, stdin) => {
-    const res = runHook(stdin);
-    expect(res.code).toBe(0);
-    expect(res.out).toEqual({ hookEventName: "UserPromptSubmit" });
+    writeFileSync(cfgPath(), "{not json");
+    const r = runHook(prompt("fewer tokens please"));
+    expect(r.ctx).toContain("activated");
+    expect(readCfg().level).toBe("standard");
   });
 });
 
-describe("brief-trigger · phrase edge cases", () => {
-  // "brief mode on" is a documented activation phrase, so its mirror must
-  // turn brief off rather than fall through as "no toggle".
-  test.each(["brief mode off", "turn brief mode off please", "/brief off"])("%s turns brief off", (p) => {
-    expect(detectToggle(p)?.level).toBe("off");
+describe("brief trigger hook · ordinary prompts never toggle", () => {
+  test.each([
+    "give me a brief on the auth flow",
+    "write a brief standard operating procedure for deploys",
+    "add a brief lite-mode note to the README",
+    "summarize this function",
+  ])("%s", (text) => {
+    expect(detectToggle(text)).toBeNull();
+    const r = runHook(prompt(text));
+    expect(r.status).toBe(0);
+    expect(r.ctx).toBeUndefined();
+    expect(existsSync(cfgPath())).toBe(false);
   });
+});
 
-  // A negated request must never activate brief mode.
-  test.each(["don't be brief, explain it fully", "do not be terse here", "dont be brief"])(
-    "%s turns brief off instead of on",
-    (p) => {
-      expect(detectToggle(p)?.level).toBe("off");
-    },
-  );
-
-  test("tl;dr spelling activates concise", () => {
-    expect(detectToggle("tl;dr please")?.level).toBe("concise");
+describe("brief trigger hook · bad input never blocks the prompt", () => {
+  test.each([
+    ["empty stdin", ""],
+    ["malformed JSON", "{prompt:"],
+    ["missing prompt", JSON.stringify({ session_id: "x" })],
+    ["non-string prompt", JSON.stringify({ prompt: 42 })],
+  ])("%s → exit 0, empty UserPromptSubmit output, nothing written", (_label, stdin) => {
+    const r = runHook(stdin);
+    expect(r.status).toBe(0);
+    expect(r.event).toBe("UserPromptSubmit");
+    expect(r.ctx).toBeUndefined();
+    expect(existsSync(cfgPath())).toBe(false);
   });
+});
 
-  test("explicit level via /brief on concise", () => {
-    expect(detectToggle("/brief on concise")?.level).toBe("concise");
-  });
-
-  test("words that merely contain a trigger do not fire", () => {
-    expect(detectToggle("the briefing covered normalmode configs")).toBeNull();
+describe("detectToggle · documented phrases", () => {
+  test.each([
+    ["brief mode on", "standard"],
+    ["/brief on", "standard"],
+    ["/ashlr-brief on", "standard"],
+    ["brief = lite", "lite"],
+    ["brief on concise", "concise"],
+    ["brief mode on lite", "lite"],
+    ["less tokens", "standard"],
+    ["be terse", "standard"],
+    ["TL;DR", "concise"],
+    ["brief off", "off"],
+    ["verbose mode", "off"],
+  ])("%s → %s", (text, level) => {
+    expect(detectToggle(text)?.level as string | undefined).toBe(level);
   });
 });

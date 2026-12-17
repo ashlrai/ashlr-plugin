@@ -11,7 +11,7 @@
  * Contract: never throws, always exits 0.
  */
 
-import { isSkillEnabled, runSessionStartHook, type SkillLookupOpts } from "./_skill-config";
+import { isSkillEnabled, sessionStartOutput, type SkillLookupOpts } from "./_skill-config";
 import { resolveActiveLevel } from "./sessionstart-brief";
 
 const SKILL_KEY = "efficient";
@@ -39,6 +39,9 @@ export function buildAdditionalContext(opts?: SkillLookupOpts): string {
   return briefActive ? COMBINED_RULESET : EFFICIENT_RULESET;
 }
 
-if (import.meta.main) {
-  runSessionStartHook(`sessionstart-${SKILL_KEY}`, () => (isEnabled() ? buildAdditionalContext() : null));
+/** Hook entry: shared by the stdio run below and hooks/_inline-group.ts. */
+export function decide() {
+  return sessionStartOutput(`sessionstart-${SKILL_KEY}`, () => (isEnabled() ? buildAdditionalContext() : null));
 }
+
+if (import.meta.main) process.stdout.write(JSON.stringify(decide()));

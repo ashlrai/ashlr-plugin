@@ -1,7 +1,6 @@
 /** Agent control requests; the fleet controller owns execution. */
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { defaultFleetRoot } from "../scripts/lib/fleet-common";
 import { jobChildren, jobIdOf, type JobRecord } from "./_job-lifecycle";
 import { appendFleetRecord } from "./fleet-intent-server-handlers";
 import { readFleetJobsText } from "./fleet-state-server-handlers";
@@ -28,7 +27,7 @@ const inputSchema = {
 };
 
 /** Root injection is internal only. The append-only journal is also the controller request queue. */
-export function fleetAct(args: unknown, root = join(homedir(), ".ashlr", "fleet")) {
+export function fleetAct(args: unknown, root = defaultFleetRoot()) {
   if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("invalid fleet action");
   const value = args as Record<string, unknown>;
   if (typeof value.action !== "string" || !Object.hasOwn(fields, value.action)) throw new Error("invalid fleet action");

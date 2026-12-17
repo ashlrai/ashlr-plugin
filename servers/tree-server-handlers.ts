@@ -66,18 +66,6 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
 }
 
-function isGitRepo(abs: string): boolean {
-  try {
-    const res = spawnSync("git", ["-C", abs, "rev-parse", "--is-inside-work-tree"], {
-      encoding: "utf-8",
-      timeout: 2000,
-    });
-    return res.status === 0 && (res.stdout || "").trim() === "true";
-  } catch {
-    return false;
-  }
-}
-
 function listGitFiles(abs: string): string[] | null {
   const res = spawnSync("git", ["-C", abs, "ls-files", "--cached", "--others", "--exclude-standard"], {
     encoding: "utf-8",
@@ -435,7 +423,7 @@ export async function ashlrTree(input: TreeOptions): Promise<string> {
   };
 
   let rootNode: Node | null = null;
-  const gitFiles = isGitRepo(rootAbs) ? listGitFiles(rootAbs) : null;
+  const gitFiles = listGitFiles(rootAbs);
   if (gitFiles) {
     rootNode = buildFromGitFiles(rootAbs, gitFiles, ctx);
   } else {

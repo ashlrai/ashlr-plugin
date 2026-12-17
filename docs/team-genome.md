@@ -276,23 +276,18 @@ latest sections at session start and pushes their edits back automatically.
 
 ### How to opt in
 
-1. Obtain a `ASHLR_PRO_TOKEN` for your org (set in the team billing dashboard).
-2. Create a hosted genome:
-   ```bash
-   curl -X POST https://api.ashlr.ai/genome/init \
-     -H "Authorization: Bearer $ASHLR_PRO_TOKEN" \
-     -H "Content-Type: application/json" \
-     -d '{"orgId":"your-org","repoUrl":"https://github.com/your-org/repo"}'
-   # → {"genomeId":"...","cloneToken":"gclone_..."}
+1. Sign in to a Team account via `/ashlr-upgrade` (stores your token at `~/.ashlr/pro-token`, or set `ASHLR_PRO_TOKEN`).
+2. Generate this machine's X25519 keypair:
+   ```text
+   /ashlr-genome-keygen
    ```
-3. Export the genome ID in every developer's shell profile or `.env`:
-   ```bash
-   export ASHLR_TEAM_GENOME_ID=<genomeId>
-   export ASHLR_PRO_TOKEN=<token>
+3. Initialize the team-cloud genome in the repo (admin, once per repo):
+   ```text
+   /ashlr-genome-team-init
    ```
+   This registers the genome on `api.ashlr.ai` and writes its ID to `.ashlrcode/genome/.cloud-id`.
 
-From that point on, `session-start.ts` pulls updates automatically and
-`_genome-live.ts` pushes section changes after each `ashlr__edit`.
+From that point on, `hooks/session-start.ts` pulls updates via `scripts/genome-cloud-pull.ts` and `hooks/session-end-consolidate.ts` pushes section changes via `scripts/genome-cloud-push.ts` (or run `/ashlr-genome-push` manually).
 
 ### Sync flow
 
@@ -368,7 +363,7 @@ endpoints above. A resolver is planned for v2.
 | Latency to teammates | Next `git pull` | Next session start (~instant) |
 | Offline support | Full | Pull/push silently skipped |
 | Visibility | Full git history | Push audit log only |
-| Setup complexity | None | Requires `ASHLR_TEAM_GENOME_ID` |
+| Setup complexity | None | Requires `/ashlr-genome-keygen` + `/ashlr-genome-team-init` (`.cloud-id`) |
 
 For small teams with short PR cycles, the git-committed genome is usually
 sufficient. The hosted sync shines when multiple developers are in active Claude

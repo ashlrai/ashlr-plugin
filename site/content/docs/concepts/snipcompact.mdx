@@ -42,7 +42,7 @@ Practical effect: small configs, short utility modules, and stub files are alway
 
 For files above ~16 KB, `ashlr__read` escalates beyond snipCompact: it calls the configured LLM summarizer (Anthropic Haiku by default; local ONNX/Ollama fallback) and returns a structured prose summary with section headers instead of raw truncated text. The confidence badge in the output (`[ashlr confidence: high/medium/low]`) reflects summarization quality.
 
-Pass `bypassSummary: true` to skip LLM summarization and get snipCompact output regardless of file size. Useful when you need raw text for regex matching or diffing.
+Pass `bypassSummary: true` to skip AST skeletons and LLM summarization and return full file content (with line numbers on code files). Pass `mode: "snip"` to select head-and-tail compaction instead of an AST skeleton.
 
 ## Savings data
 

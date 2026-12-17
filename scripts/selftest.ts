@@ -27,7 +27,7 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { runWithTimeout } from "../servers/_run-with-timeout.ts";
 import { c, isColorEnabled, sym } from "./ui.ts";
-import { debugEnabled, formatError, pluginRootNotFound } from "./lib/cli-errors.ts";
+import { CliError, debugEnabled, formatError, pluginRootNotFound } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -780,10 +780,6 @@ export async function runSelftest(opts: RunOpts = {}): Promise<{ report: Selftes
     throw pluginRootNotFound();
   }
 
-  const fixture = await buildFixture();
-  fixture.kept = opts.keepTmp === true;
-  opts.onProgress?.(`fixture: ${fixture.dir}${fixture.git ? "" : " (no git)"}`);
-
   // --only selects probes by id or by any command they cover.
   const only = opts.only && opts.only.length > 0 ? new Set(opts.only) : null;
   const matches = (p: ProbeSpec) =>
@@ -792,6 +788,17 @@ export async function runSelftest(opts: RunOpts = {}): Promise<{ report: Selftes
     only.has(p.id.split(":").pop()!) ||
     p.commands.some((cmd) => only.has(cmd) || only.has(cmd.replace(/^\//, "")) || only.has(`/${cmd.replace(/^\//, "")}`));
   const selected = PROBES.filter(matches);
+  if (only && selected.length === 0) {
+    throw new CliError({
+      what: `--only matched no selftest probe (got ${opts.only!.join(", ")})`,
+      why: "--only takes a probe id or a command name, and none of those names a probe",
+      fix: "ashlr-plugin selftest   (runs everything and lists every command), or e.g. --only doctor,/ashlr-doctor",
+    });
+  }
+
+  const fixture = await buildFixture();
+  fixture.kept = opts.keepTmp === true;
+  opts.onProgress?.(`fixture: ${fixture.dir}${fixture.git ? "" : " (no git)"}`);
 
   const checks: CheckResult[] = [];
   for (const spec of selected) {
@@ -906,6 +913,8 @@ export function formatReport(report: SelftestReport): string {
 
 export function parseSelftestArgs(argv: string[]): RunOpts & { help: boolean } {
   const opts: RunOpts & { help: boolean } = { help: false };
+  let bad: CliError | undefined;
+  const needs = (flag: string, why: string, fix: string) => (bad ??= new CliError({ what: flag, why, fix }));
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === "--json") opts.json = true;
@@ -914,8 +923,22 @@ export function parseSelftestArgs(argv: string[]): RunOpts & { help: boolean } {
     else if (a.startsWith("--only=")) opts.only = a.slice(7).split(",").map((s) => s.trim()).filter(Boolean);
     else if (a === "--timeout-ms" && argv[i + 1]) opts.timeoutMs = Number(argv[++i]);
     else if (a.startsWith("--timeout-ms=")) opts.timeoutMs = Number(a.slice(13));
-    else if (a === "--help" || a === "-h") opts.help = true;
+    else if (a === "--only" || a === "--timeout-ms") {
+      needs(
+        `${a} needs a value`,
+        a === "--only" ? "--only picks which probes run and none was named" : "--timeout-ms sets the per-probe time limit and none was given",
+        a === "--only" ? "ashlr-plugin selftest --only doctor" : "ashlr-plugin selftest --timeout-ms 30000",
+      );
+    } else if (a === "--help" || a === "-h") opts.help = true;
   }
+  if (opts.timeoutMs !== undefined && !(Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0)) {
+    needs(
+      "--timeout-ms must be a positive number of milliseconds",
+      "the value was not a number above 0",
+      "ashlr-plugin selftest --timeout-ms 30000",
+    );
+  }
+  if (bad && !opts.help) throw bad;
   return opts;
 }
 
@@ -929,14 +952,15 @@ export const selftestUsage = (command = "bun run scripts/selftest.ts"): string =
 `;
 
 async function main(): Promise<number> {
-  const opts = parseSelftestArgs(process.argv.slice(2));
-  if (opts.help) {
-    process.stdout.write(selftestUsage());
-    return 0;
-  }
   let report: SelftestReport;
   let code: number;
+  let opts: ReturnType<typeof parseSelftestArgs>;
   try {
+    opts = parseSelftestArgs(process.argv.slice(2));
+    if (opts.help) {
+      process.stdout.write(selftestUsage());
+      return 0;
+    }
     ({ report, code } = await runSelftest(opts));
   } catch (err) {
     process.stderr.write(formatError(err, debugEnabled(), "ashlr selftest"));

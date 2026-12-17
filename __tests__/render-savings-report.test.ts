@@ -274,6 +274,10 @@ describe("readCalibrationState", () => {
 // ---------------------------------------------------------------------------
 
 import { spawn } from "bun";
+// The MCP path serves the canonical _savings-render banner (the standalone
+// efficiency-server delegates to the shared registry since v1.38), not the
+// legacy block-letter one imported above.
+import { SAVINGS_BANNER as MCP_SAVINGS_BANNER } from "../servers/_savings-render";
 
 interface RpcReq { jsonrpc: "2.0"; id: number; method: string; params?: unknown }
 
@@ -431,11 +435,11 @@ describe("ashlr__savings e2e — new sections", () => {
 
   test("banner appears exactly once at the top of the output", async () => {
     const text = await savings(home);
-    // Strip ANSI before comparing — the banner gets per-row gradient ANSI
-    // escapes when truecolor is enabled, so a raw startsWith() against the
-    // plain SAVINGS_BANNER constant would fail on the escape prefix.
+    // Strip ANSI before comparing — banners may carry gradient escapes when
+    // truecolor is enabled, so a raw startsWith() against the constant would
+    // fail on the escape prefix.
     const stripped = text.replace(/\x1b\[[0-9;]*m/g, "");
-    const bannerFirstLine = SAVINGS_BANNER.split("\n")[0]!;
+    const bannerFirstLine = MCP_SAVINGS_BANNER.split("\n")[0]!;
     const occurrences = stripped.split(bannerFirstLine).length - 1;
     expect(occurrences).toBe(1);
     // Must be the very start of the output (ignoring leading whitespace on the line).

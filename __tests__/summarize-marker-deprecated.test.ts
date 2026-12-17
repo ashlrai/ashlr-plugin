@@ -1,11 +1,9 @@
-import { expect, spyOn, test } from "bun:test";
-import { PROMPTS } from "../servers/_summarize";
-
-// Avoid the module mock installed by tuner-read-callsite.test.ts.
-const IMPL_SPEC: string = "../servers/_llm-providers/index.ts?unmocked";
-const { summarizeIfLarge } = (await import(IMPL_SPEC)) as typeof import(
-  "../servers/_llm-providers/index.ts"
-);
+import { expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 test.each([
   {
@@ -18,30 +16,25 @@ test.each([
     source: "export function readLabel() {\n  return 'legacy'; // DEPRECATED: use displayLabel\n}",
     retainedLine: "2:   return 'legacy'; // DEPRECATED: use displayLabel",
   },
-])("read summaries retain a DEPRECATED marker $position with its full numbered line", async ({ source, retainedLine }) => {
-  const fetchStub = spyOn(globalThis, "fetch").mockImplementation((async (_url, init) => {
-    const { messages } = JSON.parse(String(init?.body)) as { messages: Array<{ content: string }> };
-    const preservesDeprecated = /Preserve VERBATIM with line numbers:[\s\S]*?every (?:[A-Z-]+\|)*DEPRECATED(?:\|[A-Z-]+)* marker;/.test(messages[0]!.content);
-    const lines = messages[1]!.content.split("\n");
-    const index = lines.findIndex((line) => line.includes("DEPRECATED"));
-    const summary = preservesDeprecated && index >= 0
-      ? `Loads data.\n${index + 1}: ${lines[index]}`
-      : "Loads data.";
-    return Response.json({ choices: [{ message: { content: summary } }] });
-  }) as typeof fetch);
-
+  {
+    position: "in a block comment",
+    source: "/**\n * Reads the old session format.\n * DEPRECATED: use readSessionV2; v1 drops timezone offsets.\n */\nexport function readSession() {}",
+    retainedLine: "3:  * DEPRECATED: use readSessionV2; v1 drops timezone offsets.",
+  },
+])("a fresh read summary retains the full numbered DEPRECATED line $position", ({ source, retainedLine }) => {
+  const fixture = fileURLToPath(new URL("./fixtures/summarize-deprecated.ts", import.meta.url));
+  const home = mkdtempSync(join(tmpdir(), "ashlr-deprecated-summary-"));
   try {
-    const result = await summarizeIfLarge(source, {
-      toolName: "ashlr__read",
-      systemPrompt: PROMPTS.read,
-      thresholdBytes: 1,
-      endpointOverride: "http://127.0.0.1:1234/v1",
+    // A fresh process and home isolate the public entry point from mocks and caches.
+    const result = spawnSync(process.execPath, [fixture, source, retainedLine], {
+      cwd: home,
+      env: { HOME: home, USERPROFILE: home, ASHLR_STATS_SYNC: "1" },
+      encoding: "utf8",
+      timeout: 5_000,
     });
-
-    expect(result.summarized).toBe(true);
-    expect(result.fellBack).toBe(false);
-    expect(result.text).toStartWith(`Loads data.\n${retainedLine}\n`);
+    if (result.error) throw result.error;
+    expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 0, stderr: "" });
   } finally {
-    fetchStub.mockRestore();
+    rmSync(home, { recursive: true, force: true });
   }
-});
+}, 10_000);

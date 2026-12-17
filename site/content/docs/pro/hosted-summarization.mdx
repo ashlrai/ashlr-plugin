@@ -21,7 +21,7 @@ The local plugin falls back to snipCompact truncation if the hosted call times o
 | File ≥ 16 KB, Anthropic credential present | Anthropic Haiku; snipCompact fallback |
 | File ≥ 16 KB, Pro token, no Anthropic credential | **Hosted summarizer** (5s timeout); snipCompact fallback |
 | File ≥ 16 KB, none of the above | Local ONNX or LLM if available; snipCompact fallback |
-| `bypassSummary: true` | snipCompact always — LLM bypassed |
+| `bypassSummary: true` | Full file content — skips AST skeleton and LLM summarization |
 
 ## Privacy
 
@@ -39,7 +39,7 @@ No configuration needed. Activate by signing in:
 /ashlr-upgrade   # sign in + get Pro token
 ```
 
-The plugin detects the token and automatically routes eligible reads to the hosted summarizer. Run `/ashlr-status` to confirm cloud features are active.
+The plugin detects the token and automatically routes eligible reads to the hosted summarizer. Run `/ashlr-doctor` to confirm Pro status and cloud connectivity.
 
 ## Confidence badges
 
@@ -51,7 +51,7 @@ Every summarized result includes a confidence badge:
 | `[ashlr confidence: medium]` | Partial coverage — some sections may be elided |
 | `[ashlr confidence: low]` | Fallback to snipCompact — LLM timeout or file too large |
 
-Pass `bypassSummary: true` to always get snipCompact output with a `[ashlr confidence: high · bypassSummary:true recovers fidelity]` marker.
+Pass `bypassSummary: true` to skip AST skeletons and LLM summarization and recover the full file content.
 
 ## Local fallback (free tier / offline)
 

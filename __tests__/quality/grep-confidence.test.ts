@@ -186,7 +186,10 @@ describe("grep confidence signal — genome header", () => {
     );
     expect(r.result.isError).toBeFalsy();
     expect(typeof r.result.content[0].text).toBe("string");
-    expect(r.result.content[0].text).not.toContain("bypassSummary:true");
+    // Assert the rg-count escalation line is absent. The generic confidence
+    // badge ("bypassSummary:true recovers fidelity") fires whenever output is
+    // compressed and is unrelated to escalation, so match the specific phrase.
+    expect(r.result.content[0].text).not.toMatch(/rg saw \d+ matches.*bypassSummary:true/);
   });
 
   test("multiple genome sections are all returned in the response", async () => {

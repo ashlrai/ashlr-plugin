@@ -5,7 +5,13 @@
  *
  * Activation phrases (case-insensitive, matches anywhere in prompt):
  *   "be brief", "be terse", "less tokens", "fewer tokens", "tldr",
- *   "/brief on", "brief mode on"
+ *   "/brief on", "/ashlr-brief on", "brief mode on"
+ * Explicit level: "brief = concise", "brief on lite", "/ashlr-brief on concise".
+ *
+ * A plain "brief on X" or "brief standard" does NOT toggle: this hook runs on
+ * every prompt and writes a persistent setting, so ordinary requests such as
+ * "give me a brief on the auth flow" or "write a brief standard operating
+ * procedure" must not switch the user into brief mode.
  *
  * Deactivation phrases (checked first, so they win over activation):
  *   "stop being brief", "don't be brief", "normal mode", "verbose mode",
@@ -29,6 +35,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import { readStdin } from "./pretooluse-common";
 import { home } from "../servers/_home.ts";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 
 interface HookOutput {
   hookSpecificOutput: {
@@ -44,13 +51,13 @@ interface BriefConfig {
 }
 
 const ON_PATTERNS: Array<{ re: RegExp; level: "lite" | "standard" | "concise" }> = [
-  { re: /\bbrief\s+(?:mode\s+)?on\b/i, level: "standard" },
+  { re: /\bbrief\s+mode\s+on\b/i,     level: "standard" },
   { re: /\bbe\s+brief\b/i,             level: "standard" },
   { re: /\bbe\s+terse\b/i,             level: "standard" },
   { re: /\bless\s+tokens?\b/i,         level: "standard" },
   { re: /\bfewer\s+tokens?\b/i,        level: "standard" },
   { re: /\btl;?dr\b/i,                 level: "concise" },
-  { re: /\/brief\s+on\b/i,             level: "standard" },
+  { re: /\/(?:ashlr-)?brief\s+on\b/i, level: "standard" },
 ];
 
 // Checked before ON_PATTERNS, so a negated request ("don't be brief") can
@@ -80,7 +87,7 @@ function readConfig(homeDir: string): BriefConfig {
 
 function writeConfig(homeDir: string, cfg: BriefConfig): void {
   const path = briefConfigPath(homeDir);
-  mkdirSync(join(homeDir, ".ashlr"), { recursive: true });
+  mkdirSync(ashlrDir(homeDir), { recursive: true });
   writeFileSync(path, JSON.stringify({ ...cfg, setAt: new Date().toISOString(), source: "user" }, null, 2));
 }
 
@@ -92,9 +99,10 @@ export function detectToggle(prompt: string): { level: "off" | "lite" | "standar
       return { level: "off", reason: `matched: ${re}` };
     }
   }
-  // Explicit level via "brief = concise" / "brief on lite" / "/brief on lite" / etc.
-  // Allow either "brief = LEVEL", "brief on LEVEL", "brief LEVEL", or "/brief on LEVEL".
-  const levelMatch = prompt.match(/\/?\bbrief(?:\s*=\s*|\s+(?:mode\s+)?on\s+|\s+)(lite|standard|concise)\b/i);
+  // Explicit level: "brief = LEVEL", "brief on LEVEL", "brief mode on LEVEL",
+  // "/brief on LEVEL" or "/ashlr-brief on LEVEL". A bare "brief LEVEL" is not
+  // accepted ("a brief standard procedure" is prose, not a command).
+  const levelMatch = prompt.match(/(?:\bbrief\s*=\s*|\bbrief\s+(?:mode\s+)?on\s+)(lite|standard|concise)\b/i);
   if (levelMatch && levelMatch[1]) {
     return { level: levelMatch[1].toLowerCase() as "lite" | "standard" | "concise", reason: "explicit level" };
   }

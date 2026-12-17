@@ -26,6 +26,7 @@ import { join } from "path";
 
 import { statsSkipMessage } from "./lib/cli-errors.ts";
 import { userHome } from "./lib/user-home.ts";
+import { ashlrDir as ashlrDirFor } from "../servers/_ashlr-config.ts";
 import { resolveProToken } from "./stats-cloud-sync.ts";
 
 // ---------------------------------------------------------------------------
@@ -33,7 +34,7 @@ import { resolveProToken } from "./stats-cloud-sync.ts";
 // ---------------------------------------------------------------------------
 
 function ashlrDir(): string {
-  return join(userHome(), ".ashlr");
+  return ashlrDirFor(userHome());
 }
 
 export function cachePath(): string {
