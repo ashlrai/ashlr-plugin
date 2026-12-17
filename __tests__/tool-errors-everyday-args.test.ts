@@ -57,7 +57,7 @@ let prevCwd = "";
 
 beforeEach(() => {
   for (const k of ENV_KEYS) savedEnv.set(k, process.env[k]);
-  dir = realpathSync(mkdtempSync(join(tmpdir(), "ashlr-err-args-")));
+  dir = realpathSync.native(mkdtempSync(join(tmpdir(), "ashlr-err-args-")));
   home = mkdtempSync(join(tmpdir(), "ashlr-err-args-home-"));
   process.env.CLAUDE_PROJECT_DIR = dir;
   process.env.ASHLR_HOME_OVERRIDE = home;
