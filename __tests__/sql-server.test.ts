@@ -29,7 +29,7 @@ import "../servers/sql-server-handlers";
  * ~750 ms so afterEach cleanup is reliable on Windows CI.
  */
 async function rm(path: string, opts: { recursive?: boolean; force?: boolean }): Promise<void> {
-  const maxAttempts = process.platform === "win32" ? 8 : 1;
+  const maxAttempts = process.platform === "win32" ? 20 : 1;
   for (let i = 0; i < maxAttempts; i++) {
     try {
       await rmFs(path, opts);
@@ -38,7 +38,7 @@ async function rm(path: string, opts: { recursive?: boolean; force?: boolean }):
       const code = (e as NodeJS.ErrnoException).code;
       const transient = code === "EBUSY" || code === "EPERM" || code === "ENOTEMPTY";
       if (i === maxAttempts - 1 || !transient) throw e;
-      await new Promise((r) => setTimeout(r, 50 + i * 50));
+      await new Promise((r) => setTimeout(r, Math.min(250, 50 + i * 50)));
     }
   }
 }
