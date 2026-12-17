@@ -13,9 +13,9 @@
  * "give me a brief on the auth flow" or "write a brief standard operating
  * procedure" must not switch the user into brief mode.
  *
- * Deactivation phrases:
- *   "stop being brief", "normal mode", "verbose mode", "brief off",
- *   "/brief off"
+ * Deactivation phrases (checked first, so they win over activation):
+ *   "stop being brief", "don't be brief", "normal mode", "verbose mode",
+ *   "brief off", "brief mode off", "/brief off"
  *
  * Updates ~/.ashlr/brief.json and emits a status nudge in additionalContext
  * so the user sees confirmation of the toggle.
@@ -60,12 +60,15 @@ const ON_PATTERNS: Array<{ re: RegExp; level: "lite" | "standard" | "concise" }>
   { re: /\/(?:ashlr-)?brief\s+on\b/i, level: "standard" },
 ];
 
+// Checked before ON_PATTERNS, so a negated request ("don't be brief") can
+// never fall through to the "be brief" activation phrase.
 const OFF_PATTERNS: RegExp[] = [
   /\bstop\s+(?:being\s+)?brief\b/i,
+  /\b(?:don'?t|do\s+not)\s+be\s+(?:brief|terse)\b/i,
   /\bnormal\s+mode\b/i,
   /\bverbose\s+mode\b/i,
-  /\bbrief\s+off\b/i,
-  /\/brief\s+off\b/i,
+  // Mirrors the "brief mode on" activation phrase; also covers "/brief off".
+  /\bbrief\s+(?:mode\s+)?off\b/i,
 ];
 
 function briefConfigPath(homeDir: string): string {
