@@ -314,7 +314,14 @@ async function runGenomeRefresh(flags: JsonFlagMap): Promise<void> {
     });
   }
   const { run } = await import("./genome-refresh-worker");
-  const debounceRaw = typeof flags.debounce === "string" ? parseInt(flags.debounce, 10) : NaN;
+  const debounceRaw = typeof flags.debounce === "string" && /^\d+$/.test(flags.debounce) ? parseInt(flags.debounce, 10) : NaN;
+  if (flags.debounce !== undefined && !Number.isFinite(debounceRaw)) {
+    fail({
+      what: `--debounce must be a whole number of milliseconds (got ${flags.debounce === true ? "no value" : `"${flags.debounce}"`})`,
+      why: "it sets how long a refresh waits after the last file change",
+      fix: "ashlr-plugin genome-refresh --debounce 2000   (omit --debounce to refresh right away)",
+    });
+  }
   const summary = await run({
     full: flags.full === true,
     dryRun: flags["dry-run"] === true,
@@ -372,6 +379,13 @@ async function main(): Promise<void> {
           fix: "ashlr-plugin doctor --root <plugin-folder>   (omit --root to check this install)",
         });
       }
+      if (typeof flags.root === "string" && !existsSync(join(flags.root, ".claude-plugin", "plugin.json"))) {
+        fail({
+          what: `no ashlr plugin at ${flags.root}`,
+          why: ".claude-plugin/plugin.json is not in that folder, so it is not a plugin install",
+          fix: "pass the folder that holds .claude-plugin/plugin.json (npm root -g shows the global install location), or omit --root to check this install",
+        });
+      }
       const { buildDoctorReport, formatDoctorReport } = await import("./lib/install-doctor.ts");
       const report = await buildDoctorReport(typeof flags.root === "string" ? flags.root : repoRootFromCli());
       process.stdout.write(flags.json ? jsonText("doctor", report) : formatDoctorReport(report));
@@ -387,10 +401,10 @@ async function main(): Promise<void> {
     case "selftest": {
       // Forward the raw tail (selftest parses its own flags: --json, --only,
       // --keep-tmp, --timeout-ms) so cli.ts never has to mirror its options.
-      const { runSelftest, formatReport, parseSelftestArgs, SELFTEST_USAGE } = await import("./selftest.ts");
+      const { runSelftest, formatReport, parseSelftestArgs, selftestUsage } = await import("./selftest.ts");
       const opts = parseSelftestArgs(process.argv.slice(3));
       if (opts.help) {
-        process.stdout.write(SELFTEST_USAGE);
+        process.stdout.write(selftestUsage("ashlr-plugin selftest"));
         process.exit(0);
       }
       const { report, code } = await runSelftest(opts);

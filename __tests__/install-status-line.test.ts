@@ -24,8 +24,8 @@ function setup(settings?: string) {
     mkdirSync(join(home, ".claude"), { recursive: true });
     writeFileSync(file, settings);
   }
-  const run = () => {
-    const r = Bun.spawnSync([process.execPath, "run", SCRIPT], {
+  const run = (...args: string[]) => {
+    const r = Bun.spawnSync([process.execPath, "run", SCRIPT, ...args], {
       env: { PATH: process.env.PATH ?? "", HOME: home, USERPROFILE: home, NO_COLOR: "1" },
     });
     return { code: r.exitCode, stdout: r.stdout.toString(), stderr: r.stderr.toString() };
@@ -37,6 +37,14 @@ function setup(settings?: string) {
 }
 
 describe("install-status-line", () => {
+  test.each(["--help", "-h"])("%s prints usage and writes nothing", (flag) => {
+    const t = setup();
+    const r = t.run(flag);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toStartWith("usage: bun run scripts/install-status-line.ts");
+    expect(existsSync(t.file)).toBe(false);
+  });
+
   test("creates settings.json with the status line and default toggles when none exists", () => {
     const t = setup();
     const r = t.run();

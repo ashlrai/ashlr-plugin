@@ -28,11 +28,13 @@ import { homedir } from "os";
 import { join } from "path";
 import { c } from "./ui.ts";
 import { formatTokens } from "../servers/_text-helpers.ts";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { maybeSyncToCloud, recordNudgeShown } from "../servers/_nudge-events.ts";
 import { candidateSessionIds } from "../servers/_stats-session.ts";
 import { costFor, costForSummarizer } from "../servers/_pricing.ts";
 import { readStreaks, renderStreakBadge } from "../servers/_streaks.ts";
 import { readAggregateCache } from "./stats-cloud-pull.ts";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 import {
   activityIndicator,
   detectCapability,
@@ -216,7 +218,7 @@ function readMilestones(home: string): Milestones {
 function writeMilestones(home: string, m: Milestones): void {
   try {
     const { mkdirSync, writeFileSync } = require("fs") as typeof import("fs");
-    const dir = join(home, ".ashlr");
+    const dir = ashlrDir(home);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "milestones.json"), JSON.stringify(m));
   } catch {
@@ -344,15 +346,6 @@ export function resolveBudget(env: NodeJS.ProcessEnv = process.env): number {
   return Math.min(parsed, 120);
 }
 
-function readJson<T>(path: string): T | null {
-  try {
-    if (!existsSync(path)) return null;
-    return JSON.parse(readFileSync(path, "utf-8")) as T;
-  } catch {
-    return null;
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Read cache (mtime-aware, 300ms TTL)
 // ---------------------------------------------------------------------------
@@ -396,7 +389,7 @@ function readJsonCached<T>(path: string): T | null {
   if (hit && now - hit.at < READ_CACHE_TTL_MS && hit.mtimeMs === mtime) {
     return hit.value as T | null;
   }
-  const fresh = readJson<T>(path);
+  const fresh = readJsonFile<T>(path);
   _readCache.set(path, { at: now, mtimeMs: mtime, value: fresh });
   return fresh;
 }

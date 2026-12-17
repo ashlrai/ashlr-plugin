@@ -12,27 +12,14 @@
  * Callers (edit-structural-server-handlers.ts, tests) are unaffected.
  */
 
-export type { RangeEdit, RefactorKind } from "./_ast-refactor/_shared";
+export type { RefactorKind } from "./_ast-refactor/_shared";
 export { applyRangeEdits } from "./_ast-refactor/_shared";
 
-export type {
-  RenameInFileOptions,
-  RenameInFileResult,
-} from "./_ast-refactor/file-local-rename";
 export { planRenameInFile } from "./_ast-refactor/file-local-rename";
 
-export type {
-  CrossFileRenameOptions,
-  CrossFileFileEdit,
-  CrossFileRenameResult,
-} from "./_ast-refactor/cross-file-rename";
 export {
   planCrossFileRename,
   applyCrossFileRenameEdits,
 } from "./_ast-refactor/cross-file-rename";
 
-export type {
-  ExtractFunctionOptions,
-  ExtractFunctionResult,
-} from "./_ast-refactor/extract-function";
 export { planExtractFunction } from "./_ast-refactor/extract-function";

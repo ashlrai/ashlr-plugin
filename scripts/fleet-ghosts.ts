@@ -15,6 +15,7 @@ import { execFileSync } from "node:child_process";
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, win32 } from "node:path";
+import { pidAlive } from "../servers/_pid-alive.ts";
 import { fleetCli, readFleetText } from "./lib/fleet-common.ts";
 
 const SUFFIXES = [".base", ".log.gz", ".pid", ".log"] as const;
@@ -132,10 +133,6 @@ export function processMentionsJob(line: string, lane: string, name: string, pla
   const pattern = new RegExp(`(^|[^\\w.\\-])${escaped}(?![\\w\\-])`, platform === "win32" ? "i" : "");
   return pattern.test(line);
 }
-const pidAlive = (pid: number) => {
-  try { process.kill(pid, 0); return true; }
-  catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }
-};
 
 interface Job { base: boolean; log: boolean; gz: boolean; pid: number | null }
 export interface GhostLane {

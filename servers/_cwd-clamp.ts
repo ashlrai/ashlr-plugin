@@ -41,6 +41,7 @@
 import { readFileSync, realpathSync, statSync } from "fs";
 import { homedir } from "os";
 import { delimiter, isAbsolute, join, relative, resolve, sep } from "path";
+import { ashlrDir } from "./_ashlr-config.ts";
 
 export type ClampResult =
   | { ok: true; abs: string }
@@ -312,7 +313,7 @@ export function primaryProjectRoot(): string {
   const home = canonical(homedir());
   const homeConfigDirs = new Set([
     canonical(join(home, ".claude")),
-    canonical(join(home, ".ashlr")),
+    canonical(ashlrDir(home)),
   ]);
   for (const root of allowedRoots()) {
     if (cwdLooksLikePluginRoot(root)) continue;

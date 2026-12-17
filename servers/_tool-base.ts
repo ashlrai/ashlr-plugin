@@ -20,19 +20,20 @@ import { createRequire } from "node:module";
 import type { ContextDb } from "./_embedding-cache";
 import { detectMcpHost, type McpHost } from "./_mcp-host";
 import { isPathRefusal } from "./_cwd-clamp";
-import { CliError, formatCliError, suggestCommand } from "../scripts/lib/cli-errors";
+import { CliError, dirnameOf, formatCliError, isSpawnFailure, suggestCommand, systemFailureParts } from "../scripts/lib/cli-errors";
 
 const require = createRequire(import.meta.url);
 
 /**
- * Crash logging, telemetry, the embedding cache, and the MCP SDK are only
- * needed once a tool runs or the stdio server starts. Importing them here
- * would pull stats, sqlite, the embedder, and ~100 ms of SDK/zod module eval
- * into every process that only registers or lists tools (`ashlr-plugin
- * tools`, handler-module unit tests). The cache opener stays synchronous for
- * existing callers. The router always runs under Bun, and Bun can require
- * this .ts file. Node's require cannot. Do not import _tool-base from Node.
- * The async pieces use dynamic import (the SDK loads inside runStandalone).
+ * Crash logging, telemetry, and the embedding cache are only needed once a
+ * tool runs or the stdio server starts. Importing them here would pull
+ * stats, sqlite, and the embedder into every process that only registers or
+ * lists tools (`ashlr-plugin tools`, handler-module unit tests). The cache
+ * opener stays synchronous for existing callers. The router always runs
+ * under Bun, and Bun can require this .ts file. Node's require cannot. Do
+ * not import _tool-base from Node. The async pieces use dynamic import.
+ * (runStandalone is hand-rolled; nothing on the server path imports the MCP
+ * SDK — importing it once cost ~100 ms of zod/ajv eval.)
  */
 type CallDeps = {
   logEvent: typeof import("./_events").logEvent;
@@ -302,12 +303,42 @@ const PATH_ERROR_FIXES: Record<string, { what: (p: string) => string; why: strin
     why: "the operating system refused the read or write (locked, protected, or owned by another user)",
     fix: (p) => `check it with: ls -ld "${p}"  then fix the owner or permissions and retry`,
   },
+  EEXIST: {
+    what: (p) => `${p} already exists`,
+    why: "the tool will not overwrite it",
+    fix: (p) => `pick a different name, or remove it first if you are sure: rm -r "${p}"`,
+  },
+  ENOTEMPTY: {
+    what: (p) => `${p} is not empty`,
+    why: "the folder still has files in it",
+    fix: (p) => `list it with ashlr__ls {"path": "${p}"} and move or remove what is inside, then retry`,
+  },
+  EBUSY: {
+    what: (p) => `${p} is in use`,
+    why: "another program has it open or locked",
+    fix: () => "close the program using it (an editor, a dev server, antivirus), then retry",
+  },
+  EROFS: {
+    what: (p) => `${p} is on a read-only file system`,
+    why: "the volume is mounted read-only",
+    fix: () => "write to a folder on a writable volume, or remount this one read-write, then retry",
+  },
+  ENAMETOOLONG: {
+    what: (p) => `the path is too long: ${p.slice(0, 80)}${p.length > 80 ? "..." : ""}`,
+    why: "the operating system limits file and folder name lengths",
+    fix: () => "use a shorter path or file name, then retry",
+  },
+  ELOOP: {
+    what: (p) => `${p} is a symlink loop`,
+    why: "following its symlinks never reaches a real file",
+    fix: (p) => `inspect it with: ls -l "${p}"  then fix or remove the symlink and retry`,
+  },
+  EXDEV: {
+    what: (p) => `cannot move ${p} across file systems`,
+    why: "a rename only works inside one volume",
+    fix: () => "copy the file to the destination, then remove the original",
+  },
 };
-
-function dirnameOf(p: string): string {
-  const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
-  return i > 0 ? p.slice(0, i) : ".";
-}
 
 /**
  * Map a handler exception to the text the caller sees. A CliError, a path
@@ -323,16 +354,17 @@ export function describeToolFailure(toolName: string, err: unknown): { text: str
   // clampToCwd refusals carry their own fix line; handlers that throw them
   // (edit, write, notebook_edit) must not turn a refused path into a crash.
   if (err instanceof Error && isPathRefusal(err.message)) return { expected: true, text: err.message };
-  const { code, path, syscall } = (err ?? {}) as { code?: unknown; path?: unknown; syscall?: unknown };
+  const { code, path } = (err ?? {}) as { code?: unknown; path?: unknown };
   const known = typeof code === "string" ? PATH_ERROR_FIXES[code] : undefined;
   // A failed spawn carries the program name in `path`; that is not a file the caller named.
-  const spawned = typeof syscall === "string" && syscall.startsWith("spawn");
-  if (known && !spawned && typeof path === "string" && path) {
+  if (known && !isSpawnFailure(err) && typeof path === "string" && path) {
     return {
       expected: true,
       text: `${toolName}: ${known.what(path)}\n  why: ${known.why}\n  fix: ${known.fix(path)}`,
     };
   }
+  const system = systemFailureParts(err);
+  if (system) return { expected: true, text: formatCliError(system, toolName).trimEnd() };
   const msg = err instanceof Error ? err.message : String(err);
   const first = msg.split("\n")[0] ?? msg;
   return {
@@ -519,9 +551,16 @@ export async function runStandalone(
   // EOF means the host is gone. Exit even if a handler left background timers
   // or connections alive. Already-buffered requests get a bounded grace period
   // to flush their replies (some clients send a batch then EOF); it also lets
-  // the debounced stats flush land before exit.
-  process.stdin.once("end", () => {
+  // the debounced stats flush land before exit. A stdin read error (EIO,
+  // ECONNRESET when the host dies or a Windows pipe is torn down) means the
+  // same thing; without a listener it would crash as an unhandled 'error'.
+  let shuttingDown = false;
+  const shutdown = (): void => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     setTimeout(() => process.exit(0), 2_000);
-  });
+  };
+  process.stdin.once("end", shutdown);
+  process.stdin.on("error", shutdown);
   process.stdin.resume();
 }

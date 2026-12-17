@@ -25,7 +25,7 @@ import { getCalibrationMultiplier } from "../scripts/read-calibration";
 import { recordSaving } from "./_stats";
 import { logGenomeCompressionRatioEvent } from "./_telemetry";
 import { clampToCwd, primaryProjectRoot } from "./_cwd-clamp";
-import { resolveRg, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
+import { assertGrepInput, resolveRg, rgExitError, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
 import { budgetScale, tunedDetail } from "./_tuner";
 import { extname } from "path";
 import { getEmbeddingCache } from "./_tool-base";
@@ -43,6 +43,7 @@ import {
 } from "./_embed-calibration";
 import { homeWithOverride } from "./_home.ts";
 import { sha256Hex } from "./_hash";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // Stale-detection counters (in-process, per session)
@@ -204,6 +205,7 @@ export async function ashlrGrep(input: {
   const clamp = clampToCwd(resolvedCwd, "ashlr__grep");
   if (!clamp.ok) return clamp.message;
   const cwd = clamp.abs;
+  assertGrepInput(input.pattern, cwd);
 
   // v1.30 kill-switch: ASHLR_GENOME_RETRIEVAL=off forces the bare ripgrep path
   // even when a genome and populated embedding cache exist. Use this to
@@ -371,6 +373,17 @@ export async function ashlrGrep(input: {
     ) {
       await logEvent("tool_fallback", { tool: "ashlr__grep", reason: "genome-empty" });
     }
+    const routedSections = sections.length + commits.length + discoveries.length + prs.length + issues.length;
+    if (routedSections > 0) {
+      // Both branches below answer from the genome. /ashlr-status counts this
+      // event against the hook's ashlr__grep calls for its genome fire-rate,
+      // and the dashboard's "genome" mechanism reads it too; it is logged
+      // (awaited) before the reply so it lands ahead of the PostToolUse line.
+      await logEvent("genome_route_taken", {
+        tool: "ashlr__grep",
+        extra: { sectionsRetrieved: routedSections, parentNote: genomeIsParent ? genomeRoot : null },
+      });
+    }
     if (
       sections.length === 0 &&
       (commits.length > 0 || discoveries.length > 0 || prs.length > 0 || issues.length > 0)
@@ -502,14 +515,21 @@ export async function ashlrGrep(input: {
   if (raw === "") {
     const spawnErr = (res.error as { code?: unknown } | undefined)?.code;
     if (spawnErr === "ENOENT") {
-      return "ashlr__grep: ripgrep (rg) is not installed or not on PATH — install ripgrep or use the host's built-in search.";
+      throw new CliError({
+        what: "ripgrep (rg) is not installed or not on PATH",
+        why: "ashlr__grep shells out to ripgrep for the plain-text search path",
+        fix: "install ripgrep (brew install ripgrep, or see https://github.com/BurntSushi/ripgrep#installation) and restart the host — until then use the host's built-in search",
+      });
     }
     if (spawnErr && spawnErr !== "ETIMEDOUT") {
-      return `ashlr__grep: ripgrep could not run (${spawnErr})`;
+      throw new CliError({
+        what: `ripgrep could not run (${spawnErr})`,
+        why: "the operating system refused to start the rg binary found on PATH",
+        fix: "check it runs in a terminal with: rg --version   and reinstall ripgrep if it does not",
+      });
     }
     if (typeof res.status === "number" && res.status >= 2) {
-      const detail = (res.stderr ?? "").trim().split("\n")[0];
-      return `ashlr__grep: ripgrep exited ${res.status}${detail ? ` — ${detail}` : ""}`;
+      throw rgExitError(res.status, res.stderr);
     }
   }
   // Self-tuning: per-repo detail level for ashlr__grep on this target's extension.

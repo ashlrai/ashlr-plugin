@@ -11,7 +11,8 @@ import { tmpdir } from "os";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 
-import { buildReport, formatReport, probeAll, resolvePluginRoot, fetchLatestRelease, hasAshlrAllowEntry, checkProjectHint, type ProbeResult } from "../scripts/doctor.ts";
+import { buildReport, formatReport, probeAll, fetchLatestRelease, hasAshlrAllowEntry, checkProjectHint, type ProbeResult } from "../scripts/doctor.ts";
+import { resolvePluginRoot } from "../scripts/lib/plugin-root";
 
 const PLUGIN_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 

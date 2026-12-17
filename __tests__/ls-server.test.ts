@@ -19,13 +19,13 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { spawnSync } from "child_process";
 import { tmpdir } from "os";
 import { join } from "path";
 
 import { handleLs } from "../servers/ls-server-handlers";
-import { getTool, type ToolResult } from "../servers/_tool-base";
+import { describeToolFailure, getTool, type ToolResult } from "../servers/_tool-base";
 import "../servers/ls-server-handlers";
 
 const ENV_KEYS = ["CLAUDE_PROJECT_DIR", "HOME", "ASHLR_ALLOW_PROJECT_PATHS"] as const;
@@ -157,6 +157,42 @@ describe("ashlr__ls — git-aware mode", () => {
     expect(rest).not.toContain(".git/");
     expect(rest).not.toContain(".git");
   });
+
+  // The git-aware listing used to spend three spawns per call (rev-parse +
+  // ls-files + ls-files --others); it now does one. A PATH shim records every
+  // git invocation so a regression back to a probe-plus-list split fails.
+  // Bun resolves bare command names through the PATH captured at process
+  // start, so the shim has to win inside a child spawned with it.
+  test.skipIf(process.platform === "win32")("a work-tree listing runs a single git spawn", async () => {
+    gitInit();
+    write("tracked.txt");
+    git("add", ".");
+    const shimDir = realpathSync(mkdtempSync(join(tmpdir(), "ashlr-ls-shim-")));
+    const callsLog = join(shimDir, "git-calls.log");
+    const realGit = spawnSync("which", ["git"], { encoding: "utf-8" }).stdout.trim();
+    writeFileSync(
+      join(shimDir, "git"),
+      `#!/bin/sh\necho "$@" >> "${callsLog}"\nexec "${realGit}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    const handlerPath = join(import.meta.dir, "../servers/ls-server-handlers.ts");
+    const child = spawnSync("bun", ["-e", `
+      process.env.CLAUDE_PROJECT_DIR = ${JSON.stringify(dir)};
+      const { handleLs } = await import(${JSON.stringify(handlerPath)});
+      await handleLs({ path: ${JSON.stringify(dir)} });
+    `], {
+      encoding: "utf-8",
+      env: { ...process.env, PATH: `${shimDir}:${process.env.PATH}` },
+    });
+    let calls: string[] = [];
+    try {
+      calls = readFileSync(callsLog, "utf-8").split("\n").filter(Boolean);
+    } catch { /* log missing means git never ran */ }
+    rmSync(shimDir, { recursive: true, force: true });
+    expect(child.status).toBe(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain("ls-files");
+  });
 });
 
 describe("ashlr__ls — elision and sizes", () => {
@@ -208,15 +244,31 @@ describe("ashlr__ls — elision and sizes", () => {
 });
 
 describe("ashlr__ls — error paths", () => {
-  test("missing path reports 'No such path'", async () => {
-    const text = await handleLs({ path: join(dir, "nope") });
-    expect(text).toContain("No such path:");
+  test("missing path reports 'No such path' with a fix", async () => {
+    try {
+      await handleLs({ path: join(dir, "nope") });
+      throw new Error("expected handleLs to reject");
+    } catch (err) {
+      const { text, expected } = describeToolFailure("ashlr__ls", err);
+      expect(expected).toBe(true);
+      expect(text).toContain("No such path:");
+      expect(text).toContain("\n  why: ");
+      expect(text).toContain("\n  fix: ");
+    }
   });
 
-  test("a file path reports 'Not a directory'", async () => {
+  test("a file path reports 'Not a directory' with a fix", async () => {
     write("plain.txt");
-    const text = await handleLs({ path: join(dir, "plain.txt") });
-    expect(text).toContain("Not a directory:");
+    try {
+      await handleLs({ path: join(dir, "plain.txt") });
+      throw new Error("expected handleLs to reject");
+    } catch (err) {
+      const { text, expected } = describeToolFailure("ashlr__ls", err);
+      expect(expected).toBe(true);
+      expect(text).toContain("Not a directory:");
+      expect(text).toContain("\n  why: ");
+      expect(text).toContain("\n  fix: ");
+    }
   });
 
   test("a path outside every allowed root is refused", async () => {

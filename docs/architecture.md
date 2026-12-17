@@ -22,7 +22,7 @@ The Claude Code wiring entry point is `.claude-plugin/plugin.json`. The Codex wi
 
 ## 2. MCP Server Map
 
-Source of truth: `.claude-plugin/plugin.json:mcpServers`. As of v1.13, **a single `ashlr` router entry** replaces the previous 16 per-server entries. The router at `servers/_router.ts` dispatches all 54 tools through the shared `registerTool` / `getTool` registry in `servers/_tool-base.ts`. `plugin.json` has one `mcpServers` entry:
+Source of truth: `.claude-plugin/plugin.json:mcpServers`. As of v1.13, **a single `ashlr` router entry** replaces the previous 16 per-server entries. The router at `servers/_router.ts` dispatches all 53 tools through the shared `registerTool` / `getTool` registry in `servers/_tool-base.ts`. `plugin.json` has one `mcpServers` entry:
 
 ```json
 "ashlr": {
@@ -35,7 +35,7 @@ The node bootstrap (`scripts/bootstrap.mjs`) ensures Bun is available before han
 
 `ASHLR_ROUTER_DISABLE=1` exits the router. The current manifest has no legacy per-server entries, so this disables its tools rather than restoring another server mode.
 
-### Tool registry (all 54 default tools; `ashlr__pipe` is opt-in)
+### Tool registry (all 53 default tools; `ashlr__pipe` is opt-in)
 
 | Tool | Handler module (catalog `module`) | Replaces (native) |
 |---|---|---|
@@ -67,7 +67,6 @@ The node bootstrap (`scripts/bootstrap.mjs`) ensures Bun is available before han
 | `ashlr__write` | `servers/write-server-handlers.ts` | `Write` |
 | `ashlr__rename_file` | `servers/rename-file-server-handlers.ts` | — (moves a file and rewrites every import specifier that resolves to it) |
 | `ashlr__search_replace_regex` | `servers/search-replace-regex-server-handlers.ts` | — (bulk regex substitution across files) |
-| `ashlr__websearch` | `servers/websearch-server-handlers.ts` | `WebSearch` |
 | `ashlr__task_list` / `_get` | `servers/task-server-handlers.ts` | — (task-graph viewer) |
 | `ashlr__notebook_edit` | `servers/notebook-edit-server-handlers.ts` | `NotebookEdit` |
 | `ashlr__fleet_state` / `_events` / `_intent` / `_session` / `_act` / `_snapshot` / `_direction` / `_lanes` / `_proposals` / `_propose` / `_ghosts` / `_dirty_triage` / `_browser` / `_resources` | `servers/fleet-*-server-handlers.ts` | — (fleet coordination plane: reads, intents, steering, health) |
@@ -79,7 +78,7 @@ How a call reaches a handler:
 2. At startup the router calls `registerLazyTools()` from `servers/_lazy-tools.ts`. It registers a placeholder for every catalog entry, so `initialize` and `tools/list` answer without importing any handler. Entries with an `enableEnv` (such as `ashlr__pipe`) register only when that variable is `1`.
 3. The first `tools/call` for a tool dynamic-imports its handler module. The module calls `registerTool` at import time, which replaces the placeholder, and the call is forwarded. The `CallToolRequestSchema` handler in `_tool-base.ts::runStandalone` wraps each call in `try/catch`, so one throwing handler returns `isError: true` instead of killing the process.
 
-`servers/_router-handlers.ts` still eager-imports every handler module for `bun run smoke:tools` and `scripts/gen-tool-catalog.ts`. The `ashlr-plugin tools` CLI uses `servers/_lazy-tools.ts`, so listing tools reads the catalog without importing handlers. All tools share one process and one stdin/stdout pair; nothing spawns a process per server.
+`servers/_router-handlers.ts` still eager-imports every handler module. The `ashlr-plugin tools` CLI, `bun run smoke:tools` and `scripts/gen-tool-catalog.ts` use it. All tools share one process and one stdin/stdout pair; nothing spawns a process per server.
 
 ### Shared infrastructure modules
 
@@ -142,24 +141,23 @@ Pipeline architecture: [docs/cloud-genome.md](cloud-genome.md)
 ```
 sessions: {
   "<session-id>": {
-    startedAt:            ISO-string,
-    lastSavingAt:         ISO-string | null,
-    calls:                number,   // tool invocations attributed to this session
-    tokensSaved:          number,
-    byTool:               { [toolName]: { calls, tokensSaved } },
-    tokensSavedMeasured?: number,
-    measuredCalls?:       number,
+    calls:        number,   // tool invocations attributed to this session
+    tokensSaved:  number,
+    costSaved:    number,
+    startedAt:    ISO-string,
+    byTool:       { [toolName]: { calls, tokensSaved, costSaved } },
+    projects:     { [cwd]: { calls, tokensSaved } },
   }
 }
 ```
 
-Lifetime totals live in `stats.lifetime` alongside the map and are never dropped. Dollar amounts are computed when reports render, not stored in `stats.json`.
+Lifetime totals live in `stats.lifetime` alongside the map and are never dropped.
 
 ### Write path
 
 ```
 MCP tool handler (e.g. ashlr__read)
-  └─ recordSaving(rawBytes, compactBytes, toolName, opts)  servers/_stats.ts:recordSaving
+  └─ recordSaving(tokens, cost, tool, cwd)   servers/_stats.ts:recordSaving
        └─ withSerializedWrite(fn)            in-process Promise mutex (writeQueue chain)
             └─ acquireLock()                 ~/.ashlr/stats.lock (O_EXCL, 200ms spin)
                  └─ readStats()              JSON.parse(readFileSync)
@@ -200,19 +198,18 @@ SessionStart  (one --group entry)
 UserPromptSubmit ──► hooks/userpromptsubmit-brief-trigger.ts  (toggles brief mode on phrases
                                                                 such as "be brief")
     │
-    ▼  (each tool call; one --group entry filters hooks by --match and --if-env)
-PreToolUse  (one --group entry)
-    ├──► (no matcher; --if-env ASHLR_SESSION_BUDGET_*)  hooks/pretooluse-budget-guard.ts
-    │                                                      (warns at 80% and 95%, blocks at 100%)
-    ├──► Edit|Write|Bash|MultiEdit|ashlr edit tools (--if-env ASHLR_PRO_TOKEN)
-    │                  hooks/policy-enforce.ts            (Pro policy pack; skipped without
+    ▼  (each tool call; Claude Code fires only the entries whose matcher fits)
+PreToolUse
+    ├──► (no matcher)  hooks/pretooluse-budget-guard.ts   (warns at 80% and 95% of
+    │                                                      ASHLR_SESSION_BUDGET_*, blocks at 100%)
+    ├──► Edit|Write|Bash|MultiEdit|ashlr edit tools
+    │                  hooks/policy-enforce.ts            (Pro policy pack; no-op without
     │                                                      ASHLR_PRO_TOKEN)
     ├──► Read          hooks/pretooluse-read.ts          ┐ redirect to ashlr__read, grep,
     ├──► Grep          hooks/pretooluse-grep.ts          │ edit, write, notebook_edit,
-    ├──► Edit|Write|MultiEdit  hooks/pretooluse-edit.ts  │ websearch, task_list or task_get
+    ├──► Edit|Write|MultiEdit  hooks/pretooluse-edit.ts  │ task_list or task_get
     ├──► Write         hooks/pretooluse-write.ts         │ with permissionDecision "deny" when
-    ├──► NotebookEdit  hooks/pretooluse-notebookedit.ts  │ ASHLR_HOOK_MODE=redirect
-    ├──► WebSearch     hooks/pretooluse-websearch.ts     │ (the default)
+    ├──► NotebookEdit  hooks/pretooluse-notebookedit.ts  │ ASHLR_HOOK_MODE=redirect (default)
     ├──► TaskList|TaskGet  hooks/pretooluse-task.ts      ┘
     ├──► Bash          hooks/commit-attribution.ts        (Assisted-By trailer on git commit -m)
     │                  hooks/pretooluse-bash.ts           (nudge only, never blocks)
@@ -250,14 +247,14 @@ SubagentStop ──► hooks/subagent-stop-rollup.ts   (sub-agent savings rollup
 Stop         ──► hooks/stop-accounting.ts        (turn accounting, idempotent with SessionEnd)
     │
     ▼
-SessionEnd  (one --group entry)
+SessionEnd
     ├──► hooks/session-end-consolidate.ts  (genome consolidation; v1.17+ fires
     │                                       scripts/genome-cloud-push.ts afterwards
     │                                       when .cloud-id present)
     └──► hooks/session-end-stats-gc.ts     (drop session bucket, append summary to log)
 ```
 
-SessionStart, PreToolUse, PostToolUse and SessionEnd each use one entry that runs `scripts/hook-bootstrap.mjs --group`: a single node launcher filters hooks by `--match` and `--if-env`, starts every matching hook for the event as its own `bun` process in parallel, and merges their output. In PreToolUse, the budget guard has no `--match` filter, so it sees every call when a budget env var is set. PostToolUse has a pipe-separated matcher covering both native tools and the ashlr MCP variants (canonical prefix `mcp__plugin_ashlr_ashlr__ashlr__*` as of v1.13 router consolidation; all matchers in `hooks/hooks.json` renamed to this form in v1.18 after legacy `mcp__ashlr-efficiency__*` / `mcp__ashlr-multi-edit__*` stopped matching post-router-migration). The [Automatic hooks](https://plugin.ashlr.ai/docs/concepts/hooks) page describes SubagentStop and Stop in more detail.
+PreToolUse, SessionStart, PostToolUse and SessionEnd each have one entry that runs `scripts/hook-bootstrap.mjs --group`: a single node launcher starts every hook for the event as its own `bun` process, in parallel, and merges their output. A `--match` before a hook keeps that hook's own tool filter, and a PostToolUse entry's matcher is the union of them (the PreToolUse entry has none). `--if-env NAME[,NAME]` skips an opt-in hook (`policy-enforce`, `audit-upload`, the budget guard, the eco router) unless one of the variables is set. `--inline` marks a hook that exports `decide(payload)`: the selected inline hooks of an event (the six SessionStart skill hooks, five of the PostToolUse nudges) share one `bun` process, `hooks/_inline-group.ts`, instead of starting one each. PostToolUse has a pipe-separated matcher covering both native tools and the ashlr MCP variants (canonical prefix `mcp__plugin_ashlr_ashlr__ashlr__*` as of v1.13 router consolidation; all matchers in `hooks/hooks.json` renamed to this form in v1.18 after legacy `mcp__ashlr-efficiency__*` / `mcp__ashlr-multi-edit__*` stopped matching post-router-migration). The [Automatic hooks](https://plugin.ashlr.ai/docs/concepts/hooks) page describes SubagentStop and Stop in more detail.
 
 ---
 
@@ -267,7 +264,7 @@ The genome is a per-project knowledge base stored under `.ashlrcode/genome/`. It
 
 **Init** — `scripts/genome-init.ts` (invoked by the `/ashlr-genome-init` slash command). Creates the scaffold via `@ashlr/core-efficiency/genome:initGenome`, then writes three knowledge files: `knowledge/architecture.md` (baseline scanner output), `knowledge/conventions.md` (detected from config files), and `knowledge/decisions.md` (ADR-0000 placeholder).
 
-**Propose (edit-triggered)** — in Claude Code, `hooks/genome-scribe-hook.ts` nudges the agent to call `ashlr__genome_propose` after significant Edit or `ashlr__edit` changes (without appending proposals itself), while both Claude Code and Codex register `hooks/post-tool-use-genome.ts` to send matched tool results to `scripts/genome-auto-propose.ts`, which can append to `proposals.jsonl`.
+**Propose (edit-triggered)** — the registered `hooks/genome-scribe-hook.ts` nudges the agent to call `ashlr__genome_propose` after significant Edit or `ashlr__edit` changes. It does not append proposals itself. Codex instead registers `hooks/post-tool-use-genome.ts` to send matched tool results to `scripts/genome-auto-propose.ts`, which can append to `proposals.jsonl`.
 
 **Consolidate (Claude SessionEnd, Codex PreCompact)** — `hooks/session-end-consolidate.ts` invokes `scripts/genome-auto-consolidate.ts`, then attempts team-cloud push and incremental refresh. The automatic consolidator drains `proposals.jsonl` when at least three proposals are pending and logs to `~/.ashlr/genome-consolidation.log`. The MCP `ashlr__genome_consolidate` tool uses the separate core-efficiency queue at `evolution/pending.jsonl`; these are different paths.
 
@@ -366,7 +363,7 @@ With the consolidated router, adding a tool needs no new `mcpServers` entry in `
    - When the tool shortens output, call `recordSaving(rawBytes, compactBytes, "ashlr__foo")` from `servers/_stats.ts`. Use `logEvent` from `servers/_events.ts` for session log entries.
    - Return `{ content: [...], isError: true }` for expected failures. The router's dispatch boundary also catches anything the handler throws.
 
-2. **Import the module from `servers/_router-handlers.ts`.** The smoke test and catalog generator load handlers through this file.
+2. **Import the module from `servers/_router-handlers.ts`.** The CLI, smoke test and catalog generator load handlers through this file.
 
 3. **Run `bun run references:sync`.** It regenerates `servers/_tool-catalog.json`, updates the tool counts in the docs, README and `scripts/smoke-tools.ts`, and refreshes the generated site pages. Without it the router never lists the tool, because `tools/list` reads only the catalog. Leave a regenerated `site/lib/docs.generated.json` out of the commit (see [AGENTS.md](../AGENTS.md#hot-files)).
 

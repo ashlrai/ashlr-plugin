@@ -14,7 +14,8 @@
  *   Streak: 5d · top tool: ashlr__grep (43% of savings)
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { mkdirSync, writeFileSync } from "fs";
+import { readJsonFile } from "./_json-file";
 import { homedir } from "os";
 import { join } from "path";
 
@@ -181,16 +182,8 @@ export function digestStatePath(home: string = homedir()): string {
 // ---------------------------------------------------------------------------
 
 export function readDigestState(home: string = homedir()): DigestState {
-  try {
-    const p = digestStatePath(home);
-    if (!existsSync(p)) return { lastShownWeek: "" };
-    const raw = JSON.parse(readFileSync(p, "utf-8")) as Partial<DigestState>;
-    return {
-      lastShownWeek: typeof raw.lastShownWeek === "string" ? raw.lastShownWeek : "",
-    };
-  } catch {
-    return { lastShownWeek: "" };
-  }
+  const raw = readJsonFile<Partial<DigestState>>(digestStatePath(home));
+  return { lastShownWeek: typeof raw?.lastShownWeek === "string" ? raw.lastShownWeek : "" };
 }
 
 export function writeDigestState(data: DigestState, home: string = homedir()): void {

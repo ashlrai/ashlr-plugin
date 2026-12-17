@@ -15,12 +15,6 @@
  *  fallback                               → ashlr__orient
  */
 
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
 
 // Register the four tools askHandler dispatches to. Import only the specific
 // handler modules — not _router-handlers — to avoid the circular dep chain:
@@ -35,7 +29,7 @@ import "./orient-server-handlers";
 import "./tree-server-handlers";
 import "./glob-server-handlers";
 import { logEvent } from "./_events";
-import { getTool, toErrorResult } from "./_tool-base";
+import { getTool, runStandalone } from "./_tool-base";
 import { CliError } from "../scripts/lib/cli-errors";
 import { extractKeywords } from "./_text-helpers";
 import { routeQuestion, type RouteDecision, type RoutedTool } from "./_ask-router";
@@ -92,60 +86,14 @@ export async function askHandler(input: { question: string; cwd?: string }): Pro
 }
 
 // ---------------------------------------------------------------------------
-// MCP server wiring
+// Standalone entry point. The tool metadata and dispatch live in
+// ask-server-handlers.ts; the routed-to tools (read/grep/edit/flush/savings/
+// orient/tree/glob) are registered by the handler modules imported above, so
+// a standalone ask server can answer everything askHandler routes to.
+// runStandalone serves the registry on stdio without the MCP SDK.
 // ---------------------------------------------------------------------------
 
-const server = new Server(
-  { name: "ashlr-ask", version: "0.1.0" },
-  { capabilities: { tools: {} } },
-);
-
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
-      name: "ashlr__ask",
-      description:
-        "Single-tool entry point for ashlr. Accepts a natural-language question and " +
-        "auto-routes to the correct underlying tool (ashlr__read, ashlr__grep, " +
-        "ashlr__orient, ashlr__tree, or ashlr__glob) using deterministic rules — no " +
-        "LLM in the routing step. Output always starts with a one-line trace showing " +
-        "which tool fired and why.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          question: {
-            type: "string",
-            description: "Natural-language question about the codebase",
-          },
-          cwd: {
-            type: "string",
-            description: "Working directory context (default: process.cwd())",
-          },
-        },
-        required: ["question"],
-      },
-    },
-  ],
-}));
-
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  const { name, arguments: args } = req.params;
-  try {
-    if (name !== "ashlr__ask") {
-      return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
-    }
-    const a = (args ?? {}) as { question?: string; cwd?: string };
-    const text = await askHandler({
-      question: typeof a.question === "string" ? a.question : "",
-      cwd: typeof a.cwd === "string" ? a.cwd : undefined,
-    });
-    return { content: [{ type: "text", text }] };
-  } catch (err) {
-    return { content: toErrorResult("ashlr__ask error", err).content, isError: true };
-  }
-});
-
 if (import.meta.main) {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+  await import("./ask-server-handlers");
+  await runStandalone("ashlr-ask", "0.1.0");
 }

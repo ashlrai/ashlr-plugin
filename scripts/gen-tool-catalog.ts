@@ -17,6 +17,7 @@ import { spawn } from "bun";
 import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
+import { CliError, exitWithError } from "./lib/cli-errors.ts";
 
 const ROOT = join(import.meta.dir, "..");
 export const CATALOG_PATH = join(ROOT, "servers", "_tool-catalog.json");
@@ -88,7 +89,13 @@ async function liveTools(pipe: boolean, home: string): Promise<LiveTool[]> {
   ]);
   const code = await proc.exited;
   if (code !== 0) {
-    throw new Error(`eager import exit ${code}\n${err}`);
+    // The child's stderr is the only diagnosis; a plain Error would be cut
+    // to its first line by formatUnexpected, so carry it in `why`.
+    throw new CliError({
+      what: `eager tool import exited ${code}`,
+      why: err.trim() || "the import child wrote nothing to stderr",
+      fix: "fix the import error shown above, then rerun bun run gen:tool-catalog",
+    });
   }
   return JSON.parse(out) as LiveTool[];
 }
@@ -195,8 +202,5 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  main().catch((err) => {
-    process.stderr.write(`${err instanceof Error ? err.stack ?? err.message : String(err)}\n`);
-    process.exit(1);
-  });
+  main().catch(exitWithError("ashlr gen-tool-catalog", 1));
 }

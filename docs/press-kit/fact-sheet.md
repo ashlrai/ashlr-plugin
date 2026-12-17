@@ -62,7 +62,7 @@ Quick-reference for journalists and analysts.
 | about −60% cross-language per-call token savings | docs/benchmarks.md, multi-repo reference set |
 | reads about −75% per call | docs/benchmarks.md headline; cross-language read column −74% |
 | greps about −27% per call | docs/benchmarks.md headline; cross-language grep column −27% |
-| 54 MCP tools | `ashlr-plugin tools --json` / servers/_tool-catalog.json |
+| 53 MCP tools | `ashlr-plugin tools --json` / servers/_tool-catalog.json |
 | 39 slash commands + Codex skills | commands/*.md + docs/pricing.md |
 | MIT license | LICENSE file |
 

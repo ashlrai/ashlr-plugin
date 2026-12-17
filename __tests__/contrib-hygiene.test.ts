@@ -95,6 +95,10 @@ describe("issue templates and Dev Container", () => {
     expect(bug.name).toBe("Bug report");
     expect(bug.labels).toContain("bug");
     expect(Array.isArray(bug.body) && bug.body.length).toBeGreaterThan(0);
+    const componentField = (
+      bug.body as Array<{ id?: string; attributes?: { options?: string[] } }>
+    ).find((field) => field.id === "component");
+    expect(componentField?.attributes?.options).toContain("VS Code extension");
 
     expect(feature.name).toBe("Feature request");
     expect(feature.labels).toContain("enhancement");
@@ -128,13 +132,113 @@ describe("repository root cleanliness", () => {
     }
   });
 
-  test("no stale root scratch notes are tracked by git", () => {
+  test("no stale root scratch notes or build outputs are tracked by git", () => {
     const tracked = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" })
       .split("\n")
-      .filter((line) => line && !line.includes("/"));
-    const forbidden = new Set(["BRIDGE_NOTES.md", "RESULT.md", "TODO.md", "NOTES.md", "SCRATCH.md"]);
+      .filter(Boolean);
+    const forbiddenRoot = new Set(["BRIDGE_NOTES.md", "RESULT.md", "TODO.md", "NOTES.md", "SCRATCH.md"]);
+    const forbiddenArtifact =
+      /^(?:dist|coverage|test-results|\.bridge-evidence|vscode\/out|site\/\.next|site\/\.source)\/|(?:^|\/)(?:\.DS_Store|[^/]+\.(?:vsix|tgz|tsbuildinfo))$|^server\/[^/]+\.db(?:-wal|-shm)?$/;
+
     for (const file of tracked) {
-      expect(forbidden.has(file), `stale root note should not be tracked: ${file}`).toBe(false);
+      if (!file.includes("/")) {
+        expect(forbiddenRoot.has(file), `stale root note should not be tracked: ${file}`).toBe(false);
+      }
+      if (!file.startsWith("bench/refs/")) {
+        expect(forbiddenArtifact.test(file), `build output or runtime artifact should not be tracked: ${file}`).toBe(
+          false,
+        );
+      }
     }
+  });
+});
+
+function stripFencesAndComments(source: string): string {
+  return source
+    .replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\1\s*$/gm, "")
+    .replace(/<!--[\s\S]*?-->/g, "");
+}
+
+function headingSlugs(source: string): Set<string> {
+  const out = new Set<string>();
+  for (const match of source.matchAll(/^#{1,6}\s+(.+?)\s*$/gm)) {
+    out.add(
+      match[1]!
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}_ -]/gu, "")
+        .replace(/ /g, "-"),
+    );
+  }
+  return out;
+}
+
+describe("contributor and community doc links", () => {
+  const DOCS = [
+    "CONTRIBUTING.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GEMINI.md",
+    "SUPPORT.md",
+    "SECURITY.md",
+    "CODE_OF_CONDUCT.md",
+    "FAQ.md",
+    ".github/PULL_REQUEST_TEMPLATE.md",
+    ".github/ISSUE_TEMPLATE/bug_report.yml",
+    ".github/ISSUE_TEMPLATE/feature_request.yml",
+    ".github/ISSUE_TEMPLATE/config.yml",
+    ".github/copilot-instructions.md",
+    ".cursor/rules/agents.mdc",
+    "site/README.md",
+    "server/README.md",
+    "vscode/README.md",
+  ];
+
+  test("relative file links, same-page anchors, and main-branch blob links resolve", () => {
+    const failures: string[] = [];
+    for (const doc of DOCS) {
+      const source = stripFencesAndComments(read(doc));
+      const selfSlugs = headingSlugs(source);
+      for (const match of source.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)) {
+        const target = match[1]!.replace(/^<|>$/g, "");
+        const blob = target.match(/^https:\/\/github\.com\/ashlrai\/ashlr-plugin\/blob\/main\/([^#]+)(?:#(.+))?$/);
+        if (blob) {
+          const resolved = join(root, decodeURIComponent(blob[1]!));
+          if (!existsSync(resolved)) {
+            failures.push(`${doc}: missing blob target ${target}`);
+          } else if (blob[2] && /\.(?:md|mdx)$/.test(resolved)) {
+            const targetSlugs = headingSlugs(stripFencesAndComments(readFileSync(resolved, "utf8")));
+            if (!targetSlugs.has(decodeURIComponent(blob[2]))) {
+              failures.push(`${doc}: missing blob anchor ${target}`);
+            }
+          }
+          continue;
+        }
+        if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
+        if (target.startsWith("#")) {
+          if (!selfSlugs.has(decodeURIComponent(target.slice(1)))) {
+            failures.push(`${doc}: missing anchor ${target}`);
+          }
+          continue;
+        }
+        const [file, fragment] = target.split("#");
+        const resolved = join(dirname(join(root, doc)), decodeURIComponent(file!));
+        if (!existsSync(resolved)) {
+          failures.push(`${doc}: missing file ${target}`);
+        } else if (fragment && /\.(?:md|mdx)$/.test(resolved)) {
+          const targetSlugs = headingSlugs(stripFencesAndComments(readFileSync(resolved, "utf8")));
+          if (!targetSlugs.has(decodeURIComponent(fragment))) {
+            failures.push(`${doc}: ${file} has no heading for #${fragment}`);
+          }
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  test("testing.mdx version:check row matches scripts/check-version-sync.ts manifests", () => {
+    const checkScript = read("scripts/check-version-sync.ts");
+    const testing = read("site/content/docs/contributing/testing.mdx");
+    expect(checkScript).toContain('"server.json"');
+    expect(testing).toMatch(/\| `bun run version:check` \|[^\n]*`server\.json`/);
   });
 });

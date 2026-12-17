@@ -23,23 +23,16 @@
 import {
   buildNudgeContext,
   buildPassThrough,
-  flushHookTimings,
+  createHookExit,
   getHookModeFor,
+  installHookTimeout,
   parsePayload,
   readStdin,
-  recordHookTiming,
 } from "./pretooluse-common";
-import { installHookTimeout } from "./pretooluse-common";
 
 if (import.meta.main) installHookTimeout("pretooluse-bash");
 
-const hookStartedAt = Date.now();
-
-async function exit(code: number, outcome: "ok" | "bypass" | "block" | "error", tool?: string): Promise<never> {
-  recordHookTiming({ hook: "pretooluse-bash", tool, durationMs: Date.now() - hookStartedAt, outcome });
-  await flushHookTimings();
-  process.exit(code);
-}
+const exit = createHookExit("pretooluse-bash");
 
 const raw = await readStdin();
 const payload = parsePayload(raw);

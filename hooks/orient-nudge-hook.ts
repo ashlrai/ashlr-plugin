@@ -45,7 +45,7 @@ import { homedir } from "os";
 import { dirname, join } from "path";
 
 import { noteHookError } from "./_hook-errors";
-import { readStdin } from "./pretooluse-common";
+import { runPostToolUseHook } from "./pretooluse-common";
 
 export const READ_TOOL_NAMES = new Set([
   "Read",
@@ -213,23 +213,6 @@ export function decide(
   return passThrough();
 }
 
-async function main(): Promise<void> {
-  let payload: PostToolUsePayload = {};
-  try {
-    const raw = await readStdin();
-    if (raw.trim()) payload = JSON.parse(raw) as PostToolUsePayload;
-  } catch {
-    process.stdout.write(JSON.stringify(passThrough()));
-    return;
-  }
-  try {
-    process.stdout.write(JSON.stringify(decide(payload)));
-  } catch (e) {
-    noteHookError("orient-nudge", "decide", e);
-    process.stdout.write(JSON.stringify(passThrough()));
-  }
-}
-
 if (import.meta.main) {
-  await main();
+  await runPostToolUseHook(decide, (e) => noteHookError("orient-nudge", "decide", e));
 }

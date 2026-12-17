@@ -67,7 +67,8 @@ describe("scripts/report-crash.ts", () => {
   it("exits 1 with a clear message when no crashes exist", () => {
     const r = runScript([]);
     expect(r.status).toBe(1);
-    expect(r.stderr).toContain("No crashes");
+    expect(r.stderr).toContain("no crashes to report");
+    expect(r.stderr).toContain("ashlr report-crash --dump <path>");
   });
 
   it("--stdout prints the most recent record as JSONL and exits 0", () => {

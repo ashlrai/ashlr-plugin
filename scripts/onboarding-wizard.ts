@@ -24,6 +24,7 @@ import { homedir } from "os";
 import { dirname, join } from "path";
 import { createInterface } from "readline";
 import { debugEnabled, formatError } from "./lib/cli-errors.ts";
+import { resolvePluginRoot } from "./lib/plugin-root.ts";
 import { ashlrDir, ashlrConfigPath, readAshlrConfig } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
@@ -124,7 +125,7 @@ export function readOnboardingState(home: string = homedir()): OnboardingState |
     if (!existsSync(p)) return null;
     const raw = readFileSync(p, "utf-8");
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") return parsed as OnboardingState;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as OnboardingState;
   } catch {
     /* treat as missing */
   }
@@ -228,18 +229,8 @@ function wrap(text: string, width: number = WIDTH): string {
 // Plugin root
 // ---------------------------------------------------------------------------
 
-export function resolvePluginRoot(): string {
-  const env = process.env.CLAUDE_PLUGIN_ROOT;
-  if (env && existsSync(join(env, ".claude-plugin/plugin.json"))) return env;
-  // Walk up from this script's location
-  let dir = import.meta.dir;
-  for (let i = 0; i < 10; i++) {
-    if (existsSync(join(dir, ".claude-plugin/plugin.json"))) return dir;
-    const parent = join(dir, "..");
-    if (parent === dir) break;
-    dir = parent;
-  }
-  return dirname(import.meta.dir);
+function defaultPluginRoot(): string {
+  return resolvePluginRoot(import.meta.dir) ?? dirname(import.meta.dir);
 }
 
 // ---------------------------------------------------------------------------
@@ -306,7 +297,7 @@ export async function runDoctorCheck(
 ): Promise<DoctorResult> {
   const home = opts.home ?? homedir();
   const cwd = opts.cwd ?? process.cwd();
-  const pluginRoot = opts.pluginRoot ?? resolvePluginRoot();
+  const pluginRoot = opts.pluginRoot ?? defaultPluginRoot();
 
   const issues: string[] = [];
 
@@ -433,7 +424,7 @@ export async function runRealReadDemo(
   opts: { pluginRoot?: string; timeoutMs?: number } = {},
 ): Promise<RealReadDemoResult> {
   const timeoutMs = opts.timeoutMs ?? 12000;
-  const pluginRoot = opts.pluginRoot ?? resolvePluginRoot();
+  const pluginRoot = opts.pluginRoot ?? defaultPluginRoot();
   const serverPath = join(pluginRoot, "servers/efficiency-server.ts");
   if (!existsSync(serverPath)) {
     return { payloadBytes: null, sample: null, error: "efficiency-server not found" };
@@ -653,7 +644,6 @@ export function renderGreeting(): void {
   out(wrap(
     "New in this version:"
   ));
-  out("  ashlr__websearch     — compressed web search results");
   out("  ashlr__task_list     — compressed task list output");
   out("  ashlr__task_get      — compressed task detail output");
   out("  ashlr__notebook_edit — compressed notebook cell edits");
@@ -1302,7 +1292,7 @@ export async function runWizard(opts: WizardOpts): Promise<void> {
       if (opts.installPermsFn) {
         await opts.installPermsFn();
       } else {
-        const pluginRoot = opts.pluginRoot ?? resolvePluginRoot();
+        const pluginRoot = opts.pluginRoot ?? defaultPluginRoot();
         const { installPermissions } = await import("./install-permissions.ts");
         try {
           const result = await installPermissions({ pluginRoot });
@@ -1367,7 +1357,7 @@ export async function runWizard(opts: WizardOpts): Promise<void> {
       if (opts.installStatusLineFn) {
         await opts.installStatusLineFn();
       } else {
-        const pluginRoot = opts.pluginRoot ?? resolvePluginRoot();
+        const pluginRoot = opts.pluginRoot ?? defaultPluginRoot();
         const { spawnSync } = await import("child_process");
         const res = spawnSync(
           "bun",
@@ -1450,7 +1440,7 @@ export async function runWizard(opts: WizardOpts): Promise<void> {
       if (opts.genomeInitFn) {
         await opts.genomeInitFn();
       } else {
-        const pluginRoot = opts.pluginRoot ?? resolvePluginRoot();
+        const pluginRoot = opts.pluginRoot ?? defaultPluginRoot();
         out(wrap(
           "Running /ashlr-genome-init... " +
           "(this may take 15-30 seconds on large repos)"

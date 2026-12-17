@@ -151,7 +151,7 @@ export const FIRST_SAVINGS_THRESHOLD_TOKENS = 100;
  * v2 shape:               { schemaVersion: 2, sessions: {...}, lifetime: {...} }
  */
 export function migrateToV2(raw: unknown): StatsFile {
-  if (!raw || typeof raw !== "object") return emptyStats();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return emptyStats();
   const r = raw as Partial<StatsFile> & { session?: Partial<SessionBucket>; summarization?: SummarizationStats };
   if (r.schemaVersion === 2 && r.sessions && r.lifetime) {
     const out: StatsFile = {

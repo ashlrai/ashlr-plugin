@@ -18,6 +18,8 @@ export {
   getUserById,
   getUserByToken,
   getUserByEmail,
+  getUserOrgId,
+  getUserOrgRole,
   getUserGenomeKeyEncrypted,
   setUserGenomeKeyEncrypted,
   setUserAdmin,

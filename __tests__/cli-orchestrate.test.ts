@@ -283,7 +283,7 @@ describe("--yaml bad path", () => {
       run: async () => okResult(),
     });
     expect(code).toBe(1);
-    expect(cap.err).toContain("Could not read YAML");
+    expect(cap.err).toContain("could not read YAML");
   });
 
   test("invalid YAML (totally empty / garbage) → exit 1 with parse error", async () => {

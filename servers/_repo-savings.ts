@@ -11,8 +11,9 @@ import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, renameSync, rmSyn
 import { dirname, join, resolve } from "path";
 
 import { sha8 } from "./_history-tracker";
-import { isoWeek, isPlainObject, MAX_WEEKS, readJsonSafe, safeCount, trackingEnabled, writeStateJson } from "./_miss-tracker";
+import { isoWeek, MAX_WEEKS, safeCount, trackingEnabled, writeStateJson } from "./_miss-tracker";
 import { homeWithOverride } from "./_home.ts";
+import { isPlainObject, readJsonFile } from "./_json-file";
 
 const WEEK_RE = /^\d{4}-W\d{2}$/;
 
@@ -33,7 +34,7 @@ export function sanitizeRepoSavings(raw: unknown): RepoSavingsFile {
 }
 
 export function readRepoSavings(homeDir: string = homeWithOverride(), cwd: string = process.cwd()): RepoSavingsFile {
-  try { return sanitizeRepoSavings(readJsonSafe(repoSavingsPath(homeDir, cwd))); } catch { return { weeks: {} }; }
+  try { return sanitizeRepoSavings(readJsonFile(repoSavingsPath(homeDir, cwd))); } catch { return { weeks: {} }; }
 }
 
 /** Add `tokensSaved` to this repo's current UTC week. Best-effort. */

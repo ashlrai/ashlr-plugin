@@ -118,5 +118,21 @@ describe("bench-orchestrate smoke", () => {
     expect(result.status).toBe(1);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain("bench refuses to run with real LLM dispatch enabled");
+    // A refusal the user can fix is not reported as an ashlr bug.
+    expect(result.stderr).toContain("fix: unset ASHLR_ORCHESTRATE_REAL_LLM");
+    expect(result.stderr).not.toContain("this is a bug");
+  });
+
+  test("a bad --iterations value is a usage error, not an unexpected crash", () => {
+    const script = join(import.meta.dir, "..", "scripts", "bench-orchestrate.ts");
+    const result = spawnSync("bun", [script, "--iterations", "abc"], {
+      encoding: "utf-8",
+      timeout: 30_000,
+      env: { ...process.env, ASHLR_ORCHESTRATE_REAL_LLM: "" },
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("--iterations expects a positive integer, got: abc");
+    expect(result.stderr).toContain("fix: pass a whole number");
+    expect(result.stderr).not.toContain("this is a bug");
   });
 });

@@ -170,32 +170,8 @@ describe("anthropic provider", () => {
     expect(await anthropicProvider.isAvailable()).toBe(false);
   });
 
-  test("summarize(): calls Anthropic messages API with correct shape", async () => {
+  test("summarize(): rejects when the Anthropic API call fails", async () => {
     process.env.ANTHROPIC_API_KEY = "sk-ant-test";
-
-    let capturedBody: unknown = null;
-    let capturedHeaders: Record<string, string> = {};
-    const srv = Bun.serve({
-      port: 0,
-      async fetch(req) {
-        capturedBody = await req.json();
-        capturedHeaders["x-api-key"] = req.headers.get("x-api-key") ?? "";
-        capturedHeaders["anthropic-version"] = req.headers.get("anthropic-version") ?? "";
-        return Response.json({
-          content: [{ type: "text", text: "summarized content" }],
-          usage: { input_tokens: 200, output_tokens: 80 },
-        });
-      },
-    });
-    stubs.push(srv);
-
-    // Monkey-patch the API base for this test by overriding env indirectly
-    // We test via summarizeIfLarge with providerOverride + stub Anthropic API
-    // Instead test the provider directly via fetch interception isn't straightforward
-    // without patching the module. Test via the facade with a mock key and local stub.
-    srv.stop();
-
-    // Simpler: verify provider returns correct shape with a real-ish response
     const { anthropicProvider, _resetAnthropicAvailabilityCache: reset } = await import("../servers/_llm-providers/anthropic.ts");
     reset();
     // Without hitting the real API, check that it throws on network error (no real endpoint)

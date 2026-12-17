@@ -10,7 +10,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 
 import { CliError } from "../scripts/lib/cli-errors";
-import { __resetRegistryForTests, describeToolFailure, getTool, rolledBack, toErrorResult } from "../servers/_tool-base";
+import { __resetRegistryForTests, getTool, rolledBack, toErrorResult } from "../servers/_tool-base";
 import { askHandler } from "../servers/ask-server";
 import { ashlrRenameFile } from "../servers/rename-file-server";
 import "../servers/rename-file-server-handlers";
@@ -77,8 +77,10 @@ describe("toErrorResult", () => {
 
   test("a program that failed to start is not reported as a missing file", () => {
     const err = Object.assign(new Error("spawn rg ENOENT"), { code: "ENOENT", path: "rg", syscall: "spawn rg" });
-    expect(describeToolFailure("ashlr__bash", err).expected).toBe(false);
-    expect(toErrorResult("ashlr__bash error", err).content[0]!.text).toBe("ashlr__bash error: spawn rg ENOENT");
+    const text = toErrorResult("ashlr__bash error", err).content[0]!.text;
+    expect(text).not.toContain("rg does not exist");
+    expectActionable(text, "ashlr__bash", "could not start rg");
+    expect(text).toContain("brew install ripgrep");
   });
 
   test("rolledBack says whether a failed multi-file write left anything behind", () => {

@@ -51,6 +51,7 @@ import {
 } from "./_ast-refactor";
 import { parseFile } from "./_ast-helpers";
 import { recordSaving } from "./_stats";
+import { formatCliError, type CliErrorParts } from "../scripts/lib/cli-errors";
 
 interface StructuralArgs {
   operation?: unknown;
@@ -151,16 +152,25 @@ async function handleFileLocalRename(a: StructuralArgs, dryRun: boolean): Promis
   const kind: RefactorKind = a.kind === "type" ? "type" : "value";
   const force = a.force === true;
 
-  if (!path) return errText("ashlr__edit_structural: 'path' is required");
-  if (!name) return errText("ashlr__edit_structural: 'name' is required");
-  if (!newName) return errText("ashlr__edit_structural: 'newName' is required");
+  const missing = [["path", path], ["name", name], ["newName", newName]].filter(([, v]) => !v).map(([k]) => k);
+  if (missing.length > 0) {
+    return errParts({
+      what: `missing required argument${missing.length === 1 ? "" : "s"}: ${missing.join(", ")}`,
+      why: "a rename needs the file, the symbol to find, and the replacement name",
+      fix: `pass all three, for example {"operation": "rename", "path": "src/a.ts", "name": "oldName", "newName": "newName"}`,
+    });
+  }
 
   const clamp = clampToCwd(path, "ashlr__edit_structural");
   if (!clamp.ok) return errText(clamp.message);
 
   const result = await planRenameInFile(clamp.abs, name, newName, { kind, force });
   if (!result.ok) {
-    return errText(`ashlr__edit_structural: ${result.reason}`);
+    return errParts({
+      what: result.reason,
+      why: "the rename planner refused the edit and nothing was written",
+      fix: `confirm the symbol exists with ashlr__grep {"pattern": "${name}", "cwd": "${path}"}; if the refusal names a collision, pick another name or pass force:true after reviewing the sites`,
+    });
   }
 
   const header =
@@ -200,9 +210,14 @@ async function handleCrossFileRename(a: StructuralArgs, dryRun: boolean): Promis
   const anchorFileRaw = typeof a.anchorFile === "string" ? a.anchorFile : undefined;
   const maxFiles = typeof a.maxFiles === "number" ? a.maxFiles : undefined;
 
-  if (!rootDir) return errText("ashlr__edit_structural (rename-cross-file): 'rootDir' is required");
-  if (!name) return errText("ashlr__edit_structural (rename-cross-file): 'name' is required");
-  if (!newName) return errText("ashlr__edit_structural (rename-cross-file): 'newName' is required");
+  const missing = [["rootDir", rootDir], ["name", name], ["newName", newName]].filter(([, v]) => !v).map(([k]) => k);
+  if (missing.length > 0) {
+    return errParts({
+      what: `missing required argument${missing.length === 1 ? "" : "s"}: ${missing.join(", ")}`,
+      why: "a cross-file rename needs the folder to search, the symbol to find, and the replacement name",
+      fix: `pass all three, for example {"operation": "rename-cross-file", "rootDir": "src", "name": "oldName", "newName": "newName"}`,
+    });
+  }
 
   const clamp = clampToCwd(rootDir, "ashlr__edit_structural");
   if (!clamp.ok) return errText(clamp.message);
@@ -222,7 +237,11 @@ async function handleCrossFileRename(a: StructuralArgs, dryRun: boolean): Promis
     maxFiles,
   });
   if (!result.ok) {
-    return errText(`ashlr__edit_structural (rename-cross-file): ${result.reason}`);
+    return errParts({
+      what: result.reason,
+      why: "the cross-file rename planner refused the edit and nothing was written",
+      fix: `check the symbol exists with ashlr__grep {"pattern": "${name}", "cwd": "${rootDir}"} and that include/exclude globs are not filtering it`,
+    });
   }
 
   const totalRefs = result.fileEdits.reduce((s, f) => s + f.references, 0);
@@ -260,22 +279,38 @@ async function handleExtractFunction(a: StructuralArgs, dryRun: boolean): Promis
   const start = typeof a.start === "number" ? a.start : -1;
   const end = typeof a.end === "number" ? a.end : -1;
 
-  if (!path) return errText("ashlr__edit_structural (extract-function): 'path' is required");
-  if (!newName) return errText("ashlr__edit_structural (extract-function): 'newName' is required");
-  if (start < 0) return errText("ashlr__edit_structural (extract-function): 'start' is required");
-  if (end < 0) return errText("ashlr__edit_structural (extract-function): 'end' is required");
+  const missing: string[] = [];
+  if (!path) missing.push("path");
+  if (!newName) missing.push("newName");
+  if (start < 0) missing.push("start");
+  if (end < 0) missing.push("end");
+  if (missing.length > 0) {
+    return errParts({
+      what: `missing required argument${missing.length === 1 ? "" : "s"}: ${missing.join(", ")}`,
+      why: "an extract needs the file, the new function's name, and the byte range to lift out",
+      fix: `pass all four, for example {"operation": "extract-function", "path": "src/a.ts", "newName": "helper", "start": 100, "end": 240} (find offsets with ashlr__read)`,
+    });
+  }
 
   const clamp = clampToCwd(path, "ashlr__edit_structural");
   if (!clamp.ok) return errText(clamp.message);
 
   const parsed = await parseFile(clamp.abs);
   if (!parsed) {
-    return errText("ashlr__edit_structural (extract-function): unsupported language or grammar not wired");
+    return errParts({
+      what: `unsupported language — no grammar is wired for ${path}`,
+      why: "ashlr__edit_structural parses files with tree-sitter and only TypeScript/JavaScript grammars (.ts, .tsx, .js, .jsx) are wired today",
+      fix: "do the extraction with ashlr__edit on this file, or retry on a .ts/.tsx/.js/.jsx file",
+    });
   }
 
   const result = planExtractFunction(parsed, { newFunctionName: newName, start, end });
   if (!result.ok) {
-    return errText(`ashlr__edit_structural (extract-function): ${result.reason}`);
+    return errParts({
+      what: result.reason ?? "the range cannot be extracted",
+      why: "the extract planner refused this range and nothing was written",
+      fix: `adjust start/end to one statement or expression inside a single function — inspect the file with ashlr__read {"path": "${path}"}`,
+    });
   }
 
   const warnings = result.warnings ?? [];
@@ -314,4 +349,9 @@ function okText(text: string): ToolResult {
 
 function errText(text: string): ToolResult {
   return { content: [{ type: "text", text }], isError: true };
+}
+
+/** A refusal in the shared what/why/fix shape — same text a thrown CliError renders as. */
+function errParts(parts: CliErrorParts): ToolResult {
+  return { content: [{ type: "text", text: formatCliError(parts, "ashlr__edit_structural").trimEnd() }], isError: true };
 }

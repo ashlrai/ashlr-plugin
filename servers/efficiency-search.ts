@@ -9,12 +9,13 @@ import { findParentGenome } from "../scripts/genome-link";
 import { getCalibrationMultiplier } from "../scripts/read-calibration";
 import { recordSaving, currentSessionId } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
-import { resolveRg, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
+import { assertGrepInput, resolveRg, rgExitError, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
 import { getEmbeddingCache } from "./_tool-base";
 import { embed, upsertCorpus } from "./_embedding-model";
 import { populateGenomeEmbeddings } from "./_genome-embed-populator";
 import { BM25_CORPUS_MIN, EMBED_HIT_THRESHOLD, projectHash, readCorpusDocCount, recordEmbedCalibration } from "./_embed-calibration";
 import { sha256Hex } from "./_hash";
+import { CliError } from "../scripts/lib/cli-errors";
 
 /**
  * Estimate total matches by shelling out to `rg -c` (count-only, small
@@ -60,6 +61,7 @@ export async function ashlrGrep(input: { pattern: string; cwd?: string; bypassSu
   const clamp = clampToCwd(input.cwd, "ashlr__grep");
   if (!clamp.ok) return clamp.message;
   const cwd = clamp.abs;
+  assertGrepInput(input.pattern, cwd);
 
   // Prefer the local genome. If none, walk up to 4 parents (capped at $HOME)
   // looking for a workspace-level genome - e.g. a project under ~/Desktop/
@@ -279,6 +281,24 @@ export async function ashlrGrep(input: { pattern: string; cwd?: string; bypassSu
   // `raw` is what a plain grep would have returned, so savings are counted
   // against that, not against a verbose wire format.
   const raw = res.stdout ?? "";
+  // A spawn failure or a hard rg error (exit ≥2) with empty output must not
+  // fall through to "[no matches]" — that claims the search ran and found
+  // nothing when rg never produced a result. Surface the failure instead.
+  // A timeout keeps the stopped-early path below, which reports partial
+  // results (or an honest timeout note) rather than an error.
+  if (raw === "" && !res.timedOut) {
+    if (res.exitCode === -1) {
+      const spawnDetail = /ENOENT/.test(res.stderr) ? "ENOENT" : res.stderr.trim().split("\n")[0];
+      throw new CliError({
+        what: `ripgrep could not run${spawnDetail ? ` (${spawnDetail})` : ""}`,
+        why: "ashlr__grep shells out to ripgrep for the plain-text search path and the OS refused to start it",
+        fix: "install ripgrep (brew install ripgrep) or fix the existing binary — check with: rg --version   then restart the host",
+      });
+    }
+    if (res.exitCode >= 2) {
+      throw rgExitError(res.exitCode, res.stderr);
+    }
+  }
   const truncated = truncateRgText(raw, rgStopReason(res));
   const summarized = await summarizeIfLarge(truncated, {
     toolName: "ashlr__grep",

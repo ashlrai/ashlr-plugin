@@ -11,10 +11,12 @@
  * A 2+ day gap resets currentStreak to 1.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { mkdirSync, writeFileSync } from "fs";
+import { readJsonFile } from "./_json-file";
 import { homedir } from "os";
 import { join } from "path";
 import { todayKey } from "./_stats-schema";
+import { ashlrDir } from "./_ashlr-config.ts";
 
 export { todayKey } from "./_stats-schema";
 
@@ -41,23 +43,17 @@ export function streakPath(home: string = homedir()): string {
 // ---------------------------------------------------------------------------
 
 export function readStreaks(home: string = homedir()): StreakData {
-  try {
-    const p = streakPath(home);
-    if (!existsSync(p)) return { currentStreak: 0, longestStreak: 0, lastActiveDay: "" };
-    const raw = JSON.parse(readFileSync(p, "utf-8")) as Partial<StreakData>;
-    return {
-      currentStreak: typeof raw.currentStreak === "number" ? raw.currentStreak : 0,
-      longestStreak: typeof raw.longestStreak === "number" ? raw.longestStreak : 0,
-      lastActiveDay: typeof raw.lastActiveDay === "string" ? raw.lastActiveDay : "",
-    };
-  } catch {
-    return { currentStreak: 0, longestStreak: 0, lastActiveDay: "" };
-  }
+  const raw = readJsonFile<Partial<StreakData>>(streakPath(home));
+  return {
+    currentStreak: typeof raw?.currentStreak === "number" ? raw.currentStreak : 0,
+    longestStreak: typeof raw?.longestStreak === "number" ? raw.longestStreak : 0,
+    lastActiveDay: typeof raw?.lastActiveDay === "string" ? raw.lastActiveDay : "",
+  };
 }
 
 export function writeStreaks(data: StreakData, home: string = homedir()): void {
   try {
-    mkdirSync(join(home, ".ashlr"), { recursive: true });
+    mkdirSync(ashlrDir(home), { recursive: true });
     writeFileSync(streakPath(home), JSON.stringify(data, null, 2));
   } catch {
     /* best-effort */

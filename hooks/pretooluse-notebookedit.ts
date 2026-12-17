@@ -19,26 +19,19 @@
 import {
   buildPassThrough,
   buildRedirectBlock,
-  flushHookTimings,
+  createHookExit,
   getHookModeFor,
+  installHookTimeout,
   isInsideCwd,
   isInsidePluginRoot,
   parsePayload,
   pluginRootFrom,
   readStdin,
-  recordHookTiming,
 } from "./pretooluse-common";
-import { installHookTimeout } from "./pretooluse-common";
 
 if (import.meta.main) installHookTimeout("pretooluse-notebookedit");
 
-const hookStartedAt = Date.now();
-
-async function exit(code: number, outcome: "ok" | "bypass" | "block" | "error", tool?: string): Promise<never> {
-  recordHookTiming({ hook: "pretooluse-notebookedit", tool, durationMs: Date.now() - hookStartedAt, outcome });
-  await flushHookTimings();
-  process.exit(code);
-}
+const exit = createHookExit("pretooluse-notebookedit");
 
 const raw = await readStdin();
 const payload = parsePayload(raw);

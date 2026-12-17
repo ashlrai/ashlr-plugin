@@ -1,7 +1,7 @@
 /** Read-only adapter: the ~/.ashlr-runs router queue mapped to the fleet state shape. */
 import { constants, fstatSync, lstatSync, openSync, readSync, closeSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
+import { defaultRunsRoot } from "../scripts/lib/fleet-common";
 import { fleetLive } from "./_fleet-live";
 import type { GhostDeps } from "../scripts/fleet-ghosts";
 
@@ -135,7 +135,7 @@ function dispatchEvent(line: string): Record<string, unknown> | null {
 }
 
 /** The fleetState shape read from ~/.ashlr-runs; errors keep the canonical fleet keys. */
-export function fleetSource(root = join(homedir(), ".ashlr-runs"), deps: FleetDeps = {}) {
+export function fleetSource(root = defaultRunsRoot(), deps: FleetDeps = {}) {
   const errors: Record<string, string> = {};
   const read = (name: typeof RUNS_FILES[number], key: string): string | null => {
     try { return readRunsText(root, name); }

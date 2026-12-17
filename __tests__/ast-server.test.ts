@@ -116,7 +116,6 @@ describe("parseFile", () => {
 // ---------------------------------------------------------------------------
 
 describe("extractIdentifiers", () => {
-  let names: string[];
   let typeNames: string[];
   let valueNames: string[];
 
@@ -124,7 +123,6 @@ describe("extractIdentifiers", () => {
     const result = await parseFile(FIXTURE_PATH);
     expect(result).not.toBeNull();
     const identifiers = extractIdentifiers(result!.tree, result!.source);
-    names = identifiers.map((i) => i.name);
     typeNames = identifiers.filter((i) => i.kind === "type").map((i) => i.name);
     valueNames = identifiers.filter((i) => i.kind === "value").map((i) => i.name);
   });

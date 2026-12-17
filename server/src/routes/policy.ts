@@ -23,34 +23,11 @@ import {
   getPolicyPackById,
   getPolicyPackByVersion,
   getPolicyPackHistory,
+  getUserOrgId,
+  getUserOrgRole,
   setCurrentPolicyPack,
   type PolicyRules,
 } from "../db.js";
-import { getDb } from "../db.js";
-
-// ---------------------------------------------------------------------------
-// Org / role helpers
-// ---------------------------------------------------------------------------
-
-/** Return the org_id for a user, or null if they have none. */
-function getUserOrgId(userId: string): string | null {
-  const row = getDb()
-    .query<{ org_id: string | null }, [string]>(
-      `SELECT org_id FROM users WHERE id = ?`,
-    )
-    .get(userId);
-  return row?.org_id ?? null;
-}
-
-/** Return the org_role for a user ("admin" | "member" | null). */
-function getUserOrgRole(userId: string): string | null {
-  const row = getDb()
-    .query<{ org_role: string | null }, [string]>(
-      `SELECT org_role FROM users WHERE id = ?`,
-    )
-    .get(userId);
-  return row?.org_role ?? null;
-}
 
 // ---------------------------------------------------------------------------
 // Zod schemas

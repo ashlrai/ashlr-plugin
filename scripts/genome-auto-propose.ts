@@ -29,7 +29,7 @@ import {
 import { homedir } from "os";
 import { dirname, join, resolve } from "path";
 import { sha256Hex } from "../servers/_hash";
-import { readAshlrConfig } from "../servers/_ashlr-config.ts";
+import { genomeAutoEnabled } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // 5A Pre-filter constants
@@ -117,9 +117,7 @@ interface PostToolUsePayload {
 // ---------------------------------------------------------------------------
 
 function isAutoEnabled(): boolean {
-  if (process.env.ASHLR_GENOME_AUTO === "0") return false;
-  if (readAshlrConfig(homedir()).genomeAuto === false) return false;
-  return true;
+  return genomeAutoEnabled(homedir());
 }
 
 function isInterestingTool(name: string | undefined): boolean {

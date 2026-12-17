@@ -15,29 +15,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { authMiddleware, requireTier } from "../lib/auth.js";
-import { appendAuditEvent, queryAuditEvents, streamAuditEvents, getDb } from "../db.js";
-
-// ---------------------------------------------------------------------------
-// Org / role helpers (mirrors policy.ts)
-// ---------------------------------------------------------------------------
-
-function getUserOrgId(userId: string): string | null {
-  const row = getDb()
-    .query<{ org_id: string | null }, [string]>(
-      `SELECT org_id FROM users WHERE id = ?`,
-    )
-    .get(userId);
-  return row?.org_id ?? null;
-}
-
-function getUserOrgRole(userId: string): string | null {
-  const row = getDb()
-    .query<{ org_role: string | null }, [string]>(
-      `SELECT org_role FROM users WHERE id = ?`,
-    )
-    .get(userId);
-  return row?.org_role ?? null;
-}
+import { appendAuditEvent, getUserOrgId, getUserOrgRole, queryAuditEvents, streamAuditEvents } from "../db.js";
 
 // ---------------------------------------------------------------------------
 // Path fingerprinting
