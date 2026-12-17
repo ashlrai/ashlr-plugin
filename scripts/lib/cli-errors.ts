@@ -118,18 +118,184 @@ export function formatUnexpected(err: unknown, debug: boolean, name = "ashlr-plu
   return out;
 }
 
-/** A CliError renders as written, a refused file write names the file, anything else is unexpected. */
+/**
+ * Path-less machine and network failures. The user cannot fix the command's
+ * arguments, but can fix the machine. Shared by the CLI (formatError) and the
+ * MCP tools (servers/_tool-base.ts describeToolFailure).
+ */
+const SYSTEM_ERROR_FIXES: Record<string, CliErrorParts> = {
+  ENOSPC: {
+    what: "the disk is full",
+    why: "the operating system has no space left to write this file",
+    fix: "free space (check with: df -h), then retry; nothing was partly written that git status does not show",
+  },
+  EMFILE: {
+    what: "too many open files",
+    why: "this process hit the operating system's open-file limit",
+    fix: "close other busy programs or raise the limit (ulimit -n 4096), then retry",
+  },
+  ENFILE: {
+    what: "too many open files on this machine",
+    why: "the operating system's global open-file table is full",
+    fix: "close other busy programs, then retry",
+  },
+  ECONNREFUSED: {
+    what: "the connection was refused",
+    why: "nothing is listening at that address and port",
+    fix: "start the service (or fix the host and port in the URL), then retry",
+  },
+  // Bun's fetch reports both a closed port and an unresolvable host this way.
+  ConnectionRefused: {
+    what: "could not connect to the server",
+    why: "this machine is offline, the host name is wrong, or nothing is listening at that address",
+    fix: "check your network (ping 1.1.1.1) and the URL or ASHLR_API_URL, then retry",
+  },
+  FailedToOpenSocket: {
+    what: "could not open a network connection",
+    why: "this machine is offline, or a firewall or VPN blocked the connection",
+    fix: "check your network (ping 1.1.1.1) and VPN, then retry",
+  },
+  ENOTFOUND: {
+    what: "the host name could not be resolved",
+    why: "DNS has no record for it, or this machine is offline",
+    fix: "check the spelling of the host and your network (ping 1.1.1.1), then retry",
+  },
+  EAI_AGAIN: {
+    what: "the host name could not be resolved right now",
+    why: "the DNS lookup timed out, usually a network or VPN hiccup",
+    fix: "check your network, then retry",
+  },
+  ETIMEDOUT: {
+    what: "the connection timed out",
+    why: "the remote host did not answer in time (offline, firewalled, or slow)",
+    fix: "check your network or VPN and retry; for a slow host pass a larger timeout",
+  },
+  ECONNRESET: {
+    what: "the connection was dropped",
+    why: "the remote host closed it before replying",
+    fix: "retry in a minute; if it keeps happening, check the host's status",
+  },
+  ConnectionClosed: {
+    what: "the connection was dropped",
+    why: "the remote host closed it before replying",
+    fix: "retry in a minute; if it keeps happening, check the host's status",
+  },
+  UND_ERR_CONNECT_TIMEOUT: {
+    what: "the connection timed out",
+    why: "the remote host did not answer in time (offline, firewalled, or slow)",
+    fix: "check your network or VPN and retry",
+  },
+};
+
+/** Install hints for the programs ashlr starts. */
+const MISSING_PROGRAM_FIXES: Record<string, string> = {
+  rg: "install ripgrep (macOS: brew install ripgrep; Debian/Ubuntu: sudo apt install ripgrep)",
+  git: "install git (macOS: xcode-select --install; Debian/Ubuntu: sudo apt install git)",
+  gh: "install the GitHub CLI (macOS: brew install gh) and run: gh auth login",
+  bun: "install Bun: curl -fsSL https://bun.sh/install | bash",
+};
+
+/** The string `code` of an error or of its `cause` (Node's fetch nests it there). */
+export function errorCode(err: unknown): string | undefined {
+  const { code, cause } = (err ?? {}) as { code?: unknown; cause?: unknown };
+  if (typeof code === "string") return code;
+  const nested = (cause as { code?: unknown } | undefined)?.code;
+  return typeof nested === "string" ? nested : undefined;
+}
+
+/**
+ * A failed program start. Node sets `syscall: "spawn <cmd>"`; Bun.spawn sets
+ * only `path` and an "Executable not found" message. Either way `path` is the
+ * program, not a file the user named.
+ */
+export function isSpawnFailure(err: unknown): boolean {
+  const { syscall, message } = (err ?? {}) as { syscall?: unknown; message?: unknown };
+  if (typeof syscall === "string" && syscall.startsWith("spawn")) return true;
+  return typeof message === "string" && message.startsWith("Executable not found");
+}
+
+/** what/why/fix for a failure that is the machine's or network's doing, or undefined when it is not one. */
+export function systemFailureParts(err: unknown): CliErrorParts | undefined {
+  const { path, syscall, name } = (err ?? {}) as { path?: unknown; syscall?: unknown; name?: unknown };
+  const code = errorCode(err);
+  if (code === "ENOENT" && isSpawnFailure(err)) {
+    const program = typeof path === "string" && path ? path : String(syscall ?? "").replace(/^spawn\s*/, "");
+    const base = program.split(/[\\/]/).pop() ?? program;
+    return {
+      what: `could not start ${program}`,
+      why: "the program is not installed or not on PATH, or the working directory no longer exists",
+      fix: `${MISSING_PROGRAM_FIXES[base] ?? `install ${base} and make sure it is on PATH`}; then retry`,
+    };
+  }
+  if (name === "TimeoutError" || name === "AbortError") {
+    return { what: "the operation timed out", why: "it did not finish within its time limit", fix: "retry; for a slow target pass a larger timeout, or narrow the request" };
+  }
+  if (err instanceof SyntaxError && /JSON/i.test(err.message)) {
+    return { what: "received text that is not valid JSON", why: "the file or server response is empty, truncated, or not JSON at all", fix: "open the source and fix or regenerate it, then retry" };
+  }
+  return code ? SYSTEM_ERROR_FIXES[code] : undefined;
+}
+
+/** Filesystem codes on a named path, with shell fixes for a terminal user. */
+const CLI_PATH_FIXES: Record<string, (p: string, code: string) => CliErrorParts> = {
+  ENOENT: (p) => ({
+    what: `${p} does not exist`,
+    why: "no file or folder is at that path (relative paths resolve from the current directory)",
+    fix: `check the path with: ls -la "${dirnameOf(p)}"  then fix it, or run \`ashlr-plugin doctor\` if it is an ashlr file`,
+  }),
+  ENOTDIR: (p) => ({
+    what: `${p} is not a valid path`,
+    why: "a part of the path that should be a folder is a file",
+    fix: `check each part with: ls -la "${dirnameOf(p)}"  then fix the path and run this again`,
+  }),
+  EISDIR: (p) => ({
+    what: `${p} is a folder, not a file`,
+    why: "this command reads or writes one file",
+    fix: `pass a file inside it instead (list them with: ls "${p}")`,
+  }),
+  EEXIST: (p) => ({
+    what: `${p} already exists`,
+    why: "the command will not overwrite it",
+    fix: `pick a different name, or move it aside first: mv "${p}" "${p}.bak"`,
+  }),
+  EBUSY: (p) => ({
+    what: `${p} is in use`,
+    why: "another program has it open or locked",
+    fix: "close the program using it (an editor, a dev server, antivirus), then run this again",
+  }),
+  EACCES: permissionDenied,
+  EPERM: permissionDenied,
+  EROFS: permissionDenied,
+};
+
+function permissionDenied(p: string, code: string): CliErrorParts {
+  return {
+    what: `permission denied on ${p}`,
+    why: `the operating system refused the read or write (${code})`,
+    fix: `check who owns it with: ls -ld "${p}"  then make it writable by you (chmod u+rw) and run this again`,
+  };
+}
+
+/** Parent folder of a path for a fix line; "." when there is none. */
+export function dirnameOf(p: string): string {
+  const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
+  return i > 0 ? p.slice(0, i) : ".";
+}
+
+/**
+ * A CliError renders as written; a filesystem error on a named path, a missing
+ * program, a full disk, a dead network or bad JSON gets what/why/fix; anything
+ * else is unexpected. Stack traces appear only under --debug.
+ */
 export function formatError(err: unknown, debug: boolean, name?: string): string {
   if (err instanceof CliError) return formatCliError(err.parts, name);
-  const { code, path } = (err ?? {}) as { code?: unknown; path?: unknown };
-  if ((code === "EACCES" || code === "EPERM" || code === "EROFS") && typeof path === "string") {
-    return formatCliError({
-      what: `permission denied on ${path}`,
-      why: `the operating system refused the read or write (${code})`,
-      fix: `check who owns it with: ls -ld "${path}"  then make it writable by you (chmod u+rw) and run this again`,
-    }, name);
-  }
-  return formatUnexpected(err, debug, name);
+  const { path } = (err ?? {}) as { path?: unknown };
+  const code = errorCode(err);
+  const pathFix = code && !isSpawnFailure(err) && typeof path === "string" && path ? CLI_PATH_FIXES[code] : undefined;
+  const parts = pathFix ? pathFix(path as string, code!) : systemFailureParts(err);
+  if (!parts) return formatUnexpected(err, debug, name);
+  const stack = debug && err instanceof Error && err.stack ? `${err.stack}\n` : "";
+  return formatCliError(parts, name) + stack;
 }
 
 /** Top-level `.catch` for a script entry point: print formatError, then exit. */
