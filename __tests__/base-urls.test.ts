@@ -7,14 +7,13 @@ import {
   ollamaBaseUrl,
   openaiBaseUrl,
 } from "../servers/_base-urls.ts";
-import { OLLAMA_BASE_URL, fetchTags } from "../scripts/ollama-setup.ts";
+import { fetchTags } from "../scripts/ollama-setup.ts";
 
 describe("defaults are unchanged", () => {
   test("hosts match what the plugin always called", () => {
     expect(DEFAULT_ANTHROPIC_BASE_URL).toBe("https://api.anthropic.com");
     expect(DEFAULT_OPENAI_BASE_URL).toBe("https://api.openai.com/v1");
     expect(DEFAULT_OLLAMA_BASE_URL).toBe("http://localhost:11434");
-    expect(OLLAMA_BASE_URL).toBe("http://localhost:11434");
   });
   test("unset, empty and whitespace-only values fall back", () => {
     for (const v of [undefined, "", "   ", "/", " // "]) {
