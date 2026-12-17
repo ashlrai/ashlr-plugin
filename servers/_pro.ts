@@ -19,6 +19,7 @@
 import { renameSync, statSync } from "fs";
 import { readFile, writeFile, mkdir } from "fs/promises";
 import { join, dirname } from "path";
+import { ashlrDir as ashlrDirFor } from "./_ashlr-config.ts";
 import { home as homeDir } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
@@ -55,7 +56,7 @@ export function isProAssumeEnabled(env: NodeJS.ProcessEnv = process.env): boolea
 // ---------------------------------------------------------------------------
 
 function ashlrDir(homeOverride?: string): string {
-  return join(homeOverride ?? homeDir(), ".ashlr");
+  return ashlrDirFor(homeOverride ?? homeDir());
 }
 
 export function proTokenPath(homeOverride?: string): string {

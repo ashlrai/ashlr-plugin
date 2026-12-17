@@ -20,9 +20,10 @@ import { spawnSync } from "child_process";
 import { createDecipheriv } from "crypto";
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
 import { sha256Hex } from "../servers/_hash";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 
 const API_URL = process.env["ASHLR_API_URL"] ?? "https://api.ashlr.ai";
-const ASHLR_DIR = join(homedir(), ".ashlr");
+const ASHLR_DIR = ashlrDir(homedir());
 
 // ---------------------------------------------------------------------------
 // URL canonicalization — must match Phase 7B.4 server-side rules exactly.
@@ -345,7 +346,7 @@ export async function runCloudPull(opts?: {
       event: "cloud_genome_pulled",
       genomeId,
       sections: sections.length,
-    }, join(home, ".ashlr"));
+    }, ashlrDir(home));
   } catch (err) {
     // Never propagate — session-start must always succeed.
     const msg = err instanceof Error ? err.message : String(err);

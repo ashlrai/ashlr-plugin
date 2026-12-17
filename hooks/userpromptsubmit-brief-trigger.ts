@@ -35,6 +35,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import { readStdin } from "./pretooluse-common";
 import { home } from "../servers/_home.ts";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 
 interface HookOutput {
   hookSpecificOutput: {
@@ -83,7 +84,7 @@ function readConfig(homeDir: string): BriefConfig {
 
 function writeConfig(homeDir: string, cfg: BriefConfig): void {
   const path = briefConfigPath(homeDir);
-  mkdirSync(join(homeDir, ".ashlr"), { recursive: true });
+  mkdirSync(ashlrDir(homeDir), { recursive: true });
   writeFileSync(path, JSON.stringify({ ...cfg, setAt: new Date().toISOString(), source: "user" }, null, 2));
 }
 

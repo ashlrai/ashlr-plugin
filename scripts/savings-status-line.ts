@@ -34,6 +34,7 @@ import { candidateSessionIds } from "../servers/_stats-session.ts";
 import { costFor, costForSummarizer } from "../servers/_pricing.ts";
 import { readStreaks, renderStreakBadge } from "../servers/_streaks.ts";
 import { readAggregateCache } from "./stats-cloud-pull.ts";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 import {
   activityIndicator,
   detectCapability,
@@ -217,7 +218,7 @@ function readMilestones(home: string): Milestones {
 function writeMilestones(home: string, m: Milestones): void {
   try {
     const { mkdirSync, writeFileSync } = require("fs") as typeof import("fs");
-    const dir = join(home, ".ashlr");
+    const dir = ashlrDir(home);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "milestones.json"), JSON.stringify(m));
   } catch {

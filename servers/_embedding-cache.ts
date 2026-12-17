@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, statSync } from "fs";
 import { join } from "path";
 import { home as defaultHome } from "./_home.ts";
 import { normalizeInPlace } from "./_embedding-model";
+import { ashlrDir } from "./_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -355,7 +356,7 @@ export function openContextDb(home?: string): ContextDb {
     return new NoOpContextDb();
   }
 
-  const dir = join(home ?? defaultHome(), ".ashlr");
+  const dir = ashlrDir(home ?? defaultHome());
   const dbPath = join(dir, "context.db");
 
   if (!existsSync(dir)) {

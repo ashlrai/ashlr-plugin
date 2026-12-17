@@ -34,6 +34,7 @@ import { renderTaskGraph } from "../servers/_task-graph-render.ts";
 import { expandToTaskGraph } from "./orchestrate-expand.ts";
 import { runTaskGraph, type RunResult } from "./orchestrate-run.ts";
 import { exitWithError } from "./lib/cli-errors.ts";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Arg parsing
@@ -140,7 +141,7 @@ export function writeEditScratch(
   home: string = homedir(),
   now: () => Date = () => new Date(),
 ): string {
-  const dir = join(home, ".ashlr");
+  const dir = ashlrDir(home);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   const id = now().toISOString().replace(/[:.]/g, "-");
   const path = join(dir, `orchestrate-edit-${id}.yaml`);
