@@ -197,22 +197,23 @@ async function postOtlp(payload: unknown): Promise<void> {
 // Bun.stdin, not process.stdin (which loads node:stream), and no shared
 // helper import: imports evaluate before the ENDPOINT exit above, and this
 // hook is a no-op for everyone without an OTLP endpoint.
-void Bun.stdin.text().then(async (text) => {
-  const raw = text.trim();
-  let input: HookInput = {};
-  try {
-    if (raw) input = JSON.parse(raw) as HookInput;
-  } catch (e) {
-    // best-effort — leave a stderr trace.
-    process.stderr.write("[ashlr-pulse-emit] stdin parse failed: " + (e instanceof Error ? e.message : String(e)) + "\n");
-  }
+// Top-level await keeps Bun's event loop alive until stdin drains and the OTLP
+// POST settles; a fire-and-forget .then() lets Bun on Windows exit 0 before the
+// pipe read completes.
+const raw = (await Bun.stdin.text()).trim();
+let input: HookInput = {};
+try {
+  if (raw) input = JSON.parse(raw) as HookInput;
+} catch (e) {
+  // best-effort — leave a stderr trace.
+  process.stderr.write("[ashlr-pulse-emit] stdin parse failed: " + (e instanceof Error ? e.message : String(e)) + "\n");
+}
 
-  try {
-    const payload = buildPayload(input);
-    await postOtlp(payload);
-  } catch (e) {
-    // never block, but leave a stderr trace.
-    process.stderr.write("[ashlr-pulse-emit] payload build/post failed: " + (e instanceof Error ? e.message : String(e)) + "\n");
-  }
-  process.exit(0);
-});
+try {
+  const payload = buildPayload(input);
+  await postOtlp(payload);
+} catch (e) {
+  // never block, but leave a stderr trace.
+  process.stderr.write("[ashlr-pulse-emit] payload build/post failed: " + (e instanceof Error ? e.message : String(e)) + "\n");
+}
+process.exit(0);
