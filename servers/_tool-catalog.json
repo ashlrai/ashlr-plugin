@@ -1905,6 +1905,15 @@
     "module": "./fleet-health-server-handlers"
   },
   {
+    "name": "ashlr__savings",
+    "description": "Show estimated tokens and cost saved by ashlr tools in the current session and lifetime totals. Use instead of manually counting tool calls to measure ashlr efficiency.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "module": "./savings-server-handlers"
+  },
+  {
     "name": "ashlr__orient",
     "description": "Answer how a project works in one call: scan tree, retrieve relevant files, then ask a local LLM for a compact synthesis and suggested next tool. Uses genome when available, else ripgrep. Read-only.",
     "inputSchema": {
@@ -1932,15 +1941,6 @@
       ]
     },
     "module": "./orient-server-handlers"
-  },
-  {
-    "name": "ashlr__savings",
-    "description": "Show estimated tokens and cost saved by ashlr tools in the current session and lifetime totals. Use instead of manually counting tool calls to measure ashlr efficiency.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {}
-    },
-    "module": "./savings-server-handlers"
   },
   {
     "name": "ashlr__ask",

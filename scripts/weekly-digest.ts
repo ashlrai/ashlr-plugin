@@ -20,7 +20,7 @@
  * can ride v1.32 once we verify engagement with the text version.)
  */
 
-import { existsSync, mkdirSync, statSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, writeFileSync } from "fs";
 import { readJsonFile } from "../servers/_json-file.ts";
 import { homedir } from "os";
 import { join } from "path";
@@ -30,6 +30,7 @@ import {
 } from "../servers/_weekly-digest.ts";
 import { readStreaks } from "../servers/_streaks.ts";
 import { costFor } from "../servers/_pricing.ts";
+import { hasProTokenFile } from "../servers/_pro.ts";
 import { formatTokens } from "../servers/_text-helpers.ts";
 import { ashlrDir } from "../servers/_ashlr-config.ts";
 
@@ -76,20 +77,6 @@ export function digestResumePath(homeDir: string = homedir()): string {
 // ---------------------------------------------------------------------------
 // Pro detection
 // ---------------------------------------------------------------------------
-
-/**
- * True when ~/.ashlr/pro-token exists and is non-empty.
- * Same check used by the status-line.
- */
-export function isProUser(homeDir: string = homedir()): boolean {
-  try {
-    const path = join(homeDir, ".ashlr", "pro-token");
-    const st = statSync(path);
-    return st.isFile() && st.size > 0;
-  } catch {
-    return false;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Resume state — tracks when digest was last shown in /ashlr-resume
@@ -322,7 +309,7 @@ export function buildWeeklyDigest(opts: WeeklyDigestOpts = {}): WeeklyDigestResu
   const homeDir = opts.home ?? homedir();
   const nowMs = opts.now ? opts.now.getTime() : Date.now();
 
-  const proUser = opts.isPro ?? isProUser(homeDir);
+  const proUser = opts.isPro ?? hasProTokenFile(homeDir);
 
   // 7-day gate (unless force=true).
   if (!opts.force && !shouldShowDigestInResume(homeDir, nowMs)) {

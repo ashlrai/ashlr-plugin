@@ -24,7 +24,7 @@ import { c, sym, box, isColorEnabled } from "./ui.ts";
 import { bunBinaryOnDisk } from "./bun-resolve.mjs";
 import { isModelPresent, modelDir, modelSizeBytes } from "../servers/_llm-providers/onnx.ts";
 import { selectProvider } from "../servers/_llm-providers/index.ts";
-import { proTokenCachePath, isProAssumeEnabled } from "../servers/_pro.ts";
+import { proTokenCachePath, proTokenPath, isProAssumeEnabled } from "../servers/_pro.ts";
 import { getDoctorHookHealth } from "./hook-timings-report.ts";
 import { debugEnabled, formatCliError, formatError, pluginRootNotFound } from "./lib/cli-errors.ts";
 import { resolvePluginRoot } from "./lib/plugin-root.ts";
@@ -731,7 +731,7 @@ export async function buildReport(opts: BuildOpts): Promise<Report> {
   // pro status
   {
     const cachePath = proTokenCachePath(home);
-    const tokenPath = join(home, ".ashlr", "pro-token");
+    const tokenPath = proTokenPath(home);
     const tokenExists = existsSync(tokenPath);
 
     // Surface the ASHLR_PRO_ASSUME offline / air-gapped override before the

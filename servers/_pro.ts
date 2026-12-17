@@ -16,7 +16,7 @@
  *   - Network error → falls back to cached result if < 7 days old.
  */
 
-import { renameSync, statSync } from "fs";
+import { readFileSync, renameSync, statSync } from "fs";
 import { readFile, writeFile, mkdir } from "fs/promises";
 import { join, dirname } from "path";
 import { ashlrDir as ashlrDirFor, proTokenPath as proTokenPathFor } from "./_ashlr-config.ts";
@@ -59,8 +59,42 @@ function ashlrDir(homeOverride?: string): string {
   return ashlrDirFor(homeOverride ?? homeDir());
 }
 
+/**
+ * `~/.ashlr/pro-token`, the single source for that path. Callers that resolve
+ * home differently (e.g. `userHome()` on Windows) pass their own home.
+ */
 export function proTokenPath(homeOverride?: string): string {
   return proTokenPathFor(homeOverride ?? homeDir());
+}
+
+/** The trimmed token in `~/.ashlr/pro-token`, or null if missing, empty or unreadable. */
+export function readProTokenFile(homeOverride?: string): string | null {
+  try {
+    const token = readFileSync(proTokenPath(homeOverride), "utf-8").trim();
+    return token.length > 0 ? token : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `ASHLR_PRO_TOKEN` (trimmed, non-empty) wins; otherwise the token file. */
+export function resolveProToken(homeOverride?: string): string | null {
+  const env = process.env["ASHLR_PRO_TOKEN"]?.trim();
+  if (env) return env;
+  return readProTokenFile(homeOverride);
+}
+
+/**
+ * Cheap "is this machine signed in" check: the token file is a non-empty
+ * regular file. Stats only, never reads the token. Never throws.
+ */
+export function hasProTokenFile(homeOverride?: string): boolean {
+  try {
+    const st = statSync(proTokenPath(homeOverride));
+    return st.isFile() && st.size > 0;
+  } catch {
+    return false;
+  }
 }
 
 export function proTokenCachePath(homeOverride?: string): string {
@@ -84,6 +118,33 @@ export interface ProValidationResult {
   trialEndsAt: string | null;
   validatedAt: string | null;
   reason?: "no-token" | "expired-or-revoked" | "network-error" | "cached";
+}
+
+export type Tier = "free" | "pro" | "team";
+
+/**
+ * Tier from `~/.ashlr/pro-token-cache.json` alone: no network, never throws.
+ * "free" unless the cache is valid, has a parseable `validatedAt` inside the
+ * 7-day offline grace, and names a "pro" or "team" plan. An unparseable
+ * `validatedAt` (NaN age) counts as stale so a broken cache cannot report a
+ * paid plan forever. Shared by check-tier, genome-cloud-sync and session-start.
+ */
+export function cachedTier(homeOverride?: string, now: number = Date.now()): Tier {
+  try {
+    const c = JSON.parse(readFileSync(proTokenCachePath(homeOverride), "utf-8")) as {
+      valid?: unknown;
+      validatedAt?: unknown;
+      plan?: unknown;
+    } | null;
+    if (!c || c.valid !== true || !c.validatedAt) return "free";
+    const age = now - new Date(c.validatedAt as string).getTime();
+    if (!Number.isFinite(age) || age >= OFFLINE_GRACE_MS) return "free";
+    if (c.plan === "team") return "team";
+    if (c.plan === "pro") return "pro";
+    return "free";
+  } catch {
+    return "free";
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -120,18 +181,6 @@ async function writeCache(cache: ProTokenCache, homeOverride?: string): Promise<
 // ---------------------------------------------------------------------------
 // Token file I/O
 // ---------------------------------------------------------------------------
-
-function readTokenSync(homeOverride?: string): string | null {
-  const p = proTokenPath(homeOverride);
-  try {
-    const s = statSync(p);
-    if (!s.isFile() || s.size === 0) return null;
-    const { readFileSync } = require("fs") as typeof import("fs");
-    return readFileSync(p, "utf-8").trim() || null;
-  } catch {
-    return null;
-  }
-}
 
 function invalidateToken(homeOverride?: string): void {
   const p = proTokenPath(homeOverride);
@@ -224,7 +273,7 @@ async function fetchUserMe(
 function spawnBackgroundRefresh(homeOverride?: string): void {
   setImmediate(async () => {
     try {
-      const token = readTokenSync(homeOverride);
+      const token = readProTokenFile(homeOverride);
       if (!token) return;
       const result = await fetchUserMe(token);
       if (!result) return;
@@ -263,7 +312,7 @@ export async function validateProToken(opts: {
   const { homeOverride, fetchImpl = globalThis.fetch, nowMs = Date.now() } = opts;
 
   // 1. Check token file
-  const token = readTokenSync(homeOverride);
+  const token = readProTokenFile(homeOverride);
   if (!token) {
     return { valid: false, plan: null, trialEndsAt: null, validatedAt: null, reason: "no-token" };
   }

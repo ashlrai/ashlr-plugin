@@ -32,6 +32,7 @@ import { readJsonFile } from "../servers/_json-file.ts";
 import { maybeSyncToCloud, recordNudgeShown } from "../servers/_nudge-events.ts";
 import { candidateSessionIds } from "../servers/_stats-session.ts";
 import { costFor, costForSummarizer } from "../servers/_pricing.ts";
+import { hasProTokenFile } from "../servers/_pro.ts";
 import { readStreaks, renderStreakBadge } from "../servers/_streaks.ts";
 import { readAggregateCache } from "./stats-cloud-pull.ts";
 import { ashlrDir } from "../servers/_ashlr-config.ts";
@@ -163,21 +164,6 @@ function formatCost(tokens: number): string {
   if (dollars < 10) return `≈$${dollars.toFixed(2)}`;
   if (dollars < 1000) return `≈$${dollars.toFixed(1)}`;
   return `≈$${Math.round(dollars)}`;
-}
-
-/**
- * True when the user appears to be on Pro / Team (a local `~/.ashlr/pro-token`
- * file is written by the upgrade flow once activation succeeds). Best-effort —
- * a missing or empty file means "assume free". Never throws.
- */
-function hasProToken(home: string): boolean {
-  try {
-    const path = join(home, ".ashlr", "pro-token");
-    const st = statSync(path);
-    return st.isFile() && st.size > 0;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -666,7 +652,7 @@ export function buildStatusLine(opts: BuildOptions = {}): string {
       // avoids any backend round-trip on every render.
       const nudgeEnabled = cfg.statusLineUpgradeNudge ?? true;
       const showNudge =
-        nudgeEnabled && session >= UPGRADE_NUDGE_THRESHOLD && !hasProToken(home);
+        nudgeEnabled && session >= UPGRADE_NUDGE_THRESHOLD && !hasProTokenFile(home);
       const tipText = showNudge ? UPGRADE_NUDGE_TEXT : pickTip(TIPS, opts.tipSeed);
       const tipLabel = showNudge ? "↑" : "tip";
       const candidate = `${line} · ${tipLabel}: ${tipText}`;

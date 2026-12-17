@@ -43,7 +43,8 @@ import {
 } from "../scripts/onboarding-wizard";
 import { checkForUpdate } from "../scripts/auto-update";
 import { runCloudPull } from "../scripts/genome-cloud-pull";
-import { syncCloudDeltas, type Tier } from "../scripts/genome-cloud-sync";
+import { syncCloudDeltas } from "../scripts/genome-cloud-sync";
+import { cachedTier } from "../servers/_pro.ts";
 import { maybeTelemetryConsentNotice } from "../servers/_telemetry";
 import { maybeCloudPull } from "../scripts/stats-cloud-pull.ts";
 
@@ -735,28 +736,6 @@ function loadProTokenFromKeychain(): void {
 }
 
 /**
- * Detect the active ashlr tier for Q2 cloud delta sync. Mirrors
- * scripts/check-tier.ts so we can call syncCloudDeltas without spawning a
- * subprocess. Always returns a definite tier — read failures = "free".
- */
-async function detectTierForSync(): Promise<Tier> {
-  try {
-    const home = process.env.ASHLR_HOME_OVERRIDE?.trim() || homedir();
-    const cachePath = join(home, ".ashlr", "pro-token-cache.json");
-    const c = readJsonFile<{ valid?: boolean; validatedAt?: string; plan?: string }>(cachePath);
-    if (c === null) return "free";
-    if (c.valid !== true || !c.validatedAt) return "free";
-    const age = Date.now() - new Date(c.validatedAt).getTime();
-    if (age >= 7 * 24 * 60 * 60 * 1000) return "free";
-    if (c.plan === "team") return "team";
-    if (c.plan === "pro") return "pro";
-    return "free";
-  } catch {
-    return "free";
-  }
-}
-
-/**
  * Race `work` against a `ms` ceiling and clear the timer once either side
  * settles. A bare `setTimeout` in a Promise.race keeps the hook process alive
  * until it fires, which held every SessionStart open for the full 2s.
@@ -943,7 +922,7 @@ async function main(): Promise<void> {
   // (free → instant return). We race against a 2s hard ceiling so a stalled
   // fetch can never blow the SessionStart budget. Failures are swallowed.
   try {
-    const tier = await detectTierForSync();
+    const tier = cachedTier(process.env.ASHLR_HOME_OVERRIDE?.trim() || homedir());
     await raceWithTimeout(syncCloudDeltas({ tier }), 2000, undefined);
   } catch (e) {
     process.stderr.write(
