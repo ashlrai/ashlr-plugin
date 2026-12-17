@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { describeSpawnFailure } from "../scripts/lib/cli-errors.ts";
 import { main as orchestrate, parseArgs as parseOrch } from "../scripts/cli-orchestrate.ts";
 import { main as status, parseArgs as parseStatus } from "../scripts/cli-orchestrate-status.ts";
@@ -69,28 +69,32 @@ describe("orchestrate", () => {
   });
 
   test("unreadable YAML: errno error gets the path fix", async () => {
+    const missing = resolve("/nope/g.yaml");
     const { err } = await runOrch(["--yaml", "/nope/g.yaml"], {
       readFile: () => {
         throw Object.assign(new Error("ENOENT: no such file"), { code: "ENOENT" });
       },
     });
-    expectParts(err, "ashlr orchestrate", "/nope/g.yaml does not exist", 'ls -la "/nope"');
+    expectParts(err, "ashlr orchestrate", `${missing} does not exist`, `ls -la "${dirname(missing)}"`);
   });
 
   test("unreadable YAML without an errno keeps the reason", async () => {
+    const missing = resolve("/nope/g.yaml");
     const { err } = await runOrch(["--yaml", "/nope/g.yaml"], {
       readFile: () => {
         throw new Error("boom");
       },
     });
-    expectParts(err, "ashlr orchestrate", "could not read YAML file /nope/g.yaml", "ls -la");
+    expectParts(err, "ashlr orchestrate", `could not read YAML file ${missing}`, "ls -la");
     expect(err).toContain("why: boom");
   });
 
   test("empty YAML is reported as an invalid graph with the parser's reasons", async () => {
+    const bad = resolve("/tmp/bad.yaml");
+    const escaped = bad.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const { code, err } = await runOrch(["--yaml", "/tmp/bad.yaml"], { readFile: () => "" });
     expect(code).toBe(1);
-    expectParts(err, "ashlr orchestrate", /^ashlr orchestrate: \/tmp\/bad\.yaml (is not a valid task graph|failed task graph validation)/, "fix the");
+    expectParts(err, "ashlr orchestrate", new RegExp(`^ashlr orchestrate: ${escaped} (is not a valid task graph|failed task graph validation)`), "fix the");
   });
 });
 
