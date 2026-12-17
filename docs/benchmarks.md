@@ -102,13 +102,12 @@ actual files. Three things shape it:
 | `ashlr__grep`       | **−92.8%**  | Genome-RAG when available; ripgrep-summarize fallback |
 | `ashlr__edit`       | **~0%** raw bench | But hook now skips micro-edits below `ASHLR_EDIT_MIN_CHARS=80`, so real-world is ≥0 |
 | `ashlr__multi_edit` | not in bench | Track B baseline fix (v1.22) — was 5-10× over-credited |
-| `ashlr__websearch`  | not in bench | Estimated 60-80% (per fixture inspection) |
 | `ashlr__task_list`  | not in bench | Estimated 70-85% (per fixture inspection) |
 | `ashlr__notebook_edit` | not in bench | Estimated 65-75% on multi-cell notebooks |
 | `ashlr__write`      | not in bench | Identical to `ashlr__edit` for existing files |
 
 **Future work**: extend `scripts/run-benchmark.ts` to include the new tool
-families using `bench/fixtures/{websearch,tasklist,notebook}-*.{json,ipynb}`
+families using `bench/fixtures/{tasklist,notebook}-*.{json,ipynb}`
 + a curated multi-repo reference set (Node SDK, Python lib, Rust project).
 
 ## Reproducing the numbers

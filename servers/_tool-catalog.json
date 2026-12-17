@@ -442,31 +442,6 @@
     "module": "./search-replace-regex-server-handlers"
   },
   {
-    "name": "ashlr__websearch",
-    "description": "Search the web instead of WebSearch with domain deduplication and compact snippets. query is required; maxResults defaults to 5, summarize to true.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "query": {
-          "type": "string",
-          "description": "Search query"
-        },
-        "maxResults": {
-          "type": "number",
-          "description": "Max results to return (default 5)"
-        },
-        "summarize": {
-          "type": "boolean",
-          "description": "Whether to synthesize a summary paragraph (default true)"
-        }
-      },
-      "required": [
-        "query"
-      ]
-    },
-    "module": "./websearch-server-handlers"
-  },
-  {
     "name": "ashlr__task_list",
     "description": "List tasks instead of TaskList with compact id, status, subject and age columns. Filter by status or owner; limit defaults to 30.",
     "inputSchema": {

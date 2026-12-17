@@ -22,7 +22,7 @@ The Claude Code wiring entry point is `.claude-plugin/plugin.json`. The Codex wi
 
 ## 2. MCP Server Map
 
-Source of truth: `.claude-plugin/plugin.json:mcpServers`. As of v1.13, **a single `ashlr` router entry** replaces the previous 16 per-server entries. The router at `servers/_router.ts` dispatches all 54 tools through the shared `registerTool` / `getTool` registry in `servers/_tool-base.ts`. `plugin.json` has one `mcpServers` entry:
+Source of truth: `.claude-plugin/plugin.json:mcpServers`. As of v1.13, **a single `ashlr` router entry** replaces the previous 16 per-server entries. The router at `servers/_router.ts` dispatches all 53 tools through the shared `registerTool` / `getTool` registry in `servers/_tool-base.ts`. `plugin.json` has one `mcpServers` entry:
 
 ```json
 "ashlr": {
@@ -35,7 +35,7 @@ The node bootstrap (`scripts/bootstrap.mjs`) ensures Bun is available before han
 
 `ASHLR_ROUTER_DISABLE=1` exits the router. The current manifest has no legacy per-server entries, so this disables its tools rather than restoring another server mode.
 
-### Tool registry (all 54 default tools; `ashlr__pipe` is opt-in)
+### Tool registry (all 53 default tools; `ashlr__pipe` is opt-in)
 
 | Tool | Handler module (catalog `module`) | Replaces (native) |
 |---|---|---|
@@ -67,7 +67,6 @@ The node bootstrap (`scripts/bootstrap.mjs`) ensures Bun is available before han
 | `ashlr__write` | `servers/write-server-handlers.ts` | `Write` |
 | `ashlr__rename_file` | `servers/rename-file-server-handlers.ts` | — (moves a file and rewrites every import specifier that resolves to it) |
 | `ashlr__search_replace_regex` | `servers/search-replace-regex-server-handlers.ts` | — (bulk regex substitution across files) |
-| `ashlr__websearch` | `servers/websearch-server-handlers.ts` | `WebSearch` |
 | `ashlr__task_list` / `_get` | `servers/task-server-handlers.ts` | — (task-graph viewer) |
 | `ashlr__notebook_edit` | `servers/notebook-edit-server-handlers.ts` | `NotebookEdit` |
 | `ashlr__fleet_state` / `_events` / `_intent` / `_session` / `_act` / `_snapshot` / `_direction` / `_lanes` / `_proposals` / `_propose` / `_ghosts` / `_dirty_triage` / `_browser` / `_resources` | `servers/fleet-*-server-handlers.ts` | — (fleet coordination plane: reads, intents, steering, health) |
@@ -208,10 +207,9 @@ PreToolUse
     │                                                      ASHLR_PRO_TOKEN)
     ├──► Read          hooks/pretooluse-read.ts          ┐ redirect to ashlr__read, grep,
     ├──► Grep          hooks/pretooluse-grep.ts          │ edit, write, notebook_edit,
-    ├──► Edit|Write|MultiEdit  hooks/pretooluse-edit.ts  │ websearch, task_list or task_get
+    ├──► Edit|Write|MultiEdit  hooks/pretooluse-edit.ts  │ task_list or task_get
     ├──► Write         hooks/pretooluse-write.ts         │ with permissionDecision "deny" when
-    ├──► NotebookEdit  hooks/pretooluse-notebookedit.ts  │ ASHLR_HOOK_MODE=redirect
-    ├──► WebSearch     hooks/pretooluse-websearch.ts     │ (the default)
+    ├──► NotebookEdit  hooks/pretooluse-notebookedit.ts  │ ASHLR_HOOK_MODE=redirect (default)
     ├──► TaskList|TaskGet  hooks/pretooluse-task.ts      ┘
     ├──► Bash          hooks/commit-attribution.ts        (Assisted-By trailer on git commit -m)
     │                  hooks/pretooluse-bash.ts           (nudge only, never blocks)
