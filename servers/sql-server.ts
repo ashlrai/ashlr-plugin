@@ -293,22 +293,39 @@ function runSqlite(spec: string, query: string, opts: { explain?: boolean; schem
   const db = new Database(path, { create: true, readwrite: true });
   try {
     if (opts.schema) {
-      const rawTables = db
-        .prepare(
-          "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
-        )
-        .all();
+      const tablesStmt = db.prepare(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+      );
+      let rawTables: unknown[];
+      try {
+        rawTables = tablesStmt.all();
+      } finally {
+        tablesStmt.finalize();
+      }
       const cols = ["table", "columns", "rows"];
       const rows: unknown[][] = [];
       for (const t of rawTables.filter(isPlainObject)) {
         const tableName = readStringField(t, "name");
         if (!tableName) continue;
         const ident = quoteIdent(tableName);
-        const info = db.prepare(`PRAGMA table_info(${ident})`).all().filter(isPlainObject);
+        const infoStmt = db.prepare(`PRAGMA table_info(${ident})`);
+        let infoRows: unknown[];
+        try {
+          infoRows = infoStmt.all();
+        } finally {
+          infoStmt.finalize();
+        }
+        const info = infoRows.filter(isPlainObject);
         const colDesc = info
           .map((c) => `${readStringField(c, "name")}:${readStringField(c, "type") || "ANY"}`)
           .join(", ");
-        const countRow = db.prepare(`SELECT COUNT(*) AS c FROM ${ident}`).get();
+        const countStmt = db.prepare(`SELECT COUNT(*) AS c FROM ${ident}`);
+        let countRow: unknown;
+        try {
+          countRow = countStmt.get();
+        } finally {
+          countStmt.finalize();
+        }
         const count = (isPlainObject(countRow) ? readNumberField(countRow, "c") : undefined) ?? 0;
         rows.push([tableName, colDesc, count]);
       }
@@ -335,9 +352,13 @@ function runSqlite(spec: string, query: string, opts: { explain?: boolean; schem
 
     if (returnsRows) {
       const stmt = db.prepare(sql);
-      const extracted = extractRows(stmt.all(), stmt.columnNames);
-      cols = extracted.cols;
-      rows = extracted.rows;
+      try {
+        const extracted = extractRows(stmt.all(), stmt.columnNames);
+        cols = extracted.cols;
+        rows = extracted.rows;
+      } finally {
+        stmt.finalize();
+      }
     } else {
       // db.run handles multi-statement scripts; .changes reflects the last stmt.
       const info = db.run(sql);
