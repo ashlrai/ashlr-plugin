@@ -20,7 +20,8 @@ const SCRIPT_PATH = join(SANDBOX_DIR, "fixture.ts");
 
 afterAll(() => {
   __clearWatchSessionsForTests();
-  rmSync(SANDBOX_DIR, { recursive: true, force: true });
+  // Windows can keep a just-killed watch child's cwd locked briefly (EBUSY).
+  rmSync(SANDBOX_DIR, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
 /** Write a tiny bun script to SCRIPT_PATH and return a command string for it. */

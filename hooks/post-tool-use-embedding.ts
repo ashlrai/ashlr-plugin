@@ -73,7 +73,9 @@ try {
       stdin: "ignore",
       stdout: "ignore",
       stderr: "ignore",
-      // detached so it outlives this hook process
+      // detached so it outlives this hook process (on Windows an attached child
+      // can be torn down with the hook before a slow worker finishes)
+      detached: true,
       env: {
         ...process.env,
         ASHLR_CONTEXT_DB_DISABLE: process.env.ASHLR_CONTEXT_DB_DISABLE ?? "0",
