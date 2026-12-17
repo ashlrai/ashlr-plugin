@@ -69,3 +69,40 @@ test("standalone server stays alive with open stdin and exits on EOF despite bac
     await rm(home, { recursive: true, force: true });
   }
 }, 25_000);
+
+test("standalone server answers a request already read before EOF even when it outlasts the grace period", async () => {
+  const home = await mkdtemp(join(tmpdir(), "ashlr-stdin-eof-drain-"));
+  const proc = Bun.spawn({
+    cmd: [process.execPath, "run", resolve(import.meta.dir, "../servers/bash-server.ts")],
+    cwd: resolve(import.meta.dir, ".."),
+    env: { ...process.env, HOME: home },
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  try {
+    // A batch then EOF: the second request runs longer than the 2s EOF grace,
+    // as git status does on slow Windows runners.
+    proc.stdin.write(JSON.stringify({
+      jsonrpc: "2.0", id: 1, method: "initialize",
+      params: {
+        protocolVersion: "2024-11-05", capabilities: {},
+        clientInfo: { name: "stdin-eof-drain-test", version: "1" },
+      },
+    }) + "\n" + JSON.stringify({
+      jsonrpc: "2.0", id: 2, method: "tools/call",
+      params: { name: "ashlr__bash", arguments: { command: "sleep 3 && echo drained" } },
+    }) + "\n");
+    await proc.stdin.end();
+    const out = await within(new Response(proc.stdout).text(), 20_000);
+    expect(await within(proc.exited, 5_000)).toBe(0);
+    const replies = out.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+    const call = replies.find((r) => r.id === 2);
+    expect(call?.result?.content?.[0]?.text).toContain("drained");
+  } finally {
+    proc.kill();
+    await proc.exited;
+    await rm(home, { recursive: true, force: true });
+  }
+}, 30_000);
+

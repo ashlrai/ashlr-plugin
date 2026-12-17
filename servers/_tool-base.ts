@@ -465,6 +465,11 @@ async function callTool(params: unknown): Promise<unknown> {
  * nothing here needs its client features. Used by `_router.ts` and by the
  * per-server entry points that keep stale `plugin.json` files working.
  */
+/** After stdin EOF, the minimum wait before exit (lets the stats flush land). */
+const EOF_GRACE_MS = 2_000;
+/** After stdin EOF, the longest wait for in-flight requests to answer. */
+const EOF_DRAIN_CAP_MS = 30_000;
+
 export async function runStandalone(
   serverName: string,
   serverVersion: string = "1.0.0",
@@ -498,6 +503,7 @@ export async function runStandalone(
     }
   };
 
+  let inFlight = 0;
   let clientReadyFired = false;
   const fireClientReady = (): void => {
     if (clientReadyFired) return;
@@ -522,6 +528,7 @@ export async function runStandalone(
       if (req.method === "notifications/initialized") fireClientReady();
       return; // notification: no reply
     }
+    inFlight++;
     dispatch(req)
       .then(
         (result) => send({ id, result }),
@@ -529,7 +536,11 @@ export async function runStandalone(
           const code = err instanceof RpcError ? err.code : -32603;
           send({ id, error: { code, message: err instanceof Error ? err.message : String(err) } });
         },
-      );
+      )
+      .finally(() => {
+        inFlight--;
+        exitIfDrained();
+      });
   };
 
   // Warm the per-call deps (events/crash-dump/telemetry) in the background so
@@ -549,16 +560,26 @@ export async function runStandalone(
     }
   });
   // EOF means the host is gone. Exit even if a handler left background timers
-  // or connections alive. Already-buffered requests get a bounded grace period
-  // to flush their replies (some clients send a batch then EOF); it also lets
-  // the debounced stats flush land before exit. A stdin read error (EIO,
-  // ECONNRESET when the host dies or a Windows pipe is torn down) means the
-  // same thing; without a listener it would crash as an unhandled 'error'.
+  // or connections alive. Requests already read (some clients send a batch then
+  // EOF) still get their replies: exit waits for a short grace period (which
+  // also lets the debounced stats flush land) and for every in-flight request
+  // to answer, bounded by a hard cap so a hung handler cannot keep the process
+  // alive. A stdin read error (EIO, ECONNRESET when the host dies or a Windows
+  // pipe is torn down) means the same thing; without a listener it would crash
+  // as an unhandled 'error'.
   let shuttingDown = false;
+  let graceElapsed = false;
+  const exitIfDrained = (): void => {
+    if (shuttingDown && graceElapsed && inFlight === 0) process.exit(0);
+  };
   const shutdown = (): void => {
     if (shuttingDown) return;
     shuttingDown = true;
-    setTimeout(() => process.exit(0), 2_000);
+    setTimeout(() => {
+      graceElapsed = true;
+      exitIfDrained();
+    }, EOF_GRACE_MS);
+    setTimeout(() => process.exit(0), EOF_DRAIN_CAP_MS);
   };
   process.stdin.once("end", shutdown);
   process.stdin.on("error", shutdown);

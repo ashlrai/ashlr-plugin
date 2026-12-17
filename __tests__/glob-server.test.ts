@@ -350,8 +350,9 @@ describe("ashlr__glob — in-process contract", () => {
       write("root.ts"); mkdirp("src"); write("src/x.ts"); write("src/y.ts");
       const out = await ashlrGlob({ pattern: "**/*.ts", cwd: dir });
       expect(footer(out)).toBe(`[ashlr__glob] pattern "**/*.ts" · 3 matches · 2 dirs · limit=200`);
-      expect(out).toContain("src/x.ts");
-      expect(out).toContain("src/y.ts");
+      // Listed paths use the platform separator (src\\x.ts on Windows).
+      expect(out).toContain(join("src", "x.ts"));
+      expect(out).toContain(join("src", "y.ts"));
     });
 
     test("zero matches is a single bracketed line — no listing, no dirs", async () => {
