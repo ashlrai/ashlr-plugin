@@ -31,7 +31,7 @@ The stdio router does not import handler code at startup:
 2. `servers/_lazy-tools.ts` registers a placeholder for every catalog entry, so `initialize` and `tools/list` answer from the catalog alone.
 3. The first `tools/call` for a tool dynamic-imports its handler module. The module calls `registerTool` from `servers/_tool-base.ts`, which replaces the placeholder, and the call is forwarded.
 
-`servers/_router-handlers.ts` still eager-imports every handler module. The `ashlr-plugin tools` CLI, smoke tests, and `scripts/gen-tool-catalog.ts` use it; the generator reads the registered tools and writes the catalog.
+`servers/_router-handlers.ts` still eager-imports every handler module for `bun run smoke:tools` and `scripts/gen-tool-catalog.ts`; the generator reads the registered tools and writes the catalog. The `ashlr-plugin tools` CLI uses `servers/_lazy-tools.ts`, so listing tools reads the catalog without importing handlers.
 
 ## Hooks
 

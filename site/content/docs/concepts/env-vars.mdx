@@ -10,12 +10,12 @@ All runtime behavior in ashlr-plugin can be tuned through environment variables.
 | Variable | Default | Description |
 |---|---|---|
 | `ASHLR_HOOK_MODE` | `redirect` | PreToolUse hook behavior. `redirect` — intercept native Read/Grep/Edit and deny with "use ashlr__* instead". `nudge` — print a suggestion but allow the native call. `off` — hooks fire but do nothing. |
-| `ASHLR_ROUTER_DISABLE` | unset | Set to `1` to revert to legacy per-server mode (kill-switch, one release cycle only). |
+| `ASHLR_ROUTER_DISABLE` | unset | Set to `1` to make the MCP router exit immediately. Because the manifest uses a single router entry, this disables the router's tools rather than restoring legacy per-server entries. |
 | `ASHLR_MCP_HOST` | `generic` via CLI launchers | MCP host identifier. Set explicitly to `claude-code`, `codex-cli`, `cursor`, `cline`, `claude-desktop`, `gemini-cli`, or `generic`. A directly launched router can infer Claude Code from nonempty Claude environment signals when this is unset. Affects host-specific side effects. |
 | `ASHLR_CODEX_HOOK_MODE` | `nudge` | Codex hook behavior. `nudge` injects `additionalContext`, `off` disables Codex nudges, and `redirect` is reserved for proven redirect-compatible hooks. |
 | `ASHLR_DEBUG` | unset | Any nonempty value prints extra diagnostics to stderr from the SQLite stats backend (`ASHLR_STATS_BACKEND=sqlite`) and the benchmark reference script. Other servers do not read it. |
 | `ASHLR_VERSION` | (from plugin.json) | Override the reported version string. |
-| `ASHLR_PHANTOM_PREFLIGHT` | unset | Set to `1` (or `true`, `on`) to make the doctor also run Phantom's value-free `phantom agent doctor --json --strict`: blocked fails, degraded or unknown warns. `strict` fails on anything but ready. A missing `phantom` is only a warning. See [docs/phantom-preflight.md](https://github.com/ashlrai/ashlr-plugin/blob/main/docs/phantom-preflight.md). |
+| `ASHLR_PHANTOM_PREFLIGHT` | unset | Set to `1` (or `true`, `on`) to make `/ashlr-doctor` (`scripts/doctor.ts`) also run Phantom's value-free `phantom agent doctor --json --strict`: blocked fails, degraded or unknown warns. `strict` fails on anything but ready. A missing `phantom` is only a warning. See [docs/phantom-preflight.md](https://github.com/ashlrai/ashlr-plugin/blob/main/docs/phantom-preflight.md). |
 
 ## Hooks
 
@@ -27,7 +27,6 @@ All runtime behavior in ashlr-plugin can be tuned through environment variables.
 | `ASHLR_NO_ENFORCE` | unset | Set to `1` to turn off the legacy `ASHLR_ENFORCE=1` blocking. |
 | `ASHLR_HOOK_TIMEOUT_MS` | `2000` | Safety-net timeout for each hook process. A hook that runs longer exits 0 so it never blocks the tool call. |
 | `ASHLR_HOOK_TIMINGS` | on | Set to `0` to stop writing `~/.ashlr/hook-timings.jsonl`, the data behind `/ashlr-hook-timings`. |
-| `ASHLR_BLOCK_WINDOW_MS` | `10000` | How long after a redirected native call a matching `ashlr__*` call still counts as converted in the session log. |
 | `ASHLR_PERMISSIONS_CONSENT` | unset | Set to `skip` so the session-start hook never adds the ashlr tool wildcard to the Claude Code allow list. |
 | `ASHLR_QUIET` | unset | Set to `1` to silence the session-start greeting (welcome box, last-session savings line and weekly summary). Session state is still recorded. |
 | `ASHLR_NO_GREET` | unset | Set to `1` to skip the session-start greeting but keep its state updates. |
@@ -72,7 +71,7 @@ All runtime behavior in ashlr-plugin can be tuned through environment variables.
 | `ASHLR_LLM_URL` | `http://127.0.0.1:1234/v1` | Endpoint for the local LLM summarizer (LM Studio / Ollama). |
 | `ASHLR_LLM_KEY` | unset | Bearer key for the local LLM endpoint. The local provider sends `local-llm` when it is unset. Redacted from logs. |
 | `ASHLR_LLM_MODEL` | unset | Model name sent to the local LLM endpoint. The local provider and `ashlr__orient` default to `qwen/qwen3-coder-30b@8bit`. |
-| `ANTHROPIC_API_KEY` | unset | When set, enables API-measured token counting (fire-and-forget `measureTokens()` calls). Also selects Anthropic Haiku for summarization under the default `ASHLR_LLM_PROVIDER=auto` (unless a reachable `ASHLR_LLM_URL` is set) and with `ASHLR_LLM_PROVIDER=anthropic`. |
+| `ANTHROPIC_API_KEY` | unset | Selects Anthropic Haiku for summarization under the default `ASHLR_LLM_PROVIDER=auto` (unless a reachable `ASHLR_LLM_URL` is set) and with `ASHLR_LLM_PROVIDER=anthropic`. Also enables the optional `run-benchmark --validate-tokenizer` sample via `measureTokens()`. Ordinary tool accounting stays on local estimates. |
 
 ## Genome
 
@@ -96,7 +95,7 @@ All runtime behavior in ashlr-plugin can be tuned through environment variables.
 | Variable | Default | Description |
 |---|---|---|
 | `ASHLR_PRO_TOKEN` | unset | Bearer token for `api.ashlr.ai`. Set after running `/ashlr-upgrade`. Enables cloud genome sync, hosted summarization, and stats upload. |
-| `ASHLR_PRO_ASSUME` | unset | Set to `true` (any nonempty value except `0`, `false`, `no` or `off`) to treat this machine as Pro without reaching `api.ashlr.ai`, skipping the cached-tier staleness check. Meant for offline or air-gapped work. `ashlr-plugin doctor` reports when it is on. |
+| `ASHLR_PRO_ASSUME` | unset | Set to `true` (any nonempty value except `0`, `false`, `no` or `off`) to treat this machine as Pro without reaching `api.ashlr.ai`, skipping the cached-tier staleness check. Meant for offline or air-gapped work. `/ashlr-doctor` (`scripts/doctor.ts`) reports when it is on. |
 | `ASHLR_API_URL` | `https://api.ashlr.ai` | Override the Pro backend URL. Use for self-hosted enterprise deployments. |
 | `ASHLR_KEYCHAIN` | on | Set to `0` to keep `ASHLR_PRO_TOKEN` out of the OS keychain (macOS `security`, Linux `secret-tool`) and use only the `0600` `~/.ashlr/env` file. |
 | `ASHLR_POLICY_ENFORCE` | on | Set to `0` to turn off the policy hook. When `ASHLR_PRO_TOKEN` is set, it fetches the policy from the Pro backend before Edit, Write, Bash and MultiEdit calls and applies its deny and require-confirm rules. |

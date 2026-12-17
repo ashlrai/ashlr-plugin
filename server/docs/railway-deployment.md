@@ -48,7 +48,7 @@ railway variables set STRIPE_WEBHOOK_SECRET=whsec_...     --service ashlr-plugin
 # Resend (magic-link auth emails)
 railway variables set RESEND_API_KEY=re_...               --service ashlr-plugin-api
 
-# xAI Grok (hosted summarizer — POST /v1/llm/summarize)
+# xAI Grok (hosted summarizer — POST /llm/summarize)
 railway variables set XAI_API_KEY=xai-...                 --service ashlr-plugin-api
 
 # Auth signing material (generate with: openssl rand -hex 32)
@@ -64,7 +64,7 @@ railway variables set SESSION_HASH_SALT=$(openssl rand -hex 32)   --service ashl
 | `STRIPE_SECRET` | Yes | Stripe secret key (`sk_live_…` or `sk_test_…`). |
 | `STRIPE_WEBHOOK_SECRET` | Yes | Stripe webhook signing secret (`whsec_…`). |
 | `RESEND_API_KEY` | Yes | Resend API key for transactional email (magic-link auth, status alerts). |
-| `XAI_API_KEY` | Yes | xAI Grok API key. The hosted summarizer (`POST /v1/llm/summarize`) uses `grok-4.3`. |
+| `XAI_API_KEY` | Yes | xAI Grok API key. The hosted summarizer (`POST /llm/summarize`) uses `grok-4.3`. |
 | `JWT_SECRET` | Yes | 32+ random hex chars. Used to sign session JWTs. Rotate = all sessions invalidated. |
 | `SESSION_HASH_SALT` | Yes | 32+ random hex chars. Used by `looksLikePath()` redaction and per-session ID hashing in telemetry. |
 | `PORT` | Auto | Railway sets this automatically. The server reads `process.env.PORT`. Do **not** set it manually. |
@@ -175,10 +175,9 @@ See `server/docs/cloud-smoke-tests.md` for the full manual checklist.
 Register the webhook in Stripe:
 
 1. Dashboard → Developers → Webhooks → **Add endpoint**.
-2. URL: `https://api.ashlr.ai/webhooks/stripe`
-3. Events: `customer.subscription.created`, `customer.subscription.updated`,
-   `customer.subscription.deleted`, `invoice.payment_succeeded`,
-   `invoice.payment_failed`.
+2. URL: `https://api.ashlr.ai/billing/webhook`
+3. Events: `checkout.session.completed`, `customer.subscription.updated`,
+   `customer.subscription.deleted`, `invoice.payment_failed`.
 
 Then set the signing secret returned by Stripe:
 
@@ -196,11 +195,11 @@ After go-live, check each of the following within 24 hours:
       `/v1/events` 200s from plugin clients with `ASHLR_TELEMETRY=on`.
       Alarm if 5xx rate > 1%.
 
-- [ ] **Hosted summarizer** — spot-check a few `POST /v1/llm/summarize`
+- [ ] **Hosted summarizer** — spot-check a few `POST /llm/summarize`
       calls in logs. Verify `modelUsed: "grok-4.3"`.
       Alarm if error rate > 5% or `cost` unexpectedly large.
 
-- [ ] **`machine_count` growth** — `GET /v1/stats/aggregate` should show
+- [ ] **`machine_count` growth** — `GET /stats/aggregate` should show
       increasing `machine_count` as Pro users sync. A flat 0 after 6h
       means stats sync is broken client-side.
 
@@ -211,7 +210,7 @@ After go-live, check each of the following within 24 hours:
       confirms the JWT stack is healthy.
 
 - [ ] **Stripe webhook** — trigger a test event from the Stripe dashboard.
-      Should land in `railway logs` as a handled `invoice.payment_succeeded`.
+      Should land in `railway logs` as a handled `checkout.session.completed` or `invoice.payment_failed`.
 
 ---
 

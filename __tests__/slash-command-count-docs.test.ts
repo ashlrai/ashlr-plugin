@@ -37,6 +37,9 @@ describe("slash command count claims", () => {
       for (const match of text.matchAll(/(\d+) (?:Claude Code |shipped )?slash commands/g)) {
         expect(Number(match[1]), `${file}: "${match[0]}"`).toBe(count);
       }
+      for (const match of text.matchAll(/slash commands?\s*\((\d+)\s+total\)/gi)) {
+        expect(Number(match[1]), `${file}: "${match[0]}"`).toBe(count);
+      }
     });
   }
 
