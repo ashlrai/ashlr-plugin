@@ -16,6 +16,7 @@ import { readJsonFile } from "./_json-file";
 import { homedir } from "os";
 import { join } from "path";
 import { todayKey } from "./_stats-schema";
+import { ashlrDir } from "./_ashlr-config.ts";
 
 export { todayKey } from "./_stats-schema";
 
@@ -52,7 +53,7 @@ export function readStreaks(home: string = homedir()): StreakData {
 
 export function writeStreaks(data: StreakData, home: string = homedir()): void {
   try {
-    mkdirSync(join(home, ".ashlr"), { recursive: true });
+    mkdirSync(ashlrDir(home), { recursive: true });
     writeFileSync(streakPath(home), JSON.stringify(data, null, 2));
   } catch {
     /* best-effort */

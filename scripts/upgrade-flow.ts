@@ -31,6 +31,7 @@ import { validateProToken } from "../servers/_pro.ts";
 import { PLAINTEXT_FALLBACK_WARNING, storeProToken } from "../servers/_pro-token-keychain.ts";
 import { exitWithError } from "./lib/cli-errors.ts";
 import { setTimeout as sleep } from "node:timers/promises";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -38,7 +39,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const API_URL = process.env["ASHLR_API_URL"] ?? "https://api.ashlr.ai";
 const SITE_URL = process.env["ASHLR_SITE_URL"] ?? "https://plugin.ashlr.ai";
-const ASHLR_DIR = join(homedir(), ".ashlr");
+const ASHLR_DIR = ashlrDir(homedir());
 const TOKEN_FILE = join(ASHLR_DIR, "pro-token");
 const ENV_FILE = join(ASHLR_DIR, "env");
 const NO_BROWSER = process.env["ASHLR_NO_BROWSER"] === "1";

@@ -30,6 +30,7 @@ import { join } from "path";
 
 import { readJsonFile } from "../servers/_json-file.ts";
 import { formatTokens } from "../servers/_text-helpers.ts";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Thresholds + windows
@@ -75,7 +76,7 @@ export function writeStatusLineNudgeState(
   homeDir: string = homedir(),
 ): void {
   try {
-    const dir = join(homeDir, ".ashlr");
+    const dir = ashlrDir(homeDir);
     mkdirSync(dir, { recursive: true });
     const finalPath = statusLineNudgeStatePath(homeDir);
     const tmpPath = `${finalPath}.${process.pid}.tmp`;
