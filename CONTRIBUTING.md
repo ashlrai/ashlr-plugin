@@ -65,9 +65,9 @@ bun run bench -- --repo . --dry-run
 
 Setup runs `bun install --frozen-lockfile --ignore-scripts` and `bun run smoke:tools`. Run it in each new worktree on macOS, Linux, or Windows. The benchmark prints a local `RESULT` line without writing a report.
 
-Use `bun run test` for the whole suite, not plain `bun test`. The wrapper (`scripts/run-root-tests.ts`) prepares the derived docs some tests read, runs each file in isolated workers, and checks that every test file reported back. To run one file, `bun test __tests__/<name>.test.ts` is fine. [Testing](https://plugin.ashlr.ai/docs/contributing/testing) covers the other suites.
+Use `bun run test` for the whole suite, not plain `bun test`. The wrapper (`scripts/run-root-tests.ts`) prepares the derived docs some tests read (restoring `site/lib/docs.generated.json` when done), runs each file in isolated workers, and checks that every test file reported back. To run one file, `bun test __tests__/<name>.test.ts` is fine. [Testing](https://plugin.ashlr.ai/docs/contributing/testing) covers the other suites.
 
-`bun run check` adds tool-count validation and the `server/`, `site/` and `vscode/` checks. Install their dependencies first. Use Node.js 26 when working on the site, as specified by its package manifest.
+`bun run check` adds tool-count validation and the `server/`, `site/` and `vscode/` checks. Install their dependencies first. Use Node.js 26 when working on the site, as specified by its package manifest. The site check rewrites `site/lib/docs.generated.json`; restore it with `git checkout -- site/lib/docs.generated.json` before committing.
 
 ```bash
 (cd server && bun install --frozen-lockfile) && (cd site && bun install --frozen-lockfile) && (cd vscode && bun install --frozen-lockfile)
@@ -159,7 +159,7 @@ The [PR template](.github/PULL_REQUEST_TEMPLATE.md) asks for most of these too, 
 - [ ] `bun scripts/premerge-local.ts origin/main` (`upstream/main` from a fork) reports `"status":"pass"`. It covers `bun run typecheck` and the tests your diff affects. For a docs-only change, the doc tests in [AGENTS.md](AGENTS.md#work-in-this-repository) pass too.
 - [ ] The secret scan is clean: `git diff origin/main...HEAD | perl .github/tests/secret-shape/scrub.pl --check --allow-fixtures` (`upstream/main...HEAD` from a fork)
 - [ ] If you changed a tool's output: the `RESULT` line of `bun run bench -- --repo . --dry-run` doesn't drop by more than 5 points against `main`
-- [ ] `bun run smoke:tools` still reports all 54 MCP tools
+- [ ] `bun run smoke:tools` still reports all 53 MCP tools
 - [ ] If you added a tool or changed a tool's name, description or input schema: run `bun run references:sync`. It regenerates `servers/_tool-catalog.json` (the router lists only catalog tools), the tool counts in the docs, and the generated site tool pages. A new doc that quotes the current count goes in `countFiles` in `scripts/sync-tool-counts.ts`. `bun run references:check` checks for drift. Its last step also compares `site/lib/docs.generated.json`, which PRs leave out, so with the committed copy (a fresh clone, or after you restore the file to keep it out of the commit) it reports `site/lib/docs.generated.json is stale`. That one line is expected; any other line is real drift.
 - [ ] If you changed skills, commands or hooks: run `bun run doctor:sync` and commit the rewritten `.claude-plugin/install-manifest.json`
 - [ ] If you touched a manifest: `bun run version:check` passes
@@ -176,7 +176,7 @@ TypeScript strict, two-space indent, explicit return types on exported APIs. Pre
 
 ## License
 
-MIT. By submitting a PR, you agree your contribution is licensed under the same terms as the project.
+[MIT](LICENSE). By submitting a PR, you agree your contribution is licensed under the same terms as the project.
 
 ## DeepWiki outline
 

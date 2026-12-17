@@ -15,12 +15,6 @@
  * @ashlr/core-efficiency's `scribe.ts`. This server is a thin MCP adapter.
  */
 
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
 import {
   consolidateProposals,
   genomeExists,
@@ -39,6 +33,7 @@ import type {
   StreamEvent,
 } from "@ashlr/core-efficiency";
 import { safeKeyedFetch } from "./_gateway-target.ts";
+import { exitWithError, formatCliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // LLM shim — OpenAI-compatible chat.completions streaming
@@ -181,20 +176,40 @@ async function currentGeneration(cwd: string): Promise<number> {
 export async function handlePropose(args: ProposeArgs): Promise<string> {
   const cwd = await resolveCwd(args.cwd);
   if (!genomeExists(cwd)) {
-    return "ashlr__genome_propose error: no genome found at .ashlrcode/genome — run /ashlr-genome-init first.";
+    return formatCliError({
+      what: "no genome found at .ashlrcode/genome",
+      why: "this project has not been initialized with an Ashlr genome yet",
+      fix: `run /ashlr-genome-init, or from a terminal run: bun run scripts/genome-init.ts --dir "${cwd}"`,
+    }, "ashlr__genome_propose").trimEnd();
   }
   if (typeof args.section !== "string" || args.section.length === 0) {
-    return "ashlr__genome_propose error: 'section' is required";
+    return formatCliError({
+      what: "'section' is required",
+      why: "each proposal must target a section path relative to .ashlrcode/genome",
+      fix: 'pass section, for example ashlr__genome_propose {"section": "knowledge/decisions.md", "content": "...", "rationale": "..."}',
+    }, "ashlr__genome_propose").trimEnd();
   }
   if (typeof args.content !== "string" || args.content.length === 0) {
-    return "ashlr__genome_propose error: 'content' is required";
+    return formatCliError({
+      what: "'content' is required",
+      why: "a genome proposal needs the markdown content to append, update, or create",
+      fix: 'pass a non-empty content string, for example ashlr__genome_propose {"section": "knowledge/decisions.md", "content": "...", "rationale": "..."}',
+    }, "ashlr__genome_propose").trimEnd();
   }
   if (typeof args.rationale !== "string" || args.rationale.length === 0) {
-    return "ashlr__genome_propose error: 'rationale' is required";
+    return formatCliError({
+      what: "'rationale' is required",
+      why: "proposals record why a change was made so consolidation can resolve conflicts",
+      fix: 'pass a 1-3 sentence rationale, for example ashlr__genome_propose {"section": "knowledge/decisions.md", "content": "...", "rationale": "why this matters"}',
+    }, "ashlr__genome_propose").trimEnd();
   }
   const operation = args.operation ?? "append";
   if (!["append", "update", "create"].includes(operation)) {
-    return `ashlr__genome_propose error: invalid operation '${operation}' (expected append|update|create)`;
+    return formatCliError({
+      what: `invalid operation '${operation}'`,
+      why: 'ashlr__genome_propose only supports "append", "update", or "create"',
+      fix: 'pass operation: "append", "update", or "create", or omit it to default to "append"',
+    }, "ashlr__genome_propose").trimEnd();
   }
   const generation = await currentGeneration(cwd);
   const id = await proposeUpdate(cwd, {
@@ -211,7 +226,11 @@ export async function handlePropose(args: ProposeArgs): Promise<string> {
 export async function handleConsolidate(args: ConsolidateArgs): Promise<string> {
   const cwd = await resolveCwd(args.cwd);
   if (!genomeExists(cwd)) {
-    return "ashlr__genome_consolidate error: no genome found at .ashlrcode/genome";
+    return formatCliError({
+      what: "no genome found at .ashlrcode/genome",
+      why: "there is no initialized genome or pending proposal queue in this folder",
+      fix: `run /ashlr-genome-init, or from a terminal run: bun run scripts/genome-init.ts --dir "${cwd}"`,
+    }, "ashlr__genome_consolidate").trimEnd();
   }
   const pending = await loadPendingProposals(cwd);
   if (pending.length === 0) {
@@ -266,7 +285,7 @@ export function renderStatus(
 export async function handleStatus(args: StatusArgs): Promise<string> {
   const cwd = await resolveCwd(args.cwd);
   if (!genomeExists(cwd)) {
-    return "ashlr__genome_status · no genome found at .ashlrcode/genome";
+    return `ashlr__genome_status · no genome found at .ashlrcode/genome\n  fix: run /ashlr-genome-init (or: bun run scripts/genome-init.ts --dir "${cwd}")`;
   }
   const [pending, mutations, gen] = await Promise.all([
     loadPendingProposals(cwd),
@@ -277,115 +296,11 @@ export async function handleStatus(args: StatusArgs): Promise<string> {
 }
 
 // ---------------------------------------------------------------------------
-// MCP server wiring
+// Standalone entry: same registry and dispatch the router uses.
 // ---------------------------------------------------------------------------
 
-const server = new Server(
-  { name: "ashlr-genome", version: "0.1.0" },
-  { capabilities: { tools: {} } },
-);
-
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
-      name: "ashlr__genome_propose",
-      description:
-        "Queue a proposed update to a named genome section. Fire-and-forget: the proposal is appended to the pending queue and will be merged into the genome on the next ashlr__genome_consolidate call. Use this to record project decisions, new strategies, architectural discoveries, or lessons learned so they persist across sessions.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          section: {
-            type: "string",
-            description:
-              "Section path relative to .ashlrcode/genome, e.g. 'knowledge/decisions.md' or 'strategies/active.md'",
-          },
-          content: {
-            type: "string",
-            description:
-              "Proposed content (full section replace OR appended block; see 'operation')",
-          },
-          operation: {
-            type: "string",
-            enum: ["append", "update", "create"],
-            description: "How to apply the content (default: append)",
-          },
-          rationale: {
-            type: "string",
-            description: "Why this change — 1-3 sentences",
-          },
-          cwd: {
-            type: "string",
-            description: "Override working directory (default: process.cwd())",
-          },
-        },
-        required: ["section", "content", "rationale"],
-      },
-    },
-    {
-      name: "ashlr__genome_consolidate",
-      description:
-        "Merge pending proposals into the genome. Without `model` (and without $ASHLR_LLM_URL) runs a deterministic sequential-apply; with the LLM configured by $ASHLR_LLM_URL it merges conflicting proposals for the same section.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          model: {
-            type: "string",
-            description:
-              "Pass 'none' to force offline sequential-apply, or any other value (for example 'llm') to merge with the LLM configured by $ASHLR_LLM_URL (default local LM Studio at 127.0.0.1:1234). The value is never used as an endpoint. If omitted, uses the LLM only when $ASHLR_LLM_URL or $ASHLR_LLM_KEY is set.",
-          },
-          cwd: {
-            type: "string",
-            description: "Override working directory",
-          },
-        },
-      },
-    },
-    {
-      name: "ashlr__genome_status",
-      description:
-        "Show pending proposals and recent mutations for the current genome. Compact report suitable for inline context.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          cwd: {
-            type: "string",
-            description: "Override working directory",
-          },
-        },
-      },
-    },
-  ],
-}));
-
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  const { name, arguments: args } = req.params;
-  try {
-    if (name === "ashlr__genome_propose") {
-      const text = await handlePropose(args as unknown as ProposeArgs);
-      return { content: [{ type: "text", text }] };
-    }
-    if (name === "ashlr__genome_consolidate") {
-      const text = await handleConsolidate(args as unknown as ConsolidateArgs);
-      return { content: [{ type: "text", text }] };
-    }
-    if (name === "ashlr__genome_status") {
-      const text = await handleStatus(args as unknown as StatusArgs);
-      return { content: [{ type: "text", text }] };
-    }
-    return {
-      content: [{ type: "text", text: `Unknown tool: ${name}` }],
-      isError: true,
-    };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return {
-      content: [{ type: "text", text: `ashlr-genome error: ${message}` }],
-      isError: true,
-    };
-  }
-});
-
 if (import.meta.main) {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+  await import("./genome-server-handlers");
+  const { runStandalone } = await import("./_tool-base");
+  await runStandalone("ashlr-genome", "0.1.0").catch(exitWithError("ashlr-genome", 1));
 }

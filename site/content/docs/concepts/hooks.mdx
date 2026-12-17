@@ -11,7 +11,7 @@ This page lists every registered hook, then covers the two background lifecycle 
 
 ### SessionStart
 
-One entry runs `hook-bootstrap.mjs --group`, which starts every hook below as its own process, in parallel, and merges their output.
+One entry runs `hook-bootstrap.mjs --group`, which starts the hooks below in parallel and merges their output. `session-start.ts` gets its own process; the six skill hooks share one.
 
 | Hook | What it does |
 |---|---|
@@ -27,18 +27,17 @@ One entry runs `hook-bootstrap.mjs --group`, which starts every hook below as it
 
 ### PreToolUse
 
-Claude Code fires an entry only for the tools its matcher names. The budget guard has no matcher, so it sees every call.
+One `--group` entry (no matcher) starts these hooks in parallel and merges their output. Each hook keeps its own `--match` tool filter, so it only runs for the tools named below. Three are opt-in and are skipped without starting a process unless their variable is set: the budget guard (`ASHLR_SESSION_BUDGET_USD` or `ASHLR_SESSION_BUDGET_TOKENS`), `policy-enforce.ts` (`ASHLR_PRO_TOKEN`), and the eco router (`ASHLR_ECO`).
 
 | Matcher | Hook | What it does |
 |---|---|---|
-| (every tool) | `hooks/pretooluse-budget-guard.ts` | Warns at 80% and 95% of the `ASHLR_SESSION_BUDGET_*` cap and blocks at 100%. |
+| (every tool) | `hooks/pretooluse-budget-guard.ts` | Warns at 80% and 95% of the `ASHLR_SESSION_BUDGET_*` cap and blocks at 100%. Does nothing without a cap. |
 | `Edit`, `Write`, `Bash`, `MultiEdit` and the ashlr edit tools | `hooks/policy-enforce.ts` | Applies a Team policy pack. Does nothing without `ASHLR_PRO_TOKEN`. |
 | `Read` | `hooks/pretooluse-read.ts` | Redirects to `ashlr__read`. |
 | `Grep` | `hooks/pretooluse-grep.ts` | Redirects to `ashlr__grep`. |
 | `Edit`, `Write`, `MultiEdit` | `hooks/pretooluse-edit.ts` | Redirects to `ashlr__edit`. |
 | `Write` | `hooks/pretooluse-write.ts` | Redirects to `ashlr__write`. |
 | `NotebookEdit` | `hooks/pretooluse-notebookedit.ts` | Redirects to `ashlr__notebook_edit`. |
-| `WebSearch` | `hooks/pretooluse-websearch.ts` | Redirects to `ashlr__websearch`. |
 | `TaskList`, `TaskGet` | `hooks/pretooluse-task.ts` | Redirects to `ashlr__task_list` or `ashlr__task_get`. |
 | `Bash` | `hooks/commit-attribution.ts` | Adds an `Assisted-By: ashlr-plugin` trailer to `git commit -m` when the message has no attribution trailer yet. |
 | `Bash` | `hooks/pretooluse-bash.ts` | Suggests `ashlr__bash`. Never blocks. |
@@ -55,7 +54,7 @@ One `--group` entry starts these hooks in parallel. Each keeps its own tool filt
 | Hook | What it does |
 |---|---|
 | `hooks/post-tool-use-embedding.ts` | Re-embeds files changed by the ashlr edit tools. |
-| `hooks/audit-upload.ts` | Sends edit and command events to the hosted audit log. Does nothing without `ASHLR_PRO_TOKEN`. |
+| `hooks/audit-upload.ts` | Sends edit and command events to the hosted audit log. Skipped without `ASHLR_PRO_TOKEN`. |
 | `hooks/edit-batching-nudge.ts` | Suggests batching repeated edits. |
 | `hooks/genome-scribe-hook.ts` | Nudges the agent to call `ashlr__genome_propose` after a significant edit. |
 | `hooks/posttooluse-genome-refresh.ts` | Queues edited paths for a genome refresh. |

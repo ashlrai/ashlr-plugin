@@ -13,7 +13,6 @@
  */
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "fs";
-import { homedir } from "os";
 import { join } from "path";
 import { anthropicBaseUrl } from "./_base-urls.ts";
 import { estimateTokensFromString } from "@ashlr/core-efficiency";

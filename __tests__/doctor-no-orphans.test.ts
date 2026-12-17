@@ -8,11 +8,12 @@
  * timer never got to fire at all. Both paths left bun spinning at full CPU.
  */
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, writeFile, chmod } from "fs/promises";
+import { mkdtemp, readFile, rm, writeFile, chmod } from "fs/promises";
 import { existsSync, readFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { probeAll, probeServer, realBunBinary } from "../scripts/doctor.ts";
+import { timingBudgetMs } from "../scripts/timing-budget.ts";
 import { runWithTimeout } from "../servers/_run-with-timeout.ts";
 
 const posix = process.platform !== "win32";
@@ -75,44 +76,56 @@ async function writeHangServer(dir: string, pidFile: string): Promise<string> {
 describe.skipIf(!posix)("doctor probe leaves no descendants", () => {
   test("total cap path kills the probe and its grandchild", async () => {
     const dir = await mkdtemp(join(tmpdir(), "ashlr-doctor-orphan-"));
-    const pidFile = join(dir, "pids");
-    const script = await writeHangServer(dir, pidFile);
-    const t0 = Date.now();
-    const results = await probeAll([{ name: "hanger", script }], 1500, 30_000);
-    expect(Date.now() - t0).toBeLessThan(3000);
-    expect(results[0]!.ok).toBe(false);
-    const pids = await readPids(pidFile, 2);
-    expect(await waitAllDead(pids)).toEqual([]);
+    try {
+      const pidFile = join(dir, "pids");
+      const script = await writeHangServer(dir, pidFile);
+      const t0 = Date.now();
+      const results = await probeAll([{ name: "hanger", script }], 1500, 30_000);
+      expect(Date.now() - t0).toBeLessThan(timingBudgetMs(3000));
+      expect(results[0]!.ok).toBe(false);
+      const pids = await readPids(pidFile, 2);
+      expect(await waitAllDead(pids)).toEqual([]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }, 15_000);
 
   test("per-server timeout path kills the probe and its grandchild", async () => {
     const dir = await mkdtemp(join(tmpdir(), "ashlr-doctor-orphan-"));
-    const pidFile = join(dir, "pids");
-    const script = await writeHangServer(dir, pidFile);
-    const r = await probeServer("hanger", script, 1500);
-    expect(r.ok).toBe(false);
-    const pids = await readPids(pidFile, 2);
-    expect(await waitAllDead(pids)).toEqual([]);
+    try {
+      const pidFile = join(dir, "pids");
+      const script = await writeHangServer(dir, pidFile);
+      const r = await probeServer("hanger", script, 1500);
+      expect(r.ok).toBe(false);
+      const pids = await readPids(pidFile, 2);
+      expect(await waitAllDead(pids)).toEqual([]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }, 15_000);
 
   test("abort kills a shell shim and the binary it runs as a grandchild", async () => {
     // Mirrors the pnpm global `bun` shim: /bin/sh runs the real binary as a
     // child (no exec) and waits, so killing only the shim pid orphans it.
     const dir = await mkdtemp(join(tmpdir(), "ashlr-doctor-shim-"));
-    const pidFile = join(dir, "pids");
-    const shim = join(dir, "bun-shim");
-    await writeFile(
-      shim,
-      `#!/bin/sh\necho $$ >> ${JSON.stringify(pidFile)}\n${JSON.stringify(process.execPath)} -e 'require("fs").appendFileSync(${JSON.stringify(pidFile)}, process.pid + " "); setInterval(() => {}, 1000)'\nexit $?\n`,
-    );
-    await chmod(shim, 0o755);
-    const ac = new AbortController();
-    const run = runWithTimeout({ command: shim, args: [], timeoutMs: 30_000, signal: ac.signal });
-    const pids = await readPids(pidFile, 2);
-    ac.abort();
-    const res = await run;
-    expect(res.timedOut).toBe(true);
-    expect(await waitAllDead(pids)).toEqual([]);
+    try {
+      const pidFile = join(dir, "pids");
+      const shim = join(dir, "bun-shim");
+      await writeFile(
+        shim,
+        `#!/bin/sh\necho $$ >> ${JSON.stringify(pidFile)}\n${JSON.stringify(process.execPath)} -e 'require("fs").appendFileSync(${JSON.stringify(pidFile)}, process.pid + " "); setInterval(() => {}, 1000)'\nexit $?\n`,
+      );
+      await chmod(shim, 0o755);
+      const ac = new AbortController();
+      const run = runWithTimeout({ command: shim, args: [], timeoutMs: 30_000, signal: ac.signal });
+      const pids = await readPids(pidFile, 2);
+      ac.abort();
+      const res = await run;
+      expect(res.timedOut).toBe(true);
+      expect(await waitAllDead(pids)).toEqual([]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }, 15_000);
 });
 

@@ -12,7 +12,7 @@
  *   - Unknown event type → 202 "ignored"
  */
 
-import { describe, it, expect, beforeEach, afterEach, mock, spyOn } from "bun:test";
+import { describe, it, expect, beforeEach, afterEach, spyOn } from "bun:test";
 import { Database } from "bun:sqlite";
 import { createHmac } from "node:crypto";
 import {
@@ -21,7 +21,6 @@ import {
   createUser,
   setUserTier,
   hasProcessedDelivery,
-  getPersonalGenomeByRepoUrl,
 } from "../src/db.js";
 import app from "../src/index.js";
 

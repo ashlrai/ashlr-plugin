@@ -27,22 +27,17 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "fs";
 import { dirname, join } from "path";
 
-import type {
-  ByDay,
-  ByTool,
-  LifetimeBucket,
-  PerTool,
-  SessionBucket,
-  StatsFile,
-  SummarizationStats,
-} from "./_stats";
-import { readSessionHint } from "./_stats";
+import {
+  emptySession,
+  todayKey,
+  type ByDay,
+  type ByTool,
+  type LifetimeBucket,
+  type SessionBucket,
+  type StatsFile,
+} from "./_stats-schema";
+import { candidateSessionIds, currentSessionId } from "./_stats-session";
 import { home } from "./_home.ts";
-
-// ---------------------------------------------------------------------------
-// Paths + session id (kept in sync with _stats.ts so both backends can
-// be safely switched at runtime without drift).
-// ---------------------------------------------------------------------------
 
 /**
  * Path to ~/.ashlr/stats.db. Tests can override via ASHLR_STATS_DB_PATH
@@ -52,35 +47,6 @@ import { home } from "./_home.ts";
 export function dbPath(): string {
   const override = process.env.ASHLR_STATS_DB_PATH;
   return override && override.length > 0 ? override : join(home(), ".ashlr", "stats.db");
-}
-
-function ppidSessionId(): string {
-  const seed = `ppid:${typeof process.ppid === "number" ? process.ppid : "?"}:${process.env.HOME ?? ""}`;
-  let h = 0;
-  for (let i = 0; i < seed.length; i++) h = ((h << 5) - h + seed.charCodeAt(i)) | 0;
-  return `p${(h >>> 0).toString(16)}`;
-}
-
-export function currentSessionId(): string {
-  const explicit = process.env.CLAUDE_SESSION_ID;
-  if (explicit && explicit.trim().length > 0) return explicit.trim();
-  const hint = readSessionHint();
-  if (hint) return hint;
-  return ppidSessionId();
-}
-
-export function candidateSessionIds(): string[] {
-  const ids = new Set<string>();
-  const explicit = process.env.CLAUDE_SESSION_ID;
-  if (explicit && explicit.trim().length > 0) ids.add(explicit.trim());
-  const hint = readSessionHint();
-  if (hint) ids.add(hint);
-  ids.add(ppidSessionId());
-  return [...ids];
-}
-
-function todayKey(): string {
-  return new Date().toISOString().slice(0, 10);
 }
 
 // ---------------------------------------------------------------------------
@@ -216,24 +182,6 @@ export function _setDbPathForTests(override: string | null): void {
   if (override === null) delete process.env.ASHLR_STATS_DB_PATH;
   else process.env.ASHLR_STATS_DB_PATH = override;
 }
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function emptySession(): SessionBucket {
-  return {
-    startedAt: new Date().toISOString(),
-    lastSavingAt: null,
-    calls: 0,
-    tokensSaved: 0,
-    byTool: {},
-  };
-}
-
-// Note: `emptyStats()` lives in _stats.ts — the dispatcher re-exports it.
-// No sqlite-specific variant is needed because readStats() always synthesizes
-// a fresh StatsFile from the db rows.
 
 // ---------------------------------------------------------------------------
 // Public API — mirrors _stats.ts
@@ -625,15 +573,3 @@ export function importStatsFile(s: StatsFile): void {
     }
   }).immediate();
 }
-
-// Re-export shape types so consumers importing from _stats-sqlite get the
-// same surface they'd get from _stats.
-export type {
-  ByDay,
-  ByTool,
-  LifetimeBucket,
-  PerTool,
-  SessionBucket,
-  StatsFile,
-  SummarizationStats,
-};

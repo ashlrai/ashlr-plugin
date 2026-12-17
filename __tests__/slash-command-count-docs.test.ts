@@ -1,7 +1,7 @@
 /**
  * Every public "N slash commands" claim equals the number of Markdown files in
- * commands/, the same definition .claude-plugin/plugin.json, product-metadata
- * and the generated site pages use. /goal and /loop are not ashlr-prefixed but
+ * commands/, the same definition .claude-plugin/plugin.json and the generated
+ * site pages use. /goal and /loop are not ashlr-prefixed but
  * are shipped commands, so an ashlr-* only count drifts from the manifest.
  */
 import { describe, expect, test } from "bun:test";
@@ -35,6 +35,9 @@ describe("slash command count claims", () => {
     test(`${file} matches commands/*.md`, () => {
       const text = readFileSync(join(root, file), "utf8");
       for (const match of text.matchAll(/(\d+) (?:Claude Code |shipped )?slash commands/g)) {
+        expect(Number(match[1]), `${file}: "${match[0]}"`).toBe(count);
+      }
+      for (const match of text.matchAll(/slash commands?\s*\((\d+)\s+total\)/gi)) {
         expect(Number(match[1]), `${file}: "${match[0]}"`).toBe(count);
       }
     });

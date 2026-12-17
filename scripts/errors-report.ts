@@ -12,9 +12,9 @@
  */
 
 import { existsSync, readdirSync, readFileSync } from "fs";
-import { homedir } from "os";
 import { join } from "path";
 import { home as homeDir } from "../servers/_home.ts";
+import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -422,8 +422,7 @@ if (import.meta.main) {
   try {
     process.stdout.write(buildErrorsReport({ hours }) + "\n");
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    process.stdout.write(`errors-report failed: ${msg}\n`);
+    process.stderr.write(formatError(err, debugEnabled(), "ashlr errors-report"));
   }
   process.exit(0);
 }

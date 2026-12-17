@@ -21,9 +21,10 @@ import { createDecipheriv } from "crypto";
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
 import { sha256Hex } from "../servers/_hash";
 import { readProTokenFile } from "../servers/_pro.ts";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 
 const API_URL = process.env["ASHLR_API_URL"] ?? "https://api.ashlr.ai";
-const ASHLR_DIR = join(homedir(), ".ashlr");
+const ASHLR_DIR = ashlrDir(homedir());
 
 // ---------------------------------------------------------------------------
 // URL canonicalization — must match Phase 7B.4 server-side rules exactly.
@@ -254,7 +255,7 @@ export async function runCloudPull(opts?: {
 
     if (status !== "ready") {
       process.stderr.write(
-        "[ashlr] cloud genome still building; will check again next session\n",
+        "[ashlr] cloud genome is still being built\n  why: the first upload has not finished processing on the server\n  fix: nothing needed, it is pulled next session; check now with: bun run scripts/genome-cloud-pull.ts\n",
       );
       return;
     }
@@ -287,7 +288,7 @@ export async function runCloudPull(opts?: {
       userKey = await fetchAndCacheGenomeKey(token, home, doFetch, apiUrl);
       if (!userKey) {
         process.stderr.write(
-          "[ashlr] could not fetch genome decryption key — skipping encrypted sections\n",
+          "[ashlr] could not fetch the genome decryption key; encrypted sections were skipped\n  why: this machine has no registered key, or the key request failed\n  fix: run /ashlr-genome-keygen, ask a team admin to run /ashlr-genome-rewrap, then pull again\n",
         );
       }
     }
@@ -300,7 +301,7 @@ export async function runCloudPull(opts?: {
           content = decryptSection(section.content, userKey);
         } catch {
           process.stderr.write(
-            `[ashlr] failed to decrypt section ${section.path} — skipping\n`,
+            `[ashlr] could not decrypt section ${section.path}; skipped\n  why: it was encrypted for a different key than this machine\'s\n  fix: run /ashlr-genome-keygen, ask a team admin to run /ashlr-genome-rewrap, then pull again\n`,
           );
           continue;
         }
@@ -311,7 +312,7 @@ export async function runCloudPull(opts?: {
       const sectionPath = sectionPathInside(genomeDir, section.path);
       if (!sectionPath) {
         process.stderr.write(
-          `[ashlr] skipping section with unsafe path ${JSON.stringify(section.path)}\n`,
+          `[ashlr] skipped section with unsafe path ${JSON.stringify(section.path)}\n  why: the path would write outside .ashlrcode/genome, so it was refused\n  fix: nothing written; report it at https://github.com/ashlrai/ashlr-plugin/issues if your team did not create it\n`,
         );
         continue;
       }
@@ -340,7 +341,7 @@ export async function runCloudPull(opts?: {
       event: "cloud_genome_pulled",
       genomeId,
       sections: sections.length,
-    }, join(home, ".ashlr"));
+    }, ashlrDir(home));
   } catch (err) {
     // Never propagate — session-start must always succeed.
     const msg = err instanceof Error ? err.message : String(err);

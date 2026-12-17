@@ -9,6 +9,7 @@ import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_s
 import { logEvent } from "./_events";
 import { recordSaving } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // Per-process content cache for ashlr__read. Keyed by absolute path; the
 // cached result is only reused when the file's mtimeMs matches - any write
@@ -150,7 +151,13 @@ const FUZZY_SIZE_LIMIT = 2 * 1024 * 1024; // 2 MB
 
 export async function ashlrEdit(input: EditArgs): Promise<EditResult> {
   const { path: relPath, search, replace, strict = true } = input;
-  if (!search) throw new Error("ashlr__edit: 'search' must not be empty");
+  if (!search || typeof search !== "string") {
+    throw new CliError({
+      what: "'search' must not be empty",
+      why: "an empty search string matches everywhere, so the edit has no single target",
+      fix: "pass the exact text to replace as `search`; to create or overwrite a whole file use ashlr__write",
+    });
+  }
 
   const clamp = clampToCwd(relPath, "ashlr__edit");
   if (!clamp.ok) throw new Error(clamp.message);
@@ -168,14 +175,24 @@ export async function ashlrEdit(input: EditArgs): Promise<EditResult> {
         ? "\nClosest lines in file:\n" +
           candidates.map(c => `  ${c.lineNo}:  ${c.text.slice(0, 120)}  (sim=${c.sim.toFixed(2)})`).join("\n")
         : "";
-      throw new Error(`ashlr__edit: no match for search string in ${relPath} (strict mode).${hint}`);
+      throw new CliError({
+        what: `no match for search string in ${relPath} (strict mode)`,
+        why: `the file has no exact copy of that text (whitespace and indentation must match)${hint}`,
+        fix: `re-read the span with ashlr__read {"path": "${relPath}"} and copy the text exactly into \`search\``,
+      });
     }
-    throw new Error(`ashlr__edit: search string not found in ${relPath}`);
+    throw new CliError({
+      what: `search string not found in ${relPath}`,
+      why: "the file has no exact copy of that text (whitespace and indentation must match)",
+      fix: `re-read the span with ashlr__read {"path": "${relPath}"} and copy the text exactly into \`search\``,
+    });
   }
   if (strict && count > 1) {
-    throw new Error(
-      `ashlr__edit: search string matched ${count} times in ${relPath}; pass strict:false to replace all, or widen the context to a unique span.`,
-    );
+    throw new CliError({
+      what: `search string matched ${count} times in ${relPath}`,
+      why: "strict mode edits exactly one occurrence, and the target is ambiguous",
+      fix: "add surrounding lines to `search` until it is unique, or pass strict:false to replace every occurrence",
+    });
   }
 
   // Treat replacement as literal text. String.prototype.replace(string, string)

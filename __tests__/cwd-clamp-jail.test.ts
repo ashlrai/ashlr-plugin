@@ -18,7 +18,6 @@ import { describe, expect, test } from "bun:test";
 import { join } from "path";
 import { clampToCwd } from "../servers/_cwd-clamp";
 
-const REPO_ROOT = join(import.meta.dir, "..");
 const OUTSIDE_CWD = "/etc";
 
 // ---------------------------------------------------------------------------

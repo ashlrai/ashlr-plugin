@@ -247,7 +247,7 @@ test("registered handler returns the documented grep result as text content", as
     // The error path returns the same string-text shape via toErrorResult.
     expect(report.bad.isError).toBe(true);
     expect(report.bad.content[0].type).toBe("text");
-    expect(report.bad.content[0].text).toStartWith("ashlr__pipe error: ");
+    expect(report.bad.content[0].text).toStartWith("ashlr__pipe: the expression does not compile:");
   } finally {
     await rm(home, { recursive: true, force: true });
   }

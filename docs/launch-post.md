@@ -10,7 +10,7 @@ That is the problem ashlr solves.
 
 ## What it is
 
-ashlr is an open-source Codex and Claude Code efficiency layer: 54 MCP tools, Codex skills, 39 Claude Code slash commands, an optional Claude status line, and an optional hosted backend. One-line Claude Code install:
+ashlr is an open-source Codex and Claude Code efficiency layer: 53 MCP tools, Codex skills, 39 Claude Code slash commands, an optional Claude status line, and an optional hosted backend. One-line Claude Code install:
 
 ```bash
 curl -fsSL https://plugin.ashlr.ai/install.sh | bash
@@ -54,7 +54,7 @@ The overall −57% is the cross-language headline across TypeScript, Python, and
 
 ## What's free, what's paid
 
-Everything in the free tier is the product. 54 MCP tools, 39 Claude Code slash commands, Codex workflow skills, the genome scribe loop, per-session token accounting, a calibration harness, a reproducible benchmark. MIT license. No account. Telemetry off by default.
+Everything in the free tier is the product. 53 MCP tools, 39 Claude Code slash commands, Codex workflow skills, the genome scribe loop, per-session token accounting, a calibration harness, a reproducible benchmark. MIT license. No account. Telemetry off by default.
 
 Pro ($12/month or $120/year) adds hosted infrastructure for developers who need it: a cloud LLM summarizer so you do not need Ollama running locally, cross-machine stats sync, a live auto-updating badge. It does not remove or degrade anything in the free tier.
 
@@ -66,7 +66,7 @@ Enterprise covers on-prem deployment with private inference. Nothing about the f
 
 ## Who it's for
 
-Individual developers today. If you use Codex or Claude Code heavily on real codebases, the free tier will measurably reduce your token consumption within the first session. Run `bun run scripts/run-benchmark.ts --compare` to measure your repo. In Codex sessions, inspect live savings after Ashlr tool calls with `ashlr stats --json` or `ashlr__savings`; in Claude Code, use `/ashlr-benchmark` or `/ashlr-savings`.
+Individual developers today. If you use Codex or Claude Code heavily on real codebases, the free tier will measurably reduce your token consumption within the first session. Run `bun run scripts/run-benchmark.ts --repo <your-repo> --dry-run --compare` from a plugin checkout to measure your repo. In Codex sessions, inspect live savings after Ashlr tool calls with `ashlr-plugin stats --json` or `ashlr__savings`; in Claude Code, use `/ashlr-benchmark` or `/ashlr-savings`.
 
 Teams via pro. The shared genome becomes worth the overhead at three or more engineers working the same codebase — the retrieval index reflects everyone's edits, not just yours.
 

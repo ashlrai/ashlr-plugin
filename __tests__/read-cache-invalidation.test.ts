@@ -37,7 +37,6 @@ describe("read-cache-invalidation", () => {
   test("edit-server invalidates read-cache so ashlrRead returns fresh content", async () => {
     const filePath = join(tmp, "target.ts");
     const initialContent = "const version = 1;\n";
-    const updatedContent = "const version = 2;\n";
 
     // Write the file.
     await writeFile(filePath, initialContent, "utf-8");

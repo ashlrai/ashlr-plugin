@@ -27,12 +27,15 @@ import { existsSync, readFileSync, statSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { c } from "./ui.ts";
+import { formatTokens } from "../servers/_text-helpers.ts";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { maybeSyncToCloud, recordNudgeShown } from "../servers/_nudge-events.ts";
-import { readSessionHint } from "../servers/_stats.ts";
+import { candidateSessionIds } from "../servers/_stats-session.ts";
 import { costFor, costForSummarizer } from "../servers/_pricing.ts";
 import { hasProTokenFile } from "../servers/_pro.ts";
 import { readStreaks, renderStreakBadge } from "../servers/_streaks.ts";
 import { readAggregateCache } from "./stats-cloud-pull.ts";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 import {
   activityIndicator,
   detectCapability,
@@ -71,35 +74,6 @@ interface Stats {
     measuredCalls?: number;
     byDay?: ByDay;
   };
-}
-
-/**
- * Candidate session ids for this process. Claude Code forwards
- * CLAUDE_SESSION_ID to status-line and hook invocations but NOT to MCP
- * server subprocesses — so the status line sees one id and the MCP servers
- * write under a different (PPID-derived) id. Returning every candidate
- * lets the status line aggregate across whichever bucket actually got
- * written.
- *
- * v1.20.2: also include the session-start hint id (~/.ashlr/last-project.json)
- * so the status line converges on the same bucket the MCP writers use when
- * neither side has CLAUDE_SESSION_ID. Without this, every Claude Code
- * session shows session=0 because writers land in the hint-id bucket while
- * the status line was looking at the ppid-id bucket.
- */
-function candidateSessionIds(env: NodeJS.ProcessEnv = process.env): string[] {
-  const ids: string[] = [];
-  const explicit = env.CLAUDE_SESSION_ID ?? env.ASHLR_SESSION_ID;
-  if (explicit && explicit.trim().length > 0) ids.push(explicit.trim());
-  const hint = readSessionHint(env.HOME ?? "");
-  if (hint && !ids.includes(hint)) ids.push(hint);
-  // PPID-hash fallback — matches the same shape used by servers/_stats.ts.
-  const seed = `ppid:${typeof process.ppid === "number" ? process.ppid : "?"}:${env.HOME ?? ""}`;
-  let h = 0;
-  for (let i = 0; i < seed.length; i++) h = ((h << 5) - h + seed.charCodeAt(i)) | 0;
-  const ppidId = `p${(h >>> 0).toString(16)}`;
-  if (!ids.includes(ppidId)) ids.push(ppidId);
-  return ids;
 }
 
 /**
@@ -230,7 +204,7 @@ function readMilestones(home: string): Milestones {
 function writeMilestones(home: string, m: Milestones): void {
   try {
     const { mkdirSync, writeFileSync } = require("fs") as typeof import("fs");
-    const dir = join(home, ".ashlr");
+    const dir = ashlrDir(home);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "milestones.json"), JSON.stringify(m));
   } catch {
@@ -299,13 +273,6 @@ function celebrateFirstCall(
   writeMilestones(home, { ...current, first_call_celebrated: true });
 }
 
-// 9-rung Braille ladder: empty → full. Each char represents one day's
-// tokens-saved, bucketed against the busiest day in the window.
-//   0% → ⠀ (U+2800, blank-but-present braille), 100% → ⣿
-const SPARK_LADDER = ["\u2800", "\u2840", "\u2844", "\u2846", "\u2847", "\u28E7", "\u28F7", "\u28FF", "\u28FF"];
-// Note: we use a 9-slot ladder so that ratio 0 maps to blank, anything >0 maps
-// to at least the first rung (so an active-but-quiet day is still visible).
-
 function lastNDayKeys(n: number): string[] {
   const out: string[] = [];
   const now = new Date();
@@ -315,24 +282,6 @@ function lastNDayKeys(n: number): string[] {
     out.push(d.toISOString().slice(0, 10));
   }
   return out;
-}
-
-export function renderSparkline(
-  byDay: Record<string, { tokensSaved?: number }> | undefined,
-  days = 7,
-): string {
-  const keys = lastNDayKeys(days);
-  const vals = keys.map((k) => byDay?.[k]?.tokensSaved ?? 0);
-  const max = Math.max(...vals, 0);
-  if (max <= 0) return SPARK_LADDER[0]!.repeat(days);
-  return vals
-    .map((v) => {
-      if (v <= 0) return SPARK_LADDER[0]!;
-      // Scale 1..max → rungs 1..8 (skip rung 0 so any activity is visible).
-      const idx = Math.max(1, Math.min(8, Math.ceil((v / max) * 8)));
-      return SPARK_LADDER[idx]!;
-    })
-    .join("");
 }
 
 // Editable list — keep small, keep useful.
@@ -356,22 +305,6 @@ export function resolveBudget(env: NodeJS.ProcessEnv = process.env): number {
   const parsed = raw ? parseInt(raw, 10) : NaN;
   if (!Number.isFinite(parsed) || parsed <= 0) return 80;
   return Math.min(parsed, 120);
-}
-
-export function formatTokens(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return "0";
-  if (n < 1000) return String(Math.floor(n));
-  if (n < 1_000_000) return (n / 1000).toFixed(1) + "K";
-  return (n / 1_000_000).toFixed(1) + "M";
-}
-
-function readJson<T>(path: string): T | null {
-  try {
-    if (!existsSync(path)) return null;
-    return JSON.parse(readFileSync(path, "utf-8")) as T;
-  } catch {
-    return null;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -417,7 +350,7 @@ function readJsonCached<T>(path: string): T | null {
   if (hit && now - hit.at < READ_CACHE_TTL_MS && hit.mtimeMs === mtime) {
     return hit.value as T | null;
   }
-  const fresh = readJson<T>(path);
+  const fresh = readJsonFile<T>(path);
   _readCache.set(path, { at: now, mtimeMs: mtime, value: fresh });
   return fresh;
 }
@@ -536,7 +469,10 @@ export function buildStatusLine(opts: BuildOptions = {}): string {
     const statsPath = join(home, ".ashlr", "stats.json");
     const statsExists = existsSync(statsPath);
     const stats = readJsonCached<Stats>(statsPath);
-    const sessionIds = candidateSessionIds(env);
+    const sessionIds = candidateSessionIds({
+      HOME: env.HOME,
+      CLAUDE_SESSION_ID: env.CLAUDE_SESSION_ID ?? env.ASHLR_SESSION_ID,
+    });
     const sess = pickSession(stats, sessionIds);
     // v1.34: use API-measured figure when >= 10 measured calls exist
     const lifetimeMeasuredCalls = stats?.lifetime?.measuredCalls ?? 0;

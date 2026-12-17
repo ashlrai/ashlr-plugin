@@ -2,14 +2,19 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 
+/** PPID-based seed for callers that apply their own hashing. */
+export function ppidSessionSeed(homeDir: string = process.env.HOME ?? ""): string {
+  return `ppid:${typeof process.ppid === "number" ? process.ppid : "?"}:${homeDir}`;
+}
+
 /**
  * Derive the PPID-based fallback session id. Used when CLAUDE_SESSION_ID is
  * not forwarded to this process (which, as of v0.9.x, is what happens for
  * MCP server subprocesses Claude Code spawns - it passes the env var to the
  * status-line and hooks, but NOT to MCP servers).
  */
-function ppidSessionId(): string {
-  const seed = `ppid:${typeof process.ppid === "number" ? process.ppid : "?"}:${process.env.HOME ?? ""}`;
+export function ppidSessionId(homeDir?: string): string {
+  const seed = ppidSessionSeed(homeDir);
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = ((h << 5) - h + seed.charCodeAt(i)) | 0;
   return `p${(h >>> 0).toString(16)}`;
@@ -57,9 +62,8 @@ export function readSessionHint(homeDir: string = process.env.HOME ?? ""): strin
 export function currentSessionId(): string {
   const explicit = process.env.CLAUDE_SESSION_ID;
   if (explicit && explicit.trim().length > 0) return explicit.trim();
-  const hint = readSessionHint();
-  if (hint) return hint;
-  return ppidSessionId();
+  const homeDir = process.env.HOME ?? "";
+  return readSessionHint(homeDir) ?? ppidSessionId(homeDir);
 }
 
 /**
@@ -75,13 +79,14 @@ export function currentSessionId(): string {
  * session counter stays correct regardless of which side CLAUDE_SESSION_ID
  * reached.
  */
-export function candidateSessionIds(): string[] {
+export function candidateSessionIds(env: NodeJS.ProcessEnv = process.env): string[] {
   const ids: string[] = [];
-  const explicit = process.env.CLAUDE_SESSION_ID;
+  const explicit = env.CLAUDE_SESSION_ID;
   if (explicit && explicit.trim().length > 0) ids.push(explicit.trim());
-  const hint = readSessionHint();
+  const homeDir = env.HOME ?? "";
+  const hint = readSessionHint(homeDir);
   if (hint && !ids.includes(hint)) ids.push(hint);
-  const ppid = ppidSessionId();
+  const ppid = ppidSessionId(homeDir);
   if (!ids.includes(ppid)) ids.push(ppid);
   return ids;
 }

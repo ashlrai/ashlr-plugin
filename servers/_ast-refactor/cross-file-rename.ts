@@ -25,7 +25,7 @@ import { resolveRg } from "../_rg-text";
 import { parseFile, walkNodes, walkSubtree } from "../_ast-helpers";
 import type Parser from "web-tree-sitter";
 import { planRenameInFile, planRenameFromParsed } from "./file-local-rename";
-import { type RangeEdit, type RefactorKind, validateIdentifier } from "./_shared";
+import { applyRangeEdits, type RangeEdit, type RefactorKind, validateIdentifier } from "./_shared";
 
 /** Hard cap on the number of candidate files a cross-file rename may touch. */
 const CROSS_FILE_MAX_CANDIDATES = 200;
@@ -209,7 +209,7 @@ export async function applyCrossFileRenameEdits(
 ): Promise<number> {
   let count = 0;
   for (const fe of fileEdits) {
-    const after = applyRangeEditsLocal(fe.source, fe.edits);
+    const after = applyRangeEdits(fe.source, fe.edits);
     if (after !== fe.source) {
       await writeFile(fe.path, after, "utf-8");
       count++;
@@ -514,29 +514,4 @@ function collectBindingsFromRequire(
       }
     });
   }
-}
-
-// ---------------------------------------------------------------------------
-// Internal applyRangeEdits (avoids circular import; same logic as _shared.ts)
-// ---------------------------------------------------------------------------
-
-function applyRangeEditsLocal(source: string, edits: RangeEdit[]): string {
-  const sorted = [...edits].sort((a, b) => b.start - a.start);
-  let out = source;
-  let prevStart: number | null = null;
-  for (const edit of sorted) {
-    if (edit.start < 0 || edit.end > source.length || edit.start > edit.end) {
-      throw new Error(
-        `applyRangeEdits: invalid range [${edit.start}, ${edit.end}] for source of length ${source.length}`,
-      );
-    }
-    if (prevStart !== null && edit.end > prevStart) {
-      throw new Error(
-        `applyRangeEdits: overlapping edits at [${edit.start}, ${edit.end}] vs prior start ${prevStart}`,
-      );
-    }
-    out = out.slice(0, edit.start) + edit.replacement + out.slice(edit.end);
-    prevStart = edit.start;
-  }
-  return out;
 }

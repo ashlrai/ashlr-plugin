@@ -2,8 +2,8 @@
  * task-server-handlers — side-effect module.
  *
  * Importing this file registers ashlr__task_list and ashlr__task_get into
- * the shared registry (_tool-base.ts). Used by both the standalone entry
- * point (task-server.ts) and the router (_router.ts via _router-handlers.ts).
+ * the shared registry (_tool-base.ts) for the router (_router.ts via
+ * _router-handlers.ts).
  *
  * TaskCreate/Update are intentionally NOT wrapped — they're tiny inputs
  * with no token savings opportunity on the read side.

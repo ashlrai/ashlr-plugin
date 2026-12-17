@@ -26,22 +26,14 @@ import {
   emptySession,
   migrateToV2,
   currentIsoWeek,
+  todayKey,
   FIRST_SAVINGS_THRESHOLD_TOKENS,
   type ByTool,
   type StatsFile,
   type SessionBucket,
 } from "./_stats-schema";
-export type {
-  PerTool,
-  ByTool,
-  ByDay,
-  SessionBucket,
-  LifetimeBucket,
-  SummarizationStats,
-  DailyActiveMap,
-  StatsFile,
-} from "./_stats-schema";
-export { emptyStats, migrateToV2, currentIsoWeek, FIRST_SAVINGS_THRESHOLD_TOKENS } from "./_stats-schema";
+export type { SessionBucket, LifetimeBucket, StatsFile } from "./_stats-schema";
+export { migrateToV2, currentIsoWeek, FIRST_SAVINGS_THRESHOLD_TOKENS } from "./_stats-schema";
 import { currentSessionId, candidateSessionIds } from "./_stats-session";
 export {
   currentSessionId,
@@ -50,21 +42,13 @@ export {
   SESSION_HINT_TTL_MS,
 } from "./_stats-session";
 
-import { recordRepoSaving } from "./_repo-savings";
 import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync, renameSync } from "fs";
 import { mkdir, readFile, rename, stat, unlink, writeFile } from "fs/promises";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { randomBytes, randomInt } from "crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { bumpStreak } from "./_streaks.ts";
-import { getIdentityHash } from "./_identity-hash.ts";
-import { emitDailyHeartbeat } from "./_telemetry.ts";
 
-// Optional SQLite backend. Statically imported so there's no dynamic-import
-// penalty on the hot path, but the SQLite connection is only opened when a
-// function below actually routes through it (see useSqlite).
-import * as sqliteBackend from "./_stats-sqlite";
 import { home } from "./_home.ts";
 
 /**
@@ -74,6 +58,9 @@ import { home } from "./_home.ts";
  * path. Default `json` — flip to `sqlite` in v1.16 once VS Code and the
  * other direct-stats.json readers catch up.
  */
+/** bun:sqlite is only needed when ASHLR_STATS_BACKEND=sqlite, so load it on demand. */
+const sqliteBackend = () => import("./_stats-sqlite");
+
 function useSqlite(): boolean {
   return process.env.ASHLR_STATS_BACKEND === "sqlite";
 }
@@ -81,8 +68,6 @@ function useSqlite(): boolean {
 // ---------------------------------------------------------------------------
 // JSON persistence paths
 // ---------------------------------------------------------------------------
-
-function todayKey(): string { return new Date().toISOString().slice(0, 10); }
 
 export function statsPath(): string { return join(home(), ".ashlr", "stats.json"); }
 function lockPath(): string { return statsPath() + ".lock"; }
@@ -241,7 +226,7 @@ async function acquireFileLock(timeoutMs = 500): Promise<() => Promise<void>> {
  *  Returns the pending in-memory state when a debounced flush is outstanding,
  *  so callers see up-to-date numbers without waiting for disk. */
 export async function readStats(): Promise<StatsFile> {
-  if (useSqlite()) return sqliteBackend.readStats();
+  if (useSqlite()) return (await sqliteBackend()).readStats();
   if (_pendingStats) return _pendingStats;
   const p = statsPath();
   if (!existsSync(p)) return emptyStats();
@@ -304,6 +289,12 @@ async function withSerializedWrite<T>(fn: (s: StatsFile) => Promise<{ result: T;
         _debounceTimer = setTimeout(() => {
           writeQueue = writeQueue.then(() => flushToDisk());
         }, DEBOUNCE_MS);
+        // The debounce coalesces writes in the long-lived MCP server, whose
+        // stdin keeps the loop alive until it fires. A hook or CLI process
+        // has nothing else pending: without unref it sat idle for the full
+        // DEBOUNCE_MS before exiting. The exit handlers above write whatever
+        // is still pending.
+        _debounceTimer.unref?.();
       } catch (e) {
         rejectOuter(e);
       }
@@ -351,6 +342,15 @@ export function _isAccountingSuppressed(): boolean {
 }
 
 /**
+ * Per-repo weekly savings for /ashlr savings self-tuning (separate file;
+ * global stats unchanged). Loaded on demand and best-effort: a failed import
+ * must not break recordSaving's never-throws contract.
+ */
+async function recordRepoSavingSafe(tokensSaved: number): Promise<void> {
+  try { (await import("./_repo-savings")).recordRepoSaving(tokensSaved); } catch { /* ignore */ }
+}
+
+/**
  * Record a tokens-saved event. Safe under concurrency. Returns the delta
  * applied (useful for callers that want to surface a "[compact saved N]"
  * note inline). Never throws.
@@ -364,14 +364,15 @@ export async function recordSaving(
   // ashlr__pipe sets this flag around intermediate ctx calls so they don't
   // double-count. The pipe records ONE aggregate saving after execution.
   if (_suppressAccounting.getStore()) return 0;
-  // Per-repo weekly savings for /ashlr savings self-tuning (separate file; global stats unchanged).
-  recordRepoSaving(Math.max(0, Math.ceil(((Number.isFinite(rawBytes) && rawBytes > 0 ? rawBytes : 0) - (Number.isFinite(compactBytes) && compactBytes > 0 ? compactBytes : 0)) / 4)));
-  if (useSqlite()) return sqliteBackend.recordSaving(rawBytes, compactBytes, toolName, opts);
   // Defensive: raw and compact must be finite non-negative numbers. If
   // caller passes garbage, zero out rather than record NaN into lifetime.
   const rawSafe = Number.isFinite(rawBytes) && rawBytes >= 0 ? rawBytes : 0;
   const compactSafe = Number.isFinite(compactBytes) && compactBytes >= 0 ? compactBytes : 0;
   const saved = Math.max(0, Math.ceil((rawSafe - compactSafe) / 4));
+  if (useSqlite()) {
+    await recordRepoSavingSafe(saved);
+    return (await sqliteBackend()).recordSaving(rawBytes, compactBytes, toolName, opts);
+  }
   // `rawTok` is the counterfactual token count — tokens that *would have*
   // been sent if the plugin hadn't intercepted. Used as the denominator
   // for the % savings display.
@@ -383,14 +384,15 @@ export async function recordSaving(
     if (firstActiveToday) heartbeatToday = today;
     return { result: saved, updated: s };
   });
+  await recordRepoSavingSafe(saved);
   // Bump the daily saving streak (gated internally to once per day).
   // Fire-and-forget + best-effort — streak tracking must never break accounting.
-  try { bumpStreak(); } catch { /* ignore */ }
+  try { (await import("./_streaks.ts")).bumpStreak(); } catch { /* ignore */ }
   // WAD-D: once per UTC day per machine, emit the daily-active heartbeat.
   // Fire-and-forget; the emitter itself gates on telemetry consent.
   if (heartbeatToday) {
     try {
-      const id = getIdentityHash();
+      const id = (await import("./_identity-hash.ts")).getIdentityHash();
       // Best-effort lead-indicator block — never break recordSaving if any
       // of the helpers throws. We swallow errors per-field via the helpers
       // themselves; the only thing we guard against here is a programming
@@ -401,7 +403,7 @@ export async function recordSaving(
       } catch {
         leadIndicators = undefined;
       }
-      emitDailyHeartbeat({
+      (await import("./_telemetry.ts")).emitDailyHeartbeat({
         machineHash: id.machineHash,
         githubHash: id.githubHash,
         date: heartbeatToday,
@@ -566,7 +568,7 @@ function bump(
  * Called by SessionStart hook. Idempotent. Never clobbers lifetime.
  */
 export async function initSessionBucket(sessionId: string = currentSessionId()): Promise<void> {
-  if (useSqlite()) return sqliteBackend.initSessionBucket(sessionId);
+  if (useSqlite()) return (await sqliteBackend()).initSessionBucket(sessionId);
   await withSerializedWrite(async (s) => {
     if (!s.sessions[sessionId]) s.sessions[sessionId] = emptySession();
     return { result: undefined as void, updated: s };
@@ -580,7 +582,7 @@ export async function initSessionBucket(sessionId: string = currentSessionId()):
  * accumulate. Returns the combined dropped bucket for summary logging.
  */
 export async function dropSessionBucket(sessionId?: string): Promise<SessionBucket | null> {
-  if (useSqlite()) return sqliteBackend.dropSessionBucket(sessionId);
+  if (useSqlite()) return (await sqliteBackend()).dropSessionBucket(sessionId);
   const ids = sessionId ? [sessionId] : candidateSessionIds();
   return withSerializedWrite(async (s) => {
     let calls = 0;
@@ -613,7 +615,7 @@ export async function dropSessionBucket(sessionId?: string): Promise<SessionBuck
 
 /** Bump a summarization counter (calls | cacheHits). Used by _summarize.ts. */
 export async function bumpSummarization(field: "calls" | "cacheHits"): Promise<void> {
-  if (useSqlite()) return sqliteBackend.bumpSummarization(field);
+  if (useSqlite()) return (await sqliteBackend()).bumpSummarization(field);
   await withSerializedWrite(async (s) => {
     const sm = s.summarization ?? (s.summarization = { calls: 0, cacheHits: 0 });
     sm[field] = (sm[field] ?? 0) + 1;
@@ -710,7 +712,7 @@ export async function readLeadIndicatorSnapshot(
  * current session's bucket (or an empty one if absent).
  */
 export async function readCurrentSession(sessionId?: string): Promise<SessionBucket> {
-  if (useSqlite()) return sqliteBackend.readCurrentSession(sessionId);
+  if (useSqlite()) return (await sqliteBackend()).readCurrentSession(sessionId);
   const s = await readStats();
   const ids = sessionId ? [sessionId] : candidateSessionIds();
   let calls = 0;

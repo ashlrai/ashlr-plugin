@@ -41,6 +41,7 @@ import { isTelemetryEnabled } from "../servers/_telemetry";
 import { getIdentityHash } from "../servers/_identity-hash";
 import { readStats, candidateSessionIds } from "../servers/_stats";
 import { sha256Hex } from "../servers/_hash";
+import { ppidSessionSeed } from "../servers/_stats-session";
 export { sha256Hex };
 
 // ---------------------------------------------------------------------------
@@ -69,9 +70,7 @@ function sessionEventsUrl(): string {
 export function resolveRawSessionId(): string {
   const explicit = process.env["CLAUDE_SESSION_ID"];
   if (explicit && explicit.trim().length > 0) return explicit.trim();
-  // PPID-derived fallback. Same shape as _stats.ts ppidSessionId(), kept
-  // local so we don't introduce a circular import surface.
-  return `ppid:${typeof process.ppid === "number" ? process.ppid : "?"}:${process.env["HOME"] ?? ""}`;
+  return ppidSessionSeed();
 }
 
 /**

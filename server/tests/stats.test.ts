@@ -51,12 +51,10 @@ const VALID_PAYLOAD = {
 };
 
 describe("POST /stats/sync", () => {
-  let user: ReturnType<typeof createUser>;
-
   beforeEach(() => {
     _setDb(makeTestDb());
     _clearBuckets();
-    user = createUser("stats-test@example.com", VALID_TOKEN);
+    createUser("stats-test@example.com", VALID_TOKEN);
   });
 
   afterEach(() => {

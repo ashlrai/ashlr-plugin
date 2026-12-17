@@ -31,6 +31,7 @@ body:
         - install script
         - status line
         - slash command / skill
+        - VS Code extension
         - docs
         - other / unsure
     validations:
@@ -39,7 +40,7 @@ body:
     id: what-happened
     attributes:
       label: What happened?
-      description: Include the tool name and any error output. Redact secrets and private paths.
+      description: "Include the tool name, any error output, and optional `ashlr-plugin doctor --json` output. Redact secrets and private paths."
     validations:
       required: true
   - type: textarea

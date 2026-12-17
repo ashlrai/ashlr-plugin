@@ -24,7 +24,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 
+import { statsSkipMessage } from "./lib/cli-errors.ts";
 import { userHome } from "./lib/user-home.ts";
+import { ashlrDir as ashlrDirFor } from "../servers/_ashlr-config.ts";
 import { resolveProToken } from "../servers/_pro.ts";
 
 // ---------------------------------------------------------------------------
@@ -32,7 +34,7 @@ import { resolveProToken } from "../servers/_pro.ts";
 // ---------------------------------------------------------------------------
 
 function ashlrDir(): string {
-  return join(userHome(), ".ashlr");
+  return ashlrDirFor(userHome());
 }
 
 export function cachePath(): string {
@@ -199,7 +201,7 @@ export function maybeCloudPull(): void {
 if (import.meta.main) {
   const result = await pullAggregateStats({ ignoreCache: true });
   if (result.skipped) {
-    process.stderr.write(`[ashlr:stats-pull] skipped (${result.reason})\n`);
+    process.stderr.write(`[ashlr:stats-pull] ${statsSkipMessage(result.reason)}\n`);
   } else if (result.error) {
     process.stderr.write(`[ashlr:stats-pull] error: ${result.error}\n  why: the cloud stats download did not go through; local stats are unaffected\n  fix: check your network and token with \`ashlr-plugin doctor\`, then rerun: bun run scripts/stats-cloud-pull.ts\n`);
   } else {

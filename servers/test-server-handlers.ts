@@ -2,8 +2,7 @@
  * test-server-handlers — side-effect module.
  *
  * Importing this file registers the ashlr__test tool into the shared registry
- * (_tool-base.ts). Used by both the standalone entry point (test-server.ts)
- * and the router (_router.ts via _router-handlers.ts).
+ * (_tool-base.ts) for the router (_router.ts via _router-handlers.ts).
  */
 
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
@@ -226,6 +225,21 @@ function runTestProcess(
 // Core logic (exported for tests)
 // ---------------------------------------------------------------------------
 
+/** The test command never started: almost always a runner that is not installed. */
+export function spawnFailure(cmd: readonly string[], cwd: string, detail: string): string {
+  const bin = cmd[0] ?? "";
+  // Node reports ENOENT; Bun reports "Executable not found in $PATH".
+  const missing = /ENOENT|not found in \$PATH/i.test(detail);
+  return (
+    `[ashlr__test] failed to spawn: ${cmd.join(" ")}\n` +
+    (missing
+      ? `  why: \`${bin}\` is not installed or not on PATH in ${cwd}\n` +
+        `  fix: install ${bin}, or name the command this project uses, for example ashlr__test {"command": "npm test"}; the "runner" argument picks one of bun, vitest, jest, pytest, go`
+      : `  why: the operating system refused to start it (${detail.split("\n")[0]})\n` +
+        `  fix: run \`${cmd.join(" ")}\` in ${cwd} with ashlr__bash to see the full error, then call ashlr__test again`)
+  );
+}
+
 export async function ashlrTest(input: TestOptions): Promise<string> {
   const clamp = clampToCwd(input.cwd, "ashlr__test");
   if (!clamp.ok) return clamp.message;
@@ -255,11 +269,9 @@ export async function ashlrTest(input: TestOptions): Promise<string> {
     const res = await runTestProcess(cmd[0], cmd.slice(1), cwd, 120_000);
     stdoutText = res.stdout;
     stderrText = res.stderr;
-    if (res.spawnError) {
-      return `[ashlr__test] failed to spawn: ${res.spawnError}`;
-    }
+    if (res.spawnError) return spawnFailure(cmd, cwd, res.spawnError);
   } catch (err: unknown) {
-    return `[ashlr__test] failed to spawn: ${String(err)}`;
+    return spawnFailure(cmd, cwd, err instanceof Error ? err.message : String(err));
   }
 
   const raw = stdoutText + (stderrText ? "\n" + stderrText : "");

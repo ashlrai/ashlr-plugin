@@ -37,6 +37,7 @@ export interface CliArgs {
   force: boolean;
   minimal: boolean;
   summarize: boolean; // use local model (Ollama) for CLAUDE.md summaries
+  stray?: string; // first bare argument: the user probably meant it as the folder
 }
 
 export function parseArgs(argv: string[]): CliArgs {
@@ -44,14 +45,16 @@ export function parseArgs(argv: string[]): CliArgs {
   let force = false;
   let minimal = false;
   let summarize = false;
+  let stray: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--dir" && argv[i + 1]) dir = argv[++i];
+    else if (a && !a.startsWith("--")) stray ??= a;
     else if (a === "--force") force = true;
     else if (a === "--minimal") minimal = true;
     else if (a === "--summarize") summarize = true;
   }
-  return { dir, force, minimal, summarize };
+  return { dir, force, minimal, summarize, stray };
 }
 
 // ---------------------------------------------------------------------------
@@ -361,7 +364,7 @@ export async function discoverProjects(
   const ollamaModel = opts.summarize ? await resolveOllamaModel() : null;
   if (opts.summarize && !ollamaModel) {
     process.stderr.write(
-      "ashlr genome-init: --summarize requested but Ollama is not running or has no models. Falling back to truncation.\n",
+      "ashlr genome-init: --summarize needs a local Ollama model, and none was found\n  why: Ollama is not running or has no models installed\n  fix: run /ashlr-ollama-setup, then rerun with --summarize (continuing with truncated summaries now)\n",
     );
   }
 
@@ -728,6 +731,13 @@ export interface InitResult {
 const INIT_COMMAND = `bun run "${import.meta.path}"`;
 
 export async function runInit(args: CliArgs): Promise<InitResult> {
+  if (!args.dir && args.stray) {
+    throw new CliError({
+      what: `"${args.stray}" was given without --dir`,
+      why: "the project folder is a flag value (--dir <folder>), not a bare argument",
+      fix: `${INIT_COMMAND} --dir "${args.stray}"`,
+    });
+  }
   if (!args.dir) {
     throw new CliError({
       what: "no project folder given",

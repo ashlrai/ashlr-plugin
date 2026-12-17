@@ -2,11 +2,9 @@
 
 For a guide to the workload, aggregation, and interpretation, see the
 [benchmark methodology guide](benchmark-methodology-guide.md).
-For the fixed grep workload's Rust limitations, see
+For the fixed grep workload's Rust limitations, a worked example, and the
+limits of the saved Rust measurements, see
 [Rust patterns in the token-savings benchmark](benchmark-rust-patterns.md).
-For a concise explanation, see the [Rust match-rate caveat](benchmark-rust-pattern-caveat.md).
-For a concrete example and interpretation caveats, see
-[Rust grep pattern caveats](benchmark-rust-pattern-caveats.md).
 For how pattern selection affects comparisons and what the saved data records,
 see [benchmark pattern selection](benchmark-pattern-selection.md).
 For a pattern-by-pattern language map, see
@@ -19,14 +17,6 @@ For the exact search strings, see the [grep pattern list](benchmark-grep-pattern
 For the purpose of each search, see [benchmark pattern purpose](benchmark-pattern-purpose.md).
 For questions about language coverage and match rates, see
 [grep benchmark coverage questions](grep-benchmark-coverage-questions.md).
-For the fixed workload's implications for Rust, see the
-[Rust grep benchmark caveat](grep-rust-benchmark-caveat.md).
-For the limits of the saved Rust measurements, see
-[interpreting the Rust benchmark patterns](benchmark-rust-pattern-interpretation.md).
-For a concise account of the fixed workload and its Rust match-rate limitation,
-see [Rust grep benchmark interpretation](rust-grep-benchmark-interpretation.md).
-For a short table of the affected patterns, see
-[reading the Rust benchmark result](benchmark-rust-interpretation.md).
 
 > **Latest run:** 2026-10-17 (`docs/benchmarks-v2.json`)
 > **Headline:** per-call figures only: reads about `−75%`, greps about `−27%` (not end-to-end; the `−60%` cross-language mean below is a per-call mean, not total session savings)
@@ -47,11 +37,17 @@ through the canonical compression pipeline, and report:
 - `ashlrBytes` / `ashlrTokens` — what the ashlr handler returned
 - `ratio` — `ashlrBytes / rawBytes` (lower is better)
 
-The output is a stable JSON shape (`docs/benchmarks-v2.json`) that downstream
-tools (dashboard, README badges) can read without re-running the bench.
+It writes `docs/benchmarks-self.json` by default. The headline figures above
+come from `scripts/benchmark-refs.ts`, which runs the same benchmark over the
+three reference repos in `bench/refs/` and writes `docs/benchmarks-v2.json`, the
+stable JSON shape that downstream tools (dashboard, README badges) read without
+re-running the bench.
 
 ```bash
-# Run against the current repo
+# Reproduce the three-repo headline run without writing a file
+bun run scripts/benchmark-refs.ts --dry-run
+
+# Run against the current repo (writes docs/benchmarks-self.json)
 bun run scripts/run-benchmark.ts
 
 # Run against another repo (must be a git checkout)
@@ -96,13 +92,12 @@ actual files. Three things shape it:
 | `ashlr__grep`       | **−92.8%**  | Genome-RAG when available; ripgrep-summarize fallback |
 | `ashlr__edit`       | **~0%** raw bench | But hook now skips micro-edits below `ASHLR_EDIT_MIN_CHARS=80`, so real-world is ≥0 |
 | `ashlr__multi_edit` | not in bench | Track B baseline fix (v1.22) — was 5-10× over-credited |
-| `ashlr__websearch`  | not in bench | Estimated 60-80% (per fixture inspection) |
 | `ashlr__task_list`  | not in bench | Estimated 70-85% (per fixture inspection) |
 | `ashlr__notebook_edit` | not in bench | Estimated 65-75% on multi-cell notebooks |
 | `ashlr__write`      | not in bench | Identical to `ashlr__edit` for existing files |
 
 **Future work**: extend `scripts/run-benchmark.ts` to include the new tool
-families using `bench/fixtures/{websearch,tasklist,notebook}-*.{json,ipynb}`
+families using `bench/fixtures/{tasklist,notebook}-*.{json,ipynb}`
 + a curated multi-repo reference set (Node SDK, Python lib, Rust project).
 
 ## Reproducing the numbers
@@ -268,10 +263,8 @@ v1.22 Track G adds dashboard sections that show real-world data:
 - **"Where savings come from"** — per-mechanism breakdown
   (snipCompact / LLM-anthropic / LLM-onnx / LLM-local / genome / embed-cache /
   structured-render).
-- **"Adoption funnel"** — blocks emitted vs blocks → ashlr-call rate (7-day
-  rolling). Run `/ashlr-dashboard` to see it.
 - **`/ashlr-status`** — LLM provider availability + embed-cache hit rate +
-  genome fire-rate + 24h block→ashlr-call ratio.
+  genome fire-rate.
 
 These are the numbers worth tracking weekly. The bench is a calibration
 tool; the telemetry is the live feedback loop.

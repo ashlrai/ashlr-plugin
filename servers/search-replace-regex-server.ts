@@ -46,6 +46,8 @@ import { extname, normalize as pathNormalize, relative, resolve as pathResolve, 
 import { minimatch } from "minimatch";
 import { clampToCwd, primaryProjectRoot } from "./_cwd-clamp";
 import { resolveRg } from "./_rg-text";
+import { refusalError, refuse, rolledBack, type ToolRefusal } from "./_tool-base";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -87,7 +89,7 @@ export interface SearchReplaceRegexPlan {
 
 export type SearchReplaceRegexResult =
   | { ok: true; plan: SearchReplaceRegexPlan }
-  | { ok: false; reason: string };
+  | ToolRefusal;
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -123,9 +125,13 @@ const SNIFF_BYTES = 512;
 function compilePattern(
   pattern: string,
   flags: string | undefined,
-): { ok: true; re: RegExp } | { ok: false; reason: string } {
+): { ok: true; re: RegExp } | ToolRefusal {
   if (!pattern || typeof pattern !== "string") {
-    return { ok: false, reason: "'pattern' is required and must be a string" };
+    return refuse(
+      "'pattern' is required and must be a string",
+      "ashlr__search_replace_regex needs a JavaScript regex source to search for",
+      `pass it without slashes, for example: ashlr__search_replace_regex {"pattern": "oldName\\\\(", "replacement": "newName(", "dryRun": true}`,
+    );
   }
   // Normalize flags. Strip any caller-supplied `g` (we re-add it) and
   // whitelist the subset we support — `i`, `m`, `s`, `u`. `y` (sticky)
@@ -134,7 +140,11 @@ function compilePattern(
   const rawFlags = (flags ?? "").replace(/g/g, "");
   for (const f of rawFlags) {
     if (!"imsu".includes(f)) {
-      return { ok: false, reason: `unsupported flag '${f}' — only i, m, s, u are supported (g is implicit)` };
+      return refuse(
+        `unsupported flag '${f}' — only i, m, s, u are supported (g is implicit)`,
+        "every match is always replaced, and sticky or indices flags would change that",
+        `drop '${f}' from 'flags' (for example "flags": "i") and call this again`,
+      );
     }
   }
   const finalFlags = "g" + rawFlags;
@@ -143,7 +153,11 @@ function compilePattern(
   try {
     re = new RegExp(pattern, finalFlags);
   } catch (err) {
-    return { ok: false, reason: `invalid regex: ${(err as Error).message}` };
+    return refuse(
+      `invalid regex: ${(err as Error).message}`,
+      "'pattern' is compiled as a JavaScript regular expression, so ( ) [ ] { } * + ? . | ^ $ \\ are syntax",
+      "escape literal characters with a backslash (for example \\( or \\+), or use ashlr__edit for a plain-text replace; nothing was changed",
+    );
   }
 
   // Reject zero-width / empty-match patterns. We probe by running the
@@ -154,14 +168,22 @@ function compilePattern(
   re.lastIndex = 0;
   const m = re.exec(probe);
   if (m && m[0].length === 0) {
-    return { ok: false, reason: "pattern matches the empty string (zero-width match would cause runaway replacement)" };
+    return refuse(
+      "pattern matches the empty string (zero-width match would cause runaway replacement)",
+      "a pattern that can match nothing (x*, ^, a?) would insert the replacement at every position",
+      "require at least one character (x+ instead of x*); nothing was changed",
+    );
   }
   // Second probe: empty string directly. Some patterns (e.g. `^`) only
   // fire against empty input.
   re.lastIndex = 0;
   const m2 = re.exec("");
   if (m2 && m2[0].length === 0) {
-    return { ok: false, reason: "pattern matches the empty string (zero-width match would cause runaway replacement)" };
+    return refuse(
+      "pattern matches the empty string (zero-width match would cause runaway replacement)",
+      "a pattern that can match nothing (x*, ^, a?) would insert the replacement at every position",
+      "require at least one character (x+ instead of x*); nothing was changed",
+    );
   }
   re.lastIndex = 0;
   return { ok: true, re };
@@ -464,7 +486,11 @@ export async function planSearchReplaceRegex(
   } = args;
 
   if (typeof replacement !== "string") {
-    return { ok: false, reason: "'replacement' is required and must be a string" };
+    return refuse(
+      "'replacement' is required and must be a string",
+      "ashlr__search_replace_regex needs the text to put in place of each match",
+      'pass "replacement": "" to delete matches, or the new text ($1 and $<name> refer to capture groups)',
+    );
   }
 
   const compiled = compilePattern(pattern, flags);
@@ -498,10 +524,11 @@ export async function planSearchReplaceRegex(
   );
 
   if (rgFailed) {
-    return {
-      ok: false,
-      reason: "ripgrep failed to scan — likely a regex syntax rg doesn't accept (e.g. JS lookbehind). Try a simpler pattern.",
-    };
+    return refuse(
+      "ripgrep failed to scan — likely a regex syntax rg doesn't accept (e.g. JS lookbehind). Try a simpler pattern.",
+      "files are found with ripgrep before JavaScript applies the replacement, and ripgrep rejected this pattern",
+      "rewrite the pattern without lookbehind or backreferences, or narrow 'include' and use ashlr__edit per file; nothing was changed",
+    );
   }
 
   if (truncated) {
@@ -628,7 +655,7 @@ export async function applySearchReplaceRegexPlan(
   const compiled = compilePattern(args.pattern, args.flags);
   if (!compiled.ok) {
     // Shouldn't happen (planner already validated), but be safe.
-    throw new Error(compiled.reason);
+    throw refusalError(compiled);
   }
   const cap = args.maxMatchesPerFile ?? DEFAULT_MAX_MATCHES_PER_FILE;
 
@@ -668,7 +695,11 @@ export async function applySearchReplaceRegexPlan(
         }
       }
       const msg = err instanceof Error ? err.message : String(err);
-      throw new Error(`failed to write ${fp.path}: ${msg}`);
+      throw new CliError({
+        what: `failed to write ${fp.path}: ${msg.split("\n")[0]}`,
+        why: `the replace stopped at this file; ${rolledBack(rollbackWarnings)}`,
+        fix: `check the file with: ls -l "${fp.path}"  make it writable (chmod u+w) or leave it out with 'exclude', then call this again`,
+      });
     }
   }
 
@@ -690,7 +721,7 @@ export async function ashlrSearchReplaceRegex(
 ): Promise<{ text: string; originalBytes: number; newBytes: number }> {
   const planRes = await planSearchReplaceRegex(args);
   if (!planRes.ok) {
-    throw new Error(planRes.reason);
+    throw refusalError(planRes);
   }
   const { plan } = planRes;
   const dryRun = args.dryRun === true;

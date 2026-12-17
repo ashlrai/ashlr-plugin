@@ -1,5 +1,9 @@
 {
   "name": "ashlr-plugin",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
-  "postCreateCommand": "bash scripts/setup.sh"
+  "onCreateCommand": "sudo apt-get update && sudo apt-get install -y --no-install-recommends ripgrep unzip && curl -fsSL https://bun.sh/install | bash",
+  "postCreateCommand": "bash scripts/setup.sh",
+  "remoteEnv": {
+    "PATH": "${containerEnv:HOME}/.bun/bin:${containerEnv:PATH}"
+  }
 }

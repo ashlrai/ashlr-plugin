@@ -832,77 +832,6 @@ export function renderSavingsMechanisms(statsHome?: string): string[] {
 }
 
 // ---------------------------------------------------------------------------
-// "Adoption funnel" section — redirect-to-call conversion rate
-// ---------------------------------------------------------------------------
-
-export function renderAdoptionFunnel(statsHome?: string): string[] {
-  const records = readSessionLog(statsHome);
-
-  // Count blocks emitted (PreToolUse redirects) from hook-timings.jsonl
-  // We also look in session-log for block events emitted by correlate hook.
-  let blocksEmitted = 0;
-  let ashlrCallsAfterBlock = 0;
-
-  // 7-day rolling window
-  const windowStart = Date.now() - 7 * 24 * 60 * 60 * 1000;
-
-  for (const r of records) {
-    const ts = typeof r.ts === "string" ? Date.parse(r.ts) : 0;
-    if (!Number.isFinite(ts) || ts < windowStart) continue;
-
-    if (r.event === "tool_called_after_block") {
-      ashlrCallsAfterBlock++;
-    }
-  }
-
-  // Also read hook-timings for block outcome counts
-  const h = statsHome ?? homeDir();
-  const p = join(h, ".ashlr", "hook-timings.jsonl");
-  const timingRead = readHookTimingsDetailed({ path: p, sinceMs: windowStart });
-  for (const r of timingRead.rows) {
-    const ts = typeof r.ts === "string" ? Date.parse(r.ts) : 0;
-    if (Number.isFinite(ts) && ts >= windowStart && r.outcome === "block") blocksEmitted++;
-  }
-
-  const out: string[] = [];
-  out.push("");
-  out.push(tc(RGB.brand, bold("  adoption funnel (7-day rolling)")));
-  out.push("");
-
-  if (timingRead.coverage === "partial") {
-    out.push(tc(RGB.gold, "  conversion unavailable (partial hook-timing coverage)"));
-    return out;
-  }
-
-  if (blocksEmitted === 0 && ashlrCallsAfterBlock === 0) {
-    out.push(tc(RGB.slate, dim("  (no data — try /ashlr-grep to see telemetry populate)")));
-    return out;
-  }
-
-  const conversionRate = blocksEmitted > 0
-    ? Math.round((ashlrCallsAfterBlock / blocksEmitted) * 100)
-    : 0;
-
-  const funnelBar = hBar(ashlrCallsAfterBlock, Math.max(blocksEmitted, 1), 20);
-
-  out.push(
-    `  ${padEnd(tc(RGB.white, "blocks emitted"), 22)}` +
-    padStart(tc(RGB.brandBold, bold(String(blocksEmitted))), 6),
-  );
-  out.push(
-    `  ${padEnd(tc(RGB.white, "converted to ashlr call"), 22)}` +
-    padStart(tc(RGB.brand, String(ashlrCallsAfterBlock)), 6) +
-    `  ${funnelBar}`,
-  );
-  out.push(
-    `  ${padEnd(tc(RGB.white, "conversion rate"), 22)}` +
-    padStart(tc(conversionRate >= 50 ? RGB.brand : RGB.gold, `${conversionRate}%`), 6),
-  );
-
-  return out;
-}
-
-// ---------------------------------------------------------------------------
 // Divider helper
 // ---------------------------------------------------------------------------
 
@@ -1048,12 +977,10 @@ export function render(stats: Stats | null, statsHome?: string, now: Date = new 
   }
   parts.push(...renderBarChart(stats));
   parts.push(divider());
-  // Track G: "Where savings come from" + "Adoption funnel" — rendered after
-  // "by tool" and before "last 7 days" so mechanism breakdown sits near the
-  // bar chart that inspired the question.
+  // Track G: "Where savings come from" — rendered after "by tool" and
+  // before "last 7 days" so mechanism breakdown sits near the bar chart
+  // that inspired the question.
   parts.push(...renderSavingsMechanisms(statsHome));
-  parts.push(divider());
-  parts.push(...renderAdoptionFunnel(statsHome));
   parts.push(divider());
   parts.push(...renderSparklines(stats));
   parts.push(divider());

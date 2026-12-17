@@ -26,12 +26,22 @@ export interface Capture {
   server: Server;
   url: () => string;
   next: () => Promise<Captured>;
+  /**
+   * Number of unconsumed captured requests. Lets a test assert that a hook
+   * made NO request (e.g. an opt-out path) — `next()` alone cannot express
+   * "inbox stays empty" because it fails immediately on empty.
+   */
+  pending: () => number;
 }
 
 export function startCaptureServer(responseDelayMs = 0): Promise<Capture> {
   return new Promise((resolvePromise) => {
     const inbox: Captured[] = [];
     const server = createServer((req: IncomingMessage, res) => {
+      // A client that aborts mid-delay (e.g. a hook's own fetch timeout)
+      // destroys the socket before respond() runs; writing to it then raises
+      // ERR_STREAM_DESTROYED. Swallow it — the request was already captured.
+      res.on("error", () => {});
       let body = "";
       req.on("data", (c) => { body += c.toString(); });
       req.on("end", () => {
@@ -43,8 +53,10 @@ export function startCaptureServer(responseDelayMs = 0): Promise<Capture> {
         };
         inbox.push(cap);
         const respond = () => {
-          res.writeHead(200, { "content-type": "application/json" });
-          res.end(JSON.stringify({ partialSuccess: { rejectedSpans: 0 } }));
+          try {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify({ partialSuccess: { rejectedSpans: 0 } }));
+          } catch { /* response socket already gone */ }
         };
         if (responseDelayMs) setTimeout(respond, responseDelayMs);
         else respond();
@@ -63,6 +75,7 @@ export function startCaptureServer(responseDelayMs = 0): Promise<Capture> {
           if (!captured) throw new Error("expected an OTLP request, but the capture inbox was empty");
           return captured;
         },
+        pending: () => inbox.length,
       });
     });
   });

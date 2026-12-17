@@ -4,7 +4,7 @@
  * on the shared router registry.
  */
 
-import { registerTool, toErrorResult, type ToolCallContext, type ToolResult } from "./_tool-base";
+import { registerTool, type ToolResult } from "./_tool-base";
 import {
   ashlrPr,
   ashlrIssue,
@@ -14,7 +14,15 @@ import {
   ashlrIssueClose,
 } from "./github-server";
 
-const ERR_PREFIX = "ashlr error";
+/**
+ * Wrap a github-server function as a tool handler. Errors are not caught here:
+ * the dispatch in `_tool-base.ts` renders their what/why/fix text.
+ */
+function run<A>(fn: (input: A) => Promise<string>) {
+  return async (args: Record<string, unknown>): Promise<ToolResult> => ({
+    content: [{ type: "text", text: await fn(args as A) }],
+  });
+}
 
 registerTool({
   name: "ashlr__pr",
@@ -29,15 +37,7 @@ registerTool({
     },
     required: ["number"],
   },
-  handler: async (args: Record<string, unknown>, _ctx: ToolCallContext): Promise<ToolResult> => {
-    try {
-      const a = args as { number: number; repo?: string; mode?: string };
-      const text = await ashlrPr(a);
-      return { content: [{ type: "text", text }] };
-    } catch (err) {
-      return toErrorResult(ERR_PREFIX, err);
-    }
-  },
+  handler: run(ashlrPr),
 });
 
 registerTool({
@@ -53,15 +53,7 @@ registerTool({
     },
     required: ["number"],
   },
-  handler: async (args: Record<string, unknown>, _ctx: ToolCallContext): Promise<ToolResult> => {
-    try {
-      const a = args as { number: number; repo?: string; mode?: string };
-      const text = await ashlrIssue(a);
-      return { content: [{ type: "text", text }] };
-    } catch (err) {
-      return toErrorResult(ERR_PREFIX, err);
-    }
-  },
+  handler: run(ashlrIssue),
 });
 
 registerTool({
@@ -81,15 +73,7 @@ registerTool({
     },
     required: ["pr", "body"],
   },
-  handler: async (args: Record<string, unknown>, _ctx: ToolCallContext): Promise<ToolResult> => {
-    try {
-      const a = args as { pr: number | string; body: string; repo?: string; confirm?: boolean };
-      const text = await ashlrPrComment(a);
-      return { content: [{ type: "text", text }] };
-    } catch (err) {
-      return toErrorResult(ERR_PREFIX, err);
-    }
-  },
+  handler: run(ashlrPrComment),
 });
 
 registerTool({
@@ -109,15 +93,7 @@ registerTool({
     },
     required: ["pr"],
   },
-  handler: async (args: Record<string, unknown>, _ctx: ToolCallContext): Promise<ToolResult> => {
-    try {
-      const a = args as { pr: number | string; body?: string; repo?: string; confirm?: boolean };
-      const text = await ashlrPrApprove(a);
-      return { content: [{ type: "text", text }] };
-    } catch (err) {
-      return toErrorResult(ERR_PREFIX, err);
-    }
-  },
+  handler: run(ashlrPrApprove),
 });
 
 registerTool({
@@ -136,22 +112,7 @@ registerTool({
     },
     required: ["title", "body"],
   },
-  handler: async (args: Record<string, unknown>, _ctx: ToolCallContext): Promise<ToolResult> => {
-    try {
-      const a = args as {
-        title: string;
-        body: string;
-        labels?: string[];
-        assignees?: string[];
-        repo?: string;
-        confirm?: boolean;
-      };
-      const text = await ashlrIssueCreate(a);
-      return { content: [{ type: "text", text }] };
-    } catch (err) {
-      return toErrorResult(ERR_PREFIX, err);
-    }
-  },
+  handler: run(ashlrIssueCreate),
 });
 
 registerTool({
@@ -169,19 +130,5 @@ registerTool({
     },
     required: ["issue"],
   },
-  handler: async (args: Record<string, unknown>, _ctx: ToolCallContext): Promise<ToolResult> => {
-    try {
-      const a = args as {
-        issue: number;
-        comment?: string;
-        reason?: string;
-        repo?: string;
-        confirm?: boolean;
-      };
-      const text = await ashlrIssueClose(a);
-      return { content: [{ type: "text", text }] };
-    } catch (err) {
-      return toErrorResult(ERR_PREFIX, err);
-    }
-  },
+  handler: run(ashlrIssueClose),
 });

@@ -8,10 +8,11 @@
 
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { existsSync, readdirSync, statSync, lstatSync, readFileSync } from "fs";
-import { join, sep, basename } from "path";
+import { dirname, join, sep, basename } from "path";
 import { spawnSync } from "child_process";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
+import { CliError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -63,18 +64,6 @@ function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
-}
-
-function isGitRepo(abs: string): boolean {
-  try {
-    const res = spawnSync("git", ["-C", abs, "rev-parse", "--is-inside-work-tree"], {
-      encoding: "utf-8",
-      timeout: 2000,
-    });
-    return res.status === 0 && (res.stdout || "").trim() === "true";
-  } catch {
-    return false;
-  }
 }
 
 function listGitFiles(abs: string): string[] | null {
@@ -387,11 +376,19 @@ export async function ashlrTree(input: TreeOptions): Promise<string> {
   if (!clamp.ok) return clamp.message;
   const rootAbs = clamp.abs;
   if (!existsSync(rootAbs)) {
-    throw new Error(`path does not exist: ${rootAbs}`);
+    throw new CliError({
+      what: `path does not exist: ${rootAbs}`,
+      why: "no file or folder is at that path (relative paths resolve from the project root)",
+      fix: `check the spelling, or list the parent with ashlr__ls {"path": "${dirname(rootAbs)}"} and pick the right entry`,
+    });
   }
   const st = statSync(rootAbs);
   if (!st.isDirectory()) {
-    throw new Error(`path is not a directory: ${rootAbs}`);
+    throw new CliError({
+      what: `path is not a directory: ${rootAbs}`,
+      why: "ashlr__tree maps a directory tree; this path resolves to a file",
+      fix: `read the file with ashlr__read {"path": "${rootAbs}"}, or pass its parent directory`,
+    });
   }
 
   const maxDepth = typeof input.depth === "number" ? input.depth : 4;
@@ -404,7 +401,11 @@ export async function ashlrTree(input: TreeOptions): Promise<string> {
     try {
       pattern = new RegExp(input.pattern);
     } catch (e) {
-      throw new Error(`invalid pattern regex: ${(e as Error).message}`);
+      throw new CliError({
+        what: `invalid pattern regex: ${(e as Error).message}`,
+        why: "pattern is a JavaScript regular expression, not a glob",
+        fix: "fix the regex (e.g. \"\\\\.ts$\" lists TypeScript files), or omit pattern to include everything",
+      });
     }
   }
 
@@ -422,7 +423,7 @@ export async function ashlrTree(input: TreeOptions): Promise<string> {
   };
 
   let rootNode: Node | null = null;
-  const gitFiles = isGitRepo(rootAbs) ? listGitFiles(rootAbs) : null;
+  const gitFiles = listGitFiles(rootAbs);
   if (gitFiles) {
     rootNode = buildFromGitFiles(rootAbs, gitFiles, ctx);
   } else {

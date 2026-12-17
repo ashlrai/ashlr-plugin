@@ -1,5 +1,5 @@
 {
-  "version": "1.38.13",
+  "version": "1.38.15",
   "release": {
     "version": "1.38.13",
     "date": "2026-12-14",
@@ -62,10 +62,6 @@
     {
       "name": "ashlr__search_replace_regex",
       "description": "Apply bulk regex substitutions instead of native Edit; supports captures, flags and dryRun. Returns match counts. Use ashlr__edit for literals or ashlr__edit_structural for symbol renames."
-    },
-    {
-      "name": "ashlr__websearch",
-      "description": "Search the web instead of WebSearch with domain deduplication and compact snippets. query is required; maxResults defaults to 5, summarize to true."
     },
     {
       "name": "ashlr__task_list",
@@ -193,22 +189,6 @@
       "description": "Show pending proposals and recent mutations for the current genome. Compact report suitable for inline context."
     },
     {
-      "name": "ashlr__fleet_ghosts",
-      "description": "Read ghost slots, stalled jobs and reported versus live counts by lane from ~/.ashlr/fleet/runs. Read-only JSON; unknown liveness and missing sources remain explicit. No arguments or paths."
-    },
-    {
-      "name": "ashlr__fleet_dirty_triage",
-      "description": "Rank DIRTY PRs as recut-worthy, superseded or stale with C1-C6 reasons. repos defaults to current repo; staleDays to 14. Read-only pinned Locus queries; reports partial errors and truncation."
-    },
-    {
-      "name": "ashlr__savings",
-      "description": "Show estimated tokens and cost saved by ashlr tools in the current session and lifetime totals. Use instead of manually counting tool calls to measure ashlr efficiency."
-    },
-    {
-      "name": "ashlr__orient",
-      "description": "Answer how a project works in one call: scan tree, retrieve relevant files, then ask a local LLM for a compact synthesis and suggested next tool. Uses genome when available, else ripgrep. Read-only."
-    },
-    {
       "name": "ashlr__bash",
       "description": "Run commands instead of native Bash for verbose output. Compresses stdout above 2 KB and summarizes common commands; stderr stays intact. Refuses catastrophic patterns; use ashlr__read for cat."
     },
@@ -231,6 +211,22 @@
     {
       "name": "ashlr__test",
       "description": "Run bun test, vitest, jest, pytest, go test or a generic runner. Returns compact pass/fail/skip counts and failures with file, line, message and stack for efficient debugging."
+    },
+    {
+      "name": "ashlr__fleet_ghosts",
+      "description": "Read ghost slots, stalled jobs and reported versus live counts by lane from ~/.ashlr/fleet/runs. Read-only JSON; unknown liveness and missing sources remain explicit. No arguments or paths."
+    },
+    {
+      "name": "ashlr__fleet_dirty_triage",
+      "description": "Rank DIRTY PRs as recut-worthy, superseded or stale with C1-C6 reasons. repos defaults to current repo; staleDays to 14. Read-only pinned Locus queries; reports partial errors and truncation."
+    },
+    {
+      "name": "ashlr__savings",
+      "description": "Show estimated tokens and cost saved by ashlr tools in the current session and lifetime totals. Use instead of manually counting tool calls to measure ashlr efficiency."
+    },
+    {
+      "name": "ashlr__orient",
+      "description": "Answer how a project works in one call: scan tree, retrieve relevant files, then ask a local LLM for a compact synthesis and suggested next tool. Uses genome when available, else ripgrep. Read-only."
     },
     {
       "name": "ashlr__ask",
@@ -442,7 +438,7 @@
     }
   ],
   "counts": {
-    "mcpTools": 54,
+    "mcpTools": 53,
     "slashCommands": 39
   }
 }

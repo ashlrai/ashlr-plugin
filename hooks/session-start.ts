@@ -22,6 +22,7 @@
  *     (an empty additionalContext) rather than hang the session.
  */
 
+import { readJsonFile } from "../servers/_json-file.ts";
 import { keychainLoad, migrateEnvFileToken } from "../servers/_pro-token-keychain.ts";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "fs";
 import { homedir } from "os";
@@ -33,6 +34,7 @@ import { formatBaseline, scan } from "../scripts/baseline-scan";
 import { greet as sessionGreet } from "../scripts/session-greet";
 import { initSessionBucket } from "../servers/_stats";
 import { cwdLooksLikePluginRoot } from "../servers/_cwd-clamp";
+import { readAshlrConfig, writeAshlrConfig } from "../servers/_ashlr-config.ts";
 import {
   isFirstRun,
   writeStamp,
@@ -112,14 +114,6 @@ export function buildActivationNotice(
 
 export const SCAN_BUDGET_MS = 2000;
 
-/**
- * Ensure the plugin's dependencies are installed.
- * Claude Code clones the plugin but does not run `bun install`, so on first
- * session we detect the missing node_modules and bootstrap them silently.
- * Idempotent: no-op when deps are already present.
- *
- * Runs in the background so the SessionStart hook never blocks the agent.
- */
 const SEMVER_DIR_RE = /^[0-9]+\.[0-9]+\.[0-9]+$/;
 
 /**
@@ -185,6 +179,14 @@ export function cleanupStalePluginVersions(
   }
 }
 
+/**
+ * Ensure the plugin's dependencies are installed.
+ * Claude Code clones the plugin but does not run `bun install`, so on first
+ * session we detect the missing node_modules and bootstrap them silently.
+ * Idempotent: no-op when deps are already present.
+ *
+ * Runs in the background so the SessionStart hook never blocks the agent.
+ */
 export function ensureDepsInstalled(pluginRoot?: string): void {
   const root = pluginRoot ?? (process.env.CLAUDE_PLUGIN_ROOT || join(import.meta.dir, ".."));
   // Cheap check (existsSync is sub-ms): if deps are present, no-op.
@@ -516,44 +518,6 @@ export function getOnboardingBannerState(home: string = homedir()): OnboardingBa
   if (state.completed) return "done";
   if (state.started) return "in-progress";
   return "first";
-}
-
-/**
- * Path to ~/.ashlr/config.json — used to persist permission consent decisions.
- */
-export function ashlrConfigPath(home: string = homedir()): string {
-  return join(home, ".ashlr", "config.json");
-}
-
-/** Read ~/.ashlr/config.json, returning {} on any error. */
-export function readAshlrConfig(home: string = homedir()): Record<string, unknown> {
-  try {
-    const p = ashlrConfigPath(home);
-    if (!existsSync(p)) return {};
-    const raw = readFileSync(p, "utf-8");
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    /* treat as empty */
-  }
-  return {};
-}
-
-/** Write a partial update into ~/.ashlr/config.json (merge, not replace). */
-export function writeAshlrConfig(
-  patch: Record<string, unknown>,
-  home: string = homedir(),
-): void {
-  try {
-    mkdirSync(join(home, ".ashlr"), { recursive: true });
-    const existing = readAshlrConfig(home);
-    const merged = { ...existing, ...patch };
-    writeFileSync(ashlrConfigPath(home), JSON.stringify(merged, null, 2) + "\n");
-  } catch {
-    /* best-effort */
-  }
 }
 
 /**

@@ -79,7 +79,7 @@ change. `package.json`, lockfiles, publish scripts and server code are untouched
 HOME=$(mktemp -d) CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1 claude plugin validate .claude-plugin/plugin.json
 HOME=$(mktemp -d) bun run typecheck
 HOME=$(mktemp -d) bun run mdx-lint
-HOME=$(mktemp -d) bun test hooks/phantom-policy.test.ts mods/bridge.test.ts mods/register.test.ts
+HOME=$(mktemp -d) bun test __tests__/phantom-policy.test.ts mods/bridge.test.ts mods/register.test.ts
 HOME=$(mktemp -d) bun run mods/engine-contract.ts
 HOME=$(mktemp -d) bun node_modules/typescript/bin/tsc --ignoreConfig --noEmit --strict --skipLibCheck --target esnext --module esnext --moduleResolution bundler --allowImportingTsExtensions --types bun mods/*.ts
 ```

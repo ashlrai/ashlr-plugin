@@ -5,18 +5,22 @@
  * fast, and network-free.
  */
 
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { join, relative } from "path";
 import { mkdtempSync, writeFileSync, rmSync } from "fs";
 import { ashlrTest } from "../servers/test-server-handlers";
 import { warmUpSpawn } from "./_spawn-warmup";
+import { timingBudgetMs } from "../scripts/timing-budget";
 
-// Use the repo root as cwd — always inside process.cwd() and has package.json
+// Use a per-process sandbox inside the repo root so clampToCwd accepts it
+// without colliding with concurrent test runs on fixed root filenames.
 const REPO_ROOT = join(import.meta.dir, "..");
-const SCRIPT_PATH = join(REPO_ROOT, ".tmp-ashlr-test-fixture.ts");
+const SANDBOX_DIR = mkdtempSync(join(REPO_ROOT, ".tmp-ashlr-test-"));
+const SCRIPT_PATH = join(SANDBOX_DIR, "fixture.ts");
 
 afterAll(() => {
-  rmSync(SCRIPT_PATH, { force: true });
+  __clearWatchSessionsForTests();
+  rmSync(SANDBOX_DIR, { recursive: true, force: true });
 });
 
 /** Write a tiny bun script to SCRIPT_PATH and return a command string for it. */
@@ -133,21 +137,17 @@ describe("ashlrTest — direct", () => {
 // watch mode — background session lifecycle
 // ---------------------------------------------------------------------------
 
-import { rm as rmAsync, writeFile } from "fs/promises";
+import { writeFile } from "fs/promises";
 import { ashlrBashList, ashlrBashTail, ashlrBashStop } from "../servers/bash-server";
 import { __activeWatchSessionsForTests, __clearWatchSessionsForTests } from "../servers/_test-watch";
 
 async function makeWatchRepo(): Promise<string> {
-  // Create a tiny sandboxed directory INSIDE process.cwd() so cwd-clamp
-  // accepts it. (clampToCwd rejects /tmp/... when process.cwd() is the
-  // repo root.) Sandbox lives at `<repo>/.tmp-ashlr-watch/w-XXXXXX` and the
-  // afterAll() below removes the entire `.tmp-ashlr-watch/` tree.
-  const base = join(REPO_ROOT, ".tmp-ashlr-watch");
-  const { mkdtempSync, writeFileSync: wfSync, mkdirSync } = require("fs");
-  mkdirSync(base, { recursive: true });
-  const dir = mkdtempSync(join(base, "w-"));
+  // Create a tiny sandboxed directory inside SANDBOX_DIR (inside process.cwd()
+  // so cwd-clamp accepts it, and unique per process so concurrent runs never
+  // collide). afterAll() removes SANDBOX_DIR.
+  const dir = mkdtempSync(join(SANDBOX_DIR, "w-"));
   // Seed a tiny file so the watcher has something to observe.
-  wfSync(join(dir, "seed.ts"), "export const x = 1;\n");
+  writeFileSync(join(dir, "seed.ts"), "export const x = 1;\n");
   return dir;
 }
 
@@ -165,10 +165,8 @@ async function waitForCondition(
 }
 
 describe("ashlrTest — watch mode", () => {
-  afterAll(async () => {
+  afterEach(() => {
     __clearWatchSessionsForTests();
-    const base = join(REPO_ROOT, ".tmp-ashlr-watch");
-    await rmAsync(base, { recursive: true, force: true }).catch(() => {});
   });
 
   test("watch=true returns a session id without blocking", async () => {
@@ -178,13 +176,15 @@ describe("ashlrTest — watch mode", () => {
     const before = Date.now();
     const result = await ashlrTest({ command: cmd, cwd: dir, runner: "bun", watch: true });
     const elapsed = Date.now() - before;
-    expect(result).toContain("[ashlr__test watch] started");
-    expect(result).toMatch(/id=[0-9a-f]{8}/);
-    // Must NOT block on the test run — should return immediately.
-    expect(elapsed).toBeLessThan(1500);
-    // Clean up.
     const idMatch = result.match(/id=([0-9a-f]{8})/);
-    if (idMatch) await ashlrBashStop({ id: idMatch[1] });
+    try {
+      expect(result).toContain("[ashlr__test watch] started");
+      expect(idMatch).not.toBeNull();
+      // Must NOT block on the test run — should return immediately.
+      expect(elapsed).toBeLessThan(timingBudgetMs(1500));
+    } finally {
+      if (idMatch) await ashlrBashStop({ id: idMatch[1] });
+    }
   });
 
   test("after starting watch, ashlr__bash_list shows the session with test-watch kind", async () => {
@@ -194,13 +194,13 @@ describe("ashlrTest — watch mode", () => {
     const idMatch = startOut.match(/id=([0-9a-f]{8})/);
     expect(idMatch).not.toBeNull();
     const id = idMatch![1];
-
-    const list = await ashlrBashList();
-    expect(list).toContain(id);
-    expect(list).toContain("test-watch");
-
-    // Clean up.
-    await ashlrBashStop({ id });
+    try {
+      const list = await ashlrBashList();
+      expect(list).toContain(id);
+      expect(list).toContain("test-watch");
+    } finally {
+      await ashlrBashStop({ id });
+    }
   });
 
   test("touching a watched file triggers a re-run", async () => {
@@ -209,26 +209,26 @@ describe("ashlrTest — watch mode", () => {
     const cmd = `bun run -e "console.log('RUN_MARK'); process.exit(0)"`;
     const startOut = await ashlrTest({ command: cmd, cwd: dir, runner: "bun", watch: true });
     const id = startOut.match(/id=([0-9a-f]{8})/)![1];
+    try {
+      // Wait for the initial run to complete deterministically.
+      const sawInitial = await waitForCondition(async () => {
+        const tail = await ashlrBashTail({ id, wait_ms: 0, max_bytes: 10_000 });
+        return tail.includes("RUN_MARK");
+      }, timingBudgetMs(4000));
+      expect(sawInitial).toBe(true);
 
-    // Give the initial run a moment to complete.
-    await waitForCondition(async () => {
-      const tail = await ashlrBashTail({ id, wait_ms: 0, max_bytes: 10_000 });
-      return tail.includes("RUN_MARK");
-    }, 4000);
+      // Touch a watched file.
+      await writeFile(join(dir, "seed.ts"), "export const x = 2;\n");
 
-    // Touch a watched file.
-    await writeFile(join(dir, "seed.ts"), "export const x = 2;\n");
-
-    // Expect a second run within 500ms of the debounce (200ms) + spawn latency.
-    const triggered = await waitForCondition(async () => {
-      const tail = await ashlrBashTail({ id, wait_ms: 0, max_bytes: 10_000 });
-      // Count the number of run headers observed on stdout.
-      // Tail only returns new output since last poll, so cumulative across polls.
-      return /run #2/.test(tail);
-    }, 4000, 25);
-    expect(triggered).toBe(true);
-
-    await ashlrBashStop({ id });
+      // Expect a second run after the debounce (200ms) + spawn latency.
+      const triggered = await waitForCondition(async () => {
+        const tail = await ashlrBashTail({ id, wait_ms: 0, max_bytes: 10_000 });
+        return /run #2/.test(tail);
+      }, timingBudgetMs(4000), 25);
+      expect(triggered).toBe(true);
+    } finally {
+      await ashlrBashStop({ id });
+    }
   });
 
   test("rapid 10-edit burst triggers at most a small number of re-runs (debounce)", async () => {
@@ -236,30 +236,42 @@ describe("ashlrTest — watch mode", () => {
     const cmd = `bun run -e "console.log('RUN_MARK'); process.exit(0)"`;
     const startOut = await ashlrTest({ command: cmd, cwd: dir, runner: "bun", watch: true });
     const id = startOut.match(/id=([0-9a-f]{8})/)![1];
+    try {
+      // Wait for initial run to finish before starting the burst.
+      const sawInitial = await waitForCondition(async () => {
+        const tail = await ashlrBashTail({ id, wait_ms: 0, max_bytes: 100_000 });
+        return tail.includes("RUN_MARK");
+      }, timingBudgetMs(4000));
+      expect(sawInitial).toBe(true);
+      // Drain any trailing initial-run output so we only count burst re-runs.
+      await ashlrBashTail({ id, wait_ms: 0, max_bytes: 100_000 });
 
-    // Wait for initial run to settle.
-    await new Promise((r) => setTimeout(r, 400));
-    // Drain stdout so we only count re-runs that come from the burst.
-    await ashlrBashTail({ id, wait_ms: 0, max_bytes: 100_000 });
+      // Burst 10 edits inside a single debounce window (< 200ms total).
+      for (let i = 0; i < 10; i++) {
+        await writeFile(join(dir, "seed.ts"), `export const x = ${100 + i};\n`);
+        await new Promise((r) => setTimeout(r, 5));
+      }
 
-    // Burst 10 edits inside a single debounce window (< 200ms total).
-    for (let i = 0; i < 10; i++) {
-      await writeFile(join(dir, "seed.ts"), `export const x = ${100 + i};\n`);
-      await new Promise((r) => setTimeout(r, 5));
+      // Wait until at least one burst re-run starts, then let one debounce
+      // window settle to catch any spurious extra runs.
+      let accumulated = "";
+      const sawBurstRun = await waitForCondition(async () => {
+        accumulated += await ashlrBashTail({ id, wait_ms: 0, max_bytes: 200_000 });
+        return /\[run #\d+ at /.test(accumulated);
+      }, timingBudgetMs(4000), 25);
+      expect(sawBurstRun).toBe(true);
+
+      await new Promise((r) => setTimeout(r, 300));
+      accumulated += await ashlrBashTail({ id, wait_ms: 0, max_bytes: 200_000 });
+      const runHeaders = accumulated.match(/\[run #\d+ at /g) ?? [];
+      // Debounce should collapse all 10 edits into a single re-run. Allow
+      // up to 3 in case the filesystem emitted events split across debounce
+      // windows on slow CI.
+      expect(runHeaders.length).toBeGreaterThanOrEqual(1);
+      expect(runHeaders.length).toBeLessThanOrEqual(3);
+    } finally {
+      await ashlrBashStop({ id });
     }
-
-    // Wait past the debounce + spawn latency.
-    await new Promise((r) => setTimeout(r, 1000));
-    const tail = await ashlrBashTail({ id, wait_ms: 0, max_bytes: 200_000 });
-    // Count `[run #N]` headers for new runs triggered by the burst.
-    const runHeaders = tail.match(/\[run #\d+ at /g) ?? [];
-    // Debounce should collapse all 10 edits into a single re-run. Allow
-    // up to 3 in case the filesystem emitted events split across debounce
-    // windows on slow CI.
-    expect(runHeaders.length).toBeGreaterThanOrEqual(1);
-    expect(runHeaders.length).toBeLessThanOrEqual(3);
-
-    await ashlrBashStop({ id });
   });
 
   test("ashlr__bash_stop actually terminates the watch session", async () => {
@@ -268,22 +280,20 @@ describe("ashlrTest — watch mode", () => {
     const cmd = `bun run -e "setTimeout(() => process.exit(0), 60000)"`;
     const startOut = await ashlrTest({ command: cmd, cwd: dir, runner: "bun", watch: true });
     const id = startOut.match(/id=([0-9a-f]{8})/)![1];
+    try {
+      const listed = await waitForCondition(async () => (await ashlrBashList()).includes(id), timingBudgetMs(2000));
+      expect(listed).toBe(true);
 
-    // Give spawn time to materialize a pid.
-    await new Promise((r) => setTimeout(r, 400));
-    const beforeList = await ashlrBashList();
-    expect(beforeList).toContain(id);
+      const stopOut = await ashlrBashStop({ id });
+      expect(stopOut).toMatch(/stopped|already exited/);
 
-    const stopOut = await ashlrBashStop({ id });
-    expect(stopOut).toMatch(/stopped|already exited/);
-
-    // Session should be gone from the list.
-    await new Promise((r) => setTimeout(r, 200));
-    const afterList = await ashlrBashList();
-    expect(afterList).not.toContain(id);
-    // In-memory count should be zero for this session.
-    // (other tests may leave none either)
-    expect(__activeWatchSessionsForTests()).toBeGreaterThanOrEqual(0);
+      // Session should be gone from the list.
+      const unlisted = await waitForCondition(async () => !(await ashlrBashList()).includes(id), timingBudgetMs(2000));
+      expect(unlisted).toBe(true);
+      expect(__activeWatchSessionsForTests()).toBeGreaterThanOrEqual(0);
+    } finally {
+      await ashlrBashStop({ id }).catch(() => {});
+    }
   });
 
   test("watch=false (default) behaves exactly as today — blocks and returns a summary", async () => {

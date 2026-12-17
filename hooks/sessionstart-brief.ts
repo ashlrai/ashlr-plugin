@@ -21,7 +21,7 @@
  *   - Always exits 0.
  */
 
-import { readSkillConfig, runSessionStartHook, skillConfigPaths, type SkillLookupOpts } from "./_skill-config";
+import { readSkillConfig, sessionStartOutput, skillConfigPaths, type SkillLookupOpts } from "./_skill-config";
 
 const HOOK = "sessionstart-brief";
 
@@ -81,9 +81,12 @@ export function buildAdditionalContext(level: "off" | "lite" | "standard" | "con
   return `${ruleset}\n\n${COMMON_RULES}\n\nActive source: ${sourceLabel}. Toggle via /ashlr-brief off.`;
 }
 
-if (import.meta.main) {
-  runSessionStartHook(HOOK, () => {
+/** Hook entry: shared by the stdio run below and hooks/_inline-group.ts. */
+export function decide() {
+  return sessionStartOutput(HOOK, () => {
     const { level, source } = resolveActiveLevel();
     return level !== "off" ? buildAdditionalContext(level, source) : null;
   });
 }
+
+if (import.meta.main) process.stdout.write(JSON.stringify(decide()));

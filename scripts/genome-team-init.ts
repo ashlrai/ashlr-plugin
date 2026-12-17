@@ -40,9 +40,9 @@ import {
   wrapDek,
 } from "../servers/_genome-crypto-v2";
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
-import { proTokenPath } from "../servers/_pro.ts";
-import { accountLookupFailed, notSignedIn } from "./genome-keygen.ts";
-import { exitWithError, formatCliError, type CliErrorParts } from "./lib/cli-errors.ts";
+import { proTokenPath as proTokenPathFor } from "../servers/_ashlr-config.ts";
+import { home } from "../servers/_home.ts";
+import { accountLookupFailed, apiCallFailed, exitWithError, formatCliError, notSignedIn, type CliErrorParts } from "./lib/cli-errors.ts";
 
 const NAME = "ashlr genome-team-init";
 
@@ -141,11 +141,11 @@ export async function run(argv: string[]): Promise<number> {
   }
 
   // Prereq: pro-token.
-  if (!existsSync(proTokenPath())) {
+  if (!existsSync(proTokenPathFor(home()))) {
     fail(notSignedIn("you are not signed in to Ashlr on this machine"));
     return 2;
   }
-  const token = readFileSync(proTokenPath(), "utf-8").trim();
+  const token = readFileSync(proTokenPathFor(home()), "utf-8").trim();
   if (!token) { fail(notSignedIn("the stored Ashlr sign-in is empty")); return 2; }
 
   // Prereq: identify caller, confirm team + admin role.
@@ -203,18 +203,26 @@ export async function run(argv: string[]): Promise<number> {
     { orgId: "self", repoUrl },
   );
   if (initRes.status === 403) {
-    err("Team tier required. Upgrade at /ashlr-upgrade or ask an admin.");
+    fail({
+      what: "could not create the team genome (HTTP 403)",
+      why: "team genomes need the Team plan, and this account is not on it",
+      fix: "run /ashlr-upgrade to move to Team, or ask a team admin to run /ashlr-genome-team-init",
+    });
     return 2;
   }
   if (initRes.status !== 200 || !initRes.body?.genomeId) {
-    err(`Genome init failed: HTTP ${initRes.status}`);
+    fail(apiCallFailed("could not create the team genome", initRes.status, "/ashlr-genome-team-init"));
     return 3;
   }
   const genomeId = initRes.body.genomeId;
   // genomeId is server-supplied and becomes a URL path segment + a committed
   // .cloud-id value — a malformed id is a rejected response, not input to trust.
   if (!isSafeGenomeId(genomeId)) {
-    err("Genome init returned a malformed genomeId — refusing to persist it.");
+    fail({
+      what: "the server returned a malformed genome id, so nothing was saved",
+      why: "the id is used as a URL path and a committed file value, so unsafe ids are rejected",
+      fix: "retry /ashlr-genome-team-init; if it repeats, report it at https://github.com/ashlrai/ashlr-plugin/issues",
+    });
     return 3;
   }
 
@@ -227,7 +235,10 @@ export async function run(argv: string[]): Promise<number> {
     { memberUserId: userId, wrappedDek: envelope, alg: ENVELOPE_ALG },
   );
   if (envRes.status !== 200) {
-    err(`Envelope upload failed: HTTP ${envRes.status}. Genome was created but isn't usable until an admin wraps a DEK for you.`);
+    fail({
+      ...apiCallFailed("could not upload your key envelope", envRes.status, "/ashlr-genome-team-init --wrap-all"),
+      why: "the genome was created, but it is unusable until a key envelope is stored for you",
+    });
     return 3;
   }
 
@@ -275,13 +286,20 @@ async function wrapAllFlow(
     "GET", `${args.endpoint}/genome/${genomeIdPathSegment(genomeId)}/key-envelope`, token,
   );
   if (envRes.status !== 200 || !envRes.body) {
-    err(`Couldn't fetch your own envelope (HTTP ${envRes.status}). Is the genome initialized?`);
+    fail(apiCallFailed("could not fetch your own key envelope", envRes.status, "/ashlr-genome-team-init --wrap-all"));
     return 3;
   }
   const { unwrapDek } = await import("../servers/_genome-crypto-v2");
   let dek: Buffer;
   try { dek = unwrapDek(envRes.body.wrappedDek, privateKey); }
-  catch (e) { err(`Unwrap failed: ${(e as Error).message}`); return 3; }
+  catch {
+    fail({
+      what: "could not unwrap the team key with your local keypair",
+      why: "the stored envelope was made for a different key than the one on this machine",
+      fix: "run /ashlr-genome-keygen --force, then ask a team admin to run /ashlr-genome-rewrap",
+    });
+    return 3;
+  }
 
   // List members + pubkeys.
   interface MemberRow { userId: string; email: string; role: string; pubkey: string | null; alg: string | null }
@@ -289,7 +307,7 @@ async function wrapAllFlow(
     "GET", `${args.endpoint}/genome/${genomeIdPathSegment(genomeId)}/members`, token,
   );
   if (members.status !== 200 || !members.body) {
-    err(`Couldn't list team members (HTTP ${members.status}).`);
+    fail(apiCallFailed("could not list team members", members.status, "/ashlr-genome-team-init --wrap-all"));
     return 3;
   }
 
@@ -313,7 +331,7 @@ async function wrapAllFlow(
       wrapped++;
       out(`  wrapped → ${m.email} (${m.role})`);
     } else {
-      err(`  FAILED  → ${m.email}: HTTP ${r.status}`);
+      err(`  FAILED  → ${m.email}: HTTP ${r.status}\n    fix: rerun /ashlr-genome-team-init --wrap-all to retry the members that failed`);
     }
   }
 

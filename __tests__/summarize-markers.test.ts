@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -34,6 +34,38 @@ describe("read prompt marker instructions", () => {
 });
 
 describe("read summaries and markers", () => {
+  test("a fresh read summary preserves the full text of an inline HACK block comment", async () => {
+    const markedLine = '  return label.replaceAll("–", "-"); /* HACK: Keep café labels readable on older displays. */';
+    const source = ["export function formatDisplayLabel(label: string) {", markedLine, "}"].join("\n");
+    const preserveHack = /Preserve VERBATIM with line numbers:[^;]*;\s*every (?:[A-Z-]+\|)*HACK(?:\|[A-Z-]+)* marker;/;
+    const provider = spyOn(globalThis, "fetch").mockImplementation(
+      (async (_url, init) => {
+        const { messages } = JSON.parse(String(init?.body)) as { messages: Array<{ content: string }> };
+        const retainedLines = preserveHack.test(messages[0]!.content)
+          ? messages[1]!.content.split("\n").flatMap((line, index) =>
+              line.includes("/* HACK:") ? [`${index + 1}: ${line}`] : [])
+          : [];
+        const summary = ["Formats a display label.", ...retainedLines].join("\n");
+        return Response.json({ choices: [{ message: { content: summary } }] });
+      }) as typeof fetch,
+    );
+
+    try {
+      const result = await summarizeIfLarge(source, {
+        toolName: "ashlr__read",
+        systemPrompt: PROMPTS.read,
+        thresholdBytes: 1,
+        endpointOverride: "http://127.0.0.1:1234/v1",
+      });
+
+      expect(provider).toHaveBeenCalledTimes(1);
+      expect(result).toMatchObject({ summarized: true, wasCached: false, fellBack: false });
+      expect(result.text.split("\n").slice(0, 2)).toEqual(["Formats a display label.", `2: ${markedLine}`]);
+    } finally {
+      provider.mockRestore();
+    }
+  });
+
   test("retains each of several distinct marked lines exactly once", async () => {
     const markedLines = [
       "  // TODO: validate input",

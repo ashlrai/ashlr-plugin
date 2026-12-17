@@ -17,27 +17,20 @@ import {
   buildNudgeContext,
   buildPassThrough,
   buildToolRedirectBlock,
+  createHookExit,
   enforcementDisabled,
-  flushHookTimings,
   getHookModeFor,
+  installHookTimeout,
   isInsideCwd,
   isInsidePluginRoot,
   parsePayload,
   pluginRootFrom,
   readStdin,
-  recordHookTiming,
 } from "./pretooluse-common";
-import { installHookTimeout } from "./pretooluse-common";
 
 if (import.meta.main) installHookTimeout("pretooluse-grep");
 
-const hookStartedAt = Date.now();
-
-async function exit(code: number, outcome: "ok" | "bypass" | "block" | "error", tool?: string): Promise<never> {
-  recordHookTiming({ hook: "pretooluse-grep", tool, durationMs: Date.now() - hookStartedAt, outcome });
-  await flushHookTimings();
-  process.exit(code);
-}
+const exit = createHookExit("pretooluse-grep");
 
 const raw = await readStdin();
 const payload = parsePayload(raw);
@@ -79,9 +72,6 @@ if (mode === "nudge" || outOfScope) {
   await exit(0, "ok", tool);
 }
 
-// Track G: record block for posttooluse-correlate (best-effort, never throws).
-const { recordBlock } = await import("./_recent-blocks");
-recordBlock({ ts: Date.now(), toolName: "Grep", pattern: payload!.pattern });
 // JSON.stringify so Windows path backslashes (search_path) and any
 // special characters in the pattern are escaped properly.
 const argsJson = payload!.search_path

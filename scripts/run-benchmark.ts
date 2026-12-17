@@ -7,7 +7,7 @@
  * Usage:
  *   bun run scripts/run-benchmark.ts
  *   bun run scripts/run-benchmark.ts --repo /path/to/repo
- *   bun run scripts/run-benchmark.ts --out docs/benchmarks-v2.json
+ *   bun run scripts/run-benchmark.ts --out docs/benchmarks-self.json
  *   bun run scripts/run-benchmark.ts --dry-run
  *
  * Measures actual byte/token reduction for ashlr__read, ashlr__grep, and
@@ -15,8 +15,8 @@
  */
 
 import { describePhantomExec, detectPhantomExec, providerKeyUsable } from "../servers/_phantom-exec.ts";
-import { readFileSync, writeFileSync, existsSync } from "fs";
-import { resolve, relative } from "path";
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from "fs";
+import { dirname, resolve, relative } from "path";
 import { spawnSync } from "child_process";
 import { resolveRg, rgTextArgs, truncateRgText } from "../servers/_rg-text";
 
@@ -38,17 +38,19 @@ interface Args {
   compare: boolean;
 }
 
-function parseArgs(argv: string[]): Args {
+export const DEFAULT_BENCHMARK_OUT = "docs/benchmarks-self.json";
+
+export function parseArgs(argv: string[], cwd = process.cwd()): Args {
   const args: Args = {
-    repo: process.cwd(),
-    out: resolve(process.cwd(), "docs/benchmarks-v2.json"),
+    repo: cwd,
+    out: resolve(cwd, DEFAULT_BENCHMARK_OUT),
     dryRun: false,
     validateTokenizer: false,
     compare: false,
   };
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--repo" && argv[i + 1]) args.repo = resolve(argv[++i]!);
-    else if (argv[i] === "--out" && argv[i + 1]) args.out = resolve(argv[++i]!);
+    if (argv[i] === "--repo" && argv[i + 1]) args.repo = resolve(cwd, argv[++i]!);
+    else if (argv[i] === "--out" && argv[i + 1]) args.out = resolve(cwd, argv[++i]!);
     else if (argv[i] === "--dry-run") args.dryRun = true;
     else if (argv[i] === "--validate-tokenizer") args.validateTokenizer = true;
     else if (argv[i] === "--compare") args.compare = true;
@@ -737,6 +739,7 @@ export async function runBenchmark(opts: {
   if (heuristicError !== null) output.heuristicError = heuristicError;
 
   if (!dryRun) {
+    mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, JSON.stringify(output, null, 2), "utf-8");
     console.log(`[run-benchmark] wrote ${out}`);
   } else {

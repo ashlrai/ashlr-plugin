@@ -21,6 +21,8 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 
+import { readReplies } from "./_rpc-replies";
+
 import { buildLLMShim } from "../servers/genome-server";
 
 // ---------------------------------------------------------------------------
@@ -56,9 +58,7 @@ async function rpc(reqs: RpcRequest[], opts: { home: string; path: string }): Pr
   });
   proc.stdin.write(input);
   await proc.stdin.end();
-  const out = await new Response(proc.stdout).text();
-  await proc.exited;
-  return out.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+  return readReplies(proc, reqs.length);
 }
 
 async function installBadGh(dir: string, body: string): Promise<string> {
@@ -218,10 +218,11 @@ describeIfNotWin("github-server · malformed gh JSON (skipped on Windows: fake-g
             const response = responses.find((r) => r.id === id);
             expect(response).toBeDefined();
             expect(response.error).toBeUndefined();
-            expect(response.result).toEqual({
-              isError: true,
-              content: [{ type: "text", text: `ashlr error: ${tool}: malformed ${tool === "ashlr__pr" ? "pr" : "issue"} view JSON from gh CLI` }],
-            });
+            expect(response.result.isError).toBe(true);
+            expect(response.result.content).toHaveLength(1);
+            const text: string = response.result.content[0].text;
+            expect(text).toStartWith(`${tool}: malformed ${tool === "ashlr__pr" ? "pr" : "issue"} view JSON from gh CLI\n  why: `);
+            expect(text).toContain("\n  fix: retry once");
           }
         } finally {
           await rm(home, { recursive: true, force: true });

@@ -77,6 +77,13 @@ describe("ashlr-plugin CLI", () => {
     expect(result.stdout).toContain("ashlr__search_replace_regex");
   });
 
+  test("selftest --help names the ashlr-plugin command, not the checkout script", async () => {
+    const result = await runCli(["selftest", "--help"]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toStartWith("usage: ashlr-plugin selftest [--json]");
+    expect(result.stdout).not.toContain("scripts/selftest.ts");
+  });
+
   test("help describes each command", async () => {
     const result = await runCli(["--help"]);
     expect(result.stderr).toContain("print the local savings ledger");

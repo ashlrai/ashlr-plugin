@@ -15,7 +15,7 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { tmpdir } from "os";
 import { join } from "path";
-import { mkdirSync, rmSync, writeFileSync } from "fs";
+import { mkdtempSync, rmSync, writeFileSync } from "fs";
 
 import {
   computeCorpusTier,
@@ -34,9 +34,7 @@ import { _sampleSourceFiles, _warmIndexFiles } from "../servers/grep-server";
 // ---------------------------------------------------------------------------
 
 function makeTmpDir(label: string): string {
-  const dir = join(tmpdir(), `ashlr-warm-${label}-${Date.now()}`);
-  mkdirSync(dir, { recursive: true });
-  return dir;
+  return mkdtempSync(join(tmpdir(), `ashlr-warm-${label}-`));
 }
 
 function cleanTmp(dir: string): void {

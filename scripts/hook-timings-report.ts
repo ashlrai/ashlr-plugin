@@ -18,7 +18,7 @@ import {
 } from "./hook-timing-reader.ts";
 
 export { readHookTimingsDetailed } from "./hook-timing-reader.ts";
-export type { HookTimingReadQuality, HookTimingRecord } from "./hook-timing-reader.ts";
+export type { HookTimingRecord } from "./hook-timing-reader.ts";
 
 // ---------------------------------------------------------------------------
 // Types

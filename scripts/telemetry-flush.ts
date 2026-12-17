@@ -131,17 +131,23 @@ export async function flush(homeDir: string = home()): Promise<FlushResult> {
 // CLI entry point
 // ---------------------------------------------------------------------------
 
+const TELEMETRY_SKIP_WHY: Record<string, string> = {
+  "telemetry-off": "telemetry is off, so nothing is sent (turn it on with /ashlr-settings)",
+  "empty-buffer": "no events are waiting",
+  "no-safe-records": "every buffered event failed the privacy filter and was dropped",
+};
+
 async function main(): Promise<void> {
   const result = await flush();
   if (result.skipped) {
-    process.stderr.write(`[ashlr-telemetry] flush skipped: ${result.skipped}\n`);
+    process.stderr.write(`[ashlr-telemetry] flush skipped: ${result.skipped}\n  why: ${TELEMETRY_SKIP_WHY[result.skipped] ?? "nothing to send"}\n`);
     return;
   }
   if (result.ok) {
     process.stderr.write(`[ashlr-telemetry] flushed ${result.sent ?? 0} events\n`);
   } else {
     // Silent drop on error — never surface to the user.
-    process.stderr.write(`[ashlr-telemetry] flush failed (will retry): ${result.error ?? "unknown"}\n`);
+    process.stderr.write(`[ashlr-telemetry] flush failed: ${result.error ?? "unknown"}\n  why: the upload did not go through; the buffer is kept\n  fix: nothing needed, it retries next session; to stop sending, turn telemetry off with /ashlr-settings\n`);
   }
 }
 

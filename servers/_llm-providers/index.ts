@@ -23,7 +23,6 @@
  * LLM cost accounting.
  */
 
-import { createHash } from "crypto";
 import { existsSync } from "fs";
 import { mkdir, readFile, stat, writeFile } from "fs/promises";
 import { dirname, join } from "path";
@@ -34,13 +33,14 @@ import { costForLLM } from "../_pricing.ts";
 import { anthropicProvider, _resetAnthropicAvailabilityCache } from "./anthropic.ts";
 import { onnxProvider } from "./onnx.ts";
 import { DEFAULT_LOCAL_LLM_URL, localProvider, _resetLocalAvailabilityCache } from "./local.ts";
-import { cloudProvider, _resetCloudAvailabilityCache } from "./cloud.ts";
+import { cloudProvider } from "./cloud.ts";
 import type { LlmProvider, ProviderName } from "./types.ts";
 import { safeKeyedFetch, safeTargetLabel } from "../_gateway-target.ts";
 import { home } from "../_home.ts";
+import { sha256Hex } from "../_hash.ts";
 
 export type { LlmProvider, ProviderName };
-export { _resetAnthropicAvailabilityCache, _resetLocalAvailabilityCache, _resetCloudAvailabilityCache };
+export { _resetAnthropicAvailabilityCache, _resetLocalAvailabilityCache };
 
 // ---------------------------------------------------------------------------
 // None provider — signals "no LLM available"; caller falls back to snipCompact
@@ -220,10 +220,7 @@ export async function summarizeIfLarge(
   }
 
   // A tool can use different instructions for the same output (e.g. bash vs. git diff).
-  const cacheKey = createHash("sha256")
-    .update(JSON.stringify([opts.toolName, opts.systemPrompt]))
-    .update(rawText)
-    .digest("hex");
+  const cacheKey = sha256Hex(JSON.stringify([opts.toolName, opts.systemPrompt]) + rawText);
   const cachePath = join(cacheDir(), `${cacheKey}.txt`);
   const cached = await readCache(cachePath);
   if (cached) {

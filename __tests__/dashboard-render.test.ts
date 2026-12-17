@@ -345,7 +345,7 @@ describe("projection", () => {
 describe("watch mode (non-TTY passthrough)", () => {
   test("--watch flag with non-TTY stdin produces a single render and exits", async () => {
     const { spawn } = await import("bun");
-    const { join, resolve } = await import("path");
+    const { resolve } = await import("path");
     // Resolve the script path relative to this test file so the test runs on
     // any machine (the old hardcoded absolute was a dev-machine-only path).
     const scriptPath = resolve(import.meta.dir, "..", "scripts", "savings-dashboard.ts");
@@ -667,7 +667,6 @@ describe("nudge section", () => {
 
 import {
   renderSavingsMechanisms,
-  renderAdoptionFunnel,
   readSessionLog,
 } from "../scripts/savings-dashboard.ts";
 
@@ -747,90 +746,6 @@ describe("where savings come from section", () => {
 
     const output = stripAnsi(render(makeStats(), tmpHome));
     expect(output).toContain("where savings come from");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Track G: "Adoption funnel" section
-// ---------------------------------------------------------------------------
-
-describe("adoption funnel section", () => {
-  let tmpHome: string;
-
-  beforeEach(async () => {
-    tmpHome = await mkdtemp(join(tmpdir(), "ashlr-dash-funnel-"));
-    await mkdir(join(tmpHome, ".ashlr"), { recursive: true });
-  });
-
-  afterEach(async () => {
-    await rm(tmpHome, { recursive: true, force: true }).catch(() => {});
-  });
-
-  test("renders empty-state hint when no data", () => {
-    const lines = renderAdoptionFunnel(tmpHome);
-    const text = stripAnsi(lines.join("\n"));
-    expect(text).toContain("adoption funnel");
-    expect(text).toContain("no data");
-  });
-
-  test("shows blocks emitted from hook-timings + conversions from session-log", async () => {
-    // Write hook-timings with block outcomes
-    const now = new Date().toISOString();
-    const timings = [
-      { ts: now, hook: "pretooluse-grep", tool: "Grep", durationMs: 5, outcome: "block" },
-      { ts: now, hook: "pretooluse-grep", tool: "Grep", durationMs: 4, outcome: "block" },
-      { ts: now, hook: "pretooluse-read", tool: "Read", durationMs: 3, outcome: "ok" },
-    ].map((r) => JSON.stringify(r)).join("\n") + "\n";
-    await writeFile(join(tmpHome, ".ashlr", "hook-timings.jsonl"), timings, "utf-8");
-
-    // Write session-log with correlation events
-    const sessionEvents = [
-      { event: "tool_called_after_block", tool: "ashlr__grep", ts: now, nativeToolBlocked: "Grep", latencyMs: 3000 },
-    ].map((e) => JSON.stringify(e)).join("\n") + "\n";
-    await writeFile(join(tmpHome, ".ashlr", "session-log.jsonl"), sessionEvents, "utf-8");
-
-    const lines = renderAdoptionFunnel(tmpHome);
-    const text = stripAnsi(lines.join("\n"));
-    expect(text).toContain("adoption funnel");
-    expect(text).toContain("blocks emitted");
-    expect(text).toContain("2"); // 2 blocks
-    expect(text).toContain("conversion rate");
-  });
-
-  test("does not render an exact conversion percentage with partial timing coverage", async () => {
-    const now = new Date().toISOString();
-    await writeFile(
-      join(tmpHome, ".ashlr", "hook-timings.jsonl"),
-      JSON.stringify({ ts: now, hook: "h", durationMs: 1, outcome: "block" }) + "\n",
-    );
-    await writeFile(join(tmpHome, ".ashlr", "hook-timings.jsonl.meta.json"), JSON.stringify({
-      schemaVersion: 1,
-      droppedThrough: null,
-      updatedAt: now,
-    }));
-
-    const text = stripAnsi(renderAdoptionFunnel(tmpHome).join("\n"));
-    expect(text).toContain("conversion unavailable");
-    expect(text).toContain("partial hook-timing coverage");
-    expect(text).not.toMatch(/\d+%/);
-  });
-
-  test("no line exceeds 80 cols", async () => {
-    const now = new Date().toISOString();
-    const timings = Array.from({ length: 10 }, () =>
-      JSON.stringify({ ts: now, hook: "pretooluse-grep", tool: "Grep", durationMs: 5, outcome: "block" })
-    ).join("\n") + "\n";
-    await writeFile(join(tmpHome, ".ashlr", "hook-timings.jsonl"), timings, "utf-8");
-
-    const lines = renderAdoptionFunnel(tmpHome);
-    for (const line of lines) {
-      expect(visibleWidth(line)).toBeLessThanOrEqual(80);
-    }
-  });
-
-  test("funnel section appears in full render output", async () => {
-    const output = stripAnsi(render(makeStats(), tmpHome));
-    expect(output).toContain("adoption funnel");
   });
 });
 

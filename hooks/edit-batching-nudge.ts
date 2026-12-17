@@ -31,7 +31,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
-import { readStdin } from "./pretooluse-common";
+import { runPostToolUseHook } from "./pretooluse-common";
 
 export const EDIT_TOOL_NAMES = new Set(["Edit", "ashlr__edit"]);
 export const WINDOW_MS = 60_000;
@@ -126,22 +126,6 @@ export function decide(
   return passThrough();
 }
 
-async function main(): Promise<void> {
-  let payload: PostToolUsePayload = {};
-  try {
-    const raw = await readStdin();
-    if (raw.trim()) payload = JSON.parse(raw) as PostToolUsePayload;
-  } catch {
-    process.stdout.write(JSON.stringify(passThrough()));
-    return;
-  }
-  try {
-    process.stdout.write(JSON.stringify(decide(payload)));
-  } catch {
-    process.stdout.write(JSON.stringify(passThrough()));
-  }
-}
-
 if (import.meta.main) {
-  await main();
+  await runPostToolUseHook(decide);
 }

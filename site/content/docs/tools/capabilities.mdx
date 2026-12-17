@@ -5,7 +5,7 @@ description: "MCP tool names, parameters and activation conditions from the rout
 
 {/* Generated from servers/_tool-catalog.json. */}
 
-The default router exposes **54 tools**. Optional tools are excluded from this count. Parameter names marked with * are required. See the [tool catalog](/docs/tools) for descriptions.
+The default router exposes **53 tools**. Optional tools are excluded from this count. Parameter names marked with * are required. See the [tool catalog](/docs/tools) for descriptions.
 
 | Tool | Parameters | Availability |
 | --- | --- | --- |
@@ -21,7 +21,6 @@ The default router exposes **54 tools**. Optional tools are excluded from this c
 | `ashlr__edit_structural` | `operation`, `path`, `rootDir`, `name`, `newName`*, `kind`, `dryRun`, `force`, `include`, `exclude`, `anchorFile`, `maxFiles`, `start`, `end` | Default |
 | `ashlr__rename_file` | `from`*, `to`*, `dryRun`, `maxFiles`, `roots` | Default |
 | `ashlr__search_replace_regex` | `pattern`*, `replacement`*, `flags`, `include`, `exclude`, `dryRun`, `maxFiles`, `maxMatchesPerFile`, `roots` | Default |
-| `ashlr__websearch` | `query`*, `maxResults`, `summarize` | Default |
 | `ashlr__task_list` | `status`, `owner`, `limit` | Default |
 | `ashlr__task_get` | `taskId`* | Default |
 | `ashlr__notebook_edit` | `notebookPath`*, `cellIndex`*, `newSource`*, `cellType` | Default |
@@ -53,14 +52,14 @@ The default router exposes **54 tools**. Optional tools are excluded from this c
 | `ashlr__genome_propose` | `section`*, `content`*, `operation`, `rationale`*, `cwd` | Default |
 | `ashlr__genome_consolidate` | `model`, `cwd` | Default |
 | `ashlr__genome_status` | `cwd` | Default |
-| `ashlr__fleet_ghosts` | None | Default |
-| `ashlr__fleet_dirty_triage` | `repos`, `staleDays` | Default |
-| `ashlr__savings` | None | Default |
-| `ashlr__orient` | `query`*, `dir`, `depth` | Default |
 | `ashlr__bash` | `command`*, `cwd`, `timeout_ms`, `compact`, `bypassSummary` | Default |
 | `ashlr__bash_start` | `command`*, `cwd`, `timeout_ms` | Default |
 | `ashlr__bash_tail` | `id`*, `max_bytes`, `wait_ms` | Default |
 | `ashlr__bash_stop` | `id`*, `signal` | Default |
 | `ashlr__bash_list` | None | Default |
 | `ashlr__test` | `command`, `cwd`, `files`, `runner`, `failuresOnly`, `bypassSummary`, `watch`, `grep` | Default |
+| `ashlr__fleet_ghosts` | None | Default |
+| `ashlr__fleet_dirty_triage` | `repos`, `staleDays` | Default |
+| `ashlr__savings` | None | Default |
+| `ashlr__orient` | `query`*, `dir`, `depth` | Default |
 | `ashlr__ask` | `question`*, `cwd` | Default |

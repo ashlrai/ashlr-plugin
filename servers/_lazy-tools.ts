@@ -13,6 +13,7 @@ import {
   type ToolCallContext,
   type ToolResult,
 } from "./_tool-base";
+import { CliError, REINSTALL_FIX } from "../scripts/lib/cli-errors";
 import catalog from "./_tool-catalog.json" with { type: "json" };
 
 export interface LazyToolSpec {
@@ -47,6 +48,15 @@ function toolEnabled(spec: LazyToolSpec): boolean {
   return !spec.enableEnv || process.env[spec.enableEnv] === "1";
 }
 
+/** The lazy stub loaded a handler module but nothing registered under the tool's name — the install is inconsistent. */
+export function unregisteredToolError(name: string, specifier: string): CliError {
+  return new CliError({
+    what: `${name} did not register a handler from ${specifier}`,
+    why: "the handler module loaded but never registered — the catalog and the shipped files disagree (a partial or stale install)",
+    fix: REINSTALL_FIX,
+  });
+}
+
 /** Register catalog tools. Call once, before the stdio server accepts requests. */
 export function registerLazyTools(): void {
   for (const spec of LAZY_TOOLS) {
@@ -60,7 +70,7 @@ export function registerLazyTools(): void {
       await loadModule(specifier);
       const real = getTool(name);
       if (!real || real.handler === handler) {
-        throw new Error(`ashlr: ${name} did not register a handler from ${specifier}`);
+        throw unregisteredToolError(name, specifier);
       }
       return real.handler(args, ctx);
     };
@@ -71,4 +81,23 @@ export function registerLazyTools(): void {
       handler,
     });
   }
+}
+
+/**
+ * Import the most-called tools' handler modules in the background so the
+ * first real tools/call skips their lazy import. The caller picks the moment
+ * (the router fires it on `notifications/initialized`, when the host is done
+ * with the handshake and an idle window opens). A failed warm is harmless —
+ * loadModule drops the rejected promise and the call path imports on demand.
+ */
+export function warmTools(names: readonly string[]): void {
+  const wanted = new Set(names);
+  // Sequential awaits: a request arriving mid-warm can interleave between
+  // modules instead of waiting behind one synchronous import burst.
+  void (async () => {
+    for (const spec of LAZY_TOOLS) {
+      if (!wanted.has(spec.name) || !toolEnabled(spec)) continue;
+      await loadModule(spec.module).catch(() => undefined);
+    }
+  })();
 }

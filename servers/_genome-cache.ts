@@ -26,7 +26,8 @@ interface CacheEntry {
 const cache = new Map<string, CacheEntry>();
 let lruClock = 0;
 
-function manifestMtime(genomeRoot: string): number {
+/** mtime of the genome manifest, or 0 when there is none. Changes whenever the genome does. */
+export function manifestMtime(genomeRoot: string): number {
   try {
     return statSync(join(genomeRoot, ".ashlrcode", "genome", "manifest.json")).mtimeMs;
   } catch {

@@ -29,12 +29,19 @@
  *        "${CODEX_PLUGIN_ROOT}/hooks/<hook>.ts" [args...]
  *
  * Group mode runs several hooks for one event from a single node process:
- *   node hook-bootstrap.mjs --group [--match <tools>] [--if-env <NAME>] <hook>.ts ...
+ *   node hook-bootstrap.mjs --group [--match <tools>] [--if-env <NAME>[,<NAME>...]] <hook>.ts ...
  * `--match` takes a Claude Code matcher (`Read|Grep`) and applies to the next
- * hook only; a hook without one always runs. `--if-env NAME` also applies to
- * the next hook only and skips it unless the environment variable NAME is set
- * and non-empty — for opt-in hooks (pulse-emit.ts) that would otherwise start
- * a bun process on every tool call just to exit at once. Each hook still runs as its own
+ * hook only; a hook without one always runs. `--if-env NAMES` also applies to
+ * the next hook only and skips it unless at least one of the comma-separated
+ * variables is set and non-empty — for opt-in hooks (pulse-emit.ts,
+ * policy-enforce.ts, audit-upload.ts, pretooluse-budget-guard.ts) that would
+ * otherwise start a bun process on every tool call just to exit at once.
+ * `--inline` also applies to the next hook only and marks a hook that exports
+ * a synchronous-safe `decide(payload)`: every selected inline hook of the
+ * event shares ONE `bun run hooks/_inline-group.ts` process instead of
+ * starting a bun each (a bun start is ~30ms of CPU, and an Edit used to pay
+ * for seven).
+ * Every other hook still runs as its own
  * `bun run` process, in parallel, with the same stdin. Their outputs are
  * merged: `additionalContext` strings are joined, plain-text output is kept,
  * and exit code 2 from any hook wins. Starting node once per event instead of
@@ -96,11 +103,30 @@ const DECISION_RANK = ["allow", "ask", "deny"];
 // can only ever reach the hook as data.
 const BUN_RUN_PREFIX = Object.freeze(["run", "--"]);
 
+// A group run tests the same handful of matchers against every hook entry;
+// compiling once per pattern keeps the mcp__* alternation regexes out of the
+// per-hook loop. Must live above the `await runGroup(...)` dispatch below —
+// module-level `const`s initialize in order, and the dispatch runs during
+// module evaluation.
+const _matcherCache = new Map();
+
 /** Path of `child` relative to `dir`, or null when it escapes `dir`. */
 function relativeInside(dir, child) {
   const rel = relative(dir, child);
   if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null;
   return rel;
+}
+
+// Canonical roots are invariant for the process; resolving them once keeps
+// two realpathSync walks off the per-hook validation path (a full PreToolUse
+// group validates ~15 hook files per event).
+let _realPluginRoot;
+let _realHooksDir;
+function realPluginRoot() {
+  return (_realPluginRoot ??= realpathSync(PLUGIN_ROOT));
+}
+function realHooksDir() {
+  return (_realHooksDir ??= realpathSync(HOOKS_DIR));
 }
 
 /**
@@ -121,8 +147,8 @@ function validHookFile(candidate) {
     if (!statSync(real).isFile()) return null;
     // The hooks directory itself may be a symlink; it cannot authorize
     // execution outside the canonical plugin root.
-    if (relativeInside(realpathSync(PLUGIN_ROOT), real) === null) return null;
-    return relativeInside(realpathSync(HOOKS_DIR), real) === null ? null : real;
+    if (relativeInside(realPluginRoot(), real) === null) return null;
+    return relativeInside(realHooksDir(), real) === null ? null : real;
   } catch {
     return null;
   }
@@ -193,7 +219,12 @@ function matches(matcher, toolName) {
   if (!matcher || matcher === "*") return true;
   if (!toolName) return true;
   try {
-    return new RegExp(`^(?:${matcher})$`).test(toolName);
+    let re = _matcherCache.get(matcher);
+    if (!re) {
+      re = new RegExp(`^(?:${matcher})$`);
+      _matcherCache.set(matcher, re);
+    }
+    return re.test(toolName);
   } catch {
     return matcher === toolName;
   }
@@ -211,6 +242,7 @@ function parseGroup(args) {
   const hooks = [];
   let matcher = null;
   let ifEnv = null;
+  let inline = false;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--match") {
       matcher = args[++i] ?? null;
@@ -220,23 +252,36 @@ function parseGroup(args) {
       ifEnv = args[++i] ?? "";
       continue;
     }
-    hooks.push({ path: args[i], matcher, ifEnv });
+    if (args[i] === "--inline") {
+      inline = true;
+      continue;
+    }
+    hooks.push({ path: args[i], matcher, ifEnv, inline });
     matcher = null;
     ifEnv = null;
+    inline = false;
   }
   return hooks;
 }
 
-/** True when the hook has no `--if-env` gate, or its variable is set and non-empty. */
+/** True when the hook has no `--if-env` gate, or at least one of its
+ * comma-separated variables is set and non-empty. */
 function envGateOpen(ifEnv) {
-  return ifEnv === null || Boolean(process.env[ifEnv]);
+  return ifEnv === null || ifEnv.split(",").some((name) => Boolean(process.env[name]));
 }
 
-function runHook(bun, path, input) {
+/** Validate a comma-separated `--if-env` list: every part must name a plain
+ * environment variable, else the whole gate is malformed. */
+function validEnvGate(ifEnv) {
+  return ifEnv.split(",").every((name) => ENV_NAME.test(name));
+}
+
+/** Run `bun run -- <script> [args...]` with `input` on stdin and collect its output. */
+function runHook(bun, scriptAndArgs, input) {
   return new Promise((resolveRun) => {
     let child;
     try {
-      child = spawn(bun, [...BUN_RUN_PREFIX, path], { stdio: ["pipe", "pipe", "pipe"], env: process.env });
+      child = spawn(bun, [...BUN_RUN_PREFIX, ...scriptAndArgs], { stdio: ["pipe", "pipe", "pipe"], env: process.env });
     } catch (error) {
       resolveRun({ error, status: 0, stdout: "", stderr: "" });
       return;
@@ -280,7 +325,7 @@ async function runGroup(args) {
       process.stderr.write(`[ashlr:hook-bootstrap] skipping hook with invalid --match pattern\n`);
       continue;
     }
-    if (entry.ifEnv !== null && !ENV_NAME.test(entry.ifEnv)) {
+    if (entry.ifEnv !== null && !validEnvGate(entry.ifEnv)) {
       process.stderr.write(`[ashlr:hook-bootstrap] skipping hook with invalid --if-env name\n`);
       continue;
     }
@@ -290,13 +335,30 @@ async function runGroup(args) {
       process.stderr.write(`[ashlr:hook-bootstrap] skipping invalid hook path ${JSON.stringify(entry.path)}\n`);
       continue;
     }
-    selected.push(file);
+    selected.push({ file, inline: entry.inline });
   }
   if (selected.length === 0) process.exit(0);
   const bun = bunExecutable();
   if (!bun) process.exit(0);
 
-  const results = await Promise.all(selected.map((file) => runHook(bun, file, input)));
+  // Inline hooks share one bun process, started where the first of them sat.
+  // Without the runner (a damaged install) each falls back to its own process.
+  const inlineFiles = selected.filter((s) => s.inline).map((s) => s.file);
+  const runner = inlineFiles.length > 0 ? validHookFile(join(HOOKS_DIR, "_inline-group.ts")) : null;
+  const jobs = [];
+  let inlineJob = -1;
+  for (const { file, inline } of selected) {
+    if (!inline || !runner) jobs.push([file]);
+    else if (inlineJob === -1) inlineJob = jobs.push([runner, ...inlineFiles]) - 1;
+  }
+  const results = await Promise.all(jobs.map((job) => runHook(bun, job, input)));
+  if (inlineJob !== -1) {
+    // The runner prints one JSON line per hook; feed each through the merge
+    // below as if that hook had been its own process.
+    const r = results[inlineJob];
+    const lines = r.stdout.split("\n").filter(Boolean);
+    results.splice(inlineJob, 1, { ...r, stdout: lines.shift() ?? "" }, ...lines.map((stdout) => ({ ...r, stderr: "", stdout })));
+  }
 
   const contexts = [];
   const plain = [];

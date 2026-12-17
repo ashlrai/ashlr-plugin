@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { escapeRegExp } from "../../servers/_text-helpers.ts";
 
 const root = join(import.meta.dir, "../..");
 
@@ -33,7 +34,7 @@ describe("parallelize illustrative output", () => {
         .toEqual(files.map((file) => `### ${file}`));
       for (const file of files) {
         const body = report!.split(`### ${file}\n`)[1].split(/\n### |\n---/)[0];
-        expect(body).toMatch(new RegExp(`${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:\\d+`));
+        expect(body).toMatch(new RegExp(`${escapeRegExp(file)}:\\d+`));
       }
       expect(report).toContain(`---\nAgents: 2 · subagent_type: ashlr:ashlr:explore · files: ${files.join(", ")}`);
     });

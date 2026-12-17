@@ -7,7 +7,6 @@
 
 import { describe, it, expect, beforeEach, afterEach, mock, spyOn } from "bun:test";
 import { Database } from "bun:sqlite";
-import { createHmac } from "node:crypto";
 import app from "../../src/index.js";
 import {
   _setDb,

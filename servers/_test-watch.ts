@@ -30,11 +30,11 @@
 import { spawn, type ChildProcess } from "child_process";
 import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync, watch, writeFileSync, type FSWatcher } from "fs";
 import { writeFile, readFile, mkdir, readdir, unlink } from "fs/promises";
-import { homedir } from "os";
 import { join, sep } from "path";
 import { randomBytes } from "crypto";
 import { registerExternalSessions, type ExternalSession } from "./bash-server";
 import { pidAlive } from "./_pid-alive";
+import { describeSpawnFailure } from "../scripts/lib/cli-errors";
 import { home as homeDir } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
@@ -332,7 +332,7 @@ function spawnTestRun(session: WatchSession): void {
     }
   });
   child.on("error", (err) => {
-    session.stderr += `\n[spawn error: ${err.message}]\n`;
+    session.stderr += `\n[could not start the test command: ${describeSpawnFailure(err)}]\n`;
     for (const fn of [...session.dataEmitter]) fn();
   });
 

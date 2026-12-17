@@ -36,16 +36,22 @@ describe("docs-only test set", () => {
     expect(lines[1]).toContain("__tests__/pr-template-commands.test.ts");
   });
 
-  test("every listed test file exists", () => {
+  test("every listed test file exists and appears once", () => {
     for (const line of lines) {
-      for (const file of line.split(" ").slice(2)) {
+      const files = line.split(" ").slice(2);
+      expect(new Set(files).size, `duplicate test file in: ${line}`).toBe(files.length);
+      for (const file of files) {
         expect(existsSync(join(root, file)), `${file} is missing`).toBe(true);
       }
     }
   });
 
-  test("every contributing-*.test.ts guard is on the contributor-docs line", () => {
-    const guards = readdirSync(join(root, "__tests__")).filter((name) => /^contributing-.*\.test\.ts$/.test(name));
+  test("every contributor doc and hygiene guard is on the contributor-docs line", () => {
+    const guards = readdirSync(join(root, "__tests__")).filter(
+      (name) =>
+        /^(?:ci-contributor-|contrib-|contributing-|contributor-).*\.test\.ts$/.test(name) ||
+        name === "docs-only-test-set.test.ts",
+    );
     expect(guards.length).toBeGreaterThan(0);
     for (const name of guards) {
       expect(lines[1], `${name} is not in the AGENTS.md docs-only set`).toContain(`__tests__/${name}`);

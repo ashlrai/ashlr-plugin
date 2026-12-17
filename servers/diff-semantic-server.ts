@@ -18,16 +18,12 @@
  * Savings are persisted to the shared ~/.ashlr/stats.json.
  */
 
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
 import { existsSync } from "fs";
 import { runWithTimeout } from "./_run-with-timeout";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { summarizeIfLarge, PROMPTS } from "./_summarize";
+import { CliError, exitWithError } from "../scripts/lib/cli-errors";
+import { clampToCwd } from "./_cwd-clamp";
 
 // ---------------------------------------------------------------------------
 // Savings wrapper
@@ -77,7 +73,18 @@ export interface SemanticDiffArgs {
 
 function buildGitDiffArgs(args: SemanticDiffArgs): string[] {
   if (args.staged) return ["--cached"];
-  if (args.range) return [args.range];
+  if (args.range) {
+    // git reads a leading-dash range as an option (`--output=<file>` writes
+    // the patch anywhere; `--no-index` reads files outside cwd).
+    if (args.range.trim().startsWith("-")) {
+      throw new CliError({
+        what: `range must be a commit range, not an option: ${args.range}`,
+        why: "git would read a value starting with '-' as a git diff option",
+        fix: 'pass a range such as "HEAD~1..HEAD" or "main...HEAD", or omit range for unstaged changes',
+      });
+    }
+    return [args.range];
+  }
   // Default: unstaged working tree
   return [];
 }
@@ -359,16 +366,40 @@ function compactSummary(files: FileStat[], rawDiff: string): string {
 // ---------------------------------------------------------------------------
 
 export async function ashlrDiffSemantic(args: SemanticDiffArgs): Promise<string> {
-  const cwd = args.cwd ?? process.cwd();
-  if (!existsSync(cwd)) throw new Error(`cwd does not exist: ${cwd}`);
-  if (!await isGitRepo(cwd)) throw new Error(`not a git repository: ${cwd}`);
+  // Same clamp as ashlr__diff: without it any repo on disk could be diffed.
+  const clamp = clampToCwd(args.cwd, "ashlr__diff_semantic");
+  if (!clamp.ok) return clamp.message;
+  const cwd = clamp.abs;
+  if (!existsSync(cwd)) {
+    throw new CliError({
+      what: `cwd does not exist: ${cwd}`,
+      why: "git cannot compute a semantic diff in a folder that is not on disk",
+      fix: 'omit cwd to use the current working directory, or list folders with ashlr__ls {"path": "."}',
+    });
+  }
+  if (!await isGitRepo(cwd)) {
+    throw new CliError({
+      what: `not a git repository: ${cwd}`,
+      why: "ashlr__diff_semantic runs git diff, and no .git repository was found at or above that folder",
+      fix: `confirm the repo root with: git -C "${cwd}" rev-parse --show-toplevel   — or pass a git repo in cwd`,
+    });
+  }
 
   const diffArgs = buildGitDiffArgs(args);
 
   // Raw diff — what Claude Code would have read without us
   const rawResult = await runGit(cwd, ["diff", ...diffArgs]);
   if (!rawResult.ok) {
-    throw new Error(`git diff failed: ${rawResult.stderr.trim() || "unknown error"}`);
+    const firstLine = (rawResult.stderr.trim().split("\n")[0] ?? "") || "unknown error";
+    throw new CliError({
+      what: `git diff failed: ${firstLine}`,
+      why: args.range
+        ? `git could not resolve the range '${args.range}' or run diff in ${cwd}`
+        : `git diff exited non-zero in ${cwd}`,
+      fix: args.range
+        ? `check commits with: git -C "${cwd}" log --oneline -n 5   then retry with a valid range (e.g. "HEAD~1..HEAD") or omit range`
+        : `check repository state with: git -C "${cwd}" status   then retry`,
+    });
   }
   const rawDiff = rawResult.stdout;
   const rawBytes = Buffer.byteLength(rawDiff, "utf-8");
@@ -498,69 +529,11 @@ export async function ashlrDiffSemantic(args: SemanticDiffArgs): Promise<string>
 }
 
 // ---------------------------------------------------------------------------
-// MCP wiring
+// Standalone entry: same registry and dispatch the router uses.
 // ---------------------------------------------------------------------------
 
-const server = new Server(
-  { name: "ashlr-diff-semantic", version: "0.1.0" },
-  { capabilities: { tools: {} } },
-);
-
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
-      name: "ashlr__diff_semantic",
-      description:
-        "Semantic git diff with AST-aware summarization. Use instead of ashlr__diff when " +
-        "reviewing refactors, renames, or large reformatting commits — a 200-line rename " +
-        "across 20 files renders as one line. Compresses by detecting symbol renames (>=3 " +
-        "files), signature-only changes, and formatting-only diffs; typical savings 85–99% " +
-        "on refactor commits. Degrades gracefully to compact diff when no semantic patterns " +
-        "are found. For ordinary diff viewing use ashlr__diff instead.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          cwd: { type: "string", description: "Working directory (default: process.cwd())" },
-          range: {
-            type: "string",
-            description:
-              "Git range to diff, e.g. 'HEAD~1..HEAD'. Default: unstaged working tree changes.",
-          },
-          staged: {
-            type: "boolean",
-            description: "If true, diff staged changes (--cached). Overrides range.",
-          },
-          bypassSummary: {
-            type: "boolean",
-            description: "Skip LLM summarization of long semantic-diff output (default: false).",
-          },
-        },
-      },
-    },
-  ],
-}));
-
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  const { name, arguments: args } = req.params;
-  try {
-    if (name === "ashlr__diff_semantic") {
-      const text = await ashlrDiffSemantic((args ?? {}) as SemanticDiffArgs);
-      return { content: [{ type: "text", text }] };
-    }
-    return {
-      content: [{ type: "text", text: `Unknown tool: ${name}` }],
-      isError: true,
-    };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return {
-      content: [{ type: "text", text: `ashlr__diff_semantic error: ${message}` }],
-      isError: true,
-    };
-  }
-});
-
 if (import.meta.main) {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+  await import("./diff-semantic-server-handlers");
+  const { runStandalone } = await import("./_tool-base");
+  await runStandalone("ashlr-diff-semantic", "0.1.0").catch(exitWithError("ashlr-diff-semantic", 1));
 }

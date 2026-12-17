@@ -18,12 +18,13 @@ import {
   rmSync,
   writeFileSync,
 } from "fs";
-import { join } from "path";
+import { join, resolve } from "path";
 import { tmpdir } from "os";
 import { spawnSync } from "child_process";
 import { fileURLToPath } from "url";
 
-import { GREP_PATTERNS, aggregate, bootstrapCI, isEligibleExtension, runBenchmark } from "../scripts/run-benchmark";
+import { DEFAULT_BENCHMARK_OUT, GREP_PATTERNS, aggregate, bootstrapCI, isEligibleExtension, parseArgs, runBenchmark } from "../scripts/run-benchmark";
+import { resolveRg } from "../servers/_rg-text";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -90,10 +91,86 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("run-benchmark", () => {
+  test("configures five distinct grep patterns", () => {
+    expect(GREP_PATTERNS).toHaveLength(5);
+    expect(new Set(GREP_PATTERNS).size).toBe(GREP_PATTERNS.length);
+  });
+
   test("selects function and class grep patterns exactly once each", () => {
     for (const pattern of ["function ", "class "]) {
       expect(GREP_PATTERNS.filter((configured) => configured === pattern)).toHaveLength(1);
     }
+  });
+
+  test("measures the interface grep pattern with its trailing space", async () => {
+    expect(GREP_PATTERNS).toContain("interface ");
+
+    const repo = makeRepo();
+    const file = join(repo, "options.ts");
+    const declaration = "interface Options {}";
+    writeFileSync(file, `${declaration}\nconst interfaceName = "Options";\n`);
+    gitAddCommit(repo);
+
+    const result = await runBenchmark({ repo, out: join(tmpDir, "r.json"), dryRun: true });
+    const samples = result.samples["ashlr__grep"];
+    expect(samples.map((sample) => sample.pattern)).toEqual(["interface "]);
+    expect(samples[0]!.rawBytes).toBe(Buffer.byteLength(`${file}:1:${declaration}\n`));
+  });
+
+  test("import grep pattern returns exactly the matching lines from a small local fixture", async () => {
+    const repo = makeRepo();
+    const file = join(repo, "imports.ts");
+    const lines = [
+      'import { alpha } from "./alpha";',
+      "const importCount = 1;",
+      '// import { commented } from "./commented";',
+      'import type { Beta } from "./beta";',
+      "export const value = alpha;",
+    ];
+    writeFileSync(file, lines.join("\n") + "\n");
+    gitAddCommit(repo);
+
+    const result = await runBenchmark({ repo, out: join(tmpDir, "r.json"), dryRun: true });
+    const samples = result.samples["ashlr__grep"];
+    expect(samples.map((sample) => sample.pattern)).toEqual(["import "]);
+
+    const expected = [0, 2, 3].map((i) => `${file}:${i + 1}:${lines[i]}\n`).join("");
+    const grep = spawnSync(
+      resolveRg(),
+      ["-n", "--no-heading", "--color", "never", "--", "import ", repo],
+      { encoding: "utf-8" },
+    );
+    expect(grep.status).toBe(0);
+    expect(grep.stdout).toBe(expected);
+    expect(samples[0]!.rawBytes).toBe(Buffer.byteLength(expected));
+    expect(samples[0]!.ashlrBytes).toBe(samples[0]!.rawBytes);
+    expect(samples[0]!.ratio).toBe(1);
+  });
+
+  test("records zero grep samples when a tracked source file has no matches", async () => {
+    const repo = makeRepo();
+    const file = join(repo, "values.ts");
+    writeFile(repo, "values.ts", 3_000);
+    gitAddCommit(repo);
+
+    const grep = spawnSync(
+      resolveRg(),
+      ["-n", "--no-heading", "--color", "never", "--", "TODO", repo],
+      { encoding: "utf-8" },
+    );
+    expect(grep.status).toBe(1);
+    expect(grep.stdout).toBe("");
+
+    const out = join(tmpDir, "no-matches.json");
+    const result = await runBenchmark({ repo, out, dryRun: false });
+    expect(result.samples["ashlr__read"].map((sample) => sample.path)).toEqual([file]);
+    expect(result.samples["ashlr__grep"]).toEqual([]);
+
+    const written = JSON.parse(readFileSync(out, "utf-8"));
+    expect(written.samples["ashlr__grep"]).toEqual([]);
+    expect(written.aggregate["ashlr__grep"]).toEqual({
+      mean: 1, p50: 1, p90: 1, confidenceInterval: { lo: 1, hi: 1 },
+    });
   });
 
   test("benchmark documentation and runner include the TODO grep pattern", () => {
@@ -539,8 +616,6 @@ class MyClass {
       ["../docs/benchmarks.md", /\*\*Grep patterns:\*\*[\s\S]*?```json\n([^\n]+)\n```/],
       ["../docs/benchmark-methodology-guide.md", /## Fixed grep workload and Rust[\s\S]*?```json\n([^\n]+)\n```/],
       ["../docs/benchmark-rust-patterns.md", /## The fixed workload[\s\S]*?```json\n([^\n]+)\n```/],
-      ["../docs/benchmark-rust-pattern-caveats.md", /## Fixed workload[\s\S]*?```json\n([^\n]+)\n```/],
-      ["../docs/benchmark-rust-pattern-interpretation.md", /```json\n([^\n]+)\n```/],
       ["../docs/benchmark-grep-interpretation.md", /## Fixed workload[\s\S]*?```json\n([^\n]+)\n```/],
       ["../docs/benchmark-grep-language-caveats.md", /```json\n([^\n]+)\n```/],
       ["../docs/grep-benchmark-coverage-questions.md", /## Which searches does the benchmark use\?[\s\S]*?```json\n([^\n]+)\n```/],
@@ -552,20 +627,8 @@ class MyClass {
     }
   });
 
-  test("Rust pattern guide reports the saved reference aggregates", () => {
+  test("Rust pattern guide reports the saved reference aggregates and explains its data limits", () => {
     const guide = readFileSync(fileURLToPath(new URL("../docs/benchmark-rust-patterns.md", import.meta.url)), "utf-8");
-    const data = JSON.parse(readFileSync(fileURLToPath(new URL("../docs/benchmarks-v2.json", import.meta.url)), "utf-8"));
-    const rust = data.byRepo["rust-project"];
-    expect(guide).toContain(data.crossLanguageMeasuredAt.slice(0, 10));
-    expect(guide).toContain(rust.refrev.slice(0, 7));
-    expect(guide).toContain(rust.perTool.grep.mean.toFixed(4));
-    expect(guide).toContain(((1 - rust.perTool.grep.mean) * 100).toFixed(1) + "% savings");
-    expect(guide).toContain(rust.meanRatio.toFixed(4));
-    expect(guide).toContain(rust.savingsPct.toFixed(1) + "% savings");
-  });
-
-  test("Rust interpretation reports the reference snapshot and explains its data limits", () => {
-    const guide = readFileSync(fileURLToPath(new URL("../docs/benchmark-rust-pattern-interpretation.md", import.meta.url)), "utf-8");
     const data = JSON.parse(readFileSync(fileURLToPath(new URL("../docs/benchmarks-v2.json", import.meta.url)), "utf-8"));
     const rust = data.byRepo["rust-project"];
     expect(guide).toContain(data.crossLanguageMeasuredAt.slice(0, 10));
@@ -626,7 +689,7 @@ class MyClass {
   });
 
   test("documented Rust example matches incidental text but misses declarations", async () => {
-    const guide = readFileSync(fileURLToPath(new URL("../docs/benchmark-rust-pattern-caveats.md", import.meta.url)), "utf-8");
+    const guide = readFileSync(fileURLToPath(new URL("../docs/benchmark-rust-patterns.md", import.meta.url)), "utf-8");
     const example = guide.match(/```rust\n([\s\S]*?)\n```/);
     expect(example).not.toBeNull();
     const repo = makeRepo();
@@ -880,5 +943,45 @@ describe("run-benchmark: unsupported file extensions", () => {
 
     expect(result.samples["ashlr__read"]).toEqual([]);
     expect(result.samples["ashlr__grep"]).toEqual([]);
+  });
+});
+
+describe("run-benchmark: default output path", () => {
+  test("parseArgs defaults --out to docs/benchmarks-self.json instead of docs/benchmarks-v2.json", () => {
+    const cwd = join(tmpDir, "workspace");
+    const parsed = parseArgs([], cwd);
+    expect(DEFAULT_BENCHMARK_OUT).toBe("docs/benchmarks-self.json");
+    expect(parsed.out).toBe(resolve(cwd, "docs/benchmarks-self.json"));
+    expect(parsed.out).not.toBe(resolve(cwd, "docs/benchmarks-v2.json"));
+
+    const explicit = parseArgs(["--out", "custom/out.json", "--compare", "--dry-run"], cwd);
+    expect(explicit.out).toBe(resolve(cwd, "custom/out.json"));
+    expect(explicit.compare).toBe(true);
+    expect(explicit.dryRun).toBe(true);
+  });
+
+  test("CLI run without --out writes docs/benchmarks-self.json and preserves docs/benchmarks-v2.json", () => {
+    const repo = makeRepo();
+    writeFile(repo, "src/example.ts", 4_000);
+    mkdirSync(join(repo, "docs"), { recursive: true });
+    const sentinel = JSON.stringify({ version: 2, sentinel: "canonical-v2" }, null, 2) + "\n";
+    const v2Path = join(repo, "docs/benchmarks-v2.json");
+    writeFileSync(v2Path, sentinel, "utf-8");
+    gitAddCommit(repo);
+
+    const scriptPath = fileURLToPath(new URL("../scripts/run-benchmark.ts", import.meta.url));
+    const res = spawnSync(process.execPath, ["run", scriptPath], {
+      cwd: repo,
+      encoding: "utf-8",
+      timeout: 15_000,
+    });
+    expect(res.status, res.stderr).toBe(0);
+    expect(readFileSync(v2Path, "utf-8")).toBe(sentinel);
+
+    const selfPath = join(repo, "docs/benchmarks-self.json");
+    expect(existsSync(selfPath)).toBe(true);
+    const written = JSON.parse(readFileSync(selfPath, "utf-8")) as { version: number; repo: { files: number } };
+    expect(written.version).toBe(2);
+    expect(written.repo.files).toBe(2);
   });
 });

@@ -1,8 +1,8 @@
 /** Read-only remote share scope: /share/* GET endpoints behind a time-boxed bearer token. */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { closeSync, constants, fchmodSync, fstatSync, fsyncSync, ftruncateSync, lstatSync, mkdirSync, openSync, readSync, writeSync } from "node:fs";
-import { homedir } from "node:os";
 import { join, parse, relative, resolve, sep } from "node:path";
+import { defaultAshlrRoot } from "../scripts/lib/fleet-common";
 import { openVerifiedFleetWrite } from "./_fleet-write-custody";
 import { fleetState } from "./fleet-state-server-handlers";
 import { fleetSession } from "./fleet-session-server-handlers";
@@ -27,7 +27,7 @@ function walkParents(absolute: string, mkdir: boolean): boolean {
 }
 
 /** Mint a time-boxed token into <root>/fleet/share-token.json, owner-only (0600). */
-export function mintShareToken(root = join(homedir(), ".ashlr"), options: { ttlMs?: number; now?: Date } = {}): ShareToken {
+export function mintShareToken(root = defaultAshlrRoot(), options: { ttlMs?: number; now?: Date } = {}): ShareToken {
   const now = options.now ?? new Date(), ttl = options.ttlMs ?? SHARE_TOKEN_TTL_MS;
   if (!Number.isFinite(ttl) || ttl <= 0) throw new Error("invalid share token ttl");
   const record: ShareToken = { token: randomBytes(32).toString("base64url"), expires_at: new Date(now.getTime() + ttl).toISOString() };
@@ -50,7 +50,7 @@ export function mintShareToken(root = join(homedir(), ".ashlr"), options: { ttlM
 }
 
 /** Bounded, link-resistant read of the share token; null on any problem so auth fails closed. */
-export function readShareToken(root = join(homedir(), ".ashlr")): ShareToken | null {
+export function readShareToken(root = defaultAshlrRoot()): ShareToken | null {
   let fd: number | undefined;
   try {
     const path = resolve(shareTokenPath(root));
@@ -85,7 +85,7 @@ export function shareTokenMatches(presented: string | null, expected: string): b
 /** Handle one request inside the /share/* scope. Out of scope is 404, a missing,
  *  malformed, wrong or expired bearer is 401, and only GET is ever served. */
 export function fleetShare(request: Request, options: { root?: string; now?: Date } = {}): Response {
-  const root = options.root ?? join(homedir(), ".ashlr"), url = new URL(request.url);
+  const root = options.root ?? defaultAshlrRoot(), url = new URL(request.url);
   const respond = (body: string, status = 200, extra: Record<string, string> = {}) =>
     new Response(body, { status, headers: { ...headers, "Content-Type": "application/json", ...extra } });
   if (!url.pathname.startsWith("/share/")) return respond('{"error":"not found"}', 404);

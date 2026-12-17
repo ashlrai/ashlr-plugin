@@ -297,28 +297,34 @@ describe("askHandler · integration (real handlers, temp project)", () => {
 
 describe("askHandler · event log", () => {
   test("routing decision is logged when ASHLR_SESSION_LOG is enabled", async () => {
-    // Enable event logging for this test.
+    const prevSessionLog = process.env.ASHLR_SESSION_LOG;
     process.env.ASHLR_SESSION_LOG = "1";
-    const logFile = join(home, ".ashlr", "session-log.jsonl");
+    try {
+      const logFile = join(home, ".ashlr", "session-log.jsonl");
 
-    await writeFile(join(project, "hello.ts"), "export const x = 1;\n");
+      await writeFile(join(project, "hello.ts"), "export const x = 1;\n");
 
-    const { askHandler } = await import("../servers/ask-server");
-    await askHandler({ question: "grep hello", cwd: project });
+      const { askHandler } = await import("../servers/ask-server");
+      await askHandler({ question: "grep hello", cwd: project });
 
-    // Give async appendFile a moment to flush.
-    await Bun.sleep(50);
-
-    const { readFile } = await import("fs/promises");
-    const raw = await readFile(logFile, "utf-8").catch(() => "");
-    const lines = raw.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
-    const askLines = lines.filter((e: any) => e.tool === "ashlr__ask");
-    expect(askLines.length).toBeGreaterThan(0);
-    const entry = askLines[askLines.length - 1];
-    expect(entry.event).toBe("tool_call");
-    expect(entry.reason).toMatch(/routed-to=ashlr__grep/);
-
-    process.env.ASHLR_SESSION_LOG = "0";
+      const { readFile } = await import("fs/promises");
+      let askLines: any[] = [];
+      const deadline = Date.now() + 2_000;
+      while (Date.now() < deadline) {
+        const raw = await readFile(logFile, "utf-8").catch(() => "");
+        const lines = raw.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+        askLines = lines.filter((e: any) => e.tool === "ashlr__ask");
+        if (askLines.length > 0) break;
+        await Bun.sleep(10);
+      }
+      expect(askLines.length).toBeGreaterThan(0);
+      const entry = askLines[askLines.length - 1];
+      expect(entry.event).toBe("tool_call");
+      expect(entry.reason).toMatch(/routed-to=ashlr__grep/);
+    } finally {
+      if (prevSessionLog === undefined) delete process.env.ASHLR_SESSION_LOG;
+      else process.env.ASHLR_SESSION_LOG = prevSessionLog;
+    }
   });
 });
 

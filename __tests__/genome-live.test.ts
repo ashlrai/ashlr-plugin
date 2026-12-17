@@ -111,13 +111,22 @@ describe("verbatim section — literal replace", () => {
       tags: ["utils.ts"],
     });
 
-    // Record the manifest updatedAt before.
+    // Backdate the recorded updatedAt so refreshGenomeAfterEdit must produce a
+    // strictly newer timestamp without relying on wall-clock timer granularity.
+    const manifestPath = join(dir, ".ashlrcode", "genome", "manifest.json");
+    const manifestJson = JSON.parse(await readFile(manifestPath, "utf-8")) as {
+      sections: Array<{ path: string; updatedAt?: string }>;
+    };
+    const oldTimestamp = "2020-01-01T00:00:00.000Z";
+    for (const s of manifestJson.sections) {
+      if (s.path === sectionRel) s.updatedAt = oldTimestamp;
+    }
+    await writeFile(manifestPath, JSON.stringify(manifestJson, null, 2), "utf-8");
+
     const { loadManifest } = await import("@ashlr/core-efficiency/genome");
     const before = await loadManifest(dir);
     const sectionBefore = before?.sections.find((s) => s.path === sectionRel);
-
-    // Small delay so timestamps differ.
-    await new Promise((r) => setTimeout(r, 15));
+    expect(sectionBefore?.updatedAt).toBe(oldTimestamp);
 
     await refreshGenomeAfterEdit(
       join(dir, "src", "utils.ts"),
@@ -128,7 +137,7 @@ describe("verbatim section — literal replace", () => {
     const after = await loadManifest(dir);
     const sectionAfter = after?.sections.find((s) => s.path === sectionRel);
 
-    expect(sectionAfter?.updatedAt).not.toBe(sectionBefore?.updatedAt);
+    expect(sectionAfter?.updatedAt).not.toBe(oldTimestamp);
   });
 });
 

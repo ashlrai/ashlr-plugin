@@ -31,7 +31,6 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import { homedir } from "os";
 import { dirname, join } from "path";
 
 import {
@@ -44,7 +43,7 @@ import {
   STALE_BYTES_NUDGE_THRESHOLD,
 } from "../servers/_history-tracker";
 import { observeToolCall } from "../servers/_miss-tracker";
-import { readStdin } from "./pretooluse-common";
+import { runPostToolUseHook } from "./pretooluse-common";
 import { homeWithOverride } from "../servers/_home.ts";
 // logMultiTurnStaleEvent removed in v1.30 (1.5) — multi_turn_stale_estimate was never populated.
 
@@ -336,22 +335,6 @@ function nudges(history: HistoryEntry[], sessionId: string, homeDir: string, now
 // Entry point
 // ---------------------------------------------------------------------------
 
-async function main(): Promise<void> {
-  let payload: Record<string, unknown> = {};
-  try {
-    const raw = await readStdin();
-    if (raw.trim()) payload = JSON.parse(raw) as Record<string, unknown>;
-  } catch {
-    process.stdout.write(JSON.stringify(passThrough()));
-    return;
-  }
-  try {
-    process.stdout.write(JSON.stringify(decide(payload)));
-  } catch {
-    process.stdout.write(JSON.stringify(passThrough()));
-  }
-}
-
 if (import.meta.main) {
-  await main();
+  await runPostToolUseHook(decide);
 }

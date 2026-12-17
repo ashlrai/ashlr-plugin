@@ -4,14 +4,14 @@
  * deleted ids. PRs are job-reported links, not live GitHub status. Missing sources
  * are null (unknown). Pass the opaque cursor back for net changes since that read.
  */
-import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { fleetState, readFleetJobsText } from "../servers/fleet-state-server-handlers";
+import { sha256Hex } from "../servers/_hash.ts";
 import { asRecord as record, defaultFleetRoot, fleetCli, jobLane } from "./lib/fleet-common.ts";
 const canonical = (v: unknown): string => JSON.stringify(v, (_, value) =>
   value && typeof value === "object" && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value);
-const hash = (v: unknown) => createHash("sha256").update(canonical(v)).digest("hex");
+const hash = (v: unknown) => sha256Hex(canonical(v));
 type Collection = Record<string, unknown> | null;
 type Cursor = { version: number; scope: string; entries: Record<string, Record<string, string> | null>; leader: string; errors: string };
 

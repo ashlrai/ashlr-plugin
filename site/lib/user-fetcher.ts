@@ -76,7 +76,5 @@ export type {
   CostHistogramBucket,
   GenomeGrowthPoint,
   CrossMachinePoint,
-  TeamAggregates,
   GenomeInsights,
-  GenomeInsightSection,
 } from "@/lib/api";

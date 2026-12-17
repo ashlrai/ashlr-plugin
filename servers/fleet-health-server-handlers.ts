@@ -1,7 +1,7 @@
 /** Read-only fleet diagnostics; scripts retain ownership of report semantics. */
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { fleetGhosts, type GhostDeps } from "../scripts/fleet-ghosts";
+import { defaultFleetRoot } from "../scripts/lib/fleet-common";
 import { fleetDirtyTriage } from "../scripts/fleet-dirty-triage";
 import { registerTool, type ToolResult } from "./_tool-base";
 
@@ -13,7 +13,7 @@ function argumentsOf(args: unknown, keys: string[]): Record<string, unknown> {
 }
 
 /** Root/dependency injection is internal only; MCP callers cannot select paths. */
-export function fleetGhostsCall(args: unknown, root = join(homedir(), ".ashlr", "fleet", "runs"), deps?: GhostDeps) {
+export function fleetGhostsCall(args: unknown, root = join(defaultFleetRoot(), "runs"), deps?: GhostDeps) {
   return result(() => {
     argumentsOf(args, []);
     return fleetGhosts(root, deps);
