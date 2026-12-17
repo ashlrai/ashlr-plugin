@@ -80,6 +80,11 @@ function listDir(rootAbs: string): Entry[] {
       // caller sees the shared permission/missing-path fix text.
       names = readdirSync(rootAbs).filter((n) => n !== ".git");
     }
+    // An empty listing (fresh repo / all files ignored) falls back to the
+    // directory itself, minus ".git" so the fallback can't leak the repo
+    // internals the git-aware path never lists. A thrown fs error keeps its
+    // code + path so the caller sees the shared permission/missing-path fix text.
+    names = set.size > 0 ? Array.from(set) : readdirSync(rootAbs).filter((n) => n !== ".git");
   } else {
     names = readdirSync(rootAbs);
   }

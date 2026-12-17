@@ -150,6 +150,32 @@ describe("ashlr__ls — git-aware mode", () => {
     expect(rest).toEqual(["src/", "top.ts"]);
   });
 
+  test("a non-ASCII name is listed in a git repo", async () => {
+    // Without `-z`, git prints such a path quoted and octal-escaped, the
+    // stat on that literal string fails, and the entry silently disappears.
+    gitInit();
+    write("café.txt");
+    write("plain.txt");
+    git("add", ".");
+    const text = await handleLs({ path: dir });
+    const [, ...rest] = lines(text);
+    expect(rest).toEqual(["café.txt", "plain.txt"]);
+  });
+
+  test("a subdirectory of a repo lists its own entries and still hides ignored ones", async () => {
+    gitInit();
+    write(".gitignore", "*.log\n");
+    mkdirSync(join(dir, "pkg", "inner"), { recursive: true });
+    write("pkg/kept.ts");
+    write("pkg/debug.log");
+    write("pkg/inner/deep.ts");
+    git("add", ".");
+    write("pkg/untracked.ts");
+    const text = await handleLs({ path: join(dir, "pkg") });
+    const [, ...rest] = lines(text);
+    expect(rest).toEqual(["inner/", "kept.ts", "untracked.ts"]);
+  });
+
   test("empty repository still hides the .git directory", async () => {
     gitInit();
     const text = await handleLs({ path: dir });
