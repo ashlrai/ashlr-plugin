@@ -33,7 +33,7 @@ import {
 import { renderTaskGraph } from "../servers/_task-graph-render.ts";
 import { expandToTaskGraph } from "./orchestrate-expand.ts";
 import { runTaskGraph, type RunResult } from "./orchestrate-run.ts";
-import { exitWithError } from "./lib/cli-errors.ts";
+import { exitWithError, formatCliError, formatError, debugEnabled, dirnameOf } from "./lib/cli-errors.ts";
 import { ashlrDir } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
@@ -47,6 +47,8 @@ export interface ParsedArgs {
   autoConfirm: boolean;
   dryRun: boolean;
   tierOverride: "free" | "pro" | "team" | null;
+  /** First of --scope / --yaml given without a value. */
+  missingValue?: "--scope" | "--yaml";
 }
 
 export function parseArgs(argv: string[]): ParsedArgs {
@@ -61,8 +63,16 @@ export function parseArgs(argv: string[]): ParsedArgs {
   const positional: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--scope") out.scope = argv[++i] ?? null;
-    else if (a === "--yaml") out.yamlPath = argv[++i] ?? null;
+    if (a === "--scope" || a === "--yaml") {
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith("--")) {
+        out.missingValue ??= a;
+      } else {
+        i++;
+        if (a === "--scope") out.scope = v;
+        else out.yamlPath = v;
+      }
+    }
     else if (a === "--auto-confirm") out.autoConfirm = true;
     else if (a === "--dry-run") out.dryRun = true;
     else if (a === "--tier") {
@@ -207,10 +217,25 @@ export async function main(deps: MainDeps): Promise<number> {
   const args = parseArgs(deps.argv);
   const tier = resolveTier(env, deps.isPro, args.tierOverride);
 
+  const fail = (what: string, why: string, fix: string): number => {
+    err(formatCliError({ what, why, fix }, "ashlr orchestrate"));
+    return 1;
+  };
+
   // 1. Tier gate
   if (tier === "free") {
-    err("Orchestration requires Pro or Team. Run /ashlr-upgrade.\n");
-    return 1;
+    return fail(
+      "orchestration needs a Pro or Team plan",
+      "this machine has no Pro or Team sign-in (no valid token in ~/.ashlr/pro-token)",
+      "run /ashlr-upgrade in Claude Code to sign in or upgrade, then run /ashlr-orchestrate again",
+    );
+  }
+  if (args.missingValue) {
+    return fail(
+      `${args.missingValue} needs a value`,
+      args.missingValue === "--yaml" ? "--yaml loads a saved task graph and no file was given" : "--scope sets the folder the agents work in and none was given",
+      args.missingValue === "--yaml" ? "ashlr-orchestrate --yaml <path-to-graph.yaml>" : 'ashlr-orchestrate "<goal>" --scope <folder>',
+    );
   }
 
   // 2. Load or expand
@@ -221,29 +246,43 @@ export async function main(deps: MainDeps): Promise<number> {
     try {
       raw = readFile(absPath);
     } catch (e) {
-      err(`Could not read YAML file: ${absPath}\n`);
-      err(`  ${(e as Error).message}\n`);
-      return 1;
+      // A path-bearing fs error becomes what/why/fix; anything else (a custom
+      // reader, a thrown string) keeps its message in the why line.
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code) {
+        err(formatError(Object.assign(e as Error, { path: (e as NodeJS.ErrnoException).path ?? absPath }), debugEnabled(), "ashlr orchestrate"));
+        return 1;
+      }
+      return fail(
+        `could not read YAML file ${absPath}`,
+        (e as Error).message,
+        `check the path with: ls -la "${dirnameOf(absPath)}"  (or drop --yaml to describe the goal instead)`,
+      );
     }
     const parsed = fromYaml(raw);
     if (!parsed.ok) {
-      err(`YAML parse error:\n`);
-      for (const e of parsed.errors) err(`  ${e}\n`);
-      return 1;
+      return fail(
+        `${absPath} is not a valid task graph`,
+        parsed.errors.join("; "),
+        "fix the YAML, or write a fresh one: ashlr-orchestrate \"<goal>\" and press e at the prompt",
+      );
     }
     const v = validateTaskGraph(parsed.graph);
     if (!v.ok) {
-      err(`Graph validation failed:\n`);
-      for (const e of v.errors) err(`  ${e}\n`);
-      return 1;
+      return fail(
+        `${absPath} failed task graph validation`,
+        v.errors.join("; "),
+        "fix the listed fields, or write a fresh graph: ashlr-orchestrate \"<goal>\" and press e at the prompt",
+      );
     }
     graph = v.graph;
   } else {
     if (!args.goal) {
-      err(
-        'Usage: ashlr-orchestrate "<goal>" [--scope <path>] [--yaml <path>] [--auto-confirm] [--dry-run]\n',
+      return fail(
+        "no goal given",
+        "orchestrate needs a goal to plan, or a saved graph to run",
+        'ashlr-orchestrate "<goal>" [--scope <path>] [--auto-confirm] [--dry-run]   (or: --yaml <path>)',
       );
-      return 1;
     }
     graph = await expand({
       goal: args.goal,

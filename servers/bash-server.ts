@@ -49,7 +49,7 @@ import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_s
 import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
 import { clampToCwd } from "./_cwd-clamp";
-import { CliError } from "../scripts/lib/cli-errors";
+import { CliError, describeSpawnFailure } from "../scripts/lib/cli-errors";
 import { runStandalone } from "./_tool-base";
 import { pidAlive } from "./_pid-alive";
 import { home as homeDir } from "./_home.ts";
@@ -449,7 +449,7 @@ function attachShellLifecycle(
     });
   }
   child.on("error", (err) => {
-    handlers.onStderr(`\n[spawn error: ${err.message}]`);
+    handlers.onStderr(`\n[could not start the command: ${describeSpawnFailure(err)}]`);
     finalize(127, null);
   });
 }

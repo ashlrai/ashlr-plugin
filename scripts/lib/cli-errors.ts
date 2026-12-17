@@ -236,6 +236,12 @@ export function systemFailureParts(err: unknown): CliErrorParts | undefined {
   return code ? SYSTEM_ERROR_FIXES[code] : undefined;
 }
 
+/** One line for a failed spawn inside tool output: what, why and fix; the raw message when it is not a known failure. */
+export function describeSpawnFailure(err: Error): string {
+  const parts = systemFailureParts(err);
+  return parts ? `${parts.what} (${parts.why}); fix: ${parts.fix}` : err.message;
+}
+
 /** Filesystem codes on a named path, with shell fixes for a terminal user. */
 const CLI_PATH_FIXES: Record<string, (p: string, code: string) => CliErrorParts> = {
   ENOENT: (p) => ({
