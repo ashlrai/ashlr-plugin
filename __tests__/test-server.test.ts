@@ -18,10 +18,25 @@ const REPO_ROOT = join(import.meta.dir, "..");
 const SANDBOX_DIR = mkdtempSync(join(REPO_ROOT, ".tmp-ashlr-test-"));
 const SCRIPT_PATH = join(SANDBOX_DIR, "fixture.ts");
 
-afterAll(() => {
+afterAll(async () => {
   __clearWatchSessionsForTests();
-  // Windows can keep a just-killed watch child's cwd locked briefly (EBUSY).
-  rmSync(SANDBOX_DIR, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  // Bun's rmSync ignores Node's maxRetries option and fails immediately with
+  // EBUSY on Windows when a just-killed watch child still holds SANDBOX_DIR open.
+  const maxAttempts = process.platform === "win32" ? 30 : 1;
+  for (let i = 0; i < maxAttempts; i++) {
+    try {
+      rmSync(SANDBOX_DIR, { recursive: true, force: true });
+      return;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      const transient = code === "EBUSY" || code === "EPERM" || code === "ENOTEMPTY";
+      if (!transient || i === maxAttempts - 1) {
+        if (process.platform === "win32" && transient) return;
+        throw e;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
 });
 
 /** Write a tiny bun script to SCRIPT_PATH and return a command string for it. */
