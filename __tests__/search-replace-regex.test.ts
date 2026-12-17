@@ -2224,6 +2224,28 @@ describe("ashlr__search_replace_regex · apply", () => {
     expect(await readFile(file)).toEqual(original);
   });
 
+  test("reports zero replacements when dot encounters a Unicode line separator", async () => {
+    const file = join(tmpProj, "line-separator.txt");
+    const original = Buffer.from("\uFEFFcafé\r\nstart\u2028end");
+    await writeFile(file, original);
+    const past = new Date(2020, 0, 1);
+    await utimes(file, past, past);
+    const { mtimeMs } = await stat(file);
+    const args = { pattern: "start.end", replacement: "joined", roots: [file] };
+
+    // Ripgrep's dot accepts U+2028, while JavaScript's dot requires the s flag.
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("0 files, 0 replacements, 1 candidate skipped");
+    expect(result.originalBytes).toBe(0);
+    expect(result.newBytes).toBe(0);
+    expect(await readFile(file)).toEqual(original);
+    expect((await stat(file)).mtimeMs).toBe(mtimeMs);
+
+    const dotAll = await ashlrSearchReplaceRegex({ ...args, flags: "s", dryRun: true });
+    expect(dotAll.text).toContain("1 file, 1 replacement");
+    expect(await readFile(file)).toEqual(original);
+  });
+
   test("an escaped literal matches nothing in files holding only its regex-reading look-alikes", async () => {
     const decoys = join(tmpProj, "regex-decoys.txt");
     const pieces = join(tmpProj, "literal-pieces.txt");
