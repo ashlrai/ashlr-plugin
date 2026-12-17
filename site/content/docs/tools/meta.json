@@ -6,7 +6,7 @@
     "read", "grep", "edit", "multi-edit", "edit-structural",
     "ask", "bash", "bash-start", "bash-stop", "bash-tail", "bash-list",
     "sql", "tree", "http",
-    "webfetch", "websearch", "diff", "diff-semantic",
+    "webfetch", "diff", "diff-semantic",
     "logs", "orient", "glob", "ls", "write", "rename-file",
     "savings", "flush", "genome", "genome-propose", "genome-consolidate", "genome-status",
     "github", "pr", "pr-comment", "pr-approve", "issue", "issue-create", "issue-close",

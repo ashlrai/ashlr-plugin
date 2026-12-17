@@ -10,11 +10,13 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ### Removed
 
+- `ashlr__websearch` and its WebSearch PreToolUse hook. An MCP tool cannot run Claude Code's web search, so the tool always returned zero results, and in the default redirect mode the hook denied every native WebSearch call and pointed at it. Web search works again with the plugin installed. The MCP server now registers 53 tools by default.
 - `scripts/embed-tune.ts --apply` (and `--config`): it wrote `embedThreshold` to `~/.ashlr/config.json`, which nothing reads. Set `ASHLR_EMBED_THRESHOLD` instead. ([#1429](https://github.com/ashlrai/ashlr-plugin/pull/1429))
 - Stale notes in `docs/`: the pre-launch legal checklist, the Pro positioning note, the pasted install prompt, the router migration guide and the multi-turn design note. ([#1429](https://github.com/ashlrai/ashlr-plugin/pull/1429))
 
 ### Changed
 
+- Hooks start fewer processes. The six SessionStart skill hooks and five PostToolUse nudges (`edit-batching-nudge`, `genome-scribe-hook`, `posttooluse-genome-refresh`, `orient-nudge-hook`, `posttooluse-stale-result`) now share one `bun` process per event (`hooks/_inline-group.ts`, marked `--inline` in `hooks/hooks.json`) instead of one each. A native Edit starts 4 hook processes after the call instead of 7, and a session start 2 instead of 7. Hook output is unchanged.
 - Errors from the scripts behind the slash commands and from the two node launchers say what happened, why, and the exact command that fixes it, in the same `what / why / fix` shape the `ashlr-plugin` CLI uses. Covered: a missing or unresolvable bun in `ashlr-plugin` and the MCP bootstrap (including a failed or invisible bun install), `genome-init` (no `--dir`, missing folder, existing genome), `set-hook-mode`, a malformed `~/.claude/settings.json` in `install-status-line`, a refused file write, a missing or empty sign-in and an unrecognized account in `genome-keygen` and `genome-team-init`, a missing `origin` remote, and `genome-rewrap` failing to start bun. Twelve script entry points and the MCP router share one top-level handler; the router no longer prints a stack trace by default. Set `ASHLR_DEBUG=1` to see it.
 - CI: the `install smoke (windows)` and `install smoke (macos)` jobs run on schedule and `workflow_dispatch` only, so they no longer hold the merge queue. `affected checks (windows-latest)` and `affected checks (macos-latest)` are set to `if: false` and kept only so the release gate's pinned job inventory stays at 17 jobs. `CI Gate` is unchanged. ([#1408](https://github.com/ashlrai/ashlr-plugin/pull/1408))
 - CI: the GitHub Actions group is bumped (CodeQL init, analyze and upload-sarif, 4.39.5 to 4.39.6). ([#1409](https://github.com/ashlrai/ashlr-plugin/pull/1409))
@@ -29,6 +31,8 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ### Fixed
 
+- `$ saved` figures price the model you actually use. Full ids such as `claude-opus-4-7`, `claude-opus-4-7[1m]` or `claude-haiku-4-5-20251001`, and bare family names such as `opus`, now map to their own rate in `ASHLR_PRICING_MODEL` and `CLAUDE_CODE_MODEL`. Before, they fell back to Sonnet pricing.
+- Brief mode no longer switches on from ordinary prompts. "Give me a brief on the auth flow" or "write a brief standard procedure" used to save brief mode for every later session. The documented phrases ("be brief", "brief mode on", "/ashlr-brief on concise", "brief = lite") still work.
 - Security: `ashlr__diff` and `ashlr__diff_semantic` refuse a `ref` or `range` that starts with `-`. git read it as an option, so `--output=<file>` wrote the patch to any path and `--no-index` diffed files outside the working directory. `ashlr__diff_semantic` now limits `cwd` to the same allowed folders as `ashlr__diff`; before, it could diff any repo on disk.
 - `/ashlr-status` telemetry: the genome line counts the sections in subfolders (`knowledge/`, `vision/` and so on) and no longer reports 0 for every real genome. The grep fire-rate counts the grep calls the hook logs under their full MCP name, so it now means "share of the last 50 greps answered from the genome".
 - Docs: the embedding-threshold guide, a broken `AGENTS.md` link in the Copilot instructions, and a blog post that named a `/ashlr-genome-conflicts` command that does not exist. ([#1429](https://github.com/ashlrai/ashlr-plugin/pull/1429))

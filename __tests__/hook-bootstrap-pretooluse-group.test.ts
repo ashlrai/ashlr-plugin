@@ -79,7 +79,7 @@ describe("hooks/hooks.json PreToolUse", () => {
     for (const h of [
       "policy-enforce", "pretooluse-read", "pretooluse-grep", "pretooluse-edit", "commit-attribution",
       "pretooluse-bash", "pretooluse-glob", "pretooluse-notebookedit", "pretooluse-write",
-      "pretooluse-webfetch", "pretooluse-websearch", "pretooluse-task", "pretooluse-budget-guard",
+      "pretooluse-webfetch", "pretooluse-task", "pretooluse-budget-guard",
       "pretooluse-eco-router",
     ]) expect(cmd).toContain(`/hooks/${h}.ts`);
   });

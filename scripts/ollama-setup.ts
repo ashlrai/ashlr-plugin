@@ -22,7 +22,7 @@
 /* eslint-disable no-console */
 
 import { spawn } from "bun";
-import { DEFAULT_OLLAMA_BASE_URL, ollamaBaseUrl } from "../servers/_base-urls.ts";
+import { ollamaBaseUrl } from "../servers/_base-urls.ts";
 import { exitWithError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
@@ -81,7 +81,6 @@ function printFix(cmd: string): void {
 // Types + constants
 // ---------------------------------------------------------------------------
 
-export const OLLAMA_BASE_URL = DEFAULT_OLLAMA_BASE_URL;
 const TAGS_TIMEOUT_MS = 3000;
 const SMOKE_TIMEOUT_MS = 30000;
 

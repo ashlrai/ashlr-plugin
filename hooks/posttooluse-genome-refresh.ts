@@ -200,6 +200,9 @@ export function handle(payload: PostToolUsePayload, home?: string): HookOutput {
 // Stdio entry point
 // ---------------------------------------------------------------------------
 
+/** The name hooks/_inline-group.ts calls every inline hook by. */
+export { handle as decide };
+
 async function main(): Promise<void> {
   const raw = await readStdin();
 

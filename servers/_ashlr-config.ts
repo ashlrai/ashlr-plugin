@@ -17,6 +17,11 @@ export function ashlrDir(home: string): string {
   return join(home, ".ashlr");
 }
 
+/** Path to `~/.ashlr/pro-token`. */
+export function proTokenPath(home: string): string {
+  return join(ashlrDir(home), "pro-token");
+}
+
 /** Path to `~/.ashlr/config.json`. */
 export function ashlrConfigPath(home: string): string {
   return join(home, ".ashlr", "config.json");

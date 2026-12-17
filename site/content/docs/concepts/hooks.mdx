@@ -11,7 +11,7 @@ This page lists every registered hook, then covers the two background lifecycle 
 
 ### SessionStart
 
-One entry runs `hook-bootstrap.mjs --group`, which starts every hook below as its own process, in parallel, and merges their output.
+One entry runs `hook-bootstrap.mjs --group`, which starts the hooks below in parallel and merges their output. `session-start.ts` gets its own process; the six skill hooks share one.
 
 | Hook | What it does |
 |---|---|
@@ -38,7 +38,6 @@ One `--group` entry (no matcher) starts these hooks in parallel and merges their
 | `Edit`, `Write`, `MultiEdit` | `hooks/pretooluse-edit.ts` | Redirects to `ashlr__edit`. |
 | `Write` | `hooks/pretooluse-write.ts` | Redirects to `ashlr__write`. |
 | `NotebookEdit` | `hooks/pretooluse-notebookedit.ts` | Redirects to `ashlr__notebook_edit`. |
-| `WebSearch` | `hooks/pretooluse-websearch.ts` | Redirects to `ashlr__websearch`. |
 | `TaskList`, `TaskGet` | `hooks/pretooluse-task.ts` | Redirects to `ashlr__task_list` or `ashlr__task_get`. |
 | `Bash` | `hooks/commit-attribution.ts` | Adds an `Assisted-By: ashlr-plugin` trailer to `git commit -m` when the message has no attribution trailer yet. |
 | `Bash` | `hooks/pretooluse-bash.ts` | Suggests `ashlr__bash`. Never blocks. |

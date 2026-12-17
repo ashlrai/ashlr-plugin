@@ -10,7 +10,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 
 import { CliError } from "../scripts/lib/cli-errors";
-import { __resetRegistryForTests, describeToolFailure, getTool, rolledBack, toErrorResult } from "../servers/_tool-base";
+import { __resetRegistryForTests, getTool, rolledBack, toErrorResult } from "../servers/_tool-base";
 import { askHandler } from "../servers/ask-server";
 import { ashlrRenameFile } from "../servers/rename-file-server";
 import "../servers/rename-file-server-handlers";

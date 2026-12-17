@@ -43,7 +43,7 @@ cat > .cursor/mcp.json <<'EOF'
 EOF
 ```
 
-Restart Cursor. The 54 MCP tools will appear in the MCP panel.
+Restart Cursor. The 53 MCP tools will appear in the MCP panel.
 
 ---
 
@@ -104,7 +104,7 @@ suitable for embedding in any shell prompt.
 
 ## Tools included
 
-The current router exposes 54 tools from one MCP server. Run:
+The current router exposes 53 tools from one MCP server. Run:
 
 ```bash
 ashlr-plugin tools
