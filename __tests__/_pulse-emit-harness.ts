@@ -143,6 +143,17 @@ export async function runHook(
     return { ...(await Promise.race([completed, timeout])), cwd };
   } finally {
     clearTimeout(guard!);
-    if (ownCwd) rmSync(cwd, { recursive: true, force: true });
+    if (ownCwd) {
+      try {
+        rmSync(cwd, { recursive: true, force: true });
+      } catch (e) {
+        // On Windows, fire-and-forget hooks spawn a detached worker that may
+        // still hold `cwd` open briefly after the hook exits, yielding EBUSY.
+        const code = (e as NodeJS.ErrnoException).code;
+        if (process.platform !== "win32" || (code !== "EBUSY" && code !== "EPERM" && code !== "ENOTEMPTY")) {
+          throw e;
+        }
+      }
+    }
   }
 }
