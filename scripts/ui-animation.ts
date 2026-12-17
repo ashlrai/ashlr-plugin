@@ -28,20 +28,8 @@ import {
   ACTIVITY_GLYPH_ASCII,
   ACTIVITY_GLYPH_UNICODE,
   ASCII_RAMP,
-  BRAND_DARK,
-  BRAND_LIGHT,
-  FRAME_MS,
-  HEARTBEAT_ASCII_ACTIVE,
-  HEARTBEAT_ASCII_IDLE,
-  HEARTBEAT_FRAMES,
-  HEARTBEAT_IDLE,
-  PULSE_CELL,
   UNICODE_RAMP,
   type Capability,
-  type Cell,
-  type PulseState,
-  type RGB,
-  type SparklineInput,
 } from "../servers/_status-line-cells";
 
 // Re-export the pure API for backward compatibility with existing callers.
@@ -62,20 +50,8 @@ export {
   ACTIVITY_GLYPH_ASCII,
   ACTIVITY_GLYPH_UNICODE,
   ASCII_RAMP,
-  BRAND_DARK,
-  BRAND_LIGHT,
-  FRAME_MS,
-  HEARTBEAT_ASCII_ACTIVE,
-  HEARTBEAT_ASCII_IDLE,
-  HEARTBEAT_FRAMES,
-  HEARTBEAT_IDLE,
-  PULSE_CELL,
   UNICODE_RAMP,
   type Capability,
-  type Cell,
-  type PulseState,
-  type RGB,
-  type SparklineInput,
 };
 
 // ---------------------------------------------------------------------------

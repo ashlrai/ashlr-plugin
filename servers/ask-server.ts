@@ -31,12 +31,10 @@ import "./glob-server-handlers";
 import { logEvent } from "./_events";
 import { getTool, runStandalone } from "./_tool-base";
 import { CliError } from "../scripts/lib/cli-errors";
-import { extractKeywords } from "./_text-helpers";
-import { routeQuestion, type RouteDecision, type RoutedTool } from "./_ask-router";
+import { routeQuestion } from "./_ask-router";
 
-// Re-export for callers that historically imported these from ask-server.
-export { routeQuestion, extractKeywords };
-export type { RouteDecision, RoutedTool };
+// Re-export for callers that historically imported routeQuestion from ask-server.
+export { routeQuestion };
 
 // ---------------------------------------------------------------------------
 // Dispatch

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Bun-native MCP server entrypoint. Replaces `scripts/mcp-entrypoint.sh`
- * so the plugin works on Windows without Git Bash.
+ * Bun-native MCP server entrypoint so the plugin works cross-platform
+ * (including Windows without Git Bash).
  *
  * Responsibilities (in order):
  *   1. Resolve PLUGIN_ROOT from __dirname (never trust cwd).

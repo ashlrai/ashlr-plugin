@@ -14,7 +14,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 
-import { buildStatusLine, extractContextPct, renderSparkline } from "../scripts/savings-status-line";
+import { buildStatusLine, extractContextPct } from "../scripts/savings-status-line";
 
 let home: string;
 
@@ -345,31 +345,6 @@ describe("buildStatusLine", () => {
     expect(line.startsWith("ashlr · ")).toBe(true);
     // No Braille glyphs anywhere in the line.
     expect(/[\u2800-\u28FF]/.test(line)).toBe(false);
-  });
-
-  test("renderSparkline (legacy helper): chars scale relative to busiest day", () => {
-    const now = new Date();
-    const day = (offset: number) => {
-      const d = new Date(now);
-      d.setUTCDate(d.getUTCDate() - offset);
-      return d.toISOString().slice(0, 10);
-    };
-    const byDay = {
-      [day(0)]: { tokensSaved: 1000 },
-      [day(1)]: { tokensSaved: 500 },
-    };
-    const spark = renderSparkline(byDay, 7);
-    expect(spark.length).toBe(7);
-    for (const ch of spark) expect(ch.codePointAt(0)! >= 0x2800 && ch.codePointAt(0)! <= 0x28FF).toBe(true);
-    expect(spark[6]).toBe("\u28FF");
-    expect(spark[5]).not.toBe("\u2800");
-    expect(spark[5]).not.toBe("\u28FF");
-    expect(spark[0]).toBe("\u2800");
-  });
-
-  test("renderSparkline (legacy helper): empty byDay yields all-blank", () => {
-    expect(renderSparkline(undefined, 7)).toBe("\u2800".repeat(7));
-    expect(renderSparkline({}, 7)).toBe("\u2800".repeat(7));
   });
 
   test("output stays within 80 chars", async () => {
