@@ -19,7 +19,7 @@
 import { renameSync, statSync } from "fs";
 import { readFile, writeFile, mkdir } from "fs/promises";
 import { join, dirname } from "path";
-import { ashlrDir as ashlrDirFor } from "./_ashlr-config.ts";
+import { ashlrDir as ashlrDirFor, proTokenPath as proTokenPathFor } from "./_ashlr-config.ts";
 import { home as homeDir } from "./_home.ts";
 
 // ---------------------------------------------------------------------------
@@ -60,7 +60,7 @@ function ashlrDir(homeOverride?: string): string {
 }
 
 export function proTokenPath(homeOverride?: string): string {
-  return join(ashlrDir(homeOverride), "pro-token");
+  return proTokenPathFor(homeOverride ?? homeDir());
 }
 
 export function proTokenCachePath(homeOverride?: string): string {
