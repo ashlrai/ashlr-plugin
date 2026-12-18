@@ -556,6 +556,29 @@ describe("ashlr__search_replace_regex · apply", () => {
     expect(await readFile(file, "utf-8")).toBe(expected);
   });
 
+  test("honors an explicit global flag alongside case-insensitive matching on one line", async () => {
+    const file = join(tmpProj, "explicit-global.txt");
+    const original = "café [Item=7]\t[ITEM=42][item=003] [item=pending] [item=9] 🍂\r\nkeep [item=]\n";
+    const expected = "café <7>\t<42><003> [item=pending] <9> 🍂\r\nkeep [item=]\n";
+    await writeFile(file, original);
+
+    const args = {
+      pattern: "\\[item=([0-9]+)\\]",
+      replacement: "<$1>",
+      flags: "gi",
+      roots: [file],
+    };
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 4 replacements");
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 4 replacements");
+    expect(result.originalBytes).toBe(Buffer.byteLength(original));
+    expect(result.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
   test("replaces an anchored match at the beginning and preserves the rest", async () => {
     const file = join(tmpProj, "version.txt");
     const original = "version=12; keep café\r\nversion=34; leave unchanged\n";
