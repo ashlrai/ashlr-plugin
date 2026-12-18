@@ -12,9 +12,8 @@
  *   ASHLR_EMBED_MODEL           — forwarded to child
  */
 
-import { resolve, dirname } from "path";
-import { fileURLToPath } from "url";
-import { flushHookTimings, recordHookTiming, readStdin } from "./pretooluse-common";
+import { resolve } from "path";
+import { flushHookTimings, recordHookTiming, readStdin, pluginRootFrom } from "./pretooluse-common";
 
 const hookStartedAt = Date.now();
 let observedTool: string | undefined;
@@ -33,8 +32,7 @@ async function exit(code: number): Promise<never> {
 
 if (process.env.ASHLR_CONTEXT_DB_DISABLE === "1") await exit(0);
 
-const scriptDir = dirname(fileURLToPath(import.meta.url));
-const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? resolve(scriptDir, "..");
+const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? pluginRootFrom(import.meta.url);
 
 const raw = await readStdin();
 let payload: Record<string, unknown> = {};

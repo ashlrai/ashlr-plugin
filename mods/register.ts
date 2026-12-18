@@ -1,4 +1,5 @@
 import { checkHardLimits } from "../hooks/phantom-policy.ts";
+import { isPlainObject } from "../servers/_json-file.ts";
 import type { Host, On, Step, StepResult, ProcessHost, Spawn } from "./host.ts";
 
 export const MIN_CLAUDE_VERSION = "2.1.309";
@@ -19,10 +20,6 @@ export async function requireVersion($: ProcessHost): Promise<void> {
   if (result.exitCode !== 0 || !supportedVersion(result.stdout)) throw new Error(UNAVAILABLE);
 }
 
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 async function json($: ProcessHost, argv: string[], input?: unknown): Promise<Record<string, unknown>> {
   const result = await $.process.run(argv, {
     timeoutMs: TIMEOUT,
@@ -31,7 +28,7 @@ async function json($: ProcessHost, argv: string[], input?: unknown): Promise<Re
   // Never echo child diagnostics or unvalidated output: it may contain secrets.
   if (result.exitCode !== 0 || result.stdout.length > MAX_OUTPUT) throw new Error(UNAVAILABLE);
   const value: unknown = JSON.parse(result.stdout);
-  if (!record(value) || value.ok === false) throw new Error(UNAVAILABLE);
+  if (!isPlainObject(value) || value.ok === false) throw new Error(UNAVAILABLE);
   return value;
 }
 
@@ -71,7 +68,7 @@ export async function peers($: ProcessHost): Promise<Peer[]> {
   if (!Array.isArray(value.peers) || value.peers.length > 256) throw new Error(UNAVAILABLE);
   const ids = new Set<string>();
   return value.peers.map((peer: unknown) => {
-    if (!record(peer) || !peerLabel(peer.session_id)
+    if (!isPlainObject(peer) || !peerLabel(peer.session_id)
       || typeof peer.engine_id !== "string" || typeof peer.task !== "string" || peer.task.length > 4096 || ids.has(peer.session_id)) throw new Error(UNAVAILABLE);
     ids.add(peer.session_id);
     return { session_id: peer.session_id, engine_id: plain(peer.engine_id).slice(0, 64), task: plain(peer.task).slice(0, 240) };

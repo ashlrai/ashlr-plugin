@@ -47,6 +47,7 @@ import { syncCloudDeltas } from "../scripts/genome-cloud-sync";
 import { cachedTier } from "../servers/_pro.ts";
 import { maybeTelemetryConsentNotice } from "../servers/_telemetry";
 import { maybeCloudPull } from "../scripts/stats-cloud-pull.ts";
+import { pluginRootFrom } from "./pretooluse-common";
 
 /**
  * Template for the once-per-day activation notice. Placeholders are filled
@@ -63,7 +64,7 @@ export const ACTIVATION_NOTICE_TEMPLATE =
  * directly).
  */
 function defaultPluginRoot(): string {
-  return process.env.CLAUDE_PLUGIN_ROOT ?? join(import.meta.dir, "..");
+  return process.env.CLAUDE_PLUGIN_ROOT ?? pluginRootFrom(import.meta.url);
 }
 
 /**
@@ -188,7 +189,7 @@ export function cleanupStalePluginVersions(
  * Runs in the background so the SessionStart hook never blocks the agent.
  */
 export function ensureDepsInstalled(pluginRoot?: string): void {
-  const root = pluginRoot ?? (process.env.CLAUDE_PLUGIN_ROOT || join(import.meta.dir, ".."));
+  const root = pluginRoot ?? (process.env.CLAUDE_PLUGIN_ROOT || pluginRootFrom(import.meta.url));
   // Cheap check (existsSync is sub-ms): if deps are present, no-op.
   if (existsSync(join(root, "node_modules", "@modelcontextprotocol", "sdk"))) return;
 

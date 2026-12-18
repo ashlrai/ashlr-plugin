@@ -15,14 +15,13 @@
  * session exit. All output goes to stderr. Exits 0 always.
  */
 
-import { resolve, dirname, join } from "path";
-import { fileURLToPath } from "url";
+import { join } from "path";
 import { existsSync } from "fs";
+import { pluginRootFrom } from "./pretooluse-common";
 
 if (process.env.ASHLR_GENOME_AUTO === "0") process.exit(0);
 
-const scriptDir = dirname(fileURLToPath(import.meta.url));
-const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? resolve(scriptDir, "..");
+const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? pluginRootFrom(import.meta.url);
 const consolidateTs    = join(pluginRoot, "scripts", "genome-auto-consolidate.ts");
 const pushTs           = join(pluginRoot, "scripts", "genome-cloud-push.ts");
 const telemetryFlushTs = join(pluginRoot, "scripts", "telemetry-flush.ts");

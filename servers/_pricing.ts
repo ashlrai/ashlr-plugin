@@ -213,14 +213,8 @@ export function getActiveSummarizerModel(homeOverride?: string): string {
 
   // Pro token present → cloud proxy (also Haiku).
   try {
-    const { existsSync, statSync } = require("fs") as typeof import("fs");
-    const { homedir } = require("os") as typeof import("os");
-    const { join } = require("path") as typeof import("path");
-    const home = homeOverride ?? process.env["HOME"] ?? homedir();
-    const tokenPath = join(home, ".ashlr", "pro-token");
-    if (existsSync(tokenPath) && statSync(tokenPath).size > 0) {
-      return "haiku-4.5";
-    }
+    const { hasProTokenFile } = require("./_pro") as typeof import("./_pro");
+    if (hasProTokenFile(homeOverride)) return "haiku-4.5";
   } catch {
     /* best-effort — fall through to none */
   }
