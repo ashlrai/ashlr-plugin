@@ -6836,20 +6836,42 @@ describe("ashlr__search_replace_regex · capture groups", () => {
     expect(await readFile(b, "utf-8")).toBe("<3|gamma> <|delta>\n");
   });
 
+  test("numbered references expand optional captures independently for each match", async () => {
+    const file = join(tmpProj, "optional-captures.txt");
+    const original = "café: [alpha:12] [beta]\r\nkeep [gamma:]\n[delta:345] [epsilon]";
+    const expected = "café: <12:alpha:12> <:beta:>\r\nkeep [gamma:]\n<345:delta:345> <:epsilon:>";
+    const args = {
+      pattern: "\\[([a-z]+)(?::(\\d+))?\\]",
+      replacement: "<$2:$1:$2>",
+      roots: [file],
+    };
+    await writeFile(file, original);
+
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 4 replacements");
+    expect(preview.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 4 replacements");
+    expect(result.originalBytes).toBe(Buffer.byteLength(original));
+    expect(result.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
   test("$1 and $2 in replacement resolve correctly", async () => {
     const src = join(tmpProj, "src");
     await mkdir(src, { recursive: true });
     const p = join(src, "x.ts");
     await writeFile(p, "const age_of_user = 30;\nconst name_of_thing = 'y';\n");
 
-    await ashlrSearchReplaceRegex({
+    const result = await ashlrSearchReplaceRegex({
       pattern: "(\\w+)_of_(\\w+)",
       replacement: "$2$1",
     });
 
-    const after = await readFile(p, "utf-8");
-    expect(after).toContain("const userage");
-    expect(after).toContain("const thingname");
+    expect(result.text).toContain("1 file, 2 replacements");
+    expect(await readFile(p, "utf-8")).toBe("const userage = 30;\nconst thingname = 'y';\n");
   });
 
   test("$& (whole match) works", async () => {
