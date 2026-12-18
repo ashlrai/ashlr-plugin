@@ -6811,6 +6811,28 @@ describe("ashlr__search_replace_regex · flags", () => {
     expect(await readFile(file, "utf-8")).toBe("Tart Tart Tart eclair Tart\n");
   });
 
+  test("a literal with only differently cased occurrences reports zero replacements", async () => {
+    const file = join(tmpProj, "off-case-only.txt");
+    const original = Buffer.from("ÉCLAIR Éclair\r\néCLAIR");
+    await writeFile(file, original);
+    const args = { pattern: "éclair", replacement: "tart", roots: [file] };
+
+    for (const flags of [undefined, "u"]) {
+      for (const dryRun of [true, false]) {
+        const result = await ashlrSearchReplaceRegex({ ...args, flags, dryRun });
+        expect(result.text).toContain("0 files, 0 replacements");
+        expect(result.originalBytes).toBe(0);
+        expect(result.newBytes).toBe(0);
+        expect(await readFile(file)).toEqual(original);
+      }
+    }
+
+    // The same input is searchable when case-insensitive matching is enabled.
+    const preview = await ashlrSearchReplaceRegex({ ...args, flags: "iu", dryRun: true });
+    expect(preview.text).toContain("1 file, 3 replacements");
+    expect(await readFile(file)).toEqual(original);
+  });
+
   test("iu flags fold a Kelvin sign and preserve adjacent Unicode bytes", async () => {
     const file = join(tmpProj, "unicode-case-fold.txt");
     const original = Buffer.from("e\u0301KΩ👩🏽‍💻\r\n前ＫΩ後");
