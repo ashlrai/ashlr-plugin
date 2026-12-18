@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-test("a read summary retains a THREAD-UNSAFE marker on both a cache miss and a cache hit", () => {
+test("read summaries retain THREAD-UNSAFE line numbers without leaking between temporary files", () => {
   const home = mkdtempSync(join(tmpdir(), "ashlr-thread-unsafe-summary-"));
   const fixture = fileURLToPath(new URL("./fixtures/summarize-thread-unsafe.ts", import.meta.url));
   try {
