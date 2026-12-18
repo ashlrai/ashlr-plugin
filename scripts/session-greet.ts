@@ -31,7 +31,8 @@ import { dirname, join } from "path";
 import { spawnSync } from "child_process";
 import { buildDigestBanner, priorWeekKey, weekDayKeys } from "../servers/_weekly-digest.ts";
 import { readStreaks } from "../servers/_streaks.ts";
-import { formatTokens } from "../servers/_text-helpers.ts";
+import { formatTokens, stripAnsi } from "../servers/_text-helpers.ts";
+import { lastNDayKeys } from "../servers/_stats-schema.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -282,16 +283,6 @@ function sparkline(values: number[]): string {
     .join("");
 }
 
-function lastNDayKeys(n: number, now: Date = new Date()): string[] {
-  const out: string[] = [];
-  for (let i = n - 1; i >= 0; i--) {
-    const d = new Date(now);
-    d.setUTCDate(d.getUTCDate() - i);
-    out.push(d.toISOString().slice(0, 10));
-  }
-  return out;
-}
-
 // ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
@@ -327,7 +318,7 @@ export function renderFirstRun(opts: { ollama: boolean; hasGenome: boolean }): s
     const bot = h("╚" + "═".repeat(W - 2) + "╝");
     const pad = (s: string): string => {
       // visibleLen — strip ANSI
-      const visible = s.replace(/\x1b\[[0-9;]*m/g, "").length;
+      const visible = stripAnsi(s).length;
       const rem = W - 4 - visible;
       return h("║") + " " + s + (rem > 0 ? " ".repeat(rem) : "") + " " + h("║");
     };

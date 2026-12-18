@@ -18,6 +18,7 @@ import { dirname, join } from "path";
 import { randomBytes } from "crypto";
 import { fileURLToPath } from "url";
 import { exitWithError } from "./lib/cli-errors.ts";
+import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
 import { resolvePluginRoot } from "./lib/plugin-root.ts";
 
 // ---------- types ----------
@@ -135,7 +136,7 @@ export interface InstallOptions {
 export async function installPermissions(opts: InstallOptions = {}): Promise<PermissionsResult> {
   const here = dirname(fileURLToPath(import.meta.url));
   const resolvedRoot = opts.pluginRoot ?? resolvePluginRoot(here) ?? here;
-  const settingsPath = opts.settingsPath ?? join(homedir(), ".claude/settings.json");
+  const settingsPath = opts.settingsPath ?? claudeSettingsPath(homedir());
 
   const serverNames = await readMcpServerNames(resolvedRoot);
   const ashlrEntries = buildAshlrEntries(serverNames);

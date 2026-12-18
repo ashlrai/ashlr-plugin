@@ -26,6 +26,7 @@ import { homedir } from "os";
 import { dirname, join, resolve } from "path";
 
 import { type CalibrationFile, type CalibrationSample } from "./read-calibration";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 import { resolveRg } from "../servers/_rg-text";
 
 // ---------------------------------------------------------------------------
@@ -299,7 +300,7 @@ interface CliArgs {
 
 function parseArgs(argv: string[]): CliArgs {
   let workloadPath: string | undefined;
-  let outPath = join(homedir(), ".ashlr", "calibration.json");
+  let outPath = join(ashlrDir(homedir()), "calibration.json");
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if ((a === "--workload" || a === "-w") && argv[i + 1]) {
@@ -319,11 +320,11 @@ export async function runCalibration(opts: {
   workloadPath?: string;
   outPath?: string;
 }): Promise<CalibrationFile> {
-  const outPath = opts.outPath ?? join(homedir(), ".ashlr", "calibration.json");
+  const outPath = opts.outPath ?? join(ashlrDir(homedir()), "calibration.json");
 
   // 1. Load workload
   let workloads: Workload[];
-  const defaultWorkloadPath = join(homedir(), ".ashlr", "calibration-workload.jsonl");
+  const defaultWorkloadPath = join(ashlrDir(homedir()), "calibration-workload.jsonl");
 
   const resolvedWorkloadPath = opts.workloadPath ?? (existsSync(defaultWorkloadPath) ? defaultWorkloadPath : null);
   if (resolvedWorkloadPath && existsSync(resolvedWorkloadPath)) {

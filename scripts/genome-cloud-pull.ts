@@ -19,7 +19,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "path";
 import { spawnSync } from "child_process";
 import { createDecipheriv } from "crypto";
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
-import { sha256Hex } from "../servers/_hash";
+import { projectHash } from "../servers/_embed-calibration.ts";
 import { readProTokenFile } from "../servers/_pro.ts";
 import { ashlrDir } from "../servers/_ashlr-config.ts";
 import { debugEnabled, formatError } from "./lib/cli-errors.ts";
@@ -66,10 +66,6 @@ export function canonicalizeRepoUrl(raw: string): string {
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
-
-function projectHash(canonUrl: string): string {
-  return sha256Hex(canonUrl).slice(0, 8);
-}
 
 interface GenomeFindResponse {
   genomeId: string;

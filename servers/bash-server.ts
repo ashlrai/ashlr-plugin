@@ -52,6 +52,7 @@ import { clampToCwd } from "./_cwd-clamp";
 import { CliError, describeSpawnFailure, exitWithError } from "../scripts/lib/cli-errors";
 import { runStandalone } from "./_tool-base";
 import { pidAlive } from "./_pid-alive";
+import { newId } from "./_hash";
 import { home as homeDir } from "./_home.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -876,10 +877,6 @@ async function reloadSessions(): Promise<void> {
     });
   }
   await persistSessions();
-}
-
-function newId(): string {
-  return randomBytes(4).toString("hex");
 }
 
 function isNamedSignal(signal: unknown): signal is NodeJS.Signals {

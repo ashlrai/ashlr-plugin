@@ -19,33 +19,19 @@
  *     cwd to be a git repo at resume time.
  */
 
-import { existsSync, readFileSync } from "fs";
 import { homedir } from "os";
-import { join, basename } from "path";
+import { basename } from "path";
 import { execFileSync } from "child_process";
 import { costFor } from "../servers/_pricing.ts";
 import { formatTokens } from "../servers/_text-helpers.ts";
 import { getDigestForResume } from "./weekly-digest.ts";
 import { debugEnabled, formatError } from "./lib/cli-errors.ts";
-
-// ---------------------------------------------------------------------------
-// Schema
-// ---------------------------------------------------------------------------
-
-interface LogRecord {
-  ts: string;
-  agent?: string;
-  event: string;
-  tool: string;
-  cwd: string;
-  session: string;
-  input_size: number;
-  output_size: number;
-  calls?: number;
-  tokens_saved?: number;
-  started_at?: string;
-  reason?: string;
-}
+import {
+  parseSessionLogRecords,
+  readSessionLogLines,
+  sessionLogPath,
+  type SessionLogRecord,
+} from "./lib/session-log.ts";
 
 // ---------------------------------------------------------------------------
 // Options
@@ -128,58 +114,16 @@ const BASH_TOOLS = new Set([
 ]);
 
 // ---------------------------------------------------------------------------
-// JSONL reader
-// ---------------------------------------------------------------------------
-
-function readLines(path: string, limit?: number): string[] {
-  try {
-    if (!existsSync(path)) return [];
-    const raw = readFileSync(path, "utf-8");
-    const lines = raw.split("\n").filter((l) => l.trim().length > 0);
-    return limit ? lines.slice(0, limit) : lines;
-  } catch {
-    return [];
-  }
-}
-
-function parseRecords(lines: string[]): LogRecord[] {
-  const out: LogRecord[] = [];
-  for (const line of lines) {
-    try {
-      const r = JSON.parse(line) as Partial<LogRecord>;
-      if (typeof r.ts !== "string" || typeof r.event !== "string") continue;
-      out.push({
-        ts: r.ts,
-        agent: r.agent ?? "unknown",
-        event: r.event,
-        tool: r.tool ?? "unknown",
-        cwd: r.cwd ?? "",
-        session: r.session ?? "",
-        input_size: typeof r.input_size === "number" ? r.input_size : 0,
-        output_size: typeof r.output_size === "number" ? r.output_size : 0,
-        calls: r.calls,
-        tokens_saved: r.tokens_saved,
-        started_at: r.started_at,
-        reason: r.reason,
-      });
-    } catch {
-      // skip malformed
-    }
-  }
-  return out;
-}
-
-// ---------------------------------------------------------------------------
 // Session grouping
 // ---------------------------------------------------------------------------
 
 interface SessionGroup {
   sessionId: string;
-  records: LogRecord[];
-  sessionEnd?: LogRecord;
+  records: SessionLogRecord[];
+  sessionEnd?: SessionLogRecord;
 }
 
-function groupBySessions(records: LogRecord[]): Map<string, SessionGroup> {
+function groupBySessions(records: SessionLogRecord[]): Map<string, SessionGroup> {
   const groups = new Map<string, SessionGroup>();
 
   for (const r of records) {
@@ -513,13 +457,13 @@ export function buildResume(opts: BuildResumeOpts = {}): string {
   const maxSessions = opts.maxSessions ?? 1;
   const gitCwd = opts.gitCwd ?? process.cwd();
 
-  const logPath = join(home, ".ashlr", "session-log.jsonl");
-  const rotated1 = logPath + ".1";
-  const rotated2 = logPath + ".2";
+  const logPath = sessionLogPath(home);
+  const rotated1 = sessionLogPath(home, ".1");
+  const rotated2 = sessionLogPath(home, ".2");
 
-  const lines1 = readLines(rotated2, opts.limitLines);
-  const lines2 = readLines(rotated1, opts.limitLines);
-  const lines3 = readLines(logPath, opts.limitLines);
+  const lines1 = readSessionLogLines(rotated2, opts.limitLines);
+  const lines2 = readSessionLogLines(rotated1, opts.limitLines);
+  const lines3 = readSessionLogLines(logPath, opts.limitLines);
   const allLines = [...lines1, ...lines2, ...lines3];
 
   if (allLines.length === 0) {
@@ -531,7 +475,7 @@ export function buildResume(opts: BuildResumeOpts = {}): string {
     ].join("\n");
   }
 
-  const records = parseRecords(allLines);
+  const records = parseSessionLogRecords(allLines);
   const groups = groupBySessions(records);
 
   if (groups.size === 0) {

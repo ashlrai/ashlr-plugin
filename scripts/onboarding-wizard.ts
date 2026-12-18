@@ -25,7 +25,7 @@ import { dirname, join } from "path";
 import { createInterface } from "readline";
 import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 import { resolvePluginRoot } from "./lib/plugin-root.ts";
-import { ashlrDir, ashlrConfigPath, readAshlrConfig } from "../servers/_ashlr-config.ts";
+import { ashlrDir, ashlrConfigPath, readAshlrConfig, claudeSettingsPath } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -310,7 +310,7 @@ export async function runDoctorCheck(
   if (!hasDeps) issues.push(`Dependencies missing — run: cd "${pluginRoot}" && bun install`);
 
   // Allowlist
-  const settingsPath = join(home, ".claude/settings.json");
+  const settingsPath = claudeSettingsPath(home);
   let allowlistOk = false;
   try {
     if (existsSync(settingsPath)) {
@@ -1331,7 +1331,7 @@ export async function runWizard(opts: WizardOpts): Promise<void> {
   // Check if status line is already configured in ~/.claude/settings.json.
   let statusLineInstalled = false;
   try {
-    const settingsPath = join(home, ".claude", "settings.json");
+    const settingsPath = claudeSettingsPath(home);
     if (existsSync(settingsPath)) {
       const raw = readFileSync(settingsPath, "utf-8");
       const s = JSON.parse(raw) as { statusLine?: unknown };

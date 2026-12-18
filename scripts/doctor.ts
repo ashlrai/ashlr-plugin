@@ -15,6 +15,7 @@ import { type CompanionResult, type CompanionRunner, detectCompanions } from "..
 import { preflightMode, runPhantomPreflight, type PreflightRunner } from "../servers/_phantom-preflight.ts";
 import { spawn } from "bun";
 import { runWithTimeout } from "../servers/_run-with-timeout.ts";
+import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
 import { existsSync, statSync } from "fs";
 import { readFile } from "fs/promises";
 import { devNull, homedir } from "os";
@@ -439,7 +440,7 @@ export async function buildReport(opts: BuildOpts): Promise<Report> {
   const root = opts.root;
   const home = opts.home ?? homedir();
   const cwd = opts.cwd ?? process.cwd();
-  const settingsPath = opts.claudeSettingsPath ?? join(home, ".claude/settings.json");
+  const settingsPath = opts.claudeSettingsPath ?? claudeSettingsPath(home);
   const statsPath = opts.statsPath ?? join(home, ".ashlr/stats.json");
   const fetchLatest = opts.fetchLatest ?? (() => fetchLatestRelease());
   const probe = opts.probe ?? ((servers) => probeAll(servers));

@@ -113,6 +113,17 @@ export function todayKey(nowMs: number = Date.now()): string {
   return new Date(nowMs).toISOString().slice(0, 10);
 }
 
+/** The last `n` UTC day keys, oldest first, ending at `now`'s day. */
+export function lastNDayKeys(n: number, now: Date = new Date()): string[] {
+  const out: string[] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(now);
+    d.setUTCDate(d.getUTCDate() - i);
+    out.push(d.toISOString().slice(0, 10));
+  }
+  return out;
+}
+
 /**
  * UTC ISO-week key (e.g. "2026-W21"). Week 01 is the week containing the
  * first Thursday of the year (ISO 8601). Used to bucket

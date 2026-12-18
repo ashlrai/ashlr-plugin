@@ -23,6 +23,7 @@
  */
 
 import { readJsonFile } from "../servers/_json-file.ts";
+import { ashlrDir, claudeSettingsPath } from "../servers/_ashlr-config.ts";
 import { keychainLoad, migrateEnvFileToken } from "../servers/_pro-token-keychain.ts";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "fs";
 import { homedir } from "os";
@@ -528,7 +529,7 @@ export function getOnboardingBannerState(home: string = homedir()): OnboardingBa
  */
 export function isAshlrWildcardPresent(home: string = homedir()): boolean {
   try {
-    const settingsPath = join(home, ".claude", "settings.json");
+    const settingsPath = claudeSettingsPath(home);
     if (!existsSync(settingsPath)) return false;
     const raw = readFileSync(settingsPath, "utf-8");
     const parsed = JSON.parse(raw) as { permissions?: { allow?: string[] } };
@@ -573,7 +574,7 @@ export async function maybeAutoGrantPermissions(
   if (!shouldAutoGrantPermissions(home)) return null;
 
   try {
-    const settingsPath = join(home, ".claude", "settings.json");
+    const settingsPath = claudeSettingsPath(home);
     const { installPermissions } = await import("../scripts/install-permissions.ts");
     const result = await installPermissions({
       settingsPath,
@@ -695,7 +696,7 @@ export function buildResponse(opts: BuildOpts = {}): BuildResult {
  */
 function sourceAshlrEnv(): void {
   try {
-    const envFile = join(homedir(), ".ashlr", "env");
+    const envFile = join(ashlrDir(homedir()), "env");
     if (!existsSync(envFile)) return;
     const content = readFileSync(envFile, "utf8");
     for (const line of content.split("\n")) {
@@ -728,7 +729,7 @@ function sourceAshlrEnv(): void {
  */
 function loadProTokenFromKeychain(): void {
   try {
-    migrateEnvFileToken(join(homedir(), ".ashlr", "env"));
+    migrateEnvFileToken(join(ashlrDir(homedir()), "env"));
     if (process.env["ASHLR_PRO_TOKEN"]) return;
     const token = keychainLoad();
     if (token) process.env["ASHLR_PRO_TOKEN"] = token;

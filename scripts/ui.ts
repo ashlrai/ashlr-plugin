@@ -14,6 +14,8 @@
  */
 /* eslint-disable @typescript-eslint/no-unused-vars */
 
+import { visibleWidth } from "../servers/_text-helpers.ts";
+
 // ---------------------------------------------------------------------------
 // Capability detection
 // ---------------------------------------------------------------------------
@@ -335,17 +337,6 @@ export interface BoxOpts {
   color?: (s: string) => string;
   /** Horizontal padding inside the box. Default 1. */
   padding?: number;
-}
-
-/** Strip ANSI codes so we can measure visible width. */
-function stripAnsi(s: string): string {
-  // eslint-disable-next-line no-control-regex
-  return s.replace(/\u001b\[[0-9;]*m/g, "");
-}
-
-function visibleWidth(s: string): number {
-  // Naive: one codepoint = one column. Good enough for our ASCII+glyph usage.
-  return [...stripAnsi(s)].length;
 }
 
 function padRight(s: string, target: number): string {

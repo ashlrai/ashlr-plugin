@@ -89,8 +89,6 @@ export function renderContextPressure(pct: number, cap: Capability): string {
 /**
  * Visible character width of a rendered string — strips ANSI escapes. Used
  * by the status line to enforce its 80-column budget regardless of color.
+ * Re-exported from `_text-helpers` so existing importers keep working.
  */
-export function visibleWidth(s: string): number {
-  const stripped = s.replace(/\x1b\[[0-9;]*m/g, "");
-  return Array.from(stripped).length;
-}
+export { visibleWidth } from "../servers/_text-helpers.ts";

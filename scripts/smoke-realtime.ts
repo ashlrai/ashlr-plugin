@@ -22,6 +22,7 @@ import { mkdtemp, rm, mkdir } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { timingBudgetMs } from "./timing-budget.ts";
+import { stripAnsi } from "../servers/_text-helpers.ts";
 
 // ---------------------------------------------------------------------------
 // Setup: isolated home directory so we don't pollute ~/.ashlr during QA.
@@ -55,7 +56,7 @@ function statusNumbers(sessionId: string): { session: number; lifetime: number; 
   _resetReadCache();
   const env = { ...BASE_ENV, CLAUDE_SESSION_ID: sessionId };
   const line = buildStatusLine({ home: smokeHome, env });
-  const plain = line.replace(/\x1b\[[0-9;]*m/g, "");
+  const plain = stripAnsi(line);
 
   function parseTokens(seg: string): number {
     const m = seg.match(/([\d.]+)([KM]?)/);
@@ -174,7 +175,7 @@ _resetReadCache();
 const aView = (() => {
   const env = { ...envBase, CLAUDE_SESSION_ID: SID_A };
   const line = buildStatusLine({ home: crossHome, env });
-  const plain = line.replace(/\x1b\[[0-9;]*m/g, "");
+  const plain = stripAnsi(line);
   const sessMatch = plain.match(/session [↑+]?\+([^\s·]+)/);
   const lifeMatch = plain.match(/lifetime \+([^\s·]+)/);
   function pt(s: string): number {
@@ -192,7 +193,7 @@ _resetReadCache();
 const bView = (() => {
   const env = { ...envBase, CLAUDE_SESSION_ID: SID_B };
   const line = buildStatusLine({ home: crossHome, env });
-  const plain = line.replace(/\x1b\[[0-9;]*m/g, "");
+  const plain = stripAnsi(line);
   const sessMatch = plain.match(/session [↑+]?\+([^\s·]+)/);
   const lifeMatch = plain.match(/lifetime \+([^\s·]+)/);
   function pt(s: string): number {

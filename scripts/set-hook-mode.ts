@@ -18,37 +18,27 @@
  *   - Never touches settings.json or any other file.
  */
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
-import { dirname, join } from "path";
+import { mkdirSync, renameSync, writeFileSync } from "fs";
+import { dirname } from "path";
 import { formatCliError } from "./lib/cli-errors.ts";
 import { home as homeDir } from "../servers/_home.ts";
+import { ashlrConfigPath, readAshlrConfig } from "../servers/_ashlr-config.ts";
 
 export type HookMode = "redirect" | "nudge" | "off";
 
 const VALID_MODES: HookMode[] = ["redirect", "nudge", "off"];
-
-function configPath(home: string = homeDir()): string {
-  return join(home, ".ashlr", "config.json");
-}
 
 /**
  * Set the hook mode in ~/.ashlr/config.json.
  * Returns the path written to — exported so tests can call directly.
  */
 export function setHookMode(mode: HookMode, home?: string): string {
-  const p = configPath(home);
+  const h = home ?? homeDir();
+  const p = ashlrConfigPath(h);
   mkdirSync(dirname(p), { recursive: true });
 
-  // Read existing config, preserve other keys.
-  let existing: Record<string, unknown> = {};
-  if (existsSync(p)) {
-    try {
-      existing = JSON.parse(readFileSync(p, "utf-8")) as Record<string, unknown>;
-    } catch {
-      // Overwrite corrupt config.
-      existing = {};
-    }
-  }
+  // Read existing config, preserve other keys ({} on missing/corrupt).
+  const existing = readAshlrConfig(h);
 
   existing.hookMode = mode;
 

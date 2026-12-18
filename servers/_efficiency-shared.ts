@@ -2,6 +2,7 @@
 import { type Message, snipCompact } from "@ashlr/core-efficiency";
 import type { LifetimeBucket, SessionBucket } from "./_stats";
 import { costFor } from "./_pricing";
+import { lastNDayKeys } from "./_stats-schema.ts";
 
 /**
  * File extensions treated as code for the line-number-preservation path.
@@ -76,17 +77,6 @@ function pct(value: number, total: number): string {
   return `${Math.round((value / total) * 100)}%`;
 }
 
-function lastNDays(n: number): string[] {
-  const out: string[] = [];
-  const now = new Date();
-  for (let i = n - 1; i >= 0; i--) {
-    const d = new Date(now);
-    d.setUTCDate(d.getUTCDate() - i);
-    out.push(d.toISOString().slice(0, 10));
-  }
-  return out;
-}
-
 /** Keep legacy and current reports aligned without sharing their distinct headers/extras. */
 export function renderToolAndDaySections(session: SessionBucket, lifetime: LifetimeBucket): string[] {
   const lines: string[] = [];
@@ -112,7 +102,7 @@ export function renderToolAndDaySections(session: SessionBucket, lifetime: Lifet
 
   // Last 7 days
   lines.push("last 7 days:");
-  const days = lastNDays(7);
+  const days = lastNDayKeys(7);
   const dayVals = days.map((d) => ({ d, v: lifetime.byDay[d]?.tokensSaved ?? 0 }));
   const maxDay = Math.max(...dayVals.map((x) => x.v), 1);
   for (const { d, v } of dayVals) {
@@ -128,7 +118,7 @@ export function renderToolAndDaySections(session: SessionBucket, lifetime: Lifet
   // complementary: sparkline answers "when did I work?", rollup answers "how
   // much did I save?".
   lines.push("last 30 days:");
-  const monthDays = lastNDays(30);
+  const monthDays = lastNDayKeys(30);
   const activeEntries = monthDays
     .map((d) => ({ d, entry: lifetime.byDay[d] }))
     .filter((x) => x.entry && (x.entry.calls > 0 || x.entry.tokensSaved > 0)) as Array<{

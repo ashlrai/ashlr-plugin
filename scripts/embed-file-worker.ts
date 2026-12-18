@@ -18,17 +18,12 @@ import { clampToCwd } from "../servers/_cwd-clamp";
 import { openContextDb } from "../servers/_embedding-cache";
 import { embed, flushCorpusNow, upsertCorpus } from "../servers/_embedding-model";
 import { chunkToRagString, splitFileIntoChunks } from "../servers/_ast-chunker";
-import { sha256Hex } from "../servers/_hash";
+import { projectHash } from "../servers/_embed-calibration";
 
 if (process.env.ASHLR_CONTEXT_DB_DISABLE === "1") process.exit(0);
 
 const MAX_FILE_BYTES = 100_000; // skip huge files
 const cwd = process.env.PWD ?? process.cwd();
-
-/** Stable 8-char project hash from absolute cwd. */
-function projectHash(dir: string): string {
-  return sha256Hex(dir).slice(0, 8);
-}
 
 const paths = process.argv.slice(2);
 if (paths.length === 0) process.exit(0);

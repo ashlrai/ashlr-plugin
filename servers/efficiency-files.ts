@@ -2,7 +2,7 @@
 import { readFile, writeFile } from "fs/promises";
 import { statSync } from "fs";
 import { compactReadContent, isCodeFile, numberCodeLines } from "./_efficiency-shared";
-import { estimateTokensFromString } from "@ashlr/core-efficiency";
+import { summarizeEdit } from "./_edit-summary";
 import { fuzzyTopLines } from "./_edit-match";
 import { refreshGenomeAfterEdit } from "./_genome-live";
 import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_summarize";
@@ -223,27 +223,5 @@ export async function ashlrEdit(input: EditArgs): Promise<EditResult> {
   editLog.push({ relPath, hunksApplied });
 
   return { text: compactSummary, hunksApplied };
-}
-
-const TINY_EDIT_CHARS = 120;
-
-function summarizeEdit(
-  relPath: string,
-  search: string,
-  replace: string,
-  matchCount: number,
-  strict: boolean,
-): string {
-  const first = (s: string) => s.split("\n")[0]?.slice(0, 72) ?? "";
-  // Tiny edits: the removed/added detail lines cost more than the edit itself,
-  // and the caller already knows what it sent. Return the header only.
-  if (search.length + replace.length < TINY_EDIT_CHARS) {
-    return `[ashlr__edit] ${relPath}  ·  ${strict ? "1 of " + matchCount : matchCount + " of " + matchCount} hunks applied`;
-  }
-  return [
-    `[ashlr__edit] ${relPath}  ·  ${strict ? "1 of " + matchCount : matchCount + " of " + matchCount} hunks applied`,
-    `  - removed (${estimateTokensFromString(search)} tok):  ${first(search)}${search.length > 72 ? "…" : ""}`,
-    `  + added   (${estimateTokensFromString(replace)} tok):  ${first(replace)}${replace.length > 72 ? "…" : ""}`,
-  ].join("\n");
 }
 

@@ -29,7 +29,7 @@ import {
 import { homedir } from "os";
 import { dirname, join, resolve } from "path";
 import { sha256Hex } from "../servers/_hash";
-import { genomeAutoEnabled } from "../servers/_ashlr-config.ts";
+import { ashlrDir, genomeAutoEnabled } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // 5A Pre-filter constants
@@ -80,7 +80,7 @@ const TRIVIAL = new Set<string>(["TodoWrite", "ashlr__savings"]);
 // roughly corresponds to a paragraph of prose + one code block.
 const MIN_CONTENT_LEN = 400;
 const MAX_SEEN = 10_000;
-const SEEN_PATH = join(homedir(), ".ashlr", "genome-proposals-seen.json");
+const SEEN_PATH = join(ashlrDir(homedir()), "genome-proposals-seen.json");
 
 // Minimum manifest section count before the overlap gate kicks in. Below this,
 // a genome is too fresh to have built a meaningful vocabulary and the gate

@@ -35,7 +35,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import { readStdin } from "./pretooluse-common";
 import { home } from "../servers/_home.ts";
-import { ashlrDir } from "../servers/_ashlr-config.ts";
+import { ashlrDir, briefConfigPath } from "../servers/_ashlr-config.ts";
 import { noteHookError } from "./_hook-errors";
 
 interface HookOutput {
@@ -71,10 +71,6 @@ const OFF_PATTERNS: RegExp[] = [
   // Mirrors the "brief mode on" activation phrase; also covers "/brief off".
   /\bbrief\s+(?:mode\s+)?off\b/i,
 ];
-
-function briefConfigPath(homeDir: string): string {
-  return join(homeDir, ".ashlr", "brief.json");
-}
 
 function readConfig(homeDir: string): BriefConfig {
   const path = briefConfigPath(homeDir);
