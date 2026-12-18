@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { PROMPTS, summarizeIfLarge } from "../../servers/_summarize";
 
-const [source, ...retainedLines] = process.argv.slice(2);
+const [sourcePath, ...retainedLines] = process.argv.slice(2);
+const source = readFileSync(sourcePath, "utf8");
 assert.ok(source && retainedLines.length > 0);
 
 const contract =
