@@ -16,7 +16,7 @@
  */
 import { readFile } from "fs/promises";
 import { join, relative, resolve } from "path";
-import { spawnSync } from "child_process";
+import { runWithTimeout } from "./_run-with-timeout";
 
 import {
   formatGenomeForPrompt,
@@ -70,17 +70,18 @@ interface DiscoveredFile {
   rawBytes: number;
 }
 
-function grepCandidates(dir: string, keywords: string[], cap: number): string[] {
+async function grepCandidates(dir: string, keywords: string[], cap: number): Promise<string[]> {
   if (keywords.length === 0) return [];
   // Build a single alternation pattern; case-insensitive.
   const pattern = keywords.map((k) => escapeRegExp(k)).join("|");
-  const res = spawnSync(resolveRg(), ["-l", "-i", "--max-count=1", pattern, dir], {
-    encoding: "utf-8",
-    timeout: 5_000,
-    maxBuffer: 8 * 1024 * 1024,
+  const res = await runWithTimeout({
+    command: resolveRg(),
+    args: ["-l", "-i", "--max-count=1", pattern, dir],
+    timeoutMs: 5_000,
+    maxBytes: 8 * 1024 * 1024,
   });
   let lines: string[] = [];
-  if (res.status === 0 || res.status === 1) {
+  if (res.exitCode === 0 || res.exitCode === 1) {
     lines = (res.stdout ?? "")
       .split("\n")
       .map((l) => l.trim())
@@ -144,7 +145,7 @@ async function gatherViaGrep(
   keywords: string[],
   cap: number,
 ): Promise<DiscoveredFile[]> {
-  const paths = grepCandidates(dir, keywords, cap);
+  const paths = await grepCandidates(dir, keywords, cap);
   const out: DiscoveredFile[] = [];
   for (const p of paths) {
     try {

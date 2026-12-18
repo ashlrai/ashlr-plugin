@@ -43,7 +43,7 @@
 
 import { access, readFile, rename, stat, writeFile } from "fs/promises";
 import { realpathSync, statSync } from "fs";
-import { spawnSync } from "child_process";
+import { runWithTimeout } from "./_run-with-timeout";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "path";
 import { clampToCwd } from "./_cwd-clamp";
 import { resolveRg } from "./_rg-text";
@@ -314,11 +314,11 @@ function extractImportMatches(source: string): RawMatch[] {
  * inside an import/require/export-from string literal. Falls back to a
  * broad list of any TS/JS files containing the basename if rg is unavailable.
  */
-function discoverCandidates(
+async function discoverCandidates(
   fromAbs: string,
   searchRoots: string[],
   cap: number,
-): { files: string[]; truncated: boolean } {
+): Promise<{ files: string[]; truncated: boolean }> {
   const base = basenameNoSepStripped(fromAbs);
   const baseNoExt = base.replace(/\.(ts|tsx|js|jsx|mjs|cjs)$/, "");
   // For directory-index files (`foo/index.ts`), the importing specifier is
@@ -333,7 +333,7 @@ function discoverCandidates(
   const files = new Set<string>();
   let truncated = false;
 
-  const runRg = (needle: string): void => {
+  const runRg = async (needle: string): Promise<void> => {
     if (!needle) return;
     const args = [
       "--files-with-matches",
@@ -350,8 +350,8 @@ function discoverCandidates(
       "--",
       ...searchRoots,
     ];
-    const res = spawnSync(rg, args, { encoding: "utf-8", timeout: 15_000 });
-    if (res.error || (res.status !== 0 && res.status !== 1)) return;
+    const res = await runWithTimeout({ command: rg, args, timeoutMs: 15_000 });
+    if (res.timedOut || (res.exitCode !== 0 && res.exitCode !== 1)) return;
     for (const line of (res.stdout ?? "").split("\n")) {
       const p = line.trim();
       if (!p) continue;
@@ -371,9 +371,9 @@ function discoverCandidates(
     }
   };
 
-  runRg(baseNoExt);
-  if (base !== baseNoExt) runRg(base);
-  if (parentName && parentName !== baseNoExt) runRg(parentName);
+  await runRg(baseNoExt);
+  if (base !== baseNoExt) await runRg(base);
+  if (parentName && parentName !== baseNoExt) await runRg(parentName);
 
   return { files: Array.from(files), truncated };
 }
@@ -492,7 +492,7 @@ export async function planRenameFile(args: RenameFileArgs): Promise<RenameFileRe
   }
 
   // Discover candidate importers.
-  const { files: candidates, truncated } = discoverCandidates(fromAbs, searchRoots, maxFiles);
+  const { files: candidates, truncated } = await discoverCandidates(fromAbs, searchRoots, maxFiles);
 
   const warnings: string[] = [];
   if (truncated) {

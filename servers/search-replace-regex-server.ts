@@ -41,7 +41,7 @@
 
 import { readFile, rename, writeFile } from "fs/promises";
 import { realpathSync, statSync } from "fs";
-import { spawnSync } from "child_process";
+import { runWithTimeout } from "./_run-with-timeout";
 import { extname, normalize as pathNormalize, relative, resolve as pathResolve, sep } from "path";
 import { minimatch } from "minimatch";
 import { clampToCwd, primaryProjectRoot } from "./_cwd-clamp";
@@ -269,14 +269,14 @@ function matchesGlobs(
   return true;
 }
 
-function discoverCandidates(
+async function discoverCandidates(
   pattern: string,
   flags: string,
   searchRoots: string[],
   include: string[] | undefined,
   exclude: string[] | undefined,
   cap: number,
-): { files: string[]; truncated: boolean; rgFailed: boolean } {
+): Promise<{ files: string[]; truncated: boolean; rgFailed: boolean }> {
   const rg = resolveRg();
   const args: string[] = ["--files-with-matches"];
 
@@ -318,28 +318,26 @@ function discoverCandidates(
   // a still-empty stdout after a status-0 run then falls into the
   // failure branch below instead of silently reporting "no matches"
   // for files that do match.
-  let res = spawnSync(rg, args, { encoding: "utf-8", timeout: 30_000 });
+  let res = await runWithTimeout({ command: rg, args, timeoutMs: 30_000 });
   for (
     let attempt = 0;
     attempt < 2 &&
-      res.status === 0 &&
-      !res.error &&
-      !res.signal &&
+      res.exitCode === 0 &&
+      !res.timedOut &&
       !(res.stdout ?? "").trim();
     attempt++
   ) {
-    res = spawnSync(rg, args, { encoding: "utf-8", timeout: 30_000 });
+    res = await runWithTimeout({ command: rg, args, timeoutMs: 30_000 });
   }
   // rg exits 0 = matches found, 1 = no matches, 2 = error. Anything else —
-  // a spawn error, a signal kill (status null, res.signal set), a timeout
-  // after partial output, an unexpected exit code, or a status-0 run whose
-  // stdout stayed empty through the retries — means the scan may be
-  // incomplete and must surface as a failure, not "no matches".
+  // a spawn error, a kill (timeout or lost exit both surface as exitCode -1
+  // or timedOut), an unexpected exit code, or a status-0 run whose stdout
+  // stayed empty through the retries — means the scan may be incomplete and
+  // must surface as a failure, not "no matches".
   if (
-    res.error ||
-    res.signal ||
-    (res.status !== 0 && res.status !== 1) ||
-    (res.status === 0 && !(res.stdout ?? "").trim())
+    res.timedOut ||
+    (res.exitCode !== 0 && res.exitCode !== 1) ||
+    (res.exitCode === 0 && !(res.stdout ?? "").trim())
   ) {
     return { files: [], truncated: false, rgFailed: true };
   }
@@ -514,7 +512,7 @@ export async function planSearchReplaceRegex(
 
   const rawFlags = (flags ?? "").replace(/g/g, "");
   const finalFlags = "g" + rawFlags;
-  const { files: candidates, truncated, rgFailed } = discoverCandidates(
+  const { files: candidates, truncated, rgFailed } = await discoverCandidates(
     pattern,
     finalFlags,
     searchRoots,
