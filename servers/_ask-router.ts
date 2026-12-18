@@ -31,7 +31,7 @@ export interface RouteDecision {
 const GLOB_RE = /(?:^|\s)((?:\*\*\/|[\w.\-]+\/)*[\w.*?\-]+\*[\w.*?\-/]*|[\w.*?\-/]*\*[\w.*?\-/]*\.[\w]+)(?:\s|$)/;
 
 /** Path-like token: starts with / or ./ or contains a file extension, or is a dotfile like .env */
-const PATH_RE = /(?:^|\s)((?:\/|\.\/|~\/|[\w\-]+\/)+[\w.\-]+|\.[\w]+|[\w\-]+\.(?:ts|js|tsx|jsx|py|go|rs|rb|java|md|json|yaml|yml|sh|toml|lock|txt|env|sql|graphql|proto|css|html|xml))(?:\s|$)/;
+const PATH_RE = /(?:^|\s)((?:\/|\.\/|~\/|[\w.\-]+\/)+[\w.\-]+|\.[\w]+|[\w\-]+\.(?:ts|js|tsx|jsx|py|go|rs|rb|java|md|json|yaml|yml|sh|toml|lock|txt|env|sql|graphql|proto|css|html|xml))(?:\s|$)/;
 
 const READ_VERBS_RE = /\b(read|show\s+me|what'?s?\s+in|contents?\s+of|display|print|open)\b/i;
 const GREP_VERBS_RE = /^(grep|find|search|where\s+is|where\s+are|which\s+file|look\s+for|locate)\b/i;
