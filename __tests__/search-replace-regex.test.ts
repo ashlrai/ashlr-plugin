@@ -5393,6 +5393,33 @@ describe("ashlr__search_replace_regex · capture groups", () => {
     expect(applyRegex("n=1", /n=(\d+)/g, "[$1]", 100).updated).toBe("[1]");
   });
 
+  test("literal replacement containing $0 stays literal beside an expanding capture-group token", async () => {
+    const file = join(tmpProj, "literal-dollar-zero-beside-token.txt");
+    // `$0` is not a JS replacement token. Keeping it next to an expanding
+    // `$1` locks in the current semantics that the dollar-zero text lands
+    // verbatim while the capture group still expands normally.
+    const original = "say n=1 tail\r\nn=22! café\nlast n=333";
+    const expected = "say $0=1 tail\r\n$0=22! café\nlast $0=333";
+    await writeFile(file, original);
+
+    const args = { pattern: "n=(\\d+)", replacement: "$0=$1", roots: [file] };
+    const dryRun = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(dryRun.text).toContain("1 file, 3 replacements");
+    expect(await readFile(file)).toEqual(Buffer.from(original, "utf-8"));
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 3 replacements");
+    expect(result.originalBytes).toBe(Buffer.byteLength(original, "utf-8"));
+    expect(result.newBytes).toBe(Buffer.byteLength(expected, "utf-8"));
+    expect(await readFile(file)).toEqual(Buffer.from(expected, "utf-8"));
+
+    const pure = applyRegex(original, /n=(\d+)/g, "$0=$1", 100);
+    expect(pure.count).toBe(3);
+    expect(pure.capped).toBe(false);
+    expect(pure.updated).toBe(expected);
+    expect(applyRegex("n=7", /n=(\d+)/g, "$0=$1", 100).updated).toBe("$0=7");
+  });
+
   test("literal replacement containing $1 lands verbatim beside an expanding capture-group token", async () => {
     const file = join(tmpProj, "literal-dollar-one-beside-token.txt");
     // `$$1` must yield the two characters `$1`; the adjacent bare `$1`
