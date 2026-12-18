@@ -22,7 +22,8 @@ test("parallelize examples follow the documented invocation and report", () => {
   }
   const report = source.split("## Illustrative output\n")[1].match(/```\n([\s\S]*?)\n```/)?.[1];
   expect(report).toBeDefined();
-  expect(examples).toContain(`\`\`\`text\n${report}\n\`\`\``);
+  const exampleReport = examples.match(/^```text\n(## \/ashlr-parallelize [\s\S]*?)\n```$/m)?.[1];
+  expect(exampleReport).toBe(report);
   expect(examples).toContain("subagent_type: ashlr:ashlr:code");
   expect(source).toContain("with `--code`, it would show `ashlr:ashlr:code` instead");
   const error = "No files specified. Usage: /ashlr-parallelize <task> <file1> [file2] ...";

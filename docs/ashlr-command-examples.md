@@ -30,7 +30,7 @@ Illustrative merged report (citations and line numbers can change):
 Exports `pidAlive`, which checks whether a process is alive (servers/_pid-alive.ts:18).
 
 ### servers/_run-with-timeout.ts
-Exports the `RunWithTimeoutOptions` interface (servers/_run-with-timeout.ts:77), the `RunWithTimeoutResult` interface (servers/_run-with-timeout.ts:100), and `runWithTimeout` to run a subprocess with a timeout (servers/_run-with-timeout.ts:164).
+Exports the `RunWithTimeoutOptions` interface (servers/_run-with-timeout.ts:111), the `RunWithTimeoutResult` interface (servers/_run-with-timeout.ts:134), and `runWithTimeout` to run a subprocess with a timeout (servers/_run-with-timeout.ts:198).
 
 ---
 Agents: 2 · subagent_type: ashlr:ashlr:explore · files: servers/_pid-alive.ts, servers/_run-with-timeout.ts
