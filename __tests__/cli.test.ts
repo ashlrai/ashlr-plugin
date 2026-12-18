@@ -94,12 +94,13 @@ describe("ashlr-plugin CLI", () => {
   test("doctor checks installed files with versioned JSON; codex-doctor keeps host diagnostics", async () => {
     const doctor = await runCli(["doctor", "--json"]);
     const codexDoctor = await runCli(["codex-doctor", "--json"]);
-    expect(doctor.code).toBe(codexDoctor.code);
     expect(doctor.stderr).not.toContain("unknown subcommand");
     const report = JSON.parse(doctor.stdout) as { checks: Array<{ name: string; status: string }> };
-    expect(report).toMatchObject({ schema: "ashlr-plugin.doctor.v1", schemaVersion: 1, ok: true });
     expect(report.checks.length).toBeGreaterThan(0);
     expect(report.checks.filter((c) => c.status !== "ok")).toEqual([]);
+    expect(report).toMatchObject({ schema: "ashlr-plugin.doctor.v1", schemaVersion: 1, ok: true });
+    expect(doctor.code).toBe(0);
+    expect(doctor.code).toBe(codexDoctor.code);
     expect(JSON.parse(codexDoctor.stdout)).toHaveProperty("pluginManifest");
   });
 
