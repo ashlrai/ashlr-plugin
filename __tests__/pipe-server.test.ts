@@ -129,6 +129,25 @@ describe("ashlr__pipe · handler error isolation", () => {
       expect(typeof value).toBe("string");
       expect(value).toBe(grepText);
 
+      const isolatedFileNoMatches = await request(18, "tools/call", {
+        name: "ashlr__pipe",
+        arguments: {
+          expr:
+            `const out = await ctx.grep(${JSON.stringify(grepArgs)});` +
+            `return { out, hasMatchLines: /^.+:\\d+:/m.test(out) };`,
+        },
+      });
+      expect(isolatedFileNoMatches.error).toBeUndefined();
+      expect(isolatedFileNoMatches.result.isError).not.toBe(true);
+      const isolatedFileValue = JSON.parse(isolatedFileNoMatches.result.content[0].text) as {
+        out: string;
+        hasMatchLines: boolean;
+      };
+      expect(isolatedFileValue).toEqual({ out: "[no matches]", hasMatchLines: false });
+      for (const line of ["needle first: complete text", "unrelated line", "needle second: complete text", "needle third: complete text"]) {
+        expect(isolatedFileValue.out).not.toContain(line);
+      }
+
       const multiArgs = { pattern: "needle", cwd: fixture, bypassSummary: true };
       const direct = await request(10, "tools/call", { name: "ashlr__grep", arguments: multiArgs });
       expect(direct.error).toBeUndefined();
