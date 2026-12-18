@@ -6968,6 +6968,37 @@ describe("ashlr__search_replace_regex · flags", () => {
     expect(await readFile(file)).toEqual(original);
   });
 
+  test("a case-sensitive regex captures only the exact-case match in mixed-case input", async () => {
+    const file = join(tmpProj, "mixed-case-builds.txt");
+    const offCaseOnly = join(tmpProj, "off-case-builds.txt");
+    const original = "BUILD-17 Build-17 build-17 bUild-17 café\r\n";
+    const expected = "BUILD-17 archived-17 build-17 bUild-17 café\r\n";
+    const offOriginal = Buffer.from("BUILD-17 build-17 bUild-17\n");
+    await writeFile(file, original);
+    await writeFile(offCaseOnly, offOriginal);
+
+    const args = { pattern: "\\bBuild-([0-9]+)\\b", replacement: "archived-$1", roots: [tmpProj] };
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 1 replacement");
+    expect(preview.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+    expect(await readFile(offCaseOnly)).toEqual(offOriginal);
+
+    expect(applyRegex(original, /\bBuild-([0-9]+)\b/g, args.replacement, 100)).toEqual({
+      updated: expected,
+      count: 1,
+      capped: false,
+    });
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    const result = await tool!.handler(args, { env: {} });
+    expect(result.isError).not.toBe(true);
+    expect(result.content[0]?.text).toContain("1 file, 1 replacement");
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+    expect(await readFile(offCaseOnly)).toEqual(offOriginal);
+  });
+
   test("m flag makes ^ match per-line", async () => {
     const src = join(tmpProj, "src");
     await mkdir(src, { recursive: true });
