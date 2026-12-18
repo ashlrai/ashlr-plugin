@@ -1,7 +1,7 @@
 /** Read-only fleet resource ledger; scripts retain ownership of ledger semantics. */
 import { ensureFleetResources } from "../scripts/fleet-resources";
 import { defaultRunsRoot } from "../scripts/lib/fleet-common";
-import { registerTool, type ToolResult } from "./_tool-base";
+import { refusalResult, registerTool, type ToolResult } from "./_tool-base";
 
 const INVALID = "invalid fleet resources arguments";
 
@@ -17,7 +17,17 @@ export function fleetResourcesCall(
     const { ledger, refreshed } = ensureFleetResources(runs, 6, now, monitor);
     return { content: [{ type: "text", text: JSON.stringify({ ...ledger, refreshed }) }] };
   } catch (error) {
-    return { isError: true, content: [{ type: "text", text: JSON.stringify({ error: error instanceof Error && error.message === INVALID ? INVALID : "fleet resources unavailable" }) }] };
+    return error instanceof Error && error.message === INVALID
+      ? refusalResult("ashlr__fleet_resources", {
+          what: INVALID,
+          why: "it reads the whole fleet resource ledger; there is nothing to narrow",
+          fix: "call ashlr__fleet_resources with {}",
+        })
+      : refusalResult("ashlr__fleet_resources", {
+          what: "fleet resources unavailable",
+          why: "the resource ledger under ~/.ashlr-runs could not be read or refreshed",
+          fix: "check ~/.ashlr-runs exists and is readable (ls -la ~/.ashlr-runs), then retry; `ashlr-plugin doctor` checks the install",
+        });
   }
 }
 

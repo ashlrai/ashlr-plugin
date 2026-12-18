@@ -20,7 +20,7 @@ import { createRequire } from "node:module";
 import type { ContextDb } from "./_embedding-cache";
 import { detectMcpHost, type McpHost } from "./_mcp-host";
 import { isPathRefusal } from "./_cwd-clamp";
-import { CliError, dirnameOf, formatCliError, isSpawnFailure, suggestCommand, systemFailureParts } from "../scripts/lib/cli-errors";
+import { CliError, dirnameOf, formatCliError, isSpawnFailure, suggestCommand, systemFailureParts, type CliErrorParts } from "../scripts/lib/cli-errors";
 
 const require = createRequire(import.meta.url);
 
@@ -238,6 +238,15 @@ export function rolledBack(rollbackWarnings: readonly string[]): string {
 /** The error to throw for a refusal. Its message is `reason`; toErrorResult renders the rest. */
 export function refusalError(r: ToolRefusal): Error {
   return r.fix ? new CliError({ what: r.reason, why: r.why, fix: r.fix }) : new Error(r.reason);
+}
+
+/**
+ * An `isError` result carrying the shared `<tool>: what / why / fix` refusal
+ * text — the same shape a thrown CliError renders as, for handlers that
+ * answer bad arguments or unavailable backing data without throwing.
+ */
+export function refusalResult(tool: string, parts: CliErrorParts): ToolResult {
+  return { isError: true, content: [{ type: "text", text: formatCliError(parts, tool).trimEnd() }] };
 }
 
 /** Tools that exist but register only behind an opt-in flag. */

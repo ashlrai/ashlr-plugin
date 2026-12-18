@@ -3,7 +3,7 @@ import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { fleetBrowserView } from "../scripts/fleet-browser-view";
 import { defaultAshlrRoot } from "../scripts/lib/fleet-common";
-import { registerTool } from "./_tool-base";
+import { refusalResult, registerTool } from "./_tool-base";
 
 const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
@@ -45,9 +45,19 @@ registerTool({
     try { return { content: [{ type: "text", text: JSON.stringify(fleetBrowserCall(args)) }] }; }
     catch (error) {
       const message = error instanceof Error ? error.message : "";
-      const text = ["invalid fleet browser", "invalid limit", "invalid or stale cursor", "browser view unavailable"].some(prefix => message.startsWith(prefix))
-        ? message : "fleet browser view unavailable";
-      return { isError: true, content: [{ type: "text", text }] };
+      const invalid = ["invalid fleet browser", "invalid limit", "invalid or stale cursor"].some(prefix => message.startsWith(prefix));
+      if (invalid) {
+        return refusalResult("ashlr__fleet_browser", {
+          what: message,
+          why: "it takes a required \"job\" id plus an optional \"cursor\" (verbatim from the previous response) and integer \"limit\" 1-200",
+          fix: 'call ashlr__fleet_browser {"job":"RQ-..."} for the first page; ashlr__fleet_state lists job ids',
+        });
+      }
+      return refusalResult("ashlr__fleet_browser", {
+        what: message === "browser view unavailable" ? message : "fleet browser view unavailable",
+        why: "no readable browser-artifact directory exists for that job under ~/.ashlr/fleet/browser/<job>",
+        fix: "check the job id with ashlr__fleet_state — frames exist only for jobs that ran a browser task",
+      });
     }
   },
 });
