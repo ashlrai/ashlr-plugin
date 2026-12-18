@@ -7705,6 +7705,39 @@ describe("ashlr__search_replace_regex · invalid regex refusal", () => {
     expect(await readFile(file)).toEqual(original);
   });
 
+  test("rejects an unknown Unicode property even when another alternative matches", async () => {
+    const file = join(tmpProj, "invalid-property.txt");
+    const original = Buffer.from("\uFEFFfoo café\r\nfoo 😀");
+    await writeFile(file, original);
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    const diagnostic = /invalid regex: .*invalid property/i;
+
+    for (const dryRun of [false, true]) {
+      const args = {
+        pattern: "foo|\\p{NotAProperty}",
+        flags: "u",
+        replacement: "changed",
+        roots: [file],
+        dryRun,
+      };
+      const plan = await planSearchReplaceRegex(args);
+      expect(plan.ok).toBe(false);
+      if (!plan.ok) expect(plan.reason).toMatch(diagnostic);
+      expect(await readFile(file)).toEqual(original);
+
+      await expect(ashlrSearchReplaceRegex(args)).rejects.toThrow(diagnostic);
+      expect(await readFile(file)).toEqual(original);
+
+      const result = await tool!.handler(args, { env: {} });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toMatch(diagnostic);
+      expect(result.content[0]?.text).toContain("nothing was changed");
+      expect(await readFile(file)).toEqual(original);
+    }
+  });
+
   test("rejects an unterminated character class without changing any target", async () => {
     const files = [join(tmpProj, "first.txt"), join(tmpProj, "second.txt")];
     const originals = [Buffer.from("foo[a\r\n"), Buffer.from("foo[b café\n")];
