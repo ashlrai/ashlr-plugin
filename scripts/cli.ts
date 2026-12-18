@@ -9,11 +9,8 @@ import { homedir } from "os";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { jsonText } from "./lib/json-output.ts";
-import { ashlrDir } from "../servers/_ashlr-config.ts";
 import { debugEnabled, formatCliError, formatError, REINSTALL_FIX, suggestCommand } from "./lib/cli-errors.ts";
 import { home as homeDir } from "../servers/_home.ts";
-
-const STATS_PATH = join(ashlrDir(homedir()), "stats.json");
 
 const SUBCOMMANDS = [
   "stats", "tools", "manifest", "mcp", "codex-start", "codex-resume", "codex-end", "codex-doctor",
@@ -63,8 +60,14 @@ function repoRootFromCli(): string {
   return join(here, "..");
 }
 
-function loadStats(): Record<string, unknown> {
-  if (!existsSync(STATS_PATH)) {
+async function statsPath(): Promise<string> {
+  const { ashlrDir } = await import("../servers/_ashlr-config.ts");
+  return join(ashlrDir(homedir()), "stats.json");
+}
+
+async function loadStats(): Promise<Record<string, unknown>> {
+  const path = await statsPath();
+  if (!existsSync(path)) {
     // No savings recorded yet: answer with an empty ledger so `--json`
     // callers always get JSON.
     return {
@@ -74,12 +77,12 @@ function loadStats(): Record<string, unknown> {
     };
   }
   try {
-    return JSON.parse(readFileSync(STATS_PATH, "utf-8"));
+    return JSON.parse(readFileSync(path, "utf-8"));
   } catch (err) {
     fail({
-      what: `${STATS_PATH} is not valid JSON`,
+      what: `${path} is not valid JSON`,
       why: `the savings ledger is unreadable (${err instanceof Error ? err.message : String(err)})`,
-      fix: `mv "${STATS_PATH}" "${STATS_PATH}.bad" && ashlr-plugin stats --json   (a fresh ledger starts empty)`,
+      fix: `mv "${path}" "${path}.bad" && ashlr-plugin stats --json   (a fresh ledger starts empty)`,
     });
   }
 }
@@ -121,7 +124,7 @@ function parseArgs(argv: string[]): { subcommand: string; flags: Record<string, 
 // Subcommand dispatch
 // ---------------------------------------------------------------------------
 
-function runStats(flags: Record<string, string | boolean>): void {
+async function runStats(flags: Record<string, string | boolean>): Promise<void> {
   if (!flags.json) {
     process.stderr.write(formatCliError({
       what: "stats needs --json",
@@ -140,7 +143,7 @@ function runStats(flags: Record<string, string | boolean>): void {
     }
   }
 
-  const stats = loadStats();
+  const stats = await loadStats();
   let output: unknown = stats;
 
   const session = typeof flags.session === "string" ? flags.session : null;
