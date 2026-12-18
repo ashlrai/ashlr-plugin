@@ -752,6 +752,30 @@ describe("ashlr__search_replace_regex · apply", () => {
     expect(await readFile(file, "utf-8")).toBe(expected);
   });
 
+  test("expands captures across an escaped newline without multiline flags", async () => {
+    const file = join(tmpProj, "multiline-captures.txt");
+    const untouched = "keep café\r\nitem-7 status=ready\nitem-8\n\nstatus=done\nitem-9\r\nstatus=ready\n";
+    const original = "before item-12\nstatus=ready after\n" + untouched + "item-345\nstatus=done";
+    const expected = "before ready:12 after\n" + untouched + "done:345";
+    await writeFile(file, original);
+
+    const args = {
+      pattern: "item-(\\d+)\\nstatus=(ready|done)",
+      replacement: "$2:$1",
+      roots: [file],
+    };
+    const dryRun = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(dryRun.text).toContain("1 file, 2 replacements");
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 2 replacements");
+    expect(result.text).toContain("1 file written, 2 total replacements");
+    expect(result.originalBytes).toBe(Buffer.byteLength(original));
+    expect(result.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
   test("replaces separate dotall blocks without consuming the lines between them", async () => {
     const file = join(tmpProj, "multiline-blocks.txt");
     const header = "Header café\r\n";
