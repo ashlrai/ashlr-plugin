@@ -5177,6 +5177,38 @@ describe("ashlr__search_replace_regex · capture groups", () => {
     expect(applyRegex(original, /(TOKEN)/g, "$$", 100).updated).toBe(expected);
   });
 
+  test("preserves bare literal dollars beside ordinary text and a capture token", async () => {
+    const file = join(tmpProj, "bare-dollar.txt");
+    const original = "café: n=7 / n=125\r\nkeep $9 and n=pending\nn=42";
+    const replacement = "$USD $1$";
+    const expected = "café: $USD 7$ / $USD 125$\r\nkeep $9 and n=pending\n$USD 42$";
+    const args = { pattern: "n=(\\d+)", replacement, roots: [file] };
+    await writeFile(file, original);
+
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 3 replacements");
+    expect(preview.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+
+    expect(applyRegex(original, /n=(\d+)/g, replacement, 100)).toEqual({
+      updated: expected,
+      count: 3,
+      capped: false,
+    });
+    expect(applyRegex("before n=7 after", /n=(\d+)/g, "$", 100)).toEqual({
+      updated: "before $ after",
+      count: 1,
+      capped: false,
+    });
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    const result = await tool!.handler(args, { env: {} });
+    expect(result.isError).not.toBe(true);
+    expect(result.content[0]?.text).toContain("1 file written, 3 total replacements");
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
   test("preserves a literal dollar immediately before an expanded named capture", async () => {
     const file = join(tmpProj, "currency-amounts.txt");
     await writeFile(file, "sale price=5.00\r\nregular price=125.50\nalready priced: $9.00");
