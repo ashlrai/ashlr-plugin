@@ -35,7 +35,7 @@ function pendingPath(home: string = homedir()): string {
 // Tool name detection — mirrors genome-scribe-hook.ts EDIT_TOOL_NAMES
 // ---------------------------------------------------------------------------
 
-export const WRITE_TOOL_NAMES = new Set<string>([
+const WRITE_TOOL_NAMES = new Set<string>([
   "Edit",
   "Write",
   "MultiEdit",

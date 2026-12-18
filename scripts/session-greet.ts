@@ -234,7 +234,7 @@ export function pickMode(state: SessionState | null, now: Date = new Date()): Mo
  * want to pull a fetch() into a hot hook path. 2-second timeout is enough to
  * either connect to localhost or bail.
  */
-export function detectOllama(): boolean {
+function detectOllama(): boolean {
   try {
     const res = spawnSync(
       "curl",

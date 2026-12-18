@@ -114,7 +114,7 @@ export interface CrashDumpInput {
   error: unknown;
 }
 
-export interface CrashDumpRecord {
+interface CrashDumpRecord {
   ts: string;
   tool: string;
   message: string;

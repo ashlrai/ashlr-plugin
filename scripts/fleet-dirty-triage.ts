@@ -28,7 +28,7 @@ const SHA = /^[a-f0-9]{40}$/;
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 const DAY = 86_400_000;
 
-export const REASONS = {
+const REASONS = {
   C1: "patch already on base: head tree identical to, or fully contained in, base",
   C2: "patch already on base: head tip landed via a merged sibling PR",
   C3: "stale: head fork or ref unavailable; a recut is impossible",
@@ -104,12 +104,12 @@ export function verdict(pr: DirtyPull, ctx: {
   return cls("C6", `unique patch, updated ${when}${shape}`);
 }
 
-export interface TriageItem extends Verdict {
+interface TriageItem extends Verdict {
   rank: number; number: number; title: string; url: string;
   isDraft: boolean; isCrossRepository: boolean;
   updatedAt: string; headRefOid: string; aheadBy?: number; behindBy?: number;
 }
-export interface RepoTriage {
+interface RepoTriage {
   repo: string; scanned: number; dirty: number; truncated: boolean;
   counts: Record<TriageClass, number>;
   prs: TriageItem[]; errors: { number: number; stage: string }[];

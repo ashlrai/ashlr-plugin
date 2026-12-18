@@ -374,7 +374,7 @@ describe.concurrent("MCP server · ashlr__edit", () => {
         "function hello() {}",
       ].join("\n"),
     );
-    const [, r] = await rpc([
+    await rpc([
       INIT,
       {
         jsonrpc: "2.0",

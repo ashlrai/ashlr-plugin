@@ -40,7 +40,7 @@ import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 export const FILE_CAP = 5000;
 export const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-export const EXCLUDED_DIRS = new Set([
+const EXCLUDED_DIRS = new Set([
   "node_modules",
   ".git",
   "dist",
@@ -147,7 +147,7 @@ function gitListFiles(dir: string): string[] | null {
   return text.split("\0").filter((s) => s.length > 0);
 }
 
-export function walkReaddir(root: string, cap: number): {
+function walkReaddir(root: string, cap: number): {
   files: string[];
   truncated: boolean;
 } {
@@ -260,7 +260,7 @@ const ENTRY_CANDIDATES = [
   "Makefile",
 ];
 
-export function detectEntryPoints(dir: string, files: Set<string>): string[] {
+function detectEntryPoints(dir: string, files: Set<string>): string[] {
   const found: string[] = [];
 
   // package.json: main / bin / exports
@@ -449,7 +449,7 @@ export function detectGenome(
   return { present: true, sections };
 }
 
-export function detectRuntime(
+function detectRuntime(
   dir: string,
 ): { name: Baseline["runtime"]["name"]; notes: string[] } {
   const notes: string[] = [];
@@ -570,7 +570,7 @@ export function cachePathFor(dir: string, home: string = homedir()): string {
   return join(cacheDir(home), `${h}.json`);
 }
 
-export interface CacheCheck {
+interface CacheCheck {
   baseline?: Baseline;
   cachedAt?: number;
   ageMs?: number;

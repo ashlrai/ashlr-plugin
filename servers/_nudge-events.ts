@@ -18,7 +18,6 @@ import { randomUUID } from "crypto";
 import { appendFile, mkdir, readFile, rename, stat, writeFile } from "fs/promises";
 import { existsSync, readFileSync } from "fs";
 import { dirname, join } from "path";
-import { proTokenPath } from "./_ashlr-config.ts";
 import { home as homeDir } from "./_home.ts";
 import { resolveProToken } from "./_pro.ts";
 import { sha256Hex } from "./_hash";
@@ -28,12 +27,12 @@ import { ppidSessionId } from "./_stats-session";
 // Types
 // ---------------------------------------------------------------------------
 
-export type NudgeEventKind =
+type NudgeEventKind =
   | "nudge_shown"
   | "nudge_clicked"
   | "nudge_dismissed_implicitly";
 
-export interface NudgeEvent {
+interface NudgeEvent {
   ts: string;
   event: NudgeEventKind;
   sessionId: string;

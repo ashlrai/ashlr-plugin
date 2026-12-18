@@ -386,4 +386,4 @@ if (import.meta.main) {
 }
 
 export { parseArgs, runAll, formatTable, SHAPES, REAL_LLM_WARNING };
-export type { BenchReport, ShapeResult };
+export type { BenchReport };

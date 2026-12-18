@@ -30,7 +30,7 @@ export function fleetPanels(): FleetPanel[] {
     return { id: panel.id, script: panel.script, title: panel.title, lanes: panel.lanes };
   });
 }
-export function fleetGraph(root: string) {
+function fleetGraph(root: string) {
   const state = fleetState(join(root, "fleet"));
   const lanes = new Set([...Object.keys(record(state.targets)), ...Object.keys(record(state.holds))]);
   const jobs = [...new Map((state.jobs ?? []).map((value, index) => {

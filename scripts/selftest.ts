@@ -33,7 +33,7 @@ import { CliError, debugEnabled, formatError, pluginRootNotFound } from "./lib/c
 // Types
 // ---------------------------------------------------------------------------
 
-export interface ProbeExpect {
+interface ProbeExpect {
   /** Allowed exit codes. Default [0]. */
   exit?: number[];
   /** stdout must parse as a single JSON value. */
@@ -46,7 +46,7 @@ export interface ProbeExpect {
   checkJson?: (parsed: unknown) => string | null;
 }
 
-export type ProbeRun =
+type ProbeRun =
   | { kind: "script"; argv: string[] }   // `bun run <argv…>`; paths resolve against the plugin root
   | { kind: "cli"; argv: string[] }      // `bun run scripts/cli.ts <argv…>`
   | { kind: "mcp"; calls: Array<{ name: string; arguments: Record<string, unknown> }> };

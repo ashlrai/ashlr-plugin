@@ -14,8 +14,8 @@ import { spawnSync } from "child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { dirname } from "path";
 
-export const KEYCHAIN_SERVICE = "ashlr-plugin";
-export const KEYCHAIN_ACCOUNT = "ASHLR_PRO_TOKEN";
+const KEYCHAIN_SERVICE = "ashlr-plugin";
+const KEYCHAIN_ACCOUNT = "ASHLR_PRO_TOKEN";
 const ENV_LINE_PREFIX = "export ASHLR_PRO_TOKEN=";
 /** The one-line warning shown when the token had to go to the plaintext file. */
 export const PLAINTEXT_FALLBACK_WARNING =
@@ -58,7 +58,7 @@ function backend(deps: KeychainDeps): "darwin" | "linux" | null {
 }
 
 /** Store the token in the OS keychain. True only when the backend succeeded. */
-export function keychainStore(token: string, deps: KeychainDeps = {}): boolean {
+function keychainStore(token: string, deps: KeychainDeps = {}): boolean {
   const run = deps.run ?? defaultRunner;
   const b = backend(deps);
   if (!b || !token) return false;

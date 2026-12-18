@@ -266,7 +266,7 @@ const MISSING_PROGRAM_FIXES: Record<string, string> = {
 };
 
 /** The string `code` of an error or of its `cause` (Node's fetch nests it there). */
-export function errorCode(err: unknown): string | undefined {
+function errorCode(err: unknown): string | undefined {
   const { code, cause } = (err ?? {}) as { code?: unknown; cause?: unknown };
   if (typeof code === "string") return code;
   const nested = (cause as { code?: unknown } | undefined)?.code;

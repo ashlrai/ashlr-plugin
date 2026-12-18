@@ -83,7 +83,7 @@ export function dedupStatsPath(homeDir: string): string {
   return join(homeDir, ".ashlr", "dedupe-stats.json");
 }
 
-export interface DedupeStats {
+interface DedupeStats {
   bytesSaved: number;
   dedupeCount: number;
 }

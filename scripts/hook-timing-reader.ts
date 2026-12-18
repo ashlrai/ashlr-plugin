@@ -12,8 +12,8 @@ import { join } from "path";
 import { isPlainObject } from "../servers/_json-file.ts";
 import { ashlrDir } from "../servers/_ashlr-config.ts";
 
-export const HOOK_TIMING_CHUNK_BYTES = 64 * 1024;
-export const HOOK_TIMING_MAX_ROW_BYTES = 64 * 1024;
+const HOOK_TIMING_CHUNK_BYTES = 64 * 1024;
+const HOOK_TIMING_MAX_ROW_BYTES = 64 * 1024;
 export const HOOK_TIMING_SOURCE_MAX_BYTES = 16 * 1024 * 1024;
 const METADATA_MAX_BYTES = 16 * 1024;
 
@@ -25,7 +25,7 @@ export interface HookTimingRecord {
   outcome: "ok" | "bypass" | "block" | "error" | "timeout";
 }
 
-export interface HookTimingSourceQuality {
+interface HookTimingSourceQuality {
   path: string;
   source: "retained" | "active";
   exists: boolean;

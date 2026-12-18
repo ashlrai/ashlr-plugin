@@ -68,12 +68,12 @@ export interface FileStat {
   totalCalls: number;
 }
 
-export interface ToolCallStat {
+interface ToolCallStat {
   tool: string;
   calls: number;
 }
 
-export interface SessionSummary {
+interface SessionSummary {
   sessionId: string;
   startTs: number;   // ms
   endTs: number;     // ms

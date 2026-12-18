@@ -48,7 +48,7 @@ import { noteHookError } from "./_hook-errors";
 import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
 import { runPostToolUseHook } from "./pretooluse-common";
 
-export const READ_TOOL_NAMES = new Set([
+const READ_TOOL_NAMES = new Set([
   "Read",
   "Grep",
   "mcp__ashlr-efficiency__ashlr__read",
@@ -84,7 +84,7 @@ interface PostToolUsePayload {
   tool_input?: Record<string, unknown>;
 }
 
-export interface OrientEvent {
+interface OrientEvent {
   tool: string;
   at: number;
 }
@@ -114,7 +114,7 @@ export function settingsPath(home: string = homedir()): string {
   return claudeSettingsPath(home);
 }
 
-export function isOptedOut(home: string = homedir()): boolean {
+function isOptedOut(home: string = homedir()): boolean {
   try {
     const p = settingsPath(home);
     if (!existsSync(p)) return false;

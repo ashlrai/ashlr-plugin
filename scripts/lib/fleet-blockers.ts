@@ -42,7 +42,7 @@ const failure = (error: unknown): string =>
   (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing"
     : error instanceof Error && ["unsafe", "too_large", "invalid"].includes(error.message) ? error.message : "unavailable";
 
-export interface LaneBlockers {
+interface LaneBlockers {
   target: number | null;   // slots.json target; null when the lane has no slot row
   live: number;            // verified-live workers; a floor while live_known is false
   held: string | null;     // HOLD-file reason, "*" wildcard or slot flag; marks the lane held

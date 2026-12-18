@@ -23,9 +23,9 @@ import { fileURLToPath } from "node:url";
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 /** Large files in this repo, so the default run needs no arguments. */
-export const DEFAULT_TARGETS = ["servers/efficiency-server.ts", "CHANGELOG.md", "README.md"];
+const DEFAULT_TARGETS = ["servers/efficiency-server.ts", "CHANGELOG.md", "README.md"];
 
-export interface FileMeasurement {
+interface FileMeasurement {
   path: string;
   rawBytes: number;
   returnedBytes: number;
@@ -40,7 +40,7 @@ export interface Measurement {
 
 type Json = Record<string, unknown>;
 
-export class McpStdioClient {
+class McpStdioClient {
   private proc: ReturnType<typeof Bun.spawn>;
   private buf = "";
   private nextId = 1;

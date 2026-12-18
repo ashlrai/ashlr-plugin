@@ -62,7 +62,7 @@ export interface RenameFileArgs {
   roots?: string[];
 }
 
-export interface ImporterEdit {
+interface ImporterEdit {
   /** Absolute path of the importer file. */
   path: string;
   /** Byte offsets into the importer's source (inside the string literal). */
@@ -74,7 +74,7 @@ export interface ImporterEdit {
   newSpecifier: string;
 }
 
-export interface RenameFilePlan {
+interface RenameFilePlan {
   from: string;
   to: string;
   /** All edits grouped by importer. Each inner array is non-empty. */
@@ -580,7 +580,7 @@ export async function planRenameFile(args: RenameFileArgs): Promise<RenameFileRe
  * Concurrency note: we sequence writes (not parallel) because a failure
  * rollback is simpler when we know exactly which files made it to disk.
  */
-export async function applyRenameFilePlan(
+async function applyRenameFilePlan(
   plan: RenameFilePlan,
 ): Promise<{ written: number; renamed: boolean; rollbackWarnings: string[] }> {
   const writtenPaths: Array<{ path: string; original: string }> = [];

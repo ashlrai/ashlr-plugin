@@ -13,8 +13,8 @@ const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 // A credential key is a token run (possibly quoted at either end) whose last word segment is a keyword.
 // The lookbehind gates attempts to run starts. The lookahead captures the run greedily and \1
 // replays it atomically: a run not followed by a separator fails without per-char backtracking.
-export const CRED_KEY = /(?:token|secret|password|api[_-]?key)$/i;
-export const CRED_VALUE = /(?<![^\s,;:=])(?=([^\s,;:=]+))\1(\s*[:=]\s*)("[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi;
+const CRED_KEY = /(?:token|secret|password|api[_-]?key)$/i;
+const CRED_VALUE = /(?<![^\s,;:=])(?=([^\s,;:=]+))\1(\s*[:=]\s*)("[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi;
 // Fast path: a match needs a literal ':' or '=' — texts without either can't contain a credential.
 export const redactCredValues = (text: string): string =>
   text.includes(":") || text.includes("=")
@@ -53,7 +53,7 @@ export function fleetAuthor(events: string, codex: string, queue: Buffer, now = 
     last_codex_error: lastError, queue_status: splitLines.length ? "split_utf8" : "ok", split_lines: splitLines };
 }
 
-export function readFleetAuthor() {
+function readFleetAuthor() {
   const errors: Record<string, string> = {};
   const read = (key: keyof typeof FILES): Buffer => {
     try {

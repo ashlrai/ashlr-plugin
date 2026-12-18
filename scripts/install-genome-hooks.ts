@@ -36,7 +36,7 @@ export interface InstallerArgs {
   force: boolean;
 }
 
-export function parseInstallerArgs(argv: string[]): InstallerArgs {
+function parseInstallerArgs(argv: string[]): InstallerArgs {
   let cwd = process.cwd();
   let force = false;
   for (let i = 0; i < argv.length; i++) {

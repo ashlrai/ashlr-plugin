@@ -16,7 +16,7 @@ import {
 import { CliError, REINSTALL_FIX } from "../scripts/lib/cli-errors";
 import catalog from "./_tool-catalog.json" with { type: "json" };
 
-export interface LazyToolSpec {
+interface LazyToolSpec {
   name: string;
   description: string;
   inputSchema: unknown;

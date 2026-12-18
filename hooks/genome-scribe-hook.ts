@@ -36,10 +36,10 @@ export function isEditTool(name: string | undefined): boolean {
   return name.startsWith("mcp__") && name.endsWith("ashlr__edit");
 }
 
-export const SUBSTANTIAL_LOC_THRESHOLD = 20;
+const SUBSTANTIAL_LOC_THRESHOLD = 20;
 // Accept both POSIX "/" and Windows "\\" separators so Claude Code hook
 // payloads containing native paths match identically on Linux/macOS/Windows.
-export const ARCHITECTURAL_PATH_RE =
+const ARCHITECTURAL_PATH_RE =
   /(^|[/\\])(config|auth|routing)[/\\]|schema|migration|policy/i;
 
 interface PostToolUsePayload {
@@ -96,7 +96,7 @@ export function genomePresent(cwd: string): boolean {
  * we know are present (old_string, new_string, edits[]); never read the file
  * off disk.
  */
-export function estimateChangedLoc(
+function estimateChangedLoc(
   toolInput: Record<string, unknown> | undefined,
 ): number {
   if (!toolInput) return 0;
@@ -123,7 +123,7 @@ export function estimateChangedLoc(
   return total;
 }
 
-export function extractFilePath(
+function extractFilePath(
   toolInput: Record<string, unknown> | undefined,
 ): string | undefined {
   if (!toolInput) return undefined;

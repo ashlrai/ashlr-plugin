@@ -39,12 +39,12 @@ import {
 // Public API (exported for tests)
 // ---------------------------------------------------------------------------
 
-export interface WatcherArgs {
+interface WatcherArgs {
   cwd: string;
   sha?: string;
 }
 
-export function parseWatcherArgs(argv: string[]): WatcherArgs {
+function parseWatcherArgs(argv: string[]): WatcherArgs {
   let cwd = process.cwd();
   let sha: string | undefined;
   for (let i = 0; i < argv.length; i++) {
@@ -159,7 +159,7 @@ ${statPreview}
  * Read HEAD (or a specific sha) from disk via `git show`.
  * Returns null when not in a git repo or git fails.
  */
-export async function readCommitFromGit(cwd: string, sha?: string): Promise<CommitSection | null> {
+async function readCommitFromGit(cwd: string, sha?: string): Promise<CommitSection | null> {
   try {
     const resolved = sha ?? git(cwd, ["rev-parse", "HEAD"]);
     const show = git(cwd, ["show", "--no-color", "--no-patch", "--pretty=fuller", resolved]);

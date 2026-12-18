@@ -31,7 +31,7 @@ import { exitWithError, formatCliError } from "./lib/cli-errors.ts";
 // and tests don't have to wire the executor's DI seams just to read a file.
 // ---------------------------------------------------------------------------
 
-export interface PersistedNodeResult {
+interface PersistedNodeResult {
   id: string;
   nodeId?: string;
   ok: boolean;
@@ -42,7 +42,7 @@ export interface PersistedNodeResult {
   error?: string;
 }
 
-export interface PersistedRunResult {
+interface PersistedRunResult {
   ok: boolean;
   graphId: string;
   startedAt: string;
@@ -55,7 +55,7 @@ export interface PersistedRunResult {
   error?: string;
 }
 
-export interface PersistedGraphNode {
+interface PersistedGraphNode {
   id: string;
   agentKind?: string;
   goal?: string;
@@ -63,7 +63,7 @@ export interface PersistedGraphNode {
   deps?: string[];
 }
 
-export interface PersistedGraph {
+interface PersistedGraph {
   id: string;
   goal: string;
   scope?: string;

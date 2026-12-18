@@ -51,7 +51,7 @@ export const REGRESSION_P95_MS = 200;
 /** Max budget — a single sample over this triggers a regression nudge. */
 export const REGRESSION_MAX_MS = 1000;
 /** Minimum sample count for p95 to be meaningful. */
-export const MIN_SAMPLES_FOR_P95 = 5;
+const MIN_SAMPLES_FOR_P95 = 5;
 /** Per-category throttle window (24h). */
 export const THROTTLE_WINDOW_MS = 24 * 60 * 60_000;
 /** Tail-read line cap — both jsonls. Keeps total scan budget well under 50ms. */

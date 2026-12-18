@@ -84,7 +84,7 @@ function printFix(cmd: string): void {
 const TAGS_TIMEOUT_MS = 3000;
 const SMOKE_TIMEOUT_MS = 30000;
 
-export interface RecommendedModel {
+interface RecommendedModel {
   name: string;
   sizeGB: number;
   note: string;
@@ -102,7 +102,7 @@ export const RECOMMENDED_MODELS: RecommendedModel[] = [
 ];
 
 /** Roughly parse Ollama's "llama3.2:3b" style tag into a parameter count in B. */
-export function estimateParamsB(modelName: string): number | null {
+function estimateParamsB(modelName: string): number | null {
   // e.g. "llama3.2:3b", "gemma4:26b", "qwen2.5:3b-instruct", "phi3.5:3.8b"
   const m = modelName.match(/:([0-9]+(?:\.[0-9]+)?)b/i);
   if (!m) return null;
@@ -111,7 +111,7 @@ export function estimateParamsB(modelName: string): number | null {
 }
 
 /** True if the model is ≥20B parameters and so likely too slow for summarization. */
-export function isSlowModel(modelName: string): boolean {
+function isSlowModel(modelName: string): boolean {
   const p = estimateParamsB(modelName);
   return p !== null && p >= 20;
 }
@@ -165,7 +165,7 @@ function startInstructions(): string[] {
 // ---------------------------------------------------------------------------
 
 /** True if `ollama` is on PATH. */
-export async function hasOllamaOnPath(): Promise<boolean> {
+async function hasOllamaOnPath(): Promise<boolean> {
   try {
     const proc = spawn({
       cmd: ["which", "ollama"],
@@ -180,7 +180,7 @@ export async function hasOllamaOnPath(): Promise<boolean> {
   }
 }
 
-export interface OllamaModelInfo {
+interface OllamaModelInfo {
   name: string;
   sizeBytes?: number;
 }
@@ -229,7 +229,7 @@ async function pullModel(model: string): Promise<boolean> {
   }
 }
 
-export interface SmokeTestResult {
+interface SmokeTestResult {
   ok: boolean;
   durationMs: number;
   error?: string;
@@ -240,7 +240,7 @@ export interface SmokeTestResult {
  * Send a 1-sentence prompt to the model and verify it responds in <30s.
  * Uses /api/chat with stream:false for simplicity.
  */
-export async function smokeTest(
+async function smokeTest(
   model: string,
   baseUrl = ollamaBaseUrl(),
   timeoutMs = SMOKE_TIMEOUT_MS,
@@ -291,7 +291,7 @@ export async function smokeTest(
 // ---------------------------------------------------------------------------
 
 /** Pick the first recommended model that's available locally, or null. */
-export function pickRecommendedAvailable(
+function pickRecommendedAvailable(
   installed: OllamaModelInfo[],
   recs: RecommendedModel[] = RECOMMENDED_MODELS,
 ): string | null {
@@ -303,7 +303,7 @@ export function pickRecommendedAvailable(
 }
 
 /** True if every installed model has ≥20B params. */
-export function hasOnlySlowModels(installed: OllamaModelInfo[]): boolean {
+function hasOnlySlowModels(installed: OllamaModelInfo[]): boolean {
   if (installed.length === 0) return false;
   return installed.every((m) => isSlowModel(m.name));
 }

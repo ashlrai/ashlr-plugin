@@ -14,7 +14,6 @@
 
 import { readFileSync } from "fs";
 import { homedir } from "os";
-import { join } from "path";
 import { readStdin } from "./pretooluse-common";
 import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
 
@@ -69,7 +68,7 @@ export function alreadyAttributed(message: string): boolean {
  *                             require disk I/O on a user-owned path)
  *   git commit -m msg        (unquoted — ambiguous tokenization)
  */
-export function rewriteGitCommit(command: string): HookResult {
+function rewriteGitCommit(command: string): HookResult {
   const trimmed = command.trim();
 
   // Cheap pre-check: must contain `git commit` as a recognizable token.

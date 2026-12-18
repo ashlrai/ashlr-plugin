@@ -105,7 +105,7 @@ export function proTokenCachePath(homeOverride?: string): string {
 // Cache types
 // ---------------------------------------------------------------------------
 
-export interface ProTokenCache {
+interface ProTokenCache {
   valid: boolean;
   plan: string | null;
   trialEndsAt: string | null;

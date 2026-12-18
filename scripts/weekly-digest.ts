@@ -71,7 +71,7 @@ export interface WeeklyDigestResult {
 // Paths
 // ---------------------------------------------------------------------------
 
-export function digestResumePath(homeDir: string = homedir()): string {
+function digestResumePath(homeDir: string = homedir()): string {
   return join(homeDir, ".ashlr", "digest-resume-state.json");
 }
 
@@ -180,7 +180,7 @@ export function renderTopToolsSection(
 }
 
 /** Render genome learnings section. Returns "" when no genome is present. */
-export function renderGenomeLearningsSection(homeDir: string): string {
+function renderGenomeLearningsSection(homeDir: string): string {
   try {
     const genomePath = join(homeDir, ".ashlrcode", "genome");
     if (!existsSync(genomePath)) return "";
@@ -249,7 +249,7 @@ export function computeWeekTokens(
  * Render the full weekly digest markdown. Does NOT check the 7-day gate or
  * update state — that's the caller's responsibility.
  */
-export function renderWeeklyDigest(opts: WeeklyDigestOpts = {}): string {
+function renderWeeklyDigest(opts: WeeklyDigestOpts = {}): string {
   const homeDir = opts.home ?? homedir();
   const now = opts.now ?? new Date();
 

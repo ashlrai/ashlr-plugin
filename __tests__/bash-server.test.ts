@@ -227,7 +227,6 @@ class PersistentServer {
   private proc: ReturnType<typeof spawn>;
   private buffer = "";
   private pending = new Map<number, (msg: any) => void>();
-  private reader: Promise<void>;
 
   constructor(home: string, cwd?: string, extraEnv?: Record<string, string>) {
     this.proc = spawn({
@@ -238,7 +237,7 @@ class PersistentServer {
       stderr: "pipe",
       env: { ...process.env, HOME: home, ...(extraEnv ?? {}) },
     });
-    this.reader = this.readLoop();
+    void this.readLoop();
   }
 
   private async readLoop(): Promise<void> {
