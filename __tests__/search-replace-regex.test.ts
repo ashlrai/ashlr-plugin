@@ -640,6 +640,46 @@ describe("ashlr__search_replace_regex · apply", () => {
     expect(await readFile(file)).toEqual(Buffer.from(expected, "utf-8"));
   });
 
+  test("replaces only the end-anchored Unicode match, preserving earlier line-end matches", async () => {
+    const file = join(tmpProj, "unicode-end.txt");
+    const sibling = join(tmpProj, "earlier-line-end.txt");
+    const prefix = "📌42\nkeep cafe\u0301\t📌7\r\nfinal ";
+    const original = `${prefix}📌42`;
+    const expected = `${prefix}pin-42`;
+    const siblingText = "📌42\nkeep this line";
+    await writeFile(file, original);
+    await writeFile(sibling, siblingText);
+
+    const args = {
+      pattern: "📌([0-9]+)$",
+      replacement: "pin-$1",
+      flags: "u",
+      roots: [file, sibling],
+      maxMatchesPerFile: 1,
+    };
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 1 replacement");
+    expect(preview.text).not.toContain("cap hit");
+    expect(preview.originalBytes).toBe(Buffer.byteLength(original));
+    expect(preview.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+    expect(await readFile(sibling)).toEqual(Buffer.from(siblingText));
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 1 replacement");
+    expect(result.text).not.toContain("cap hit");
+    expect(result.originalBytes).toBe(Buffer.byteLength(original));
+    expect(result.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+    expect(await readFile(sibling)).toEqual(Buffer.from(siblingText));
+
+    expect(applyRegex(original, /📌([0-9]+)$/gu, args.replacement, 1)).toEqual({
+      updated: expected,
+      count: 1,
+      capped: false,
+    });
+  });
+
   test("replaces a literal match at the very start of the file and preserves the following text", async () => {
     const file = join(tmpProj, "start.txt");
     // The literal sits at offset 0 with no anchor in the pattern. Its
