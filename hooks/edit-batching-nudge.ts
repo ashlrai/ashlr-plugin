@@ -9,9 +9,14 @@
  *
  * State lives in ~/.ashlr/edit-batch.json:
  *   {
- *     "pid": 12345,                  // session-scoped: resets when PID changes
+ *     "sessionId": "abc",            // session-scoped: resets when the session changes
  *     "timestamps": [171000.., ...]  // unix-ms timestamps of recent edits
  *   }
+ *
+ * The scope key is the payload's session_id (Claude Code sends it on stdin),
+ * falling back to resolveSessionId(). It must NOT be process.pid: every hook
+ * event runs in a freshly spawned process, so a pid-scoped counter resets on
+ * every call and the nudge could never fire.
  *
  * Hook contract (PostToolUse):
  *   stdin  → { tool_name, tool_input?, ... }
@@ -31,6 +36,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
+import { resolveSessionId } from "../servers/_history-tracker";
 import { runPostToolUseHook } from "./pretooluse-common";
 
 export const EDIT_TOOL_NAMES = new Set(["Edit", "ashlr__edit"]);
@@ -40,10 +46,11 @@ export const NUDGE_THRESHOLD = 3; // > 3 within window → nudge
 interface PostToolUsePayload {
   tool_name?: string;
   tool_input?: Record<string, unknown>;
+  session_id?: string;
 }
 
 interface BatchState {
-  pid: number;
+  sessionId: string;
   timestamps: number[];
 }
 
@@ -62,19 +69,19 @@ export function statePath(home: string = homedir()): string {
   return join(home, ".ashlr", "edit-batch.json");
 }
 
-export function loadState(path: string, currentPid: number): BatchState {
+export function loadState(path: string, sessionId: string): BatchState {
   try {
-    if (!existsSync(path)) return { pid: currentPid, timestamps: [] };
+    if (!existsSync(path)) return { sessionId, timestamps: [] };
     const raw = JSON.parse(readFileSync(path, "utf-8")) as Partial<BatchState>;
-    if (typeof raw.pid !== "number" || raw.pid !== currentPid) {
-      return { pid: currentPid, timestamps: [] };
+    if (typeof raw.sessionId !== "string" || raw.sessionId !== sessionId) {
+      return { sessionId, timestamps: [] };
     }
     const ts = Array.isArray(raw.timestamps)
       ? raw.timestamps.filter((n): n is number => typeof n === "number")
       : [];
-    return { pid: currentPid, timestamps: ts };
+    return { sessionId, timestamps: ts };
   } catch {
-    return { pid: currentPid, timestamps: [] };
+    return { sessionId, timestamps: [] };
   }
 }
 
@@ -89,7 +96,7 @@ export function saveState(path: string, state: BatchState): void {
 
 export interface DecideOpts {
   home?: string;
-  pid?: number;
+  sessionId?: string;
   now?: number;
 }
 
@@ -101,15 +108,17 @@ export function decide(
   if (!name || !EDIT_TOOL_NAMES.has(name)) return passThrough();
 
   const home = opts.home ?? homedir();
-  const pid = opts.pid ?? process.pid;
+  const payloadSession =
+    typeof payload.session_id === "string" ? payload.session_id.trim() : "";
+  const sessionId = opts.sessionId ?? (payloadSession || resolveSessionId());
   const now = opts.now ?? Date.now();
   const path = statePath(home);
 
-  const state = loadState(path, pid);
+  const state = loadState(path, sessionId);
   // Drop timestamps outside the rolling window, then record this edit.
   const fresh = state.timestamps.filter((t) => now - t <= WINDOW_MS);
   fresh.push(now);
-  const next: BatchState = { pid, timestamps: fresh };
+  const next: BatchState = { sessionId, timestamps: fresh };
   saveState(path, next);
 
   if (fresh.length > NUDGE_THRESHOLD) {

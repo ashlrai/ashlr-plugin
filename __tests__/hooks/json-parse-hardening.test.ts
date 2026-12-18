@@ -198,9 +198,9 @@ describe("edit-batching-nudge — loadState with malformed state file", () => {
       try {
         const p = statePath(home);
         writeFileSync(p, bad, "utf-8");
-        expect(() => loadState(p, 999)).not.toThrow();
-        const state = loadState(p, 999);
-        expect(state.pid).toBe(999);
+        expect(() => loadState(p, "sess-999")).not.toThrow();
+        const state = loadState(p, "sess-999");
+        expect(state.sessionId).toBe("sess-999");
         expect(Array.isArray(state.timestamps)).toBe(true);
       } finally {
         rmSync(home, { recursive: true, force: true });
