@@ -602,6 +602,37 @@ describe("ashlr__search_replace_regex · apply", () => {
     expect(await readFile(file)).toEqual(Buffer.from(expected, "utf-8"));
   });
 
+  test("replaces a regex match at the very start of the file and preserves the remaining bytes", async () => {
+    const file = join(tmpProj, "regex-start.txt");
+    // The regex match begins at offset 0 without relying on a ^ anchor.
+    // Everything after the matched digits — including CRLF, Unicode text,
+    // a later near-miss with nondigits, and a prefixed longer token — must
+    // survive byte-for-byte.
+    const original = "item=42: keep café\r\nitem=pending stays\nlog item=007extra\n";
+    const expected = "ticket-42: keep café\r\nitem=pending stays\nlog item=007extra\n";
+    await writeFile(file, original);
+
+    const args = {
+      pattern: "item=([0-9]+)",
+      replacement: "ticket-$1",
+      roots: [file],
+      maxMatchesPerFile: 1,
+    };
+    const dryRun = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(dryRun.text).toContain("1 file, 1 replacement");
+    expect(await readFile(file)).toEqual(Buffer.from(original, "utf-8"));
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 1 replacement");
+    expect(result.originalBytes).toBe(Buffer.byteLength(original, "utf-8"));
+    expect(result.newBytes).toBe(Buffer.byteLength(expected, "utf-8"));
+    expect(await readFile(file)).toEqual(Buffer.from(expected, "utf-8"));
+
+    const after = await readFile(file, "utf-8");
+    expect(after.startsWith("ticket-42: keep café\r\n")).toBe(true);
+    expect(after.slice("ticket-42".length)).toBe(expected.slice("ticket-42".length));
+  });
+
   test("replaces a literal match at the very end and preserves all preceding text", async () => {
     const file = join(tmpProj, "match-at-end.txt");
     // The only literal "END_MARK" sits at EOF with no trailing newline.
