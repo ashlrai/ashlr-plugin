@@ -2354,7 +2354,10 @@ describe("ashlr__search_replace_regex · apply", () => {
     const original = Buffer.from("version=12x\r\nversion=x34\n", "utf-8");
     await writeFile(file, original);
 
-    const args = { pattern: "^version=\\d+$", replacement: "version=0", flags: "m" };
+    const args = { pattern: "^version=\\d+$", replacement: "version=0", flags: "m", roots: [file] };
+    const pure = applyRegex(original.toString("utf-8"), new RegExp(args.pattern, args.flags + "g"), args.replacement, 100);
+    expect(pure).toEqual({ updated: original.toString("utf-8"), count: 0, capped: false });
+
     const dryRun = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
     expect(dryRun.text).toContain("0 files, 0 replacements");
     expect(dryRun.originalBytes).toBe(0);
