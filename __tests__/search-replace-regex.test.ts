@@ -8814,6 +8814,35 @@ describe("literal parenthesis search, lone and nested parens", () => {
 });
 
 describe("no-match case: invalid UTF-8 bytes, mtime and sibling files", () => {
+  test("a whole-word deletion leaves embedded occurrences in every file untouched", async () => {
+    const files = [
+      { path: join(tmpProj, "cat.txt"), contents: Buffer.from("bobcat concatenate cats\r\n") },
+      { path: join(tmpProj, "embedded.txt"), contents: Buffer.from("cat_1\t2cat catfish café\n") },
+    ];
+    const past = new Date(2020, 0, 1);
+    for (const file of files) {
+      await writeFile(file.path, file.contents);
+      await utimes(file.path, past, past);
+    }
+
+    const args = { pattern: "\\bcat\\b", replacement: "", roots: [tmpProj] };
+    expect(await planSearchReplaceRegex(args)).toEqual({
+      ok: true,
+      plan: { files: [], skipped: 0, warnings: [] },
+    });
+
+    for (const dryRun of [true, false]) {
+      const result = await ashlrSearchReplaceRegex({ ...args, dryRun });
+      expect(result.text).toContain("0 files, 0 replacements");
+      expect(result.originalBytes).toBe(0);
+      expect(result.newBytes).toBe(0);
+      for (const file of files) {
+        expect(await readFile(file.path)).toEqual(file.contents);
+        expect((await stat(file.path)).mtimeMs).toBe(past.getTime());
+      }
+    }
+  });
+
   test("an unmatched alternation with captures leaves the target byte-for-byte unchanged", async () => {
     const file = join(tmpProj, "no-alternation-match.txt");
     const original = Buffer.from("item-12\r\nitem-1234\nITEM-123 café\n", "utf-8");
