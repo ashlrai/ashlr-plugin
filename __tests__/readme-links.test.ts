@@ -49,6 +49,7 @@ const DOCS = [
   "docs/codex-quickstart.md",
   "docs/install-windows.md",
   "docs/ashlr-pipe.md",
+  "docs/operations.md",
 ];
 
 describe("documentation links resolve", () => {
