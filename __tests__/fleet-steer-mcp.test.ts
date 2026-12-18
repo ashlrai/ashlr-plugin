@@ -53,7 +53,7 @@ test("all three lazy MCP tools share CLI JSON and only append proposals", () => 
   expect(json(results[1]!).proposal).toMatchObject({ ...slots, status: "proposed" });
   expect(json(results[2]!).proposals).toEqual(results.slice(0, 2).map(result => json(result).proposal));
   expect(results[3]!.isError).toBe(true);
-  expect(json(results[3]!)).toEqual({ error: "duplicate proposal" });
+  expect(results[3]!.content[0]!.text).toStartWith("ashlr__fleet_propose: duplicate proposal");
   expect(readFileSync(join(root, "steer-proposals.jsonl"), "utf8").trim().split("\n")).toHaveLength(2);
   unchanged(root);
 });
@@ -66,7 +66,7 @@ test("MCP refuses invalid lane and job identifiers before creating a journal", (
   }
   for (const result of run(home, calls)) {
     expect(result.isError).toBe(true);
-    expect(json(result).error).toStartWith("invalid fleet steer");
+    expect(result.content[0]!.text).toStartWith("ashlr__fleet_propose: invalid fleet steer");
   }
   expect(existsSync(join(root, "steer-proposals.jsonl"))).toBe(false);
   unchanged(root);
@@ -82,18 +82,19 @@ test("MCP rejects path overrides, execution flags, malformed inputs and action f
     { ...move, reason: "r".repeat(513) }, ...[-1, 1025, 1.5, "3", null, true].map(value => ({ ...slots, slots: value }))]) {
     calls.push(["propose", args]);
   }
-  for (const result of run(home, calls)) { expect(result.isError).toBe(true); expect(json(result).error).toStartWith("invalid fleet steer"); }
+  for (const result of run(home, calls)) { expect(result.isError).toBe(true); expect(result.content[0]!.text).toMatch(/^ashlr__fleet_(lanes|proposals|propose): invalid fleet steer/); }
   expect(existsSync(join(root, "steer-proposals.jsonl"))).toBe(false);
   unchanged(root);
 });
 
-test("unsafe journals return JSON errors without exposing paths or changing targets", () => {
+test("unsafe journals return tool errors without exposing paths or changing targets", () => {
   for (const link of [symlinkSync, linkSync]) {
     const { home, root } = fixture();
     link(join(root, "slots.json"), join(root, "steer-proposals.jsonl"));
     for (const result of run(home, [["proposals", {}], ["propose", move]])) {
       expect(result.isError).toBe(true);
-      expect(json(result)).toEqual({ error: "fleet steer unavailable" });
+      expect(result.content[0]!.text).toMatch(/^ashlr__fleet_(proposals|propose): fleet steer unavailable/);
+      expect(result.content[0]!.text).not.toContain(home); // the link target stays private
     }
     unchanged(root);
   }

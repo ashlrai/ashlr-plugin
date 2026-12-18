@@ -3,7 +3,7 @@ import { fleetDirection } from "../scripts/fleet-direction";
 import { defaultFleetRoot } from "../scripts/lib/fleet-common";
 import { fleetSnapshot } from "../scripts/fleet-snapshot";
 import { primaryProjectRoot } from "./_cwd-clamp";
-import { registerTool } from "./_tool-base";
+import { refusalResult, registerTool } from "./_tool-base";
 
 const snapshotSchema = {
   type: "object", additionalProperties: false,
@@ -67,11 +67,6 @@ export function fleetDirectionCall(args: unknown, root = primaryProjectRoot(), n
   return fleetDirection(argv, now);
 }
 
-function errorText(error: unknown, prefixes: string[], fallback: string): string {
-  const message = error instanceof Error ? error.message : "";
-  return prefixes.some(prefix => message.startsWith(prefix)) ? message : fallback;
-}
-
 registerTool({
   name: "ashlr__fleet_snapshot",
   description:
@@ -79,7 +74,28 @@ registerTool({
   inputSchema: snapshotSchema,
   handler: async args => {
     try { return { content: [{ type: "text", text: JSON.stringify(fleetSnapshotCall(args)) }] }; }
-    catch (error) { return { isError: true, content: [{ type: "text", text: errorText(error, ["invalid fleet snapshot", "invalid snapshot cursor"], "fleet snapshot unavailable") }] }; }
+    catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (message === "invalid snapshot cursor") {
+        return refusalResult("ashlr__fleet_snapshot", {
+          what: "invalid fleet snapshot cursor",
+          why: "the cursor is stale or not one this server minted — snapshots keep no server-side history",
+          fix: "call ashlr__fleet_snapshot {} for a fresh full snapshot, then pass its \"cursor\" for the next delta",
+        });
+      }
+      if (message.startsWith("invalid fleet snapshot")) {
+        return refusalResult("ashlr__fleet_snapshot", {
+          what: "invalid fleet snapshot arguments",
+          why: "it accepts only an optional \"cursor\" string; no other fields exist",
+          fix: "call ashlr__fleet_snapshot {} or {\"cursor\": \"<cursor from a previous response>\"}",
+        });
+      }
+      return refusalResult("ashlr__fleet_snapshot", {
+        what: "fleet snapshot unavailable",
+        why: "the fleet state under ~/.ashlr/fleet could not be read",
+        fix: "check ~/.ashlr/fleet exists and is readable (ls -la ~/.ashlr/fleet), then retry; `ashlr-plugin doctor` checks the install",
+      });
+    }
   },
 });
 
@@ -91,8 +107,26 @@ registerTool({
   handler: async args => {
     try { return { content: [{ type: "text", text: JSON.stringify(fleetDirectionCall(args)) }] }; }
     catch (error) {
-      const fallback = (error as NodeJS.ErrnoException)?.code === "ENOENT" ? "fleet direction source missing" : "fleet direction unavailable";
-      return { isError: true, content: [{ type: "text", text: errorText(error, ["invalid fleet direction", PROTECTED_MESSAGE, "Usage: fleet-direction"], fallback) }] };
+      const message = error instanceof Error ? error.message : "";
+      if (message === PROTECTED_MESSAGE) {
+        return refusalResult("ashlr__fleet_direction", {
+          what: PROTECTED_MESSAGE,
+          why: "the proposal journal is an append target, never a direction source",
+          fix: 'read VISION.md instead: {"command":"read"} — or submit a change with {"command":"propose","author":"you","text":"..."}',
+        });
+      }
+      if (message.startsWith("invalid fleet direction") || message.startsWith("Usage: fleet-direction")) {
+        return refusalResult("ashlr__fleet_direction", {
+          what: message.startsWith("Usage:") ? "invalid fleet direction arguments" : message,
+          why: "command is \"read\" (optional \"direction\": \"<name>.md\") or \"propose\" (requires \"author\" and \"text\")",
+          fix: 'e.g. ashlr__fleet_direction {"command":"read"} or {"command":"propose","author":"you","text":"the proposal"}',
+        });
+      }
+      return refusalResult("ashlr__fleet_direction", {
+        what: (error as NodeJS.ErrnoException)?.code === "ENOENT" ? "fleet direction source missing" : "fleet direction unavailable",
+        why: "the direction file (VISION.md by default) at the project root could not be read",
+        fix: 'check the file exists (ls *.md at the project root) or omit "direction" to read VISION.md, then retry',
+      });
     }
   },
 });

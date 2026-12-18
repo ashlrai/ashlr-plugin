@@ -3,7 +3,7 @@ import { closeSync, fsyncSync, lstatSync, mkdirSync, writeSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join, parse, relative, resolve, sep } from "node:path";
 import { defaultFleetRoot } from "../scripts/lib/fleet-common";
-import { registerTool } from "./_tool-base";
+import { refusalResult, registerTool } from "./_tool-base";
 import { openVerifiedFleetWrite } from "./_fleet-write-custody";
 
 const fields: Record<string, string[]> = {
@@ -80,6 +80,19 @@ registerTool({
   inputSchema,
   handler: async args => {
     try { return { content: [{ type: "text", text: JSON.stringify(fleetIntent(args)) }] }; }
-    catch (error) { return { isError: true, content: [{ type: "text", text: error instanceof Error && error.message.startsWith("invalid fleet") ? error.message : "fleet intent log unavailable" }] }; }
+    catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      return message.startsWith("invalid fleet")
+        ? refusalResult("ashlr__fleet_intent", {
+            what: message,
+            why: "action is pause|resume (lane), kill (job_id), reassign (job_id+lane) or set-slot (lane+slots); every call also needs requested_by and reason",
+            fix: 'retry with only that action\'s fields, e.g. {"action":"set-slot","lane":"dev","slots":2,"requested_by":"you","reason":"caught up"}',
+          })
+        : refusalResult("ashlr__fleet_intent", {
+            what: "the fleet intent log could not be written",
+            why: "~/.ashlr/fleet is missing, unwritable, or failed the link checks",
+            fix: "check it exists and is writable by you (ls -ld ~/.ashlr/fleet), then retry; `ashlr-plugin doctor` checks the install",
+          });
+    }
   },
 });

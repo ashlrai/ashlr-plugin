@@ -2,7 +2,7 @@
 import { defaultFleetRoot } from "../scripts/lib/fleet-common";
 import { jobChildren } from "./_job-lifecycle";
 import { readFleetJobsText, readFleetText } from "./fleet-state-server-handlers";
-import { registerTool } from "./_tool-base";
+import { refusalResult, registerTool } from "./_tool-base";
 
 const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 function redact(text: string): string {
@@ -64,7 +64,11 @@ registerTool({
   inputSchema: { type: "object", properties: { job_id: { type: "string", pattern: JOB_ID.source, maxLength: 128 } }, required: ["job_id"], additionalProperties: false },
   handler: async (args) => {
     if (Object.keys(args).some(key => key !== "job_id") || typeof args.job_id !== "string" || !JOB_ID.test(args.job_id)) {
-      return { isError: true, content: [{ type: "text", text: "fleet_session requires a valid job_id and no other arguments" }] };
+      return refusalResult("ashlr__fleet_session", {
+        what: "fleet_session needs exactly one job_id, and no other arguments",
+        why: "job_id names the fleet job to inspect — letters, digits, \"_\" and \"-\", up to 128 chars",
+        fix: 'call ashlr__fleet_session {"job_id":"RQ-..."}; ashlr__fleet_state lists the known job ids',
+      });
     }
     return { content: [{ type: "text", text: JSON.stringify(fleetSession(args.job_id)) }] };
   },

@@ -33,7 +33,9 @@ test("empty ghost fixture succeeds while a missing source is a JSON tool error",
   expect(json(await fleetGhostsCall({}, root, ghostDeps))).toMatchObject({ lanes: [], counts: { lanes: 0, ghosts: 0 } });
   const missing = await fleetGhostsCall({}, join(root, "private-missing"), ghostDeps);
   expect(missing.isError).toBe(true);
-  expect(JSON.parse(missing.content[0]!.text)).toEqual({ error: "fleet ghosts unavailable" });
+  expect(missing.content[0]!.text).toStartWith("ashlr__fleet_ghosts: fleet ghosts unavailable");
+  expect(missing.content[0]!.text).toContain("\n  fix: ");
+  expect(missing.content[0]!.text).not.toContain("private-missing");
 });
 
 test("registered ghosts handler reads the fixed HOME runs directory with empty input", () => {
@@ -69,7 +71,8 @@ test("empty dirty input discovers the current repo; failures redact command outp
   expect(calls[1]).not.toContain("--repo");
   const failed = await fleetDirtyTriageCall({}, { now, gh: async () => { throw new Error("fixture-private-command-output"); } });
   expect(failed.isError).toBe(true);
-  expect(JSON.parse(failed.content[0]!.text)).toEqual({ error: "fleet dirty triage unavailable; requires a pinned Locus identity" });
+  expect(failed.content[0]!.text).toStartWith("ashlr__fleet_dirty_triage: fleet dirty triage unavailable; requires a pinned Locus identity");
+  expect(failed.content[0]!.text).not.toContain("fixture-private-command-output");
 });
 
 test("both registered tools match the catalog and reject malformed input before reading", async () => {
@@ -81,7 +84,7 @@ test("both registered tools match the catalog and reject malformed input before 
   }
   for (const args of [null, [], "", { repos: null }, { repos: ["../etc"] }, { repos: ["a/b", "a/b"] }, { repos: Array(21).fill("a/b") }, { staleDays: null }, { staleDays: "14" }, { staleDays: 0 }, { staleDays: 366 }, { staleDays: 1.5 }]) {
     const failed = await fleetDirtyTriageCall(args, { now, gh: async () => { throw new Error("must not query"); } });
-    expect(JSON.parse(failed.content[0]!.text)).toEqual({ error: "invalid fleet health arguments" });
+    expect(failed.content[0]!.text).toStartWith("ashlr__fleet_dirty_triage: invalid fleet health arguments");
     expect(failed.isError).toBe(true);
   }
   for (const args of [null, [], { runsDir: "/" }]) expect((await fleetGhostsCall(args, fixture(), ghostDeps)).isError).toBe(true);

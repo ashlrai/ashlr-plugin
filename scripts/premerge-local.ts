@@ -30,6 +30,7 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { runWithTimeout } from "../servers/_run-with-timeout.ts";
+import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 import type { AffectedTests } from "./affected-tests.ts";
 import { timingBudgetMs } from "./timing-budget.ts";
 
@@ -342,7 +343,7 @@ if (import.meta.main) {
     process.stdout.write(`${JSON.stringify(report)}\n`);
     process.exitCode = report.status === "pass" ? 0 : 1;
   } catch (error) {
-    console.error(`premerge-local: ${error instanceof Error ? error.message : String(error)}`);
+    process.stderr.write(formatError(error, debugEnabled(), "premerge-local"));
     process.exit(1);
   }
 }
