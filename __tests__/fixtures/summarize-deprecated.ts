@@ -15,7 +15,7 @@ globalThis.fetch = Object.assign(
     // Echo the delivered source line only when the prompt requires preserving it.
     const markerLines = contract.test(messages[0].content)
       ? messages[1].content.split("\n").flatMap((line, index) =>
-          /\bDEPRECATED:/.test(line) ? [`${index + 1}: ${line}`] : [],
+          /\bDEPRECATED(?::|\s*$)/.test(line) ? [`${index + 1}: ${line}`] : [],
         )
       : [];
     const content = ["Loads data.", ...markerLines].join("\n");

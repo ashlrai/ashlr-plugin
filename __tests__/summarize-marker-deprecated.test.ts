@@ -7,6 +7,11 @@ import { fileURLToPath } from "node:url";
 
 test.each([
   {
+    position: "as an isolated marker without a description",
+    source: "export function legacyLookup() {\n  // DEPRECATED\n  return lookup();\n}",
+    retainedLine: "2:   // DEPRECATED",
+  },
+  {
     position: "in a standalone comment",
     source: "export function loadV1() {\n  // DEPRECATED: use loadV2\n  return loadV2();\n}",
     retainedLine: "2:   // DEPRECATED: use loadV2",
