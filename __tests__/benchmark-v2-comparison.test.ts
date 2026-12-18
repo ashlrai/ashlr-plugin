@@ -45,6 +45,19 @@ describe("benchmark-v2 data comparison: docs vs site/public", () => {
     expect(dr.loc).toBe(pr.loc);
   });
 
+  test.each([
+    ["ashlr__read", "path"],
+    ["ashlr__grep", "pattern"],
+    ["ashlr__edit", "size"],
+  ])("%s benchmark case identifiers (%s) match", (tool, field) => {
+    // Compare sorted lists so ordering does not obscure missing, extra or duplicate cases.
+    const docsIds = (docs.data.samples[tool] as Record<string, unknown>[])
+      .map(sample => sample[field]).sort();
+    const publicIds = (public_.data.samples[tool] as Record<string, unknown>[])
+      .map(sample => sample[field]).sort();
+    expect(publicIds).toEqual(docsIds);
+  });
+
   test("grep pattern sequences match", () => {
     const docPatterns = docs.data.samples.ashlr__grep.map((s: { pattern: string }) => s.pattern);
     const pubPatterns = public_.data.samples.ashlr__grep.map((s: { pattern: string }) => s.pattern);
