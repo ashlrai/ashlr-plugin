@@ -8917,6 +8917,34 @@ describe("Unicode property escapes and named captures", () => {
 });
 
 describe("capture-group replacement", () => {
+  test("expands two-digit capture references in replacement order for every match", async () => {
+    const file = join(tmpProj, "capture-fields.txt");
+    const original = "café: [a,b,c,d,e,f,g,h,i,j]\r\nkeep [short,row]\n[alpha,beta,gamma,delta,epsilon,zeta,eta,theta,iota,kappa]";
+    const expected = "café: <j:a:i:a>\r\nkeep [short,row]\n<kappa:alpha:iota:alpha>";
+    const pattern = "\\[([a-z]+),([a-z]+),([a-z]+),([a-z]+),([a-z]+),([a-z]+),([a-z]+),([a-z]+),([a-z]+),([a-z]+)\\]";
+    const replacement = "<$10:$1:$9:$1>";
+    const args = { pattern, replacement, roots: [file] };
+    await writeFile(file, original);
+
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 2 replacements");
+    expect(preview.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+
+    expect(applyRegex(original, new RegExp(pattern, "g"), replacement, 100)).toEqual({
+      updated: expected,
+      count: 2,
+      capped: false,
+    });
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    const result = await tool!.handler(args, { env: {} });
+    expect(result.isError).not.toBe(true);
+    expect(result.content[0]?.text).toContain("1 file written, 2 total replacements");
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
   test("expands reordered captures at every match and preserves surrounding text", async () => {
     const file = join(tmpProj, "capture-replacement.txt");
     const original = "Header café\r\n  Ada Lovelace; keep\nGrace Hopper!\nAda-Lovelace\nFooter";
