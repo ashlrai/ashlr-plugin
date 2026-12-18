@@ -234,8 +234,8 @@ function applyOutputCap(output: string, tokenCap: number): string {
  *
  * Pre-flight credential check: if the auto-selected provider is `none`
  * (no Anthropic key / no Pro token / no local LLM), we return
- * { ok: false, error: "no LLM credentials configured" } WITHOUT making any
- * network call. This guards the cost-safety story end-to-end.
+ * { ok: false, error: "no LLM credentials configured — fix: …" } WITHOUT
+ * making any network call. This guards the cost-safety story end-to-end.
  *
  * For Team, provider selection is currently the same as for Pro: usage is
  * subject to the selected provider's credentials and any quota it enforces.
@@ -274,7 +274,8 @@ export async function executeNodeLlm(opts: ExecuteNodeOptions): Promise<ExecuteN
     return {
       ok: false,
       output: "",
-      error: "no LLM credentials configured",
+      error:
+        "no LLM credentials configured — fix: run /ashlr-ollama-setup for a local model, set ANTHROPIC_API_KEY, or run /ashlr-upgrade to sign in",
       durationMs: Date.now() - t0,
     };
   }

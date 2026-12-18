@@ -203,7 +203,7 @@ if (import.meta.main) {
   if (result.skipped) {
     process.stderr.write(`[ashlr:stats-pull] ${statsSkipMessage(result.reason)}\n`);
   } else if (result.error) {
-    process.stderr.write(`[ashlr:stats-pull] error: ${result.error}\n  why: the cloud stats download did not go through; local stats are unaffected\n  fix: check your network and token with \`ashlr-plugin doctor\`, then rerun: bun run scripts/stats-cloud-pull.ts\n`);
+    process.stderr.write(`[ashlr:stats-pull] error: ${result.error}\n  why: the cloud stats download did not go through; local stats are unaffected\n  fix: check your network and token with \`ashlr-plugin doctor\`; the pull retries on its own at the next session start\n`);
   } else {
     const d = result.data!;
     process.stdout.write(

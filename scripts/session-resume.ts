@@ -26,6 +26,7 @@ import { execFileSync } from "child_process";
 import { costFor } from "../servers/_pricing.ts";
 import { formatTokens } from "../servers/_text-helpers.ts";
 import { getDigestForResume } from "./weekly-digest.ts";
+import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Schema
@@ -616,9 +617,9 @@ if (import.meta.main) {
   try {
     const branch = process.argv[2]; // optional branch arg
     process.stdout.write(buildResume({ branch }) + "\n");
+    process.exit(0);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    process.stdout.write(`session-resume failed: ${msg}\n`);
+    process.stderr.write(formatError(err, debugEnabled(), "ashlr resume"));
+    process.exit(1);
   }
-  process.exit(0);
 }

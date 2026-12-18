@@ -499,7 +499,8 @@ describe("executeNodeLlm", () => {
       timeoutMs: 5000,
     });
     expect(res.ok).toBe(false);
-    expect(res.error).toBe("no LLM credentials configured");
+    expect(res.error).toContain("no LLM credentials configured");
+    expect(res.error).toContain("fix: run /ashlr-ollama-setup");
     expect(summarizeCalled).toBe(false);
   });
 
@@ -512,7 +513,8 @@ describe("executeNodeLlm", () => {
 
     expect(res.ok).toBe(false);
     expect(res.output).toBe("");
-    expect(res.error).toBe("no LLM credentials configured");
+    expect(res.error).toContain("no LLM credentials configured");
+    expect(res.error).toContain("fix: run /ashlr-ollama-setup");
   });
 
   test("provider factory rejection surfaces as error (no throw)", async () => {

@@ -29,7 +29,7 @@ import { randomBytes } from "crypto";
 import { recordNudgeClicked, maybeSyncToCloud as maybeSyncNudgeEvents } from "../servers/_nudge-events.ts";
 import { proTokenPath, validateProToken } from "../servers/_pro.ts";
 import { PLAINTEXT_FALLBACK_WARNING, storeProToken } from "../servers/_pro-token-keychain.ts";
-import { exitWithError } from "./lib/cli-errors.ts";
+import { CliError, debugEnabled, exitWithError, formatError } from "./lib/cli-errors.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ashlrDir } from "../servers/_ashlr-config.ts";
 
@@ -119,6 +119,16 @@ function info(msg: string): void {
 
 function warn(msg: string): void {
   print(`${YELLOW}  !  ${msg}${RESET}`);
+}
+
+/**
+ * A step that failed fatally: print the shared what/why/fix shape to stderr
+ * (CliErrors render their parts; a fetch or filesystem failure gets the
+ * machine fix; a bug gets the doctor pointer — stack only under --debug).
+ */
+function failStep(err: unknown): number {
+  process.stderr.write(formatError(err, debugEnabled(), "ashlr upgrade"));
+  return 1;
 }
 
 // Animated dots on one line, returns a stopper function.
@@ -371,7 +381,11 @@ export async function pollAuthStatusBySid(
       let body: unknown;
       try { body = await res.json(); } catch { body = {}; }
       const msg = (body as { error?: string }).error ?? `auth/status returned HTTP ${res.status}`;
-      throw new Error(msg);
+      throw new CliError({
+        what: `sign-in was rejected: ${msg}`,
+        why: "the sign-in session expired or the server refused it",
+        fix: "run /ashlr-upgrade again to start a fresh sign-in",
+      });
     }
 
     let data: unknown;
@@ -382,9 +396,11 @@ export async function pollAuthStatusBySid(
     }
   }
 
-  throw new Error(
-    "GitHub sign-in timed out. Complete the browser flow and run /ashlr-upgrade again.",
-  );
+  throw new CliError({
+    what: "GitHub sign-in timed out",
+    why: "no approval reached the server within 3 minutes",
+    fix: "run /ashlr-upgrade again and approve the GitHub prompt in the browser",
+  });
 }
 
 async function signInWithGitHub(): Promise<string> {
@@ -426,27 +442,41 @@ async function signInWithGitHub(): Promise<string> {
   }
 }
 
-async function signInWithMagicLink(emailArg: string | null): Promise<string> {
+/** Exported for unit tests — the email path raises CliError on user-fixable failures. */
+export async function signInWithMagicLink(emailArg: string | null): Promise<string> {
   let email = emailArg;
   if (!email) {
     try {
       email = await prompt("[ASHLR_PROMPT: Email to sign in?]");
     } catch {
-      throw new Error("No email provided.");
+      throw new CliError({
+        what: "no email was given",
+        why: "the email prompt timed out or closed before an address was entered",
+        fix: "run /ashlr-upgrade again and enter an email, or pick GitHub sign-in (choice 1)",
+      });
     }
   } else {
     print(`  Using email: ${BOLD}${email}${RESET}`);
   }
 
   if (!email || !email.includes("@")) {
-    throw new Error("Invalid email address.");
+    throw new CliError({
+      what: `"${email ?? ""}" is not a valid email address`,
+      why: "a sign-in link can only be sent to an address that contains @",
+      fix: "run /ashlr-upgrade again with a full address like you@example.com",
+    });
   }
 
   // POST /auth/send
   const sendRes = await apiFetch("/auth/send", { method: "POST", body: { email } });
   if (!sendRes.ok) {
     const d = sendRes.data as { error?: string };
-    throw new Error(d.error ?? `Failed to send magic link (HTTP ${sendRes.status})`);
+    const auth = sendRes.status === 401 || sendRes.status === 403;
+    throw new CliError({
+      what: `could not send the sign-in link${d.error ? `: ${d.error}` : ` (HTTP ${sendRes.status})`}`,
+      why: auth ? "the server rejected the request" : "the Ashlr API is unreachable or returned an error",
+      fix: auth ? "run /ashlr-upgrade to sign in again" : "check your connection, then run /ashlr-upgrade again",
+    });
   }
 
   ok(`Magic link sent to ${BOLD}${email}${RESET}. Check your inbox — click the link to continue.`);
@@ -478,9 +508,11 @@ async function signInWithMagicLink(emailArg: string | null): Promise<string> {
     stopDots();
   }
 
-  throw new Error(
-    "Sign-in timed out. Check your email and try again, or run /ashlr-upgrade once you've clicked the link.",
-  );
+  throw new CliError({
+    what: "sign-in timed out",
+    why: "the magic link was not clicked within 3 minutes",
+    fix: "check the inbox and spam folder for the link, click it, then run /ashlr-upgrade again",
+  });
 }
 
 /** Present auth-method menu and route to the right flow. */
@@ -519,7 +551,7 @@ async function pickAuthMethod(emailFlag: string | null): Promise<string> {
 // Step 3 — Pick a tier
 // ---------------------------------------------------------------------------
 
-type TierKey = "pro" | "pro-annual" | "team" | "team-annual";
+export type TierKey = "pro" | "pro-annual" | "team" | "team-annual";
 
 interface TierOption {
   key: TierKey;
@@ -572,7 +604,8 @@ async function pickTier(flags: Flags): Promise<TierKey> {
 // Step 4 — Open checkout
 // ---------------------------------------------------------------------------
 
-async function openCheckout(tier: TierKey, token: string): Promise<void> {
+/** Exported for unit tests — checkout failures raise CliError with the retry command. */
+export async function openCheckout(tier: TierKey, token: string): Promise<void> {
   const isTeam = tier.startsWith("team");
 
   let seats = 1;
@@ -594,11 +627,24 @@ async function openCheckout(tier: TierKey, token: string): Promise<void> {
 
   if (!res.ok) {
     const d = res.data as { error?: string };
-    throw new Error(d.error ?? `Checkout failed (HTTP ${res.status})`);
+    const auth = res.status === 401 || res.status === 403;
+    throw new CliError({
+      what: `could not open checkout${d.error ? `: ${d.error}` : ` (HTTP ${res.status})`}`,
+      why: auth ? "your sign-in expired before the checkout call" : "the billing API returned an error",
+      fix: auth
+        ? "run /ashlr-upgrade to sign in again"
+        : "run /ashlr-upgrade again; if it persists, report it at https://github.com/ashlrai/ashlr-plugin/issues",
+    });
   }
 
   const d = res.data as { url?: string; trial?: { days?: number } | null };
-  if (!d.url) throw new Error("No checkout URL returned from server.");
+  if (!d.url) {
+    throw new CliError({
+      what: "the billing server returned no checkout URL",
+      why: "the API answered without the link it always sends — a server bug or a partial response",
+      fix: "run /ashlr-upgrade again; if it persists, report it at https://github.com/ashlrai/ashlr-plugin/issues",
+    });
+  }
 
   if (d.trial?.days && d.trial.days > 0) {
     info(
@@ -711,8 +757,7 @@ async function main(): Promise<number> {
     try {
       token = await pickAuthMethod(flags.email);
     } catch (err) {
-      warn(err instanceof Error ? err.message : String(err));
-      return 1;
+      return failStep(err);
     }
 
     // Persist token
@@ -735,8 +780,7 @@ async function main(): Promise<number> {
   try {
     chosenTier = await pickTier(flags);
   } catch (err) {
-    warn(err instanceof Error ? err.message : String(err));
-    return 1;
+    return failStep(err);
   }
 
   ok(`Selected: ${TIER_OPTIONS.find((o) => o.key === chosenTier)?.label ?? chosenTier}`);
@@ -747,8 +791,7 @@ async function main(): Promise<number> {
   try {
     await openCheckout(chosenTier, token);
   } catch (err) {
-    warn(err instanceof Error ? err.message : String(err));
-    return 1;
+    return failStep(err);
   }
 
   // ── Step 5: Poll for activation ──────────────────────────────────────────

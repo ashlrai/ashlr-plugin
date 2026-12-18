@@ -30,6 +30,16 @@ export const LAZY_TOOLS = catalog as LazyToolSpec[];
 
 const loads = new Map<string, Promise<void>>();
 
+/** The lazy stub could not even import the handler module — the shipped files are missing, moved, or corrupt. */
+export function moduleLoadError(specifier: string, err: unknown): CliError {
+  const msg = ((err instanceof Error ? err.message : String(err)).split("\n")[0] ?? "unknown").slice(0, 160);
+  return new CliError({
+    what: `the handler module ${specifier} could not be loaded`,
+    why: `the plugin install is incomplete or a shipped file is corrupt (${msg})`,
+    fix: REINSTALL_FIX,
+  });
+}
+
 function loadModule(specifier: string): Promise<void> {
   const existing = loads.get(specifier);
   if (existing) return existing;
@@ -37,7 +47,7 @@ function loadModule(specifier: string): Promise<void> {
     () => undefined,
     (err: unknown) => {
       loads.delete(specifier);
-      throw err;
+      throw moduleLoadError(specifier, err);
     },
   );
   loads.set(specifier, pending);

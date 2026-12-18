@@ -23,6 +23,7 @@ import { join } from "path";
 import { home as defaultHome } from "./_home.ts";
 import { normalizeInPlace } from "./_embedding-model";
 import { ashlrDir } from "./_ashlr-config.ts";
+import { CliError } from "../scripts/lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -363,11 +364,26 @@ export function openContextDb(home?: string): ContextDb {
     mkdirSync(dir, { recursive: true });
   }
 
-  const db = new Database(dbPath, { create: true });
-  db.run("PRAGMA journal_mode = WAL");
-  db.run("PRAGMA foreign_keys = ON");
-
-  runMigration(db);
+  let db: Database;
+  try {
+    db = new Database(dbPath, { create: true });
+    db.run("PRAGMA journal_mode = WAL");
+    db.run("PRAGMA foreign_keys = ON");
+    runMigration(db);
+  } catch (err) {
+    // An fs-coded error (EACCES, ENOENT, ENOSPC…) keeps its code and path so
+    // the callers' shared what/why/fix text applies. A SQLiteError — its code
+    // is "SQLITE_*", e.g. SQLITE_NOTADB — is a corrupt cache: deleting it is
+    // the fix, not a crash report.
+    const code = (err as { code?: unknown } | null)?.code;
+    if (typeof code === "string" && !code.startsWith("SQLITE")) throw err;
+    const msg = ((err instanceof Error ? err.message : String(err)).split("\n")[0] ?? "unknown").slice(0, 160);
+    throw new CliError({
+      what: `the context database at ${dbPath} could not be opened`,
+      why: `SQLite refused it (${msg}) — a crash or full disk likely left it corrupt`,
+      fix: `delete it and it rebuilds on the next call: rm "${dbPath}"   (embeddings regenerate from your files)`,
+    });
+  }
 
   const instance = new LiveContextDb(db, dbPath);
 
