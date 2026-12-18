@@ -36,7 +36,7 @@ export interface HookAggregate {
   timeoutPct: number;
 }
 
-export type TrendClassification = "improved" | "regressed" | "stable" | "new";
+type TrendClassification = "improved" | "regressed" | "stable" | "new";
 
 export interface HookTrend {
   hook: string;

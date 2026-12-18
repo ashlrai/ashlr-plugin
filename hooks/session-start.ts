@@ -22,7 +22,6 @@
  *     (an empty additionalContext) rather than hang the session.
  */
 
-import { readJsonFile } from "../servers/_json-file.ts";
 import { ashlrDir, claudeSettingsPath } from "../servers/_ashlr-config.ts";
 import { keychainLoad, migrateEnvFileToken } from "../servers/_pro-token-keychain.ts";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "fs";
@@ -115,7 +114,7 @@ export function buildActivationNotice(
   );
 }
 
-export const SCAN_BUDGET_MS = 2000;
+const SCAN_BUDGET_MS = 2000;
 
 const SEMVER_DIR_RE = /^[0-9]+\.[0-9]+\.[0-9]+$/;
 
@@ -190,7 +189,7 @@ export function cleanupStalePluginVersions(
  *
  * Runs in the background so the SessionStart hook never blocks the agent.
  */
-export function ensureDepsInstalled(pluginRoot?: string): void {
+function ensureDepsInstalled(pluginRoot?: string): void {
   const root = pluginRoot ?? (process.env.CLAUDE_PLUGIN_ROOT || pluginRootFrom(import.meta.url));
   // Cheap check (existsSync is sub-ms): if deps are present, no-op.
   if (existsSync(join(root, "node_modules", "@modelcontextprotocol", "sdk"))) return;

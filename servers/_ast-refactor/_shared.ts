@@ -36,7 +36,7 @@ export type RefactorKind = "value" | "type";
  * identifiers in the file actually introduce distinct bindings (→ refuse)
  * or are just references to a single declaration (→ safe to rename).
  */
-export const VALUE_DECLARATION_PARENTS = new Set([
+const VALUE_DECLARATION_PARENTS = new Set([
   "variable_declarator",        // const X = …
   "function_declaration",       // function X() {}
   "function_signature",         // declare function X()
@@ -52,7 +52,7 @@ export const VALUE_DECLARATION_PARENTS = new Set([
   "enum_declaration",           // enum X {}
 ]);
 
-export const TYPE_DECLARATION_PARENTS = new Set([
+const TYPE_DECLARATION_PARENTS = new Set([
   "type_alias_declaration",     // type X = …
   "interface_declaration",      // interface X {}
   "enum_declaration",           // enum X {} (also type-side)
@@ -66,7 +66,7 @@ export const TYPE_DECLARATION_PARENTS = new Set([
  * arbitrary expressions — otherwise `const x = a + b` would count `a` as a
  * declaration of itself (since its grandparent is `variable_declarator`).
  */
-export const PATTERN_INTERMEDIATE_TYPES = new Set([
+const PATTERN_INTERMEDIATE_TYPES = new Set([
   "array_pattern",
   "object_pattern",
   "pair_pattern",
@@ -85,7 +85,7 @@ export const PATTERN_INTERMEDIATE_TYPES = new Set([
  * a fresh JS object each call, so `===` always fails even when the underlying
  * node is the same. Comparing start/end indexes is the canonical approach.
  */
-export function sameNode(a: Parser.SyntaxNode | null, b: Parser.SyntaxNode | null): boolean {
+function sameNode(a: Parser.SyntaxNode | null, b: Parser.SyntaxNode | null): boolean {
   if (!a || !b) return false;
   return a.startIndex === b.startIndex && a.endIndex === b.endIndex && a.type === b.type;
 }

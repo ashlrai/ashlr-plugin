@@ -57,7 +57,7 @@ export interface Report {
  * failures > 0 is fail, else warnings > 0 is warn. `checks` flatten the
  * section lines (`id` is the section and label in kebab case).
  */
-export function withDoctorEnvelope(report: Report) {
+function withDoctorEnvelope(report: Report) {
   const kebab = (s: string) =>
     s
       .toLowerCase()

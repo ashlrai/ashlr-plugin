@@ -253,7 +253,7 @@ export async function refreshPaths(
  * Calls genome-init.ts with --force --minimal so it skips LLM summarization.
  * The caller can pass --full explicitly to also run Ollama summarization.
  */
-export async function fullRebuild(
+async function fullRebuild(
   genomeRoots: string[],
   opts: { quiet?: boolean; dryRun?: boolean } = {},
 ): Promise<void> {

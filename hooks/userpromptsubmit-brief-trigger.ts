@@ -32,7 +32,6 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import { join } from "path";
 import { readStdin } from "./pretooluse-common";
 import { home } from "../servers/_home.ts";
 import { ashlrDir, briefConfigPath } from "../servers/_ashlr-config.ts";

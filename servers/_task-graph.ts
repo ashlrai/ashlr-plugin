@@ -40,7 +40,7 @@ export interface TaskNode {
   estimatedTokens: number; // rough budget for sequencing + soft-throttle
 }
 
-export interface TaskHandoff {
+interface TaskHandoff {
   fromNode: string;
   toNode: string;
   contextSummary: string;  // <=200 words — what the receiver needs to know

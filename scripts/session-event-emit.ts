@@ -109,7 +109,7 @@ export function collectDiscoveryRefs(_projectDir: string): string[] {
 }
 
 /** Resolve the plugin's semver from package.json one dir up from scripts/. */
-export function resolvePluginVersion(): string {
+function resolvePluginVersion(): string {
   try {
     // We're at scripts/session-event-emit.ts → package.json one level up.
     const path = join(import.meta.dir, "..", "package.json");

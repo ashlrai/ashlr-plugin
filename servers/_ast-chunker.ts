@@ -25,7 +25,7 @@ import { parseFile } from "./_ast-helpers";
 // Public types
 // ---------------------------------------------------------------------------
 
-export type ChunkKind =
+type ChunkKind =
   | "function"
   | "class"
   | "type"

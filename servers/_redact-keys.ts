@@ -8,7 +8,7 @@
  */
 
 /** Environment variables that can hold key material for a model endpoint. */
-export const KEY_ENV_VARS = [
+const KEY_ENV_VARS = [
 	"ASHLR_LLM_KEY",
 	"ANTHROPIC_API_KEY",
 	"OPENAI_API_KEY",

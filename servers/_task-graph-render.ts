@@ -17,7 +17,7 @@
  *   - Single node → no "depends on" markers.
  */
 
-import { topoSort, type TaskGraph, type TaskNode } from "./_task-graph.ts";
+import { topoSort, type TaskGraph } from "./_task-graph.ts";
 
 export interface RenderOptions {
   /** Enable ANSI color sequences (default: false for deterministic tests). */

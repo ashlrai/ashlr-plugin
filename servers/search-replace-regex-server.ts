@@ -65,7 +65,7 @@ export interface SearchReplaceRegexArgs {
   roots?: string[];
 }
 
-export interface FilePlan {
+interface FilePlan {
   /** Absolute path of the file. */
   path: string;
   /** Number of matches that will be replaced in this file. */

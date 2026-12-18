@@ -33,7 +33,7 @@ export interface WriteArgs {
   content: string;
 }
 
-export interface WriteNewResult {
+interface WriteNewResult {
   created: string;
   bytes: number;
   sha8: string;

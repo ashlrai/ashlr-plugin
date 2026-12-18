@@ -38,7 +38,7 @@ interface RawLogLine {
   tool?: string;
 }
 
-export interface ErrorSignature {
+interface ErrorSignature {
   signature: string;
   count: number;
   firstSeen: Date;
@@ -46,12 +46,12 @@ export interface ErrorSignature {
   sample: string;
 }
 
-export interface ToolErrorCount {
+interface ToolErrorCount {
   tool: string;
   count: number;
 }
 
-export interface ErrorsReportData {
+interface ErrorsReportData {
   totalErrors: number;
   uniqueSignatures: number;
   windowHours: number;

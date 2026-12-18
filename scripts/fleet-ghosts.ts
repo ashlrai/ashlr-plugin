@@ -135,7 +135,7 @@ export function processMentionsJob(line: string, lane: string, name: string, pla
 }
 
 interface Job { base: boolean; log: boolean; gz: boolean; pid: number | null }
-export interface GhostLane {
+interface GhostLane {
   lane: string; reported: number; live: number; live_unknown: number;
   stalled: string[];   // .log present but no live process found
   ghosts: string[];    // .base worktree, no .log, .log.gz archived, no live process
@@ -163,7 +163,7 @@ const note = (jobs: Map<string, Job>, dir: string, name: string): boolean => {
 };
 
 /** One job's liveness verdict inside a lane, as seen by the process checks. */
-export interface JobVerdict {
+interface JobVerdict {
   name: string;
   /** A <job>.log marks a reported-running job. */
   reported: boolean;

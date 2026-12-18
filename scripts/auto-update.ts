@@ -46,7 +46,7 @@ function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-export function updateNoticePath(home: string = homedir()): string {
+function updateNoticePath(home: string = homedir()): string {
   return join(home, ".ashlr", "last-update-notice");
 }
 

@@ -39,7 +39,7 @@ const NATIVE_TOOLS: Record<string, "read" | "grep"> = { Read: "read", Grep: "gre
 export interface MissCounts { compressed: number; misses: number }
 /** stats[tool]["." + ext or "(none)"] */
 export type MissStats = Record<string, Record<string, MissCounts>>;
-export interface WeekTotals { compressed: number; misses: number; refetchBytes: number }
+interface WeekTotals { compressed: number; misses: number; refetchBytes: number }
 export interface RepoMissFile { tools: MissStats; weeks: Record<string, WeekTotals> }
 
 /** ISO week key, e.g. "2026-W43" (UTC). */
@@ -59,7 +59,7 @@ export const MAX_EXT_KEYS = 64;
 /** Weekly totals kept (newest first). The report shows the last 4. */
 export const MAX_WEEKS = 8;
 /** Max in-window pending entries per session. */
-export const MAX_PENDING = 256;
+const MAX_PENDING = 256;
 /** Any single counter is clamped to this. */
 export const MAX_COUNT = 1_000_000_000;
 export const OTHER_EXT = "(other)";
@@ -164,7 +164,7 @@ export function writeStateJson(p: string, v: unknown): void {
 }
 
 /** Target path from a Read/Grep or ashlr__read/ashlr__grep tool_input. */
-export function targetOf(input: unknown, cwd: string = process.cwd()): string | null {
+function targetOf(input: unknown, cwd: string = process.cwd()): string | null {
   if (!input || typeof input !== "object") return null;
   const i = input as Record<string, unknown>;
   const p = i.file_path ?? i.path;

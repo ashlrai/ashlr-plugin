@@ -151,7 +151,7 @@ async function unpersistSession(id: string): Promise<void> {
  * Prune stale JSON files whose pids are no longer alive. Called once at
  * module load; dead files don't count against MAX_WATCH_SESSIONS.
  */
-export async function reloadWatchSessions(): Promise<void> {
+async function reloadWatchSessions(): Promise<void> {
   if (!existsSync(WATCH_DIR)) return;
   let entries: string[];
   try {
@@ -465,7 +465,7 @@ function stopTestWatchInternal(session: WatchSession): void {
   for (const fn of [...session.dataEmitter]) fn();
 }
 
-export function stopTestWatch(id: string, _signal?: NodeJS.Signals): string | null {
+function stopTestWatch(id: string, _signal?: NodeJS.Signals): string | null {
   const s = SESSIONS.get(id);
   if (!s) return null;
   const label = s.label;
@@ -477,7 +477,7 @@ export function stopTestWatch(id: string, _signal?: NodeJS.Signals): string | nu
 // Tail adapter — mirrors ashlr__bash_tail's semantics so the same tool works
 // ---------------------------------------------------------------------------
 
-export async function tailTestWatch(
+async function tailTestWatch(
   id: string,
   waitMs: number,
   _maxBytes: number,

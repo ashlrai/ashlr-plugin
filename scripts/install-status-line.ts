@@ -20,7 +20,7 @@
 
 import { existsSync, readFileSync, writeFileSync, copyFileSync, mkdirSync } from "fs";
 import { homedir } from "os";
-import { dirname, join, resolve } from "path";
+import { dirname, resolve } from "path";
 import { c, sym, box, isColorEnabled, prefix } from "./ui.ts";
 import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
 import { CliError, exitWithError } from "./lib/cli-errors.ts";

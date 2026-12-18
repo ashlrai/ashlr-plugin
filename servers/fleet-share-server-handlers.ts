@@ -9,7 +9,7 @@ import { fleetSession } from "./fleet-session-server-handlers";
 import { fleetEvents } from "./fleet-events-server-handlers";
 
 export interface ShareToken { token: string; expires_at: string }
-export const SHARE_TOKEN_TTL_MS = 60 * 60 * 1000;
+const SHARE_TOKEN_TTL_MS = 60 * 60 * 1000;
 const MAX_TOKEN_FILE = 4096, MAX_TOKEN_LENGTH = 256;
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'" };
 

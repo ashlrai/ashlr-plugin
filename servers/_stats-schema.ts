@@ -46,7 +46,7 @@ export interface SummarizationStats {
  * successful ashlr tool invocation appear. Used by the WAD-D north-star
  * metric (weekly-active-developers-using-it-daily).
  */
-export interface DailyActiveMap {
+interface DailyActiveMap {
   [date: string]: true;
 }
 
