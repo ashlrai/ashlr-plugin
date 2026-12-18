@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 
-import { isPlainObject, readJsonFile } from "../servers/_json-file";
+import { isPlainObject, readJsonFile, writeJsonFileAtomic } from "../servers/_json-file";
 
 describe("readJsonFile", () => {
   let dir: string;
@@ -38,5 +38,37 @@ describe("isPlainObject", () => {
     expect(isPlainObject(null)).toBe(false);
     expect(isPlainObject("x")).toBe(false);
     expect(isPlainObject(1)).toBe(false);
+  });
+});
+
+describe("writeJsonFileAtomic", () => {
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "json-file-")); });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  test("creates the parent directory and writes compact JSON", () => {
+    const p = join(dir, "a", "b", "state.json");
+    writeJsonFileAtomic(p, { n: 1, list: [1, 2] });
+    expect(readFileSync(p, "utf-8")).toBe('{"n":1,"list":[1,2]}');
+  });
+
+  test("indents when a space count is given", () => {
+    const p = join(dir, "state.json");
+    writeJsonFileAtomic(p, { n: 1 }, 2);
+    expect(readFileSync(p, "utf-8")).toBe('{\n  "n": 1\n}');
+  });
+
+  test("replaces an existing file and leaves no temp file behind", () => {
+    const p = join(dir, "state.json");
+    writeJsonFileAtomic(p, { n: 1 });
+    writeJsonFileAtomic(p, { n: 2 });
+    expect(readJsonFile<{ n: number }>(p)).toEqual({ n: 2 });
+    expect(readdirSync(dir)).toEqual(["state.json"]);
+  });
+
+  test("throws when the parent path is a file", () => {
+    const blocker = join(dir, "blocker");
+    writeFileSync(blocker, "x");
+    expect(() => writeJsonFileAtomic(join(blocker, "state.json"), {})).toThrow();
   });
 });

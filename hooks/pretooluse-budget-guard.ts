@@ -29,6 +29,7 @@ import { join } from "path";
 import { installHookTimeout, readStdin } from "./pretooluse-common";
 import { noteHookError } from "./_hook-errors";
 import { homeWithOverride } from "../servers/_home.ts";
+import { sessionLogPath } from "../scripts/lib/session-log.ts";
 
 if (import.meta.main) installHookTimeout("pretooluse-budget-guard");
 
@@ -74,10 +75,6 @@ function passThrough(context?: string): HookOutput {
       ...(context ? { additionalContext: context } : {}),
     },
   };
-}
-
-function sessionLogPath(homeDir: string): string {
-  return join(homeDir, ".ashlr", "session-log.jsonl");
 }
 
 /** Derive current session ID using the same strategy as session-log-append.ts */

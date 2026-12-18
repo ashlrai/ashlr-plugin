@@ -30,17 +30,13 @@ import {
   closeSync,
   existsSync,
   fstatSync,
-  mkdirSync,
   openSync,
   readSync,
-  renameSync,
-  writeFileSync,
 } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { percentile } from "../scripts/hook-timings-report";
-import { isPlainObject, readJsonFile } from "../servers/_json-file.ts";
-import { ashlrDir } from "../servers/_ashlr-config.ts";
+import { isPlainObject, readJsonFile, writeJsonFileAtomic } from "../servers/_json-file.ts";
 
 // ---------------------------------------------------------------------------
 // Thresholds + windows
@@ -96,12 +92,7 @@ export function writeHealthState(
   homeDir: string = homedir(),
 ): void {
   try {
-    const dir = ashlrDir(homeDir);
-    mkdirSync(dir, { recursive: true });
-    const finalPath = healthNudgeStatePath(homeDir);
-    const tmpPath = `${finalPath}.${process.pid}.tmp`;
-    writeFileSync(tmpPath, JSON.stringify(state, null, 2));
-    renameSync(tmpPath, finalPath);
+    writeJsonFileAtomic(healthNudgeStatePath(homeDir), state, 2);
   } catch {
     /* best-effort */
   }

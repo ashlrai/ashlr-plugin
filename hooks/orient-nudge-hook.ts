@@ -110,13 +110,9 @@ export function statePath(home: string = homedir()): string {
   return join(home, ".ashlr", "orient-state.json");
 }
 
-export function settingsPath(home: string = homedir()): string {
-  return claudeSettingsPath(home);
-}
-
 function isOptedOut(home: string = homedir()): boolean {
   try {
-    const p = settingsPath(home);
+    const p = claudeSettingsPath(home);
     if (!existsSync(p)) return false;
     const raw = JSON.parse(readFileSync(p, "utf-8")) as {
       ashlr?: { orientNudge?: unknown };

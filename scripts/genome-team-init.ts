@@ -42,6 +42,7 @@ import {
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
 import { proTokenPath as proTokenPathFor } from "../servers/_ashlr-config.ts";
 import { home } from "../servers/_home.ts";
+import { bearerJson as api } from "./lib/bearer-json.ts";
 import { accountLookupFailed, apiCallFailed, exitWithError, formatCliError, notSignedIn, type CliErrorParts } from "./lib/cli-errors.ts";
 
 const NAME = "ashlr genome-team-init";
@@ -102,31 +103,6 @@ function readRepoUrl(cwd: string): string | null {
   if (res.status !== 0) return null;
   const url = res.stdout.trim();
   return url || null;
-}
-
-// ---------------------------------------------------------------------------
-// API helpers
-// ---------------------------------------------------------------------------
-
-interface ApiResp<T> { status: number; body: T | null; text: string }
-
-async function api<T>(
-  method: string,
-  url: string,
-  token: string,
-  body?: unknown,
-): Promise<ApiResp<T>> {
-  const headers: Record<string, string> = { authorization: `Bearer ${token}` };
-  const init: RequestInit = { method, headers };
-  if (body !== undefined) {
-    headers["content-type"] = "application/json";
-    init.body = JSON.stringify(body);
-  }
-  const res = await fetch(url, init);
-  const text = await res.text();
-  let j: T | null = null;
-  try { j = text ? (JSON.parse(text) as T) : null; } catch { /* non-JSON */ }
-  return { status: res.status, body: j, text };
 }
 
 // ---------------------------------------------------------------------------

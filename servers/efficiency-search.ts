@@ -9,47 +9,13 @@ import { findParentGenome } from "../scripts/genome-link";
 import { getCalibrationMultiplier } from "../scripts/read-calibration";
 import { recordSaving, currentSessionId } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
-import { assertGrepInput, resolveRg, rgExitError, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
+import { assertGrepInput, estimateMatchCount, resolveRg, rgExitError, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
 import { getEmbeddingCache } from "./_tool-base";
 import { embed, upsertCorpus } from "./_embedding-model";
 import { populateGenomeEmbeddings } from "./_genome-embed-populator";
 import { BM25_CORPUS_MIN, EMBED_HIT_THRESHOLD, projectHash, readCorpusDocCount, recordEmbedCalibration } from "./_embed-calibration";
 import { sha256Hex } from "./_hash";
 import { CliError } from "../scripts/lib/cli-errors";
-
-/**
- * Estimate total matches by shelling out to `rg -c` (count-only, small
- * output). Returns null when rg is unavailable or the call fails - callers
- * should treat null as "unknown" rather than zero.
- *
- * This is the *confidence signal* for genome-routed greps: it lets the
- * caller tell the model "genome returned N sections, rg sees ~M total
- * matches" so an incomplete summary doesn't pass silently. Cost is tiny
- * (single-integer-per-file output) and timeout is short.
- */
-async function estimateMatchCount(pattern: string, cwd: string): Promise<number | null> {
-  try {
-    const res = await runWithTimeout({
-      command: resolveRg(),
-      args: ["-c", "--", pattern, cwd],
-      timeoutMs: 3_000,
-    });
-    if (res.exitCode !== 0 && res.exitCode !== 1) return null; // 1 == no matches
-    const out = res.stdout ?? "";
-    if (!out.trim()) return 0;
-    // `rg -c` output is `path:count` per line.
-    let total = 0;
-    for (const line of out.split("\n")) {
-      const idx = line.lastIndexOf(":");
-      if (idx < 0) continue;
-      const n = parseInt(line.slice(idx + 1), 10);
-      if (Number.isFinite(n)) total += n;
-    }
-    return total;
-  } catch {
-    return null;
-  }
-}
 
 export async function ashlrGrep(input: { pattern: string; cwd?: string; bypassSummary?: boolean }): Promise<string> {
   // Clamp input.cwd to process.cwd() - ripgrep spawns below use this path as

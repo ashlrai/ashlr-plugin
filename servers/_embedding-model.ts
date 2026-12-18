@@ -38,12 +38,11 @@
  *   ASHLR_CONTEXT_DB_DISABLE — if "1", embed() still works (used outside the cache path)
  */
 
-import { closeSync, existsSync, mkdirSync, openSync, renameSync, statSync, unlinkSync, writeFileSync } from "fs";
-import { readJsonFile } from "./_json-file";
+import { closeSync, openSync, statSync, unlinkSync } from "fs";
+import { readJsonFile, writeJsonFileAtomic } from "./_json-file";
 import { join } from "path";
 import { home as defaultHome } from "./_home.ts";
 import { safeKeyedFetch } from "./_gateway-target.ts";
-import { ashlrDir } from "./_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -89,12 +88,7 @@ function readCorpusFromDisk(): Corpus {
 }
 
 function atomicWriteCorpus(c: Corpus): void {
-  const path = corpusPath();
-  const dir = ashlrDir(defaultHome());
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(c), "utf-8");
-  renameSync(tmp, path);
+  writeJsonFileAtomic(corpusPath(), c);
 }
 
 /**

@@ -24,13 +24,12 @@
  * only — no jsonl tailing required.
  */
 
-import { mkdirSync, renameSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 
-import { readJsonFile } from "../servers/_json-file.ts";
+import { readJsonFile, writeJsonFileAtomic } from "../servers/_json-file.ts";
 import { formatTokens } from "../servers/_text-helpers.ts";
-import { ashlrDir, claudeSettingsPath } from "../servers/_ashlr-config.ts";
+import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Thresholds + windows
@@ -76,12 +75,7 @@ export function writeStatusLineNudgeState(
   homeDir: string = homedir(),
 ): void {
   try {
-    const dir = ashlrDir(homeDir);
-    mkdirSync(dir, { recursive: true });
-    const finalPath = statusLineNudgeStatePath(homeDir);
-    const tmpPath = `${finalPath}.${process.pid}.tmp`;
-    writeFileSync(tmpPath, JSON.stringify(state, null, 2));
-    renameSync(tmpPath, finalPath);
+    writeJsonFileAtomic(statusLineNudgeStatePath(homeDir), state, 2);
   } catch {
     /* best-effort */
   }
