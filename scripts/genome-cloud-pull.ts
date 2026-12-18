@@ -255,7 +255,7 @@ export async function runCloudPull(opts?: {
 
     if (status !== "ready") {
       process.stderr.write(
-        "[ashlr] cloud genome is still being built\n  why: the first upload has not finished processing on the server\n  fix: nothing needed, it is pulled next session; check now with: bun run scripts/genome-cloud-pull.ts\n",
+        "[ashlr] cloud genome is still being built\n  why: the first upload has not finished processing on the server\n  fix: nothing needed — it is pulled at your next session start\n",
       );
       return;
     }
@@ -345,7 +345,7 @@ export async function runCloudPull(opts?: {
   } catch (err) {
     // Never propagate — session-start must always succeed.
     const msg = err instanceof Error ? err.message : String(err);
-    process.stderr.write(`[ashlr] cloud genome pull failed: ${msg}\n  fix: your local genome is unchanged; check \`ashlr-plugin doctor\`, then retry with: bun run scripts/genome-cloud-pull.ts\n`);
+    process.stderr.write(`[ashlr] cloud genome pull failed: ${msg}\n  fix: your local genome is unchanged; check \`ashlr-plugin doctor\` — the pull retries at your next session start\n`);
   }
 }
 

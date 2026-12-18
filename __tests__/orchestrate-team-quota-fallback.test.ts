@@ -111,7 +111,8 @@ describe("executeNodeLlm: Team quota fallback", () => {
       timeoutMs: 1000,
     });
     expect(res.ok).toBe(false);
-    expect(res.error).toBe("no LLM credentials configured");
+    expect(res.error).toContain("no LLM credentials configured");
+    expect(res.error).toContain("fix: run /ashlr-ollama-setup");
     expect(called).toBe(false);
     expect(fetchSpy).not.toHaveBeenCalled();
   });

@@ -232,7 +232,7 @@ if (import.meta.main) {
   } else if (result.ok) {
     process.stderr.write(`[ashlr:stats-sync] pushed ok (HTTP ${result.status})\n`);
   } else {
-    process.stderr.write(`[ashlr:stats-sync] failed: ${result.error}\n  why: the cloud stats upload did not go through; local stats are unaffected\n  fix: check your network and token with \`ashlr-plugin doctor\`, then rerun: bun run scripts/stats-cloud-sync.ts\n`);
+    process.stderr.write(`[ashlr:stats-sync] failed: ${result.error}\n  why: the cloud stats upload did not go through; local stats are unaffected\n  fix: check your network and token with \`ashlr-plugin doctor\`; stats re-sync on their own at the next session end\n`);
   }
   process.exit(0);
 }

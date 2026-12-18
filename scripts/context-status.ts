@@ -19,15 +19,22 @@
 import { openContextDb } from "../servers/_embedding-cache";
 import { EMBED_DIM, embedFormat } from "../servers/_embedding-model";
 import { safeTargetLabel } from "../servers/_gateway-target.ts";
+import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 if (process.env.ASHLR_CONTEXT_DB_DISABLE === "1") {
   console.log("ashlr context-db: disabled (ASHLR_CONTEXT_DB_DISABLE=1)");
   process.exit(0);
 }
 
-const db = openContextDb();
-const s = db.stats();
-db.close();
+let s: ReturnType<ReturnType<typeof openContextDb>["stats"]>;
+try {
+  const db = openContextDb();
+  s = db.stats();
+  db.close();
+} catch (err) {
+  process.stderr.write(formatError(err, debugEnabled(), "ashlr context-status"));
+  process.exit(1);
+}
 
 const mbSize = (s.dbBytes / (1024 * 1024)).toFixed(2);
 const hitPct = (s.hitRateLast1000 * 100).toFixed(1);

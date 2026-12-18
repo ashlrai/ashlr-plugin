@@ -36,6 +36,15 @@ interface SingleEdit {
   strict?: boolean;
 }
 
+/** A file in the batch could not be read and the fs error carries no code — the batch is atomic, so nothing was written. */
+export function unreadableFileError(path: string, msg: string): CliError {
+  return new CliError({
+    what: `cannot read ${path}: ${msg}`,
+    why: "the batch is all-or-nothing, so no file was changed",
+    fix: `check the file with: ls -l "${path}"  — fix it or drop it from the batch and resend`,
+  });
+}
+
 export interface MultiEditArgs {
   edits: SingleEdit[];
 }
@@ -193,8 +202,8 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
       // A missing or unreadable file keeps its fs code and path so the caller
       // gets the shared what/why/fix text (describeToolFailure).
       if ((err as { code?: unknown } | null)?.code) throw err;
-      const msg = err instanceof Error ? err.message : String(err);
-      throw new Error(`ashlr__multi_edit: cannot read ${e.path}: ${msg}`);
+      const msg = ((err instanceof Error ? err.message : String(err)).split("\n")[0] ?? "unknown").slice(0, 120);
+      throw unreadableFileError(e.path, msg);
     }
     pathToOriginal.set(abs, content);
   }

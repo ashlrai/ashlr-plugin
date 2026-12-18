@@ -235,7 +235,8 @@ describe("executor dispatch — real-llm path", () => {
 
       expect(result.ok).toBe(false);
       expect(result.nodeResults).toHaveLength(1);
-      expect(result.nodeResults[0]!.error).toBe("no LLM credentials configured");
+      expect(result.nodeResults[0]!.error).toContain("no LLM credentials configured");
+      expect(result.nodeResults[0]!.error).toContain("fix: run /ashlr-ollama-setup");
     }
   });
 

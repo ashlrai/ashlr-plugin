@@ -16,7 +16,8 @@
  * --watch flag: clear + redraw every 1.5s. Exits on Ctrl-C.
  * Skipped (single render) when process.stdin.isTTY === false.
  *
- * Contract: always exit 0. No external dependencies.
+ * Contract: exits 0 on success. A fatal failure (e.g. a corrupt stats.json)
+ * prints the shared what/why/fix shape to stderr and exits 1.
  */
 
 import { execSync } from "child_process";
@@ -28,6 +29,7 @@ import { renderCompact } from "./hook-timings-report.ts";
 import { readHookTimingsDetailed } from "./hook-timing-reader.ts";
 import { readNudgeSummarySync } from "../servers/_nudge-events.ts";
 import { costFor as _costFor, pricing as _pricing, pricingModel as _pricingModel } from "../servers/_pricing.ts";
+import { CliError, debugEnabled, formatError } from "./lib/cli-errors.ts";
 import { readStreaks } from "../servers/_streaks.ts";
 import { readAggregateCache } from "./stats-cloud-pull.ts";
 import { home as homeDir } from "../servers/_home.ts";
@@ -284,13 +286,25 @@ function displayStatsPath(): string {
   return join("~", STATS_RELATIVE_PATH);
 }
 
+/** stats.json exists but could not be read or parsed — the user can fix it, it is not a crash. */
+export function unreadableStatsError(path: string, err: unknown): CliError {
+  const msg = ((err instanceof Error ? err.message : String(err)).split("\n")[0] ?? "unknown").slice(0, 120);
+  return new CliError({
+    what: `the savings ledger at ${path} is not readable`,
+    why: `${msg} — a truncated write or hand-edit likely left it malformed`,
+    fix: `mv "${path}" "${path}.bad"   (a fresh ledger starts on the next session)`,
+  });
+}
+
 export function loadStats(path = STATS_PATH): Stats | null {
   try {
     if (!existsSync(path)) return null;
-    const raw = readFileSync(path, "utf-8");
-    return JSON.parse(raw) as Stats;
-  } catch {
-    return null;
+    return JSON.parse(readFileSync(path, "utf-8")) as Stats;
+  } catch (err) {
+    // A coded fs error (ENOENT race, EACCES…) keeps code+path so the shared
+    // what/why/fix text applies; a bare SyntaxError means corrupt JSON.
+    if (typeof (err as { code?: unknown } | null)?.code === "string") throw err;
+    throw unreadableStatsError(path, err);
   }
 }
 
@@ -1134,13 +1148,25 @@ async function watchMode(statsPath: string): Promise<void> {
     return;
   }
 
-  // Initial render
+  // Initial render — a failure here is fatal and goes through the top-level catch.
   clearScreen();
   process.stdout.write(render(loadStats(statsPath)) + "\n");
 
+  let lastTickError = "";
   const interval = setInterval(() => {
-    clearScreen();
-    process.stdout.write(render(loadStats(statsPath)) + "\n");
+    try {
+      clearScreen();
+      process.stdout.write(render(loadStats(statsPath)) + "\n");
+      lastTickError = "";
+    } catch (err) {
+      // A mid-write or corrupt ledger should not kill the watcher — explain
+      // it once per distinct message, then retry on the next tick.
+      const line = (err instanceof Error ? err.message : String(err)).split("\n")[0] ?? "";
+      if (line !== lastTickError) {
+        lastTickError = line;
+        process.stderr.write(formatError(err, debugEnabled(), "ashlr dashboard"));
+      }
+    }
   }, WATCH_INTERVAL_MS);
 
   // Clean exit on Ctrl-C
@@ -1176,8 +1202,8 @@ if (import.meta.main) {
       process.stdout.write(render(stats) + "\n");
     }
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    process.stdout.write(tc(RGB.red, "ashlr dashboard failed: ") + msg + "\n");
+    process.stderr.write(formatError(err, debugEnabled(), "ashlr dashboard"));
+    process.exit(1);
   }
   if (!watch) process.exit(0);
 }
