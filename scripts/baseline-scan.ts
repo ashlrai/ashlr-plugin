@@ -36,6 +36,7 @@ import {
 } from "fs";
 import { homedir } from "os";
 import { dirname, join, relative, resolve } from "path";
+import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 export const FILE_CAP = 5000;
 export const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -851,5 +852,10 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  await main();
+  try {
+    await main();
+  } catch (err) {
+    process.stderr.write(formatError(err, debugEnabled(), "ashlr baseline-scan"));
+    process.exit(1);
+  }
 }

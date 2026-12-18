@@ -28,7 +28,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { hostname } from "os";
 import { join } from "path";
 
-import { statsSkipMessage } from "./lib/cli-errors.ts";
+import { debugEnabled, formatError, statsSkipMessage } from "./lib/cli-errors.ts";
 import { userHome } from "./lib/user-home.ts";
 
 import { ashlrDir as ashlrDirFor, proTokenPath, readAshlrConfig } from "../servers/_ashlr-config.ts";
@@ -226,7 +226,13 @@ export function maybeCloudSync(): void {
 }
 
 if (import.meta.main) {
-  const result = await pushStatsToCloud({});
+  let result: Awaited<ReturnType<typeof pushStatsToCloud>>;
+  try {
+    result = await pushStatsToCloud({});
+  } catch (err) {
+    process.stderr.write(formatError(err, debugEnabled(), "ashlr stats-sync"));
+    process.exit(1);
+  }
   if (result.skipped) {
     process.stderr.write(`[ashlr:stats-sync] ${statsSkipMessage(result.reason)}\n`);
   } else if (result.ok) {

@@ -22,6 +22,7 @@ import { currentSessionId, dropSessionBucket } from "../servers/_stats";
 import { maybeSyncToCloud as maybeSyncNudgeEvents, recordNudgeDismissedIfPending } from "../servers/_nudge-events";
 import { maybeCloudSync } from "../scripts/stats-cloud-sync.ts";
 import { home as homeDir } from "../servers/_home.ts";
+import { noteHookError } from "./_hook-errors";
 
 const DEADLINE_MS = 800;
 
@@ -75,6 +76,11 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  await main();
+  try {
+    await main();
+  } catch (e) {
+    // SessionEnd GC is decoration — record the error, never fail the event.
+    noteHookError("session-end-stats-gc", "main", e);
+  }
   process.exit(0);
 }

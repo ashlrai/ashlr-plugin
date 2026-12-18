@@ -106,8 +106,13 @@ describe("describeToolFailure", () => {
     expectWhyFix(f.text);
   });
 
-  test("an fs error without a path is still a crash (nothing to point at)", () => {
-    expect(describeToolFailure("t", Object.assign(new Error("x"), { code: "ENOENT" })).expected).toBe(false);
+  test("an fs error without a path is still the caller's problem, with a fix", () => {
+    // Bun's read/write-family fs errors carry `code` but no `path`; the caller
+    // still named a missing file, so the answer is expected + fix, not a crash.
+    const f = describeToolFailure("t", Object.assign(new Error("x"), { code: "ENOENT" }));
+    expect(f.expected).toBe(true);
+    expect(f.text).toContain("does not exist");
+    expect(f.text).toContain("fix: ");
   });
 });
 

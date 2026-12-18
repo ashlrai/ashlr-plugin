@@ -25,7 +25,7 @@ import type { Message } from "@ashlr/core-efficiency";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
 import { summarizeIfLarge, PROMPTS } from "./_summarize";
-import { CliError } from "../scripts/lib/cli-errors";
+import { CliError, exitWithError } from "../scripts/lib/cli-errors";
 
 // PR diffs ≥ this size are routed through the LLM summarizer (PROMPTS.diff)
 // with a ~2 KB budget. Smaller diffs pass through unchanged. Chosen to catch
@@ -763,5 +763,5 @@ export async function ashlrIssueClose(input: {
 if (import.meta.main) {
   await import("./github-server-handlers");
   const { runStandalone } = await import("./_tool-base");
-  await runStandalone("ashlr-github", "0.1.0");
+  await runStandalone("ashlr-github", "0.1.0").catch(exitWithError("ashlr-github", 1));
 }

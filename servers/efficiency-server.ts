@@ -12,6 +12,7 @@
  */
 
 import { runStandalone } from "./_tool-base";
+import { exitWithError } from "../scripts/lib/cli-errors.ts";
 export { ashlrRead, ashlrEdit } from "./efficiency-files";
 export { ashlrGrep } from "./efficiency-search";
 export { SAVINGS_BANNER, renderSavings } from "./efficiency-savings";
@@ -31,5 +32,5 @@ if (import.meta.main) {
   await import("./edit-server-handlers");
   await import("./flush-server-handlers");
   await import("./savings-server-handlers");
-  await runStandalone("ashlr-efficiency", "0.1.0");
+  await runStandalone("ashlr-efficiency", "0.1.0").catch(exitWithError("ashlr-efficiency", 1));
 }

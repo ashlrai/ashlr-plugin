@@ -15,6 +15,7 @@ import { basename } from "path";
 import { homedir } from "os";
 import { join } from "path";
 import { formatTokens } from "../servers/_text-helpers.ts";
+import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Schema
@@ -542,8 +543,8 @@ if (import.meta.main) {
   try {
     process.stdout.write(buildReport() + "\n");
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    process.stdout.write(`session-log-report failed: ${msg}\n`);
+    // The report is decoration — keep exit 0, but say what broke and where to look.
+    process.stderr.write(formatError(err, debugEnabled(), "ashlr session-log-report"));
   }
   process.exit(0);
 }

@@ -20,7 +20,7 @@ import { refreshGenomeAfterEdit } from "./_genome-live";
 import { clampToCwd } from "./_cwd-clamp";
 import { findFuzzyMatch } from "./_edit-match";
 import { validateEdit } from "./_edit-validate";
-import { CliError } from "../scripts/lib/cli-errors";
+import { CliError, exitWithError } from "../scripts/lib/cli-errors";
 import { describeToolFailure, runStandalone } from "./_tool-base";
 import { estimateTokens } from "./_token-measure";
 
@@ -402,5 +402,5 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
 
 if (import.meta.main) {
   await import("./multi-edit-server-handlers");
-  await runStandalone("ashlr-multi-edit", "0.1.0");
+  await runStandalone("ashlr-multi-edit", "0.1.0").catch(exitWithError("ashlr-multi-edit", 1));
 }

@@ -16,6 +16,7 @@ import { join } from "path";
 import { isTelemetryEnabled, readTelemetryBuffer } from "../servers/_telemetry";
 import { home as homeDir } from "../servers/_home.ts";
 import { ashlrDir } from "../servers/_ashlr-config.ts";
+import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 const HOME = homeDir();
 const ASHLR_DIR = ashlrDir(HOME);
@@ -219,6 +220,11 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  await main();
-  process.exit(0);
+  try {
+    await main();
+    process.exit(0);
+  } catch (err) {
+    process.stderr.write(formatError(err, debugEnabled(), "ashlr telemetry-status"));
+    process.exit(1);
+  }
 }

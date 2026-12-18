@@ -33,6 +33,7 @@ import { extractKeywords, truncateToUnits, escapeRegExp } from "./_text-helpers"
 import { resolveRg } from "./_rg-text";
 import { safeKeyedFetch } from "./_gateway-target.ts";
 import { runStandalone } from "./_tool-base";
+import { exitWithError } from "../scripts/lib/cli-errors.ts";
 
 // Re-export for callers that historically imported `extractKeywords` from orient-server.
 export { extractKeywords };
@@ -367,5 +368,5 @@ export async function orient(args: OrientArgs): Promise<OrientResult> {
 
 if (import.meta.main) {
   await import("./orient-server-handlers");
-  await runStandalone("ashlr-orient", "0.1.0");
+  await runStandalone("ashlr-orient", "0.1.0").catch(exitWithError("ashlr-orient", 1));
 }

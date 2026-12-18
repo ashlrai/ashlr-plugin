@@ -49,7 +49,7 @@ import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_s
 import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
 import { clampToCwd } from "./_cwd-clamp";
-import { CliError, describeSpawnFailure } from "../scripts/lib/cli-errors";
+import { CliError, describeSpawnFailure, exitWithError } from "../scripts/lib/cli-errors";
 import { runStandalone } from "./_tool-base";
 import { pidAlive } from "./_pid-alive";
 import { home as homeDir } from "./_home.ts";
@@ -1275,5 +1275,5 @@ void sessionsReady.catch(() => undefined);
 
 if (import.meta.main) {
   await import("./bash-server-handlers");
-  await runStandalone("ashlr-bash", "0.1.0");
+  await runStandalone("ashlr-bash", "0.1.0").catch(exitWithError("ashlr-bash", 1));
 }

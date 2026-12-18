@@ -27,6 +27,7 @@ import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 
 import { installHookTimeout, readStdin } from "./pretooluse-common";
+import { noteHookError } from "./_hook-errors";
 import { homeWithOverride } from "../servers/_home.ts";
 
 if (import.meta.main) installHookTimeout("pretooluse-budget-guard");
@@ -303,5 +304,17 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  await main();
+  try {
+    await main();
+  } catch (e) {
+    // Fail open: a crashed PreToolUse hook passes the call through and
+    // records the error instead of blocking the tool or dumping a stack.
+    noteHookError("pretooluse-budget-guard", "main", e);
+    try {
+      process.stdout.write(JSON.stringify(passThrough()));
+    } catch {
+      /* stdout may already be closed */
+    }
+    process.exit(0);
+  }
 }

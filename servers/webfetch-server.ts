@@ -11,7 +11,8 @@
 
 import "./webfetch-server-handlers";
 import { runStandalone } from "./_tool-base";
+import { exitWithError } from "../scripts/lib/cli-errors.ts";
 
 if (import.meta.main) {
-  await runStandalone("ashlr-webfetch", "0.1.0");
+  await runStandalone("ashlr-webfetch", "0.1.0").catch(exitWithError("ashlr-webfetch", 1));
 }

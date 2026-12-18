@@ -64,6 +64,7 @@ import {
   type SectionMetaV2,
 } from "../servers/_manifest-v2";
 import { isProSync } from "../servers/_pro";
+import { exitWithError } from "./lib/cli-errors.ts";
 import { selectProvider, type LlmProvider } from "../servers/_llm-providers";
 import { scoreSectionMeta, tokenize } from "../servers/_genome-commits";
 
@@ -680,5 +681,5 @@ if (
   (typeof (import.meta as any).main === "boolean" && (import.meta as any).main) ||
   (typeof process.argv[1] === "string" && process.argv[1].endsWith("genome-synthesizer.ts"))
 ) {
-  void main().then((code) => process.exit(code));
+  void main().then((code) => process.exit(code)).catch(exitWithError("ashlr genome-synthesizer", 1));
 }

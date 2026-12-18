@@ -264,5 +264,7 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  void main();
+  // Await so a rejection lands here (not as an unhandled-rejection stack):
+  // record it, then let the process exit cleanly with no stdout.
+  await main().catch((e) => noteHookError("subagent-stop-rollup", "top-level", e));
 }

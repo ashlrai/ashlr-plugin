@@ -187,6 +187,76 @@ const SYSTEM_ERROR_FIXES: Record<string, CliErrorParts> = {
   },
 };
 
+/**
+ * Filesystem codes the OS reports without a path (Bun's read/write-family
+ * errors carry `code` but no `path`). The same condition as a CLI_PATH_FIXES
+ * entry, worded so no path is needed. systemFailureParts consults this after
+ * SYSTEM_ERROR_FIXES, so pathless caller errors stay "expected" instead of
+ * reading as a crash.
+ */
+const PATHLESS_FS_FIXES: Record<string, CliErrorParts> = {
+  ENOENT: {
+    what: "a file or folder does not exist",
+    why: "no file is at the path this command used (relative paths resolve from the current directory)",
+    fix: "check the path exists (ls -la <folder>), then run this again",
+  },
+  ENOTDIR: {
+    what: "a part of the path that should be a folder is a file",
+    why: "the operating system could not walk the path",
+    fix: "check each part with ls -la, fix the path, and run this again",
+  },
+  EISDIR: {
+    what: "a folder was passed where a file is expected",
+    why: "this command reads or writes one file, and the path resolved to a directory",
+    fix: "pass a file inside the folder instead (list its contents with: ls <folder>)",
+  },
+  EEXIST: {
+    what: "the target already exists",
+    why: "the command will not overwrite it",
+    fix: "pick a different name, or move the existing one aside first",
+  },
+  ENOTEMPTY: {
+    what: "the folder is not empty",
+    why: "it still has files in it",
+    fix: "move or remove what is inside, then retry",
+  },
+  ELOOP: {
+    what: "the path is a symlink loop",
+    why: "following its symlinks never reaches a real file",
+    fix: "inspect it with ls -l, fix or remove the symlink, then retry",
+  },
+  ENAMETOOLONG: {
+    what: "the path is too long",
+    why: "the operating system limits file and folder name lengths",
+    fix: "use a shorter path or file name, then retry",
+  },
+  EXDEV: {
+    what: "cannot move a file across file systems",
+    why: "a rename only works inside one volume",
+    fix: "copy the file to the destination, then remove the original",
+  },
+  EROFS: {
+    what: "the file system is read-only",
+    why: "the volume is mounted read-only",
+    fix: "write to a folder on a writable volume, or remount this one read-write, then retry",
+  },
+  EBUSY: {
+    what: "a file is in use",
+    why: "another program has it open or locked",
+    fix: "close the program using it (an editor, a dev server, antivirus), then retry",
+  },
+  EACCES: {
+    what: "permission denied",
+    why: "the operating system refused the read or write",
+    fix: "check ownership and permissions (ls -l), make the target writable by you (chmod u+rw), and run this again",
+  },
+  EPERM: {
+    what: "operation not permitted",
+    why: "the operating system refused the read or write (locked, protected, or owned by another user)",
+    fix: "check ownership and permissions (ls -l), fix the owner or permissions, and run this again",
+  },
+};
+
 /** Install hints for the programs ashlr starts. */
 const MISSING_PROGRAM_FIXES: Record<string, string> = {
   rg: "install ripgrep (macOS: brew install ripgrep; Debian/Ubuntu: sudo apt install ripgrep)",
@@ -233,7 +303,9 @@ export function systemFailureParts(err: unknown): CliErrorParts | undefined {
   if (err instanceof SyntaxError && /JSON/i.test(err.message)) {
     return { what: "received text that is not valid JSON", why: "the file or server response is empty, truncated, or not JSON at all", fix: "open the source and fix or regenerate it, then retry" };
   }
-  return code ? SYSTEM_ERROR_FIXES[code] : undefined;
+  // A path-carrying fs error is handled by the caller's path table; a pathless
+  // one (Bun read/write-family errors) gets the generic form of the same fix.
+  return code ? (SYSTEM_ERROR_FIXES[code] ?? PATHLESS_FS_FIXES[code]) : undefined;
 }
 
 /** One line for a failed spawn inside tool output: what, why and fix; the raw message when it is not a known failure. */

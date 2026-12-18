@@ -30,7 +30,7 @@ import "./tree-server-handlers";
 import "./glob-server-handlers";
 import { logEvent } from "./_events";
 import { getTool, runStandalone } from "./_tool-base";
-import { CliError } from "../scripts/lib/cli-errors";
+import { CliError, exitWithError } from "../scripts/lib/cli-errors";
 import { routeQuestion } from "./_ask-router";
 
 // Re-export for callers that historically imported routeQuestion from ask-server.
@@ -93,5 +93,5 @@ export async function askHandler(input: { question: string; cwd?: string }): Pro
 
 if (import.meta.main) {
   await import("./ask-server-handlers");
-  await runStandalone("ashlr-ask", "0.1.0");
+  await runStandalone("ashlr-ask", "0.1.0").catch(exitWithError("ashlr-ask", 1));
 }

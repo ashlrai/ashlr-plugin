@@ -16,6 +16,7 @@ import {
   type HookTimingReadQuality,
   type HookTimingRecord,
 } from "./hook-timing-reader.ts";
+import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 export { readHookTimingsDetailed } from "./hook-timing-reader.ts";
 export type { HookTimingRecord } from "./hook-timing-reader.ts";
@@ -552,8 +553,8 @@ if (import.meta.main) {
     const out = buildHookTimingsReport({ hours, compare, flagsOnly });
     if (out) process.stdout.write(out + "\n");
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    process.stdout.write(`hook-timings-report failed: ${msg}\n`);
+    // The report is decoration — keep exit 0, but say what broke and where to look.
+    process.stderr.write(formatError(err, debugEnabled(), "ashlr hook-timings"));
   }
   process.exit(0);
 }
