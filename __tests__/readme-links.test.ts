@@ -50,6 +50,7 @@ const DOCS = [
   "docs/install-windows.md",
   "docs/ashlr-pipe.md",
   "docs/operations.md",
+  "docs/benchmarks.md",
 ];
 
 describe("documentation links resolve", () => {
