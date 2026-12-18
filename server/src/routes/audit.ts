@@ -65,7 +65,7 @@ async function redactArgs(args: Record<string, unknown>): Promise<Record<string,
 
 const eventSchema = z.object({
   tool: z.string().min(1).max(128),
-  args: z.record(z.unknown()).default({}),
+  args: z.record(z.string(), z.unknown()).default({}),
   userId: z.string().min(1),
   cwd: z.string().default(""),
   gitCommit: z.string().default(""),
