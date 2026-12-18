@@ -12,6 +12,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { timingBudgetMs, windowsCiTimingBudgetMs } from "../scripts/timing-budget";
+import { pidAlive } from "../servers/_pid-alive";
 
 interface RpcRequest {
   jsonrpc: "2.0";
@@ -347,13 +348,11 @@ async function waitFor(
   return false;
 }
 
+// An exited process that nobody reaped (a zombie) has still exited. In a
+// container whose PID 1 does not reap orphans, a bare kill(pid, 0) would keep
+// reporting it, so use the same zombie-aware check as the server.
 function pidIsAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
+  return pidAlive(pid);
 }
 
 describe("ashlr-bash · tail mode", () => {
