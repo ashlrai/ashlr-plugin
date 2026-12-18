@@ -2090,6 +2090,50 @@ describe("ashlr__search_replace_regex · apply", () => {
     expect(await readFile(file)).toEqual(Buffer.from(expected, "utf-8"));
   });
 
+  test("explicit global regex replaces every match across separate lines and leaves unrelated lines untouched", async () => {
+    const file = join(tmpProj, "global-separate-lines.txt");
+    const other = join(tmpProj, "global-separate-lines-untouched.txt");
+    // The `g` flag is explicit here: matches land on lines 1, 3 and 5 with
+    // unrelated lines between them, including a blank line and a CRLF line
+    // containing a near miss (`item = 999`) that must survive byte-for-byte.
+    const original =
+      "item=7 start\n" +
+      "keep this line\r\n" +
+      "item=42 middle\n" +
+      "\n" +
+      "item=9 end\n" +
+      "item = 999 spacing stays\r\n";
+    const expected =
+      "ITEM[7] start\n" +
+      "keep this line\r\n" +
+      "ITEM[42] middle\n" +
+      "\n" +
+      "ITEM[9] end\n" +
+      "item = 999 spacing stays\r\n";
+    const otherText = "item = 7 only near miss\nkeep item : 9 too\n";
+    await writeFile(file, original);
+    await writeFile(other, otherText);
+
+    const args = {
+      pattern: "item=(\\d+)",
+      replacement: "ITEM[$1]",
+      flags: "g",
+      roots: [file, other],
+    };
+    const dryRun = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(dryRun.text).toContain("1 file, 3 replacements");
+    expect(await readFile(file)).toEqual(Buffer.from(original, "utf-8"));
+    expect(await readFile(other, "utf-8")).toBe(otherText);
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 3 replacements");
+    expect(result.text).toContain("1 file written, 3 total replacements");
+    expect(result.originalBytes).toBe(Buffer.byteLength(original, "utf-8"));
+    expect(result.newBytes).toBe(Buffer.byteLength(expected, "utf-8"));
+    expect(await readFile(file)).toEqual(Buffer.from(expected, "utf-8"));
+    expect(await readFile(other, "utf-8")).toBe(otherText);
+  });
+
   test("applies regex across all matching files with correct counts", async () => {
     const src = join(tmpProj, "src");
     await mkdir(src, { recursive: true });
