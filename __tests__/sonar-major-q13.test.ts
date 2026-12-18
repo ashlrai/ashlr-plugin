@@ -29,17 +29,17 @@ describe("S8705 hook argument rejection", () => {
   });
 });
 
-test("S5850 orient excludes generated paths but only excludes log files at the suffix", () => {
+test("S5850 orient excludes generated paths but only excludes log files at the suffix", async () => {
   const source = readFileSync(join(root, "servers/orient-server.ts"), "utf8");
   // Execute the actual candidate ranker with a deterministic rg result and no subprocesses.
-  const body = source.slice(source.indexOf("function grepCandidates("), source.indexOf("\nfunction fallbackFileSearch("));
+  const body = source.slice(source.indexOf("async function grepCandidates("), source.indexOf("\nfunction fallbackFileSearch("));
   const js = new Bun.Transpiler({ loader: "ts" }).transformSync(body);
   const candidates = ["src/auth.ts", "node_modules/auth.ts", "dist/auth.ts", "build/auth.ts",
     "auth.lock.json", "auth.log", "auth.log.ts", "src/catalog.ts"];
-  const rank = new Function("resolveRg", "spawnSync", "fallbackFileSearch", "escapeRegExp", `${js}\nreturn grepCandidates;`)(
-    () => "rg", () => ({ status: 0, stdout: candidates.join("\n") }), () => [], escapeRegExp,
+  const rank = new Function("resolveRg", "runWithTimeout", "fallbackFileSearch", "escapeRegExp", `${js}\nreturn grepCandidates;`)(
+    () => "rg", async () => ({ exitCode: 0, stdout: candidates.join("\n"), stderr: "", timedOut: false }), () => [], escapeRegExp,
   );
-  expect(rank("/project", ["auth"], 20)).toEqual(["src/auth.ts", "auth.log.ts", "src/catalog.ts"]);
+  expect(await rank("/project", ["auth"], 20)).toEqual(["src/auth.ts", "auth.log.ts", "src/catalog.ts"]);
 });
 
 test("S9383 node selection starts steering and sessions without waiting", async () => {

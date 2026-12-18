@@ -49,20 +49,24 @@ function pathWith(binDir: string): string {
 }
 
 
-/** Fake gh that serves bodies[0] on the first non-auth call, bodies[1] on the second, etc. */
-async function installSequencedGh(dir: string, bodies: string[]): Promise<string> {
+/**
+ * Fake gh that serves `malformed` to `issue view 5` and `valid` to any other
+ * issue view. Keyed on the issue-number argument, not call order: the server
+ * runs calls concurrently, so an arrival-order fake would race.
+ */
+async function installIssueKeyedGh(dir: string, malformed: string, valid: string): Promise<string> {
   const binDir = join(dir, "fake-bin");
   await mkdir(binDir, { recursive: true });
-  for (let i = 0; i < bodies.length; i++) await writeFile(join(dir, `payload-${i}.txt`), bodies[i]!);
-  const counter = join(dir, "count");
-  await writeFile(counter, "0");
+  await writeFile(join(dir, "payload-bad.txt"), malformed);
+  await writeFile(join(dir, "payload-good.txt"), valid);
   const script = `#!/bin/sh
 case "$1" in
   auth) echo "Logged in"; exit 0 ;;
 esac
-n=$(cat "${counter}")
-echo $((n + 1)) > "${counter}"
-cat "${dir}/payload-$n.txt"
+case "$3" in
+  5) cat "${dir}/payload-bad.txt" ;;
+  *) cat "${dir}/payload-good.txt" ;;
+esac
 exit 0
 `;
   const ghPath = join(binDir, "gh");
@@ -79,7 +83,7 @@ describeIfNotWin("original 905 recovery", () => {
     const work = await mkdtemp(join(tmpdir(), "ashlr-work-seq-"));
     try {
       const valid = {
-        number: 5,
+        number: 7,
         title: "Recovers after bad payload",
         state: "OPEN",
         author: { login: "zed" },
@@ -89,12 +93,12 @@ describeIfNotWin("original 905 recovery", () => {
         labels: [],
         comments: [],
       };
-      const binDir = await installSequencedGh(work, ["{this-is-not-valid-json", JSON.stringify(valid)]);
+      const binDir = await installIssueKeyedGh(work, "{this-is-not-valid-json", JSON.stringify(valid));
       const responses = await rpc(
         [
           INIT,
           callTool(2, "ashlr__issue", { number: 5, repo: "acme/widgets" }),
-          callTool(3, "ashlr__issue", { number: 5, repo: "acme/widgets" }),
+          callTool(3, "ashlr__issue", { number: 7, repo: "acme/widgets" }),
         ],
         { home, path: pathWith(binDir) },
       );
@@ -107,7 +111,7 @@ describeIfNotWin("original 905 recovery", () => {
       expect(bad.result.content[0].text).toMatch(/malformed .* JSON/i);
       // ...and the server survives to parse the next, valid payload.
       expect(good.result.isError).toBeFalsy();
-      expect(good.result.content[0].text).toMatch(/Issue #5/);
+      expect(good.result.content[0].text).toMatch(/Issue #7/);
       expect(good.result.content[0].text).toContain("Recovers after bad payload");
     } finally {
       await rm(home, { recursive: true, force: true });

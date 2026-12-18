@@ -9,7 +9,7 @@
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { readdirSync, lstatSync, statSync } from "fs";
 import { join, relative } from "path";
-import { spawnSync } from "child_process";
+import { runWithTimeout } from "./_run-with-timeout";
 import { Glob } from "bun";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
@@ -38,17 +38,15 @@ interface GlobOptions {
 // Git helpers
 // ---------------------------------------------------------------------------
 
-function listGitFiles(abs: string): string[] | null {
-  const res = spawnSync(
-    "git",
-    ["-C", abs, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    { encoding: "buffer", timeout: 5000, maxBuffer: 50 * 1024 * 1024 },
-  );
-  if (res.status !== 0) return null;
-  return res.stdout
-    .toString("utf-8")
-    .split("\0")
-    .filter(Boolean);
+async function listGitFiles(abs: string): Promise<string[] | null> {
+  const res = await runWithTimeout({
+    command: "git",
+    args: ["-C", abs, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    timeoutMs: 5000,
+    maxBytes: 50 * 1024 * 1024,
+  });
+  if (res.exitCode !== 0) return null;
+  return res.stdout.split("\0").filter(Boolean);
 }
 
 // ---------------------------------------------------------------------------
@@ -189,7 +187,7 @@ export async function ashlrGlob(input: GlobOptions): Promise<string> {
 
   // listGitFiles returns null outside a work tree, so a single spawn both
   // probes the repo and lists candidates; the fs walk is the fallback.
-  const candidates = listGitFiles(cwd) ?? walkFs(cwd, deadline);
+  const candidates = (await listGitFiles(cwd)) ?? walkFs(cwd, deadline);
 
   // readdirSync order is filesystem-arbitrary — sort for a deterministic slice.
   let matches = matchPaths(pattern, candidates).sort((a, b) => a.localeCompare(b));

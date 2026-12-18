@@ -9,7 +9,7 @@
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { existsSync, readdirSync, statSync, lstatSync, readFileSync } from "fs";
 import { dirname, join, sep, basename } from "path";
-import { spawnSync } from "child_process";
+import { runWithTimeout } from "./_run-with-timeout";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
 import { CliError } from "../scripts/lib/cli-errors";
@@ -66,13 +66,14 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
 }
 
-function listGitFiles(abs: string): string[] | null {
-  const res = spawnSync("git", ["-C", abs, "ls-files", "--cached", "--others", "--exclude-standard"], {
-    encoding: "utf-8",
-    timeout: 5000,
-    maxBuffer: 50 * 1024 * 1024,
+async function listGitFiles(abs: string): Promise<string[] | null> {
+  const res = await runWithTimeout({
+    command: "git",
+    args: ["-C", abs, "ls-files", "--cached", "--others", "--exclude-standard"],
+    timeoutMs: 5000,
+    maxBytes: 50 * 1024 * 1024,
   });
-  if (res.status !== 0) return null;
+  if (res.exitCode !== 0) return null;
   return (res.stdout || "").split("\n").filter(Boolean);
 }
 
@@ -423,7 +424,7 @@ export async function ashlrTree(input: TreeOptions): Promise<string> {
   };
 
   let rootNode: Node | null = null;
-  const gitFiles = listGitFiles(rootAbs);
+  const gitFiles = await listGitFiles(rootAbs);
   if (gitFiles) {
     rootNode = buildFromGitFiles(rootAbs, gitFiles, ctx);
   } else {

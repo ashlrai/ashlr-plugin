@@ -18,7 +18,7 @@
  * live in `github-server-handlers.ts`.
  */
 
-import { spawnSync } from "child_process";
+import { runWithTimeout } from "./_run-with-timeout";
 
 import { snipCompact } from "@ashlr/core-efficiency/compression";
 import type { Message } from "@ashlr/core-efficiency";
@@ -148,15 +148,30 @@ export function ghFailure(args: string[], res: { status?: number | null; stderr?
 }
 
 /** Run `gh` with given args. Throws a CliError on non-zero exit, timeout, or a gh that cannot start. */
-function runGh(args: string[], cwd?: string): string {
-  const res = spawnSync("gh", args, {
-    encoding: "utf-8",
-    timeout: GH_TIMEOUT_MS,
+async function runGh(args: string[], cwd?: string): Promise<string> {
+  const res = await runWithTimeout({
+    command: "gh",
+    args,
+    timeoutMs: GH_TIMEOUT_MS,
     cwd,
     // Inherit env so gh picks up GH_TOKEN / credential helpers.
-    env: process.env,
+    env: process.env as Record<string, string>,
   });
-  if (res.status !== 0) throw ghFailure(args, res);
+  if (res.exitCode !== 0) {
+    // runWithTimeout reports spawn failures as exitCode -1 with the errno in
+    // a "[spawn error: ...]" stderr marker, and kills as timedOut — translate
+    // back to the spawnSync-shaped result ghFailure's messages key on.
+    const spawnCode = res.timedOut
+      ? "ETIMEDOUT"
+      : /\[spawn error: [^\]]*?(\w+)\]/.exec(res.stderr)?.[1];
+    throw ghFailure(args, {
+      status: res.exitCode === -1 ? null : res.exitCode,
+      stderr: res.stderr,
+      ...(spawnCode
+        ? { error: Object.assign(new Error(`spawn gh ${spawnCode}`), { code: spawnCode }) }
+        : {}),
+    });
+  }
   return res.stdout;
 }
 
@@ -164,17 +179,22 @@ function runGh(args: string[], cwd?: string): string {
 // Repo detection
 // ---------------------------------------------------------------------------
 
-function detectRepo(cwd = process.cwd()): string {
+async function detectRepo(cwd = process.cwd()): Promise<string> {
   // Try `gh repo view` first (works even when remote is a short form).
   try {
-    const out = runGh(["repo", "view", "--json", "nameWithOwner"], cwd);
+    const out = await runGh(["repo", "view", "--json", "nameWithOwner"], cwd);
     const parsed = safeParseGhJson<{ nameWithOwner?: string }>(out, "repo view");
     if (parsed.nameWithOwner) return parsed.nameWithOwner;
   } catch { /* fall through */ }
 
   // Fallback: parse `git remote get-url origin`.
-  const git = spawnSync("git", ["remote", "get-url", "origin"], { cwd, encoding: "utf-8" });
-  if (git.status === 0 && git.stdout) {
+  const git = await runWithTimeout({
+    command: "git",
+    args: ["remote", "get-url", "origin"],
+    cwd,
+    timeoutMs: 5_000,
+  });
+  if (git.exitCode === 0 && git.stdout) {
     const url = git.stdout.trim();
     // git@github.com:owner/repo(.git)?  OR  https://github.com/owner/repo(.git)?
     const m = url.match(/github\.com[:/]([^/]+\/[^/\s]+?)(?:\.git)?$/);
@@ -516,16 +536,16 @@ function requireMode<M extends string>(mode: string | undefined, allowed: readon
 export async function ashlrPr(input: { number: number; repo?: string; mode?: string }): Promise<string> {
   const n = requireNumber("pr", "number", input.number);
   const mode = requireMode(input.mode, ["summary", "full", "thread"] as const);
-  const repo = validateRepo(input.repo ?? detectRepo());
+  const repo = validateRepo(input.repo ?? await detectRepo());
 
   const args = ["pr", "view", String(n), "--repo", repo, "--json", PR_JSON_FIELDS];
-  const rawJson = runGh(args);
+  const rawJson = await runGh(args);
   const pr = safeParseGhJson<PRData>(rawJson, "pr view");
 
   let diff: string | undefined;
   let rawTotal = rawJson.length;
   if (mode === "full") {
-    diff = runGh(["pr", "diff", String(n), "--repo", repo]);
+    diff = await runGh(["pr", "diff", String(n), "--repo", repo]);
     rawTotal += diff.length;
   }
 
@@ -537,9 +557,9 @@ export async function ashlrPr(input: { number: number; repo?: string; mode?: str
 export async function ashlrIssue(input: { number: number; repo?: string; mode?: string }): Promise<string> {
   const n = requireNumber("issue", "number", input.number);
   const mode = requireMode(input.mode, ["summary", "thread"] as const);
-  const repo = validateRepo(input.repo ?? detectRepo());
+  const repo = validateRepo(input.repo ?? await detectRepo());
   const args = ["issue", "view", String(n), "--repo", repo, "--json", ISSUE_JSON_FIELDS];
-  const rawJson = runGh(args);
+  const rawJson = await runGh(args);
   const iss = safeParseGhJson<IssueData>(rawJson, "issue view");
   const compact = renderIssue(iss, mode);
   await recordSaving(rawJson.length, compact.length, "ashlr__issue");
@@ -577,10 +597,10 @@ function requireString(field: string, value: unknown): string {
 }
 
 /** Resolve `pr: number | "current"` to a concrete PR number using gh. */
-function resolvePrNumber(input: number | string, repo: string): number {
+async function resolvePrNumber(input: number | string, repo: string): Promise<number> {
   if (input === "current") {
     // gh pr view with no argument uses the current branch; json omits branch ambiguity.
-    const out = runGh(["pr", "view", "--repo", repo, "--json", "number,author"]);
+    const out = await runGh(["pr", "view", "--repo", repo, "--json", "number,author"]);
     const parsed = safeParseGhJson<{ number?: number }>(out, "pr view (current)");
     if (typeof parsed.number === "number") return parsed.number;
     throw new CliError({
@@ -598,9 +618,9 @@ function resolvePrNumber(input: number | string, repo: string): number {
 }
 
 /** Resolve the current-viewer's login, used for self-approval check. */
-function currentViewerLogin(tool: ToolName): string | undefined {
+async function currentViewerLogin(tool: ToolName): Promise<string | undefined> {
   try {
-    const out = runGh(["api", "user", "--jq", ".login"]);
+    const out = await runGh(["api", "user", "--jq", ".login"]);
     const login = out.trim();
     return login || undefined;
   } catch (err) {
@@ -615,9 +635,9 @@ function currentViewerLogin(tool: ToolName): string | undefined {
 }
 
 /** Fetch `author.login` for a PR — used only for the self-approval guard. */
-function prAuthorLogin(prNum: number, repo: string): string | undefined {
+async function prAuthorLogin(prNum: number, repo: string): Promise<string | undefined> {
   try {
-    const out = runGh(["pr", "view", String(prNum), "--repo", repo, "--json", "author"]);
+    const out = await runGh(["pr", "view", String(prNum), "--repo", repo, "--json", "author"]);
     const parsed = safeParseGhJson<{ author?: { login?: string } }>(out, "pr view (author)");
     return parsed.author?.login;
   } catch {
@@ -637,11 +657,11 @@ export async function ashlrPrComment(input: {
 }): Promise<string> {
   enforceConfirm(input.confirm);
   const body = requireString("body", input.body);
-  const repo = validateRepo(input.repo ?? detectRepo());
-  const prNum = resolvePrNumber(input.pr, repo);
+  const repo = validateRepo(input.repo ?? await detectRepo());
+  const prNum = await resolvePrNumber(input.pr, repo);
 
   // `gh pr comment <n> --body <body> --repo <repo>` prints the new comment URL on success.
-  const out = runGh(["pr", "comment", String(prNum), "--body", body, "--repo", repo]);
+  const out = await runGh(["pr", "comment", String(prNum), "--body", body, "--repo", repo]);
   const url = out.trim().split("\n").find((l) => l.startsWith("http")) ?? out.trim();
   const compact = `commented on PR #${prNum} (${repo}) · ${url}`;
   await recordSaving(out.length, compact.length, "ashlr__pr_comment");
@@ -659,14 +679,14 @@ export async function ashlrPrApprove(input: {
   confirm?: boolean;
 }): Promise<string> {
   enforceConfirm(input.confirm);
-  const repo = validateRepo(input.repo ?? detectRepo());
-  const prNum = resolvePrNumber(input.pr, repo);
+  const repo = validateRepo(input.repo ?? await detectRepo());
+  const prNum = await resolvePrNumber(input.pr, repo);
 
   // Self-approval guard: only enforced when we can cheaply determine both
   // viewer and author. GitHub will also reject this server-side, but a
   // caller-side error is faster + clearer.
-  const viewer = currentViewerLogin("ashlr__pr_approve");
-  const author = prAuthorLogin(prNum, repo);
+  const viewer = await currentViewerLogin("ashlr__pr_approve");
+  const author = await prAuthorLogin(prNum, repo);
   if (viewer && author && viewer === author) {
     throw new CliError({
       what: `cannot approve your own PR (#${prNum} authored by ${author})`,
@@ -679,7 +699,7 @@ export async function ashlrPrApprove(input: {
   if (typeof input.body === "string" && input.body.trim() !== "") {
     args.push("--body", input.body);
   }
-  const out = runGh(args);
+  const out = await runGh(args);
   const compact = `approved PR #${prNum} (${repo})${input.body ? ' · "' + cap(flat(input.body), 80) + '"' : ""}`;
   await recordSaving(out.length || compact.length, compact.length, "ashlr__pr_approve");
   return compact;
@@ -700,7 +720,7 @@ export async function ashlrIssueCreate(input: {
   enforceConfirm(input.confirm);
   const title = requireString("title", input.title);
   const body = requireString("body", input.body);
-  const repo = validateRepo(input.repo ?? detectRepo());
+  const repo = validateRepo(input.repo ?? await detectRepo());
 
   const args = ["issue", "create", "--title", title, "--body", body, "--repo", repo];
   if (Array.isArray(input.labels) && input.labels.length) {
@@ -711,7 +731,7 @@ export async function ashlrIssueCreate(input: {
   }
 
   // `gh issue create` prints the new issue URL on success.
-  const out = runGh(args);
+  const out = await runGh(args);
   const url = out.trim().split("\n").find((l) => l.startsWith("http")) ?? out.trim();
   const numMatch = url.match(/\/issues\/(\d+)/);
   const num = numMatch ? Number(numMatch[1]) : undefined;
@@ -733,7 +753,7 @@ export async function ashlrIssueClose(input: {
 }): Promise<string> {
   enforceConfirm(input.confirm);
   const n = requireNumber("issue", "issue", input.issue);
-  const repo = validateRepo(input.repo ?? detectRepo());
+  const repo = validateRepo(input.repo ?? await detectRepo());
 
   const args = ["issue", "close", String(n), "--repo", repo];
   if (typeof input.comment === "string" && input.comment.trim() !== "") {
@@ -750,7 +770,7 @@ export async function ashlrIssueClose(input: {
     args.push("--reason", input.reason);
   }
 
-  const out = runGh(args);
+  const out = await runGh(args);
   const compact = `closed issue #${n} (${repo})${input.reason ? " · " + input.reason : ""}${input.comment ? ' · "' + cap(flat(input.comment), 80) + '"' : ""}`;
   await recordSaving(out.length || compact.length, compact.length, "ashlr__issue_close");
   return compact;

@@ -5,7 +5,7 @@
  * otherwise. Uses _embed-calibration for threshold constants and A/B logging.
  */
 
-import { spawnSync } from "child_process";
+import { runWithTimeout } from "./_run-with-timeout";
 import { randomInt } from "crypto";
 import { readdirSync, statSync } from "fs";
 import {
@@ -160,15 +160,16 @@ export async function _warmIndexFiles(
  * output). Returns null when rg is unavailable or the call fails — callers
  * should treat null as "unknown" rather than zero.
  */
-function estimateMatchCount(pattern: string, cwd: string): number | null {
+async function estimateMatchCount(pattern: string, cwd: string): Promise<number | null> {
   try {
     // `--` stops rg flag parsing so a caller-supplied pattern starting with
     // `-` cannot smuggle in flags like --invert-match or -uuu.
-    const res = spawnSync(resolveRg(), ["-c", "--", pattern, cwd], {
-      encoding: "utf-8",
-      timeout: 3_000,
+    const res = await runWithTimeout({
+      command: resolveRg(),
+      args: ["-c", "--", pattern, cwd],
+      timeoutMs: 3_000,
     });
-    if (res.status !== 0 && res.status !== 1) return null; // 1 == no matches
+    if (res.exitCode !== 0 && res.exitCode !== 1) return null; // 1 == no matches
     const out = res.stdout ?? "";
     if (!out.trim()) return 0;
     let total = 0;
@@ -431,13 +432,13 @@ export async function ashlrGrep(input: {
 
       if (process.env.ASHLR_CALIBRATE === "1") {
         try {
-          const calibRes = spawnSync(resolveRg(), ["--json", "-n", "--", input.pattern, cwd], {
-            encoding: "buffer",
-            timeout: 5_000,
-            maxBuffer: 64 * 1024 * 1024,
+          const calibRes = await runWithTimeout({
+            command: resolveRg(),
+            args: ["--json", "-n", "--", input.pattern, cwd],
+            timeoutMs: 5_000,
+            maxBytes: 64 * 1024 * 1024,
           });
-          const calibBuf = calibRes.stdout as Buffer | null;
-          const trueRawBytes = calibBuf ? calibBuf.length : 0;
+          const trueRawBytes = Buffer.byteLength(calibRes.stdout, "utf-8");
           rawBytesEstimate = Math.max(trueRawBytes, formatted.length * grepsMultiplier);
         } catch {
           // Calibration run failed — silently fall through to the estimate.
@@ -452,7 +453,7 @@ export async function ashlrGrep(input: {
         raw_bytes: Math.round(rawBytesEstimate),
         compressed_bytes: formatted.length,
       });
-      const estimated = estimateMatchCount(input.pattern, cwd);
+      const estimated = await estimateMatchCount(input.pattern, cwd);
       if (estimated !== null && estimated > sections.length * 4) {
         await logEvent("tool_escalate", {
           tool: "ashlr__grep",
@@ -498,10 +499,11 @@ export async function ashlrGrep(input: {
 
   const rgBin = resolveRg();
 
-  const res = spawnSync(rgBin, rgTextArgs(input.pattern, cwd), {
-    encoding: "utf-8",
-    timeout: 15_000,
-    maxBuffer: 64 * 1024 * 1024,
+  const res = await runWithTimeout({
+    command: rgBin,
+    args: rgTextArgs(input.pattern, cwd),
+    timeoutMs: 15_000,
+    maxBytes: 64 * 1024 * 1024,
   });
   // `raw` is what a plain grep would have returned, so savings are counted
   // against that, not against a verbose wire format.
@@ -510,26 +512,26 @@ export async function ashlrGrep(input: {
   // fall through to "[no matches]" — claiming the search ran and found
   // nothing when rg never produced a result. On a first-run machine without
   // ripgrep that is a silently wrong answer; surface the failure instead.
-  // ETIMEDOUT keeps the stopped-early path below, which reports partial
+  // A timeout keeps the stopped-early path below, which reports partial
   // results (or an honest timeout note) rather than an error.
-  if (raw === "") {
-    const spawnErr = (res.error as { code?: unknown } | undefined)?.code;
-    if (spawnErr === "ENOENT") {
-      throw new CliError({
-        what: "ripgrep (rg) is not installed or not on PATH",
-        why: "ashlr__grep shells out to ripgrep for the plain-text search path",
-        fix: "install ripgrep (brew install ripgrep, or see https://github.com/BurntSushi/ripgrep#installation) and restart the host — until then use the host's built-in search",
-      });
-    }
-    if (spawnErr && spawnErr !== "ETIMEDOUT") {
+  if (raw === "" && !res.timedOut) {
+    if (res.exitCode === -1) {
+      if (/ENOENT/.test(res.stderr)) {
+        throw new CliError({
+          what: "ripgrep (rg) is not installed or not on PATH",
+          why: "ashlr__grep shells out to ripgrep for the plain-text search path",
+          fix: "install ripgrep (brew install ripgrep, or see https://github.com/BurntSushi/ripgrep#installation) and restart the host — until then use the host's built-in search",
+        });
+      }
+      const spawnErr = res.stderr.match(/\[spawn error: spawn \S+ (\w+)\]/)?.[1] ?? "spawn failed";
       throw new CliError({
         what: `ripgrep could not run (${spawnErr})`,
         why: "the operating system refused to start the rg binary found on PATH",
         fix: "check it runs in a terminal with: rg --version   and reinstall ripgrep if it does not",
       });
     }
-    if (typeof res.status === "number" && res.status >= 2) {
-      throw rgExitError(res.status, res.stderr);
+    if (res.exitCode >= 2) {
+      throw rgExitError(res.exitCode, res.stderr);
     }
   }
   // Self-tuning: per-repo detail level for ashlr__grep on this target's extension.
