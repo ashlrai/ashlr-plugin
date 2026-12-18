@@ -44,7 +44,7 @@ const POST_HOOK_BUDGET_MS   = 15_000;
 const deadline = Date.now() + POST_HOOK_BUDGET_MS;
 
 async function awaitWithBudget(
-  proc: { exited: Promise<number> },
+  proc: { exited: Promise<number>; kill?: () => void },
   budgetMs: number,
 ): Promise<"ok" | "timeout"> {
   let to: ReturnType<typeof setTimeout> | null = null;
@@ -54,6 +54,13 @@ async function awaitWithBudget(
   const done = proc.exited.then(() => "ok" as const);
   const result = await Promise.race([done, timeout]);
   if (to) clearTimeout(to);
+  if (result === "timeout") {
+    try {
+      proc.kill?.();
+    } catch {
+      /* best-effort */
+    }
+  }
   return result;
 }
 

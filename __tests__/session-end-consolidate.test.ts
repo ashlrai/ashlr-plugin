@@ -229,7 +229,7 @@ describe("session-end-consolidate hook", () => {
     // already moved on — the point is the hook doesn't wait for it. The child
     // sleeps 20s; if the budget didn't abandon it the hook could never exit
     // in <18s. The margin absorbs slow subprocess spawns on loaded CI.
-    writeStub("healthNudge", "await Bun.sleep(20000);\nprocess.stdout.write('LATE\\n');");
+    writeStub("healthNudge", "for (let i = 0; i < 40; i++) await Bun.sleep(500);\nprocess.stdout.write('LATE\\n');");
     const t0 = Date.now();
     const res = runHook();
     const elapsed = Date.now() - t0;
