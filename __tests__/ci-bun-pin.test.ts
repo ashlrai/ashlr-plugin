@@ -17,3 +17,8 @@ describe("ci.yml bun pin", () => {
     for (const v of versions) expect(v).toMatch(/^\d+\.\d+\.\d+$/);
   });
 });
+
+test("the root lockfile uses the format supported by the guardian's Bun 1.1.42", () => {
+  const lockfile = readFileSync(join(import.meta.dir, "..", "bun.lock"), "utf8");
+  expect(lockfile.match(/"lockfileVersion"\s*:\s*(\d+)\s*[,}]/)?.[1]).toBe("0");
+});
