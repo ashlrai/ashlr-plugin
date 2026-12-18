@@ -8790,6 +8790,47 @@ describe("literal replacement in an empty file", () => {
     expect(result.text).toContain("0 files, 0 replacements");
     expect((await readFile(file)).length).toBe(0);
   });
+
+  test("a nonmatching anchored regex leaves an empty input file untouched", async () => {
+    const file = join(tmpProj, "empty-regex.txt");
+    await writeFile(file, "");
+    const past = new Date(2020, 0, 1);
+    await utimes(file, past, past);
+    const before = await stat(file);
+    const args = {
+      pattern: "^[0-9]+$",
+      flags: "m",
+      replacement: "changed",
+      roots: [file],
+    };
+
+    expect(applyRegex("", /^[0-9]+$/gm, args.replacement, 100)).toEqual({
+      updated: "",
+      count: 0,
+      capped: false,
+    });
+
+    const plan = await planSearchReplaceRegex(args);
+    expect(plan.ok).toBe(true);
+    if (plan.ok) expect(plan.plan.files).toEqual([]);
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    for (const dryRun of [true, false]) {
+      const result = await ashlrSearchReplaceRegex({ ...args, dryRun });
+      expect(result.text).toContain("0 files, 0 replacements");
+      expect(result.originalBytes).toBe(0);
+      expect(result.newBytes).toBe(0);
+      expect(await readFile(file)).toEqual(Buffer.alloc(0));
+      expect((await stat(file)).mtimeMs).toBe(before.mtimeMs);
+
+      const viaTool = await tool!.handler({ ...args, dryRun }, { env: {} });
+      expect(viaTool.isError).not.toBe(true);
+      expect(viaTool.content[0]?.text).toContain("0 files, 0 replacements");
+      expect(await readFile(file)).toEqual(Buffer.alloc(0));
+      expect((await stat(file)).mtimeMs).toBe(before.mtimeMs);
+    }
+  });
 });
 
 describe("replacement across matching lines", () => {
