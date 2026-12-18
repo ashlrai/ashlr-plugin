@@ -1955,6 +1955,32 @@ describe("ashlr__search_replace_regex · apply", () => {
     expect(await readFile(file)).toEqual(Buffer.from(expected, "utf-8"));
   });
 
+  test("replaces a literal containing a nonbreaking space while preserving surrounding Unicode", async () => {
+    const file = join(tmpProj, "unicode-nonbreaking-space.txt");
+    // Only the U+00A0 spelling matches. Ordinary and narrow nonbreaking
+    // spaces, combining accents, emoji, and bidi isolates must survive.
+    const original = Buffer.from(
+      "\uFEFFe\u0301état\u00a0ancien👩🏽‍💻\r\nétat ancien | état\u202fancien\n\u2067مرحبا\u2069état\u00a0ancien猫",
+    );
+    const expected = Buffer.from(
+      "\uFEFFe\u0301更新済み👩🏽‍💻\r\nétat ancien | état\u202fancien\n\u2067مرحبا\u2069更新済み猫",
+    );
+    await writeFile(file, original);
+
+    const args = { pattern: "état\u00a0ancien", replacement: "更新済み", roots: [file] };
+    const dryRun = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(dryRun.text).toContain("1 file, 2 replacements");
+    expect(dryRun.originalBytes).toBe(original.length);
+    expect(dryRun.newBytes).toBe(expected.length);
+    expect(await readFile(file)).toEqual(original);
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 2 replacements");
+    expect(result.originalBytes).toBe(original.length);
+    expect(result.newBytes).toBe(expected.length);
+    expect(await readFile(file)).toEqual(expected);
+  });
+
   test("replaces an ASCII literal touching a Unicode character on either side and leaves the Unicode untouched", async () => {
     const file = join(tmpProj, "unicode-adjacent-ascii.txt");
     // No separator between the ASCII match and the neighbors: a BMP letter
