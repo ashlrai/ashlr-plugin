@@ -48,8 +48,6 @@ async function advertisedExample(): Promise<{ expr: string; tail: string }> {
 }
 
 interface GrepArgs {
-  /** Raw text of the `{...}` object literal passed to ctx.grep. */
-  literal: string;
   /** `pattern` value when it is a string literal, else undefined. */
   pattern?: string;
   /** Top-level argument names used in the call. */
@@ -58,7 +56,7 @@ interface GrepArgs {
 
 /** Extract the args object of the first `ctx.grep({...})` call in `expr`. */
 function grepArgs(expr: string): GrepArgs {
-  const at = expr.indexOf("ctx.grep(");
+  const at = expr.search(/\bctx\.grep\(/);
   if (at === -1) throw new Error(`No ctx.grep call in: ${expr}`);
   let i = at + "ctx.grep(".length;
   while (i < expr.length && /\s/.test(expr[i])) i++;
@@ -103,7 +101,7 @@ function grepArgs(expr: string): GrepArgs {
       j = end - 1;
     }
   }
-  return { literal, pattern: patternMatch?.[2], keys };
+  return { pattern: patternMatch?.[2], keys };
 }
 
 test("both ctx.grep examples use the documented pattern and cwd arguments", async () => {
@@ -127,8 +125,8 @@ test("the guide and handler advertise the same grep call", async () => {
   expect(ad.expr.replace(/\s+/g, "")).toBe(doc.expr.replace(/\s+/g, ""));
 });
 
-test("the documented grep example returns a string offline", async () => {
-  const { expr } = await documentedExample();
+test("both grep examples return a string offline with the exact TODO arguments", async () => {
+  const [doc, ad] = await Promise.all([documentedExample(), advertisedExample()]);
   const output = "my project/src/app.ts:3:TODO fix this\n";
   const registry = __snapshotRegistryForTests();
   const calls: Record<string, unknown>[] = [];
@@ -142,14 +140,19 @@ test("the documented grep example returns a string offline", async () => {
         return { content: [{ type: "text", text: output }] };
       },
     });
-    const result = await ashlrPipe(
-      { expr },
-      { sessionId: "pipe-grep-offline-consistency", env: {} },
-    );
-    const value = JSON.parse(result.text);
-    expect(typeof value).toBe("string");
-    expect(value).toBe(output);
-    expect(calls).toEqual([{ pattern: "TODO", cwd: "my project" }]);
+    for (const [source, expr] of [["guide", doc.expr], ["handler", ad.expr]] as const) {
+      calls.length = 0;
+      const result = await ashlrPipe(
+        { expr },
+        { sessionId: "pipe-grep-offline-consistency", env: {} },
+      );
+      const value = JSON.parse(result.text);
+      expect(typeof value, `${source} example return type`).toBe("string");
+      expect(value, `${source} example output`).toBe(output);
+      expect(calls, `${source} example grep arguments`).toEqual([
+        { pattern: "TODO", cwd: "my project" },
+      ]);
+    }
   } finally {
     __restoreRegistryForTests(registry);
   }
