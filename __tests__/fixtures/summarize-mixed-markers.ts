@@ -1,19 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { PROMPTS, summarizeIfLarge } from "../../servers/_summarize";
 
-const safety = "  /* SAFETY: Keep the buffer pinned until the write completes. */";
-const threadUnsafe = "  return write(buffer); // THREAD-UNSAFE: Requires the caller to hold the lock.";
-// Both markers are outside the truncation fallback's retained head and tail.
-const padding = `//${" implementation detail".repeat(100)}`;
-const source = [
-  padding,
-  "export function flush(buffer: Uint8Array) {",
-  safety,
-  "  prepare(buffer);",
-  threadUnsafe,
-  "}",
-  padding,
-].join("\n");
+const [sourcePath, ...retainedLines] = process.argv.slice(2);
+const source = readFileSync(sourcePath, "utf8");
+assert.equal(retainedLines.length, 2);
 
 type Message = { role: string; content: string };
 const requests: Message[][] = [];
@@ -27,7 +18,7 @@ globalThis.fetch = Object.assign(
     const markers = clause?.[1]?.split("|") ?? [];
     // Simulate a provider honoring the actual preservation instructions.
     const retained = messages[1]!.content.split("\n").flatMap((line, index) => {
-      const marker = line.match(/\b(SAFETY|THREAD-UNSAFE):/)?.[1];
+      const marker = line.match(/\b(SAFETY|THREAD-UNSAFE|TODO|FIXME):/)?.[1];
       return marker && markers.includes(marker) ? [`${index + 1}: ${line}`] : [];
     });
     return Response.json({
@@ -54,7 +45,7 @@ assert.equal(fresh.wasCached, false);
 assert.ok(fresh.outputBytes < Buffer.byteLength(source));
 const lines = fresh.text.split("\n");
 assert.match(lines.pop()!, /^\[ashlr summary ·/);
-assert.deepEqual(lines, ["Flushes a buffer.", `3: ${safety}`, `5: ${threadUnsafe}`]);
+assert.deepEqual(lines, ["Flushes a buffer.", ...retainedLines]);
 
 const cached = await summarizeIfLarge(source, options);
 assert.deepEqual(cached, { ...fresh, wasCached: true });
