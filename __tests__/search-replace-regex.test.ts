@@ -2526,6 +2526,41 @@ describe("ashlr__search_replace_regex · apply", () => {
     expect(await readFile(file)).toEqual(Buffer.from(expected, "utf-8"));
   });
 
+  test("a quantified punctuation class replaces only pairs of literal periods, hyphens and question marks", async () => {
+    const file = join(tmpProj, "punctuation-pairs.txt");
+    const sibling = join(tmpProj, "punctuation-lookalikes.txt");
+    // Without the hyphen escape, [.-?] is an ASCII range covering digits,
+    // slashes and colons. Include those near-misses and fullwidth punctuation.
+    const original = ".- a.? b?- ..? c- d? e.\r\n0/ 12 :; <=> ．－？ café\n??-.\nend-?";
+    const expected = "<P> a<P> b<P> <P>? c- d? e.\r\n0/ 12 :; <=> ．－？ café\n<P><P>\nend<P>";
+    const siblingBytes = Buffer.from("0/ 12 :; <=> ．－？ a. b- c?\r\n");
+    await writeFile(file, original);
+    await writeFile(sibling, siblingBytes);
+
+    const pattern = "[.\\-?]{2}";
+    const args = { pattern, flags: "u", replacement: "<P>", roots: [tmpProj] };
+    expect(applyRegex(original, new RegExp(pattern, "gu"), args.replacement, 100)).toEqual({
+      updated: expected,
+      count: 7,
+      capped: false,
+    });
+
+    const dryRun = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(dryRun.text).toContain("1 file, 7 replacements");
+    expect(dryRun.originalBytes).toBe(Buffer.byteLength(original));
+    expect(dryRun.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+    expect(await readFile(sibling)).toEqual(siblingBytes);
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    const result = await tool!.handler(args, { env: {} });
+    expect(result.isError).not.toBe(true);
+    expect(result.content[0]?.text).toContain("1 file, 7 replacements");
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+    expect(await readFile(sibling)).toEqual(siblingBytes);
+  });
+
   test("escaped pipe matches literal pipe text, not regex alternation", async () => {
     const file = join(tmpProj, "pipe.txt");
     // An unescaped `a|b` would match every "a" and every "b". With `\|`,
