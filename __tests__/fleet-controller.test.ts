@@ -89,19 +89,19 @@ test("slots over the 1024 ceiling are refused in both journals; bounds still pla
   expectUnchanged(root, before);
 });
 
-test("a spawn proposal plans a spawn effect for the enrolled repo task", () => {
+test("a reassign proposal plans a reassign effect for the job", () => {
   const root = fixture();
   write(root, "steer-proposals.jsonl", [
-    proposal({ action: "spawn", repo: "ashlrai/ashlr-plugin", task: "triage the dirty pulls", reason: undefined }),
     proposal({ action: "reassign", job_id: "RQ-1", lane: "devin" }),
+    proposal({ action: "set-slots", lane: "devin", slots: 4 }),
   ]);
   const before = snapshot(root);
   const out = plan(root);
   expect(out.plan[0]).toMatchObject({
-    source: "steer-proposals.jsonl", line: 1, action: "spawn", requested_by: "router",
-    decision: "apply", effect: { kind: "spawn_job", repo: "ashlrai/ashlr-plugin", task: "triage the dirty pulls" },
+    source: "steer-proposals.jsonl", line: 1, action: "reassign", requested_by: "router",
+    decision: "apply", effect: { kind: "reassign_job", job_id: "RQ-1", lane: "devin" },
   });
-  expect(out.plan[1]).toMatchObject({ decision: "apply", effect: { kind: "reassign_job", job_id: "RQ-1", lane: "devin" } });
+  expect(out.plan[1]).toMatchObject({ decision: "apply", effect: { kind: "set_slots", lane: "devin", slots: 4 } });
   expectUnchanged(root, before);
 });
 
@@ -112,7 +112,7 @@ test("malformed journal lines are counted as skipped, never planned", () => {
     action({ action: "kill", job_id: "RQ-1" }),
     "{broken",
   ]);
-  write(root, "steer-proposals.jsonl", ["{}", "   ", proposal({ action: "spawn", repo: "a/b", task: "x" })]);
+  write(root, "steer-proposals.jsonl", ["{}", "   ", proposal({ action: "set-slots", lane: "devin", slots: 2 })]);
   const before = snapshot(root);
   const out = plan(root);
   expect(out.journals["actions.jsonl"]).toEqual({ records: 1, pending: 1, skipped: 6, error: null });
@@ -175,20 +175,17 @@ test("missing fields, missing attribution and unknown actions refuse with reason
   expectUnchanged(root, before);
 });
 
-test("proposals validate author, repo and task; spawn tolerates a missing reason", () => {
+test("proposals require an author and a reason", () => {
   const root = fixture();
   write(root, "steer-proposals.jsonl", [
-    proposal({ action: "spawn", repo: "not a repo", task: "work" }),
-    proposal({ action: "spawn", repo: "ashlrai/locus", task: "" }),
-    proposal({ action: "spawn", repo: "ashlrai/locus", task: "x".repeat(4001) }),
     proposal({ action: "set-slots", lane: "devin", slots: 2, author: undefined }),
     proposal({ action: "reassign", job_id: "RQ-1", lane: "devin", reason: undefined }),
-    proposal({ action: "spawn", repo: "ashlrai/locus", task: "legit", reason: undefined }),
+    proposal({ action: "reassign", job_id: "RQ-1", lane: "devin" }),
   ]);
   const before = snapshot(root);
   const out = plan(root);
   expect(out.plan.map(entry => entry.refusal)).toEqual([
-    "invalid repo", "invalid task", "invalid task", "missing author", "missing reason", null,
+    "missing author", "missing reason", null,
   ]);
   expectUnchanged(root, before);
 });
@@ -231,7 +228,7 @@ test("only --root is accepted; the controller has no apply or output flags", () 
 test("CLI emits a parseable JSON plan on stdout and refuses bad arguments", () => {
   const root = fixture(), script = join(import.meta.dir, "../scripts/fleet-controller.ts");
   write(root, "actions.jsonl", [action({ action: "pause", lane: "devin" })]);
-  write(root, "steer-proposals.jsonl", [proposal({ action: "spawn", repo: "a/b", task: "work" })]);
+  write(root, "steer-proposals.jsonl", [proposal({ action: "reassign", job_id: "RQ-1", lane: "devin" })]);
   const before = snapshot(root);
   const run = (...args: string[]) => Bun.spawnSync([process.execPath, script, ...args]);
   const ok = run("--root", root);

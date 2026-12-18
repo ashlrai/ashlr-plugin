@@ -4,7 +4,7 @@
  *
  * The fleet controller's plan pass. Reads the two request journals under the
  * fleet root — actions.jsonl (fleet-act records with status "pending") and
- * steer-proposals.jsonl (fleet-steer / fleet-spawn proposals not yet in a
+ * steer-proposals.jsonl (fleet-steer proposals not yet in a
  * terminal state) — and prints one JSON plan: every pending request in
  * journal order with either its intended effect or the reason it is refused.
  *
@@ -21,12 +21,9 @@ const usage = "Usage: fleet-controller [--root DIR]";
 const ACTIONS = "actions.jsonl";
 const PROPOSALS = "steer-proposals.jsonl";
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
-const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
-const BAD_TEXT = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]/;
 const SLOTS_MAX = 1024;
 const TEXT_MAX = 512;
 const AUTHOR_MAX = 200;
-const TASK_MAX = 4_000;
 
 type Journal = typeof ACTIONS | typeof PROPOSALS;
 interface Effect { kind: string; summary: string; [key: string]: unknown }
@@ -53,7 +50,7 @@ const SUBJECTS: Record<Journal, Record<string, string[]>> = {
     reassign: ["job_id", "lane"], slots: ["lane", "slots"], steer: ["job_id", "message"],
   },
   [PROPOSALS]: {
-    reassign: ["job_id", "lane"], "set-slots": ["lane", "slots"], spawn: ["repo", "task"],
+    reassign: ["job_id", "lane"], "set-slots": ["lane", "slots"],
   },
 };
 
@@ -68,10 +65,6 @@ function fieldProblem(field: string, value: unknown): string | null {
       return (value as number) > SLOTS_MAX ? `slots ${value} exceeds ceiling ${SLOTS_MAX}` : null;
     case "message":
       return text(value, TEXT_MAX) ? null : "invalid message";
-    case "repo":
-      return typeof value === "string" && REPO.test(value) ? null : "invalid repo";
-    case "task":
-      return text(value, TASK_MAX) && !BAD_TEXT.test(value as string) ? null : "invalid task";
     default:
       return `invalid ${field}`;
   }
@@ -94,7 +87,8 @@ function effectFor(record: Record<string, unknown>): Effect {
     case "steer":
       return { kind: "steer_job", job_id: record.job_id, message: record.message, summary: `steer job ${record.job_id}` };
     default:
-      return { kind: "spawn_job", repo: record.repo, task: record.task, summary: `spawn ${record.repo}: ${String(record.task).slice(0, 80)}` };
+      // Unreachable: refusal() rejects unknown actions before effects run.
+      return { kind: "unknown", summary: `unrecognized action ${JSON.stringify(record.action ?? null)}` };
   }
 }
 
@@ -115,9 +109,8 @@ function refusal(source: Journal, record: Record<string, unknown>): string | nul
   const actor = source === ACTIONS ? record.requested_by : record.author;
   const actorMax = source === ACTIONS ? TEXT_MAX : AUTHOR_MAX;
   if (!text(actor, actorMax)) return source === ACTIONS ? "missing requested_by" : "missing author";
-  // Reason is mandatory everywhere except spawn, where the writer made it optional.
   if (record.reason !== undefined && !text(record.reason, TEXT_MAX)) return "invalid reason";
-  if (record.reason === undefined && (source === ACTIONS || action !== "spawn")) return "missing reason";
+  if (record.reason === undefined) return "missing reason";
   for (const field of SUBJECTS[source][action]!) {
     if (!Object.hasOwn(record, field)) return `missing ${field}`;
     const problem = fieldProblem(field, record[field]);

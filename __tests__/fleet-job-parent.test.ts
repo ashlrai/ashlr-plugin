@@ -6,7 +6,6 @@ import { jobChildren, jobIdOf, jobParentId, type JobRecord } from "../servers/_j
 import { fleetSession } from "../servers/fleet-session-server-handlers.ts";
 import { fleetAct } from "../servers/fleet-actions-server-handlers.ts";
 import { fleetController } from "../scripts/fleet-controller.ts";
-import { fleetSpawn } from "../scripts/fleet-spawn.ts";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -91,38 +90,6 @@ describe("fleet_session parent listing", () => {
     writeFileSync(join(root, "jobs.jsonl"), '{"id":"P"}\nnot-json\n');
     const session = fleetSession("P", root);
     expect(session).toMatchObject({ job: null, children: [], errors: { job: "invalid" } });
-  });
-});
-
-describe("fleet-spawn --parent", () => {
-  const now = new Date("2026-10-30T12:00:00Z");
-  function spawnRoot() {
-    const root = fixture();
-    mkdirSync(join(root, "mirrors", "ashlrai__ashlr-plugin"), { recursive: true });
-    return root;
-  }
-  const spawn = (root: string, args: string[]) => fleetSpawn(args, now, root);
-
-  test("a valid --parent is journaled as parent_job_id on the spawn proposal", () => {
-    const root = spawnRoot();
-    const filed = spawn(root, ["triage the pulls", "--repo", "ashlrai/ashlr-plugin", "--parent", "RQ-PARENT.1"]);
-    expect(filed.proposal).toMatchObject({ action: "spawn", parent_job_id: "RQ-PARENT.1" });
-    expect(journal(root, "steer-proposals.jsonl")).toEqual([filed.proposal]);
-    const unparented = spawn(root, ["other work", "--repo", "ashlrai/ashlr-plugin"]);
-    expect(unparented.proposal).not.toHaveProperty("parent_job_id");
-  });
-
-  test("a malformed --parent is refused like any bad flag", () => {
-    const root = spawnRoot();
-    for (const parent of ["../escape", "a/b", "", "x".repeat(129), "-bad", "a\nb"]) {
-      expect(() => spawn(root, ["work", "--repo", "ashlrai/ashlr-plugin", "--parent", parent])).toThrow();
-    }
-    // Same task under a different parent is a different proposal; an identical
-    // pending one — parent included — is still refused.
-    spawn(root, ["work", "--repo", "ashlrai/ashlr-plugin", "--parent", "RQ-A"]);
-    expect(() => spawn(root, ["work", "--repo", "ashlrai/ashlr-plugin", "--parent", "RQ-A"])).toThrow("duplicate proposal");
-    expect(() => spawn(root, ["work", "--repo", "ashlrai/ashlr-plugin", "--parent", "RQ-B"])).not.toThrow();
-    expect(() => spawn(root, ["work", "--repo", "ashlrai/ashlr-plugin"])).not.toThrow();
   });
 });
 
