@@ -91,9 +91,10 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("run-benchmark", () => {
-  test("configures five distinct grep patterns", () => {
+  test("configures the five distinct documented grep patterns offline", () => {
     expect(GREP_PATTERNS).toHaveLength(5);
     expect(new Set(GREP_PATTERNS).size).toBe(GREP_PATTERNS.length);
+    expect(GREP_PATTERNS).toEqual(["function ", "import ", "TODO", "class ", "interface "]);
   });
 
   test("selects function and class grep patterns exactly once each", () => {
