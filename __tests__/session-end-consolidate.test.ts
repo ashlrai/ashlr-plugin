@@ -16,8 +16,8 @@
  *       → telemetry-flush (fire-and-forget)
  *       → session-event-emit (awaited 500ms, --dir <target>)
  *   - each child is skipped when its script file is absent
- *   - awaited-child budgets: a stuck health nudge is abandoned at ~1.5s and
- *     shutdown continues instead of waiting for it
+ *   - nudge budgets: stuck children are terminated at their deadline and
+ *     shutdown continues
  *   - target dir is PROJECT_ROOT when set, else the hook's cwd
  *
  * Method: point CLAUDE_PLUGIN_ROOT at a temp dir whose scripts/*.ts and
@@ -30,6 +30,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { pidAlive } from "../servers/_pid-alive";
 
 const HOOK = resolve(import.meta.dir, "..", "hooks", "session-end-consolidate.ts");
 
@@ -88,8 +89,8 @@ function writeAllStubs(): void {
   }
 }
 
-function runHook(env: Record<string, string> = {}, cwd?: string, useProjectRoot = true) {
-  const res = Bun.spawnSync({
+function hookOptions(env: Record<string, string> = {}, cwd?: string, useProjectRoot = true) {
+  return {
     cmd: [process.execPath, HOOK],
     cwd,
     env: {
@@ -103,10 +104,14 @@ function runHook(env: Record<string, string> = {}, cwd?: string, useProjectRoot 
       ...env,
     },
     stdin: new TextEncoder().encode('{"hook_event_name":"SessionEnd"}'),
-    stdout: "pipe",
-    stderr: "pipe",
+    stdout: "pipe" as const,
+    stderr: "pipe" as const,
     timeout: 30_000,
-  });
+  };
+}
+
+function runHook(env: Record<string, string> = {}, cwd?: string, useProjectRoot = true) {
+  const res = Bun.spawnSync(hookOptions(env, cwd, useProjectRoot));
   return { code: res.exitCode, stdout: res.stdout.toString(), stderr: res.stderr.toString() };
 }
 
@@ -223,21 +228,34 @@ describe("session-end-consolidate hook", () => {
     }
   });
 
-  test("a health-nudge child stuck past its 1.5s budget is abandoned — shutdown continues", () => {
-    writeAllStubs();
-    // Marker write happens after the sleep, so it lands after the hook has
-    // already moved on — the point is the hook doesn't wait for it. The child
-    // sleeps 20s; if the budget didn't abandon it the hook could never exit
-    // in <18s. The margin absorbs slow subprocess spawns on loaded CI.
-    writeStub("healthNudge", "await Bun.sleep(20000);\nprocess.stdout.write('LATE\\n');");
-    const t0 = Date.now();
-    const res = runHook();
-    const elapsed = Date.now() - t0;
-    expect(res.code).toBe(0);
-    expect(elapsed).toBeLessThan(18_000);
-    expect(res.stdout).toContain(NUDGE_STDOUT.statusNudge);
-    expect(res.stdout).not.toContain("LATE");
-  });
+  for (const nudge of ["healthNudge", "statusNudge"] as const) {
+    test(`a stuck ${nudge} child is terminated at its budget and shutdown continues`, async () => {
+      writeAllStubs();
+      const pidFile = join(home, "stuck-nudge.pid");
+      // Hold the child open until killed. Removing the fixture directory also
+      // releases it during teardown if the hook fails to terminate it.
+      writeStub(nudge, `import { existsSync, writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+while (existsSync(process.env.CLAUDE_PLUGIN_ROOT!)) await Bun.sleep(25);
+process.stdout.write("LATE\\n");`);
+
+      const t0 = Date.now();
+      const proc = Bun.spawn(hookOptions());
+      expect(await proc.exited).toBe(0);
+      const pid = Number(readFileSync(pidFile, "utf8"));
+      expect(pid).toBeGreaterThan(0);
+      // Check the child before draining stdout. An orphan still holding the
+      // inherited pipe could otherwise keep that read open indefinitely.
+      expect(pidAlive(pid)).toBe(false);
+
+      const stdout = await new Response(proc.stdout).text();
+      expect(Date.now() - t0).toBeLessThan(18_000);
+      const otherNudge = nudge === "healthNudge" ? "statusNudge" : "healthNudge";
+      expect(stdout).toContain(NUDGE_STDOUT[otherNudge]);
+      expect(stdout).not.toContain("LATE");
+      expect((await waitForMarkers(8)).map((m) => m.name)).toContain("eventEmit");
+    });
+  }
 
   test("target dir falls back to the hook's cwd when PROJECT_ROOT is unset", async () => {
     writeAllStubs();

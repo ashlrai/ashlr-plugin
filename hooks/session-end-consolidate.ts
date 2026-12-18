@@ -57,6 +57,15 @@ async function awaitWithBudget(
   return result;
 }
 
+async function awaitNudgeWithBudget(proc: Bun.Subprocess, budgetMs: number): Promise<void> {
+  if (await awaitWithBudget(proc, budgetMs) === "timeout") {
+    // Nudges inherit stdout, so a surviving child can keep the host's output
+    // pipe open past shutdown. Terminate and reap it before continuing.
+    proc.kill("SIGKILL");
+    await proc.exited;
+  }
+}
+
 async function main(): Promise<void> {
   // 1. Consolidate. Await so the push path below sees the merged state.
   try {
@@ -125,7 +134,7 @@ async function main(): Promise<void> {
         stdout: "inherit",
         stderr: "pipe",
       });
-      await awaitWithBudget(proc, 1_500);
+      await awaitNudgeWithBudget(proc, 1_500);
     } catch {
       /* best-effort — hook health nudges never block shutdown */
     }
@@ -141,7 +150,7 @@ async function main(): Promise<void> {
         stdout: "inherit",
         stderr: "pipe",
       });
-      await awaitWithBudget(proc, 1_000);
+      await awaitNudgeWithBudget(proc, 1_000);
     } catch {
       /* best-effort — status-line discovery nudge never blocks shutdown */
     }
