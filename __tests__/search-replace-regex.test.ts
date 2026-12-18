@@ -1622,6 +1622,34 @@ describe("ashlr__search_replace_regex · apply", () => {
     expect(await readFile(file)).toEqual(Buffer.from(expected, "utf-8"));
   });
 
+  test("empty replacement preserves neighbors that form a new match after deletion", async () => {
+    const file = join(tmpProj, "remove-with-new-match.txt");
+    // Removing a12b joins the untouched a and b into a new match.
+    // Only matches in the original input should be removed in this pass.
+    const original = "前aa12bb🧑‍💻\t a7b\r\n";
+    const expected = "前ab🧑‍💻\t \r\n";
+    const args = { pattern: "a[0-9]*b", replacement: "", roots: [file] };
+    await writeFile(file, original);
+
+    expect(applyRegex(original, /a[0-9]*b/g, "", 100)).toEqual({
+      updated: expected,
+      count: 2,
+      capped: false,
+    });
+
+    const dryRun = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(dryRun.text).toContain("1 file, 2 replacements");
+    expect(dryRun.originalBytes).toBe(Buffer.byteLength(original));
+    expect(dryRun.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 2 replacements");
+    expect(result.originalBytes).toBe(Buffer.byteLength(original));
+    expect(result.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
   test("tool removes every match with an empty replacement, at every boundary", async () => {
     const file = join(tmpProj, "strip-markers.txt");
     // Five matches at every boundary — line start, an adjacent pair
