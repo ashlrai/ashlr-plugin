@@ -35,6 +35,7 @@ import { greet as sessionGreet } from "../scripts/session-greet";
 import { initSessionBucket } from "../servers/_stats";
 import { cwdLooksLikePluginRoot } from "../servers/_cwd-clamp";
 import { readAshlrConfig, writeAshlrConfig } from "../servers/_ashlr-config.ts";
+import { noteHookError } from "./_hook-errors";
 import {
   isFirstRun,
   writeStamp,
@@ -941,5 +942,18 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  await main();
+  try {
+    await main();
+  } catch (e) {
+    // A crashed SessionStart hook must still answer with valid hook JSON —
+    // a bare pass-through keeps the session clean while the error lands in
+    // ~/.ashlr/hook-errors.jsonl and on stderr (claude --debug).
+    noteHookError("session-start", "main", e);
+    try {
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart" } }));
+    } catch {
+      /* stdout may already be closed */
+    }
+    process.exit(0);
+  }
 }

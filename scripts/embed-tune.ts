@@ -20,6 +20,7 @@
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 import { home as homeDir } from "../servers/_home.ts";
+import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -251,16 +252,21 @@ function parseArgs(argv: string[]): {
 }
 
 if (import.meta.main) {
-  const { input, betaWeight } = parseArgs(process.argv.slice(2));
+  try {
+    const { input, betaWeight } = parseArgs(process.argv.slice(2));
 
-  const EMBED_HIT_THRESHOLD = (() => {
-    const raw = process.env.ASHLR_EMBED_THRESHOLD;
-    if (!raw) return 0.68;
-    const n = Number.parseFloat(raw);
-    return Number.isFinite(n) && n >= 0 && n <= 1 ? n : 0.68;
-  })();
+    const EMBED_HIT_THRESHOLD = (() => {
+      const raw = process.env.ASHLR_EMBED_THRESHOLD;
+      if (!raw) return 0.68;
+      const n = Number.parseFloat(raw);
+      return Number.isFinite(n) && n >= 0 && n <= 1 ? n : 0.68;
+    })();
 
-  const entries = loadCalibrationEntries(input);
-  const result = tune(entries, EMBED_HIT_THRESHOLD, betaWeight);
-  console.log(renderReport(result));
+    const entries = loadCalibrationEntries(input);
+    const result = tune(entries, EMBED_HIT_THRESHOLD, betaWeight);
+    console.log(renderReport(result));
+  } catch (err) {
+    process.stderr.write(formatError(err, debugEnabled(), "ashlr embed-tune"));
+    process.exit(1);
+  }
 }

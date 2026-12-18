@@ -219,5 +219,16 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  await main();
+  try {
+    await main();
+  } catch (e) {
+    // Fail open: a crashed PostToolUse hook answers a bare pass-through and
+    // records the error — the tool call the user made is never blocked.
+    noteHookError("posttooluse-genome-refresh", "main", e);
+    try {
+      process.stdout.write(JSON.stringify(passThrough()));
+    } catch {
+      /* stdout may already be closed */
+    }
+  }
 }

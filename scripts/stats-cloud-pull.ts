@@ -24,7 +24,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 
-import { statsSkipMessage } from "./lib/cli-errors.ts";
+import { debugEnabled, formatError, statsSkipMessage } from "./lib/cli-errors.ts";
 import { userHome } from "./lib/user-home.ts";
 import { ashlrDir as ashlrDirFor } from "../servers/_ashlr-config.ts";
 import { resolveProToken } from "../servers/_pro.ts";
@@ -199,7 +199,13 @@ export function maybeCloudPull(): void {
 }
 
 if (import.meta.main) {
-  const result = await pullAggregateStats({ ignoreCache: true });
+  let result: Awaited<ReturnType<typeof pullAggregateStats>>;
+  try {
+    result = await pullAggregateStats({ ignoreCache: true });
+  } catch (err) {
+    process.stderr.write(formatError(err, debugEnabled(), "ashlr stats-pull"));
+    process.exit(1);
+  }
   if (result.skipped) {
     process.stderr.write(`[ashlr:stats-pull] ${statsSkipMessage(result.reason)}\n`);
   } else if (result.error) {

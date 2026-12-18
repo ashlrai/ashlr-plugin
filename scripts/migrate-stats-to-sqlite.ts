@@ -85,9 +85,12 @@ if (import.meta.main) {
       process.exit(0);
     })
     .catch((err) => {
-      // SessionStart must never be blocked by a migration crash — log and exit 0.
+      // SessionStart must never be blocked by a migration crash — explain and exit 0.
+      const msg = err instanceof Error ? err.message : String(err);
       process.stderr.write(
-        `[ashlr] stats migration: ${err instanceof Error ? err.message : String(err)}\n`,
+        `[ashlr] stats migration failed: ${msg}\n` +
+          `  why: the legacy stats.json could not be moved into the SQLite ledger; nothing was lost — the JSON file is untouched\n` +
+          `  fix: check ~/.ashlr is writable (ls -ld ~/.ashlr) and run \`ashlr-plugin doctor\`; the migration retries at the next session start\n`,
       );
       process.exit(0);
     });

@@ -33,6 +33,7 @@ import { costFor } from "../servers/_pricing.ts";
 import { hasProTokenFile } from "../servers/_pro.ts";
 import { formatTokens } from "../servers/_text-helpers.ts";
 import { ashlrDir } from "../servers/_ashlr-config.ts";
+import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -352,11 +353,16 @@ export function getDigestForResume(
 // ---------------------------------------------------------------------------
 
 if (import.meta.main) {
-  const digest = buildWeeklyDigest({ force: process.argv.includes("--force") });
-  if (digest.markdown) {
-    process.stdout.write(digest.markdown + "\n");
-  } else {
-    process.stdout.write("No digest available yet (shown less than 7 days ago). Use --force to override.\n");
+  try {
+    const digest = buildWeeklyDigest({ force: process.argv.includes("--force") });
+    if (digest.markdown) {
+      process.stdout.write(digest.markdown + "\n");
+    } else {
+      process.stdout.write("No digest available yet (shown less than 7 days ago). Use --force to override.\n");
+    }
+    process.exit(0);
+  } catch (err) {
+    process.stderr.write(formatError(err, debugEnabled(), "ashlr weekly-digest"));
+    process.exit(1);
   }
-  process.exit(0);
 }

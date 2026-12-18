@@ -36,6 +36,7 @@ import { join } from "path";
 import { readStdin } from "./pretooluse-common";
 import { home } from "../servers/_home.ts";
 import { ashlrDir } from "../servers/_ashlr-config.ts";
+import { noteHookError } from "./_hook-errors";
 
 interface HookOutput {
   hookSpecificOutput: {
@@ -158,5 +159,15 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  await main();
+  try {
+    await main();
+  } catch (e) {
+    // Fail open: a crashed hook passes the prompt through untouched.
+    noteHookError("userpromptsubmit-brief-trigger", "main", e);
+    try {
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptSubmit" } }));
+    } catch {
+      /* stdout may already be closed */
+    }
+  }
 }

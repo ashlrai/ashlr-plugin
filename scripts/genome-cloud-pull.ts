@@ -22,6 +22,7 @@ import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
 import { sha256Hex } from "../servers/_hash";
 import { readProTokenFile } from "../servers/_pro.ts";
 import { ashlrDir } from "../servers/_ashlr-config.ts";
+import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 const API_URL = process.env["ASHLR_API_URL"] ?? "https://api.ashlr.ai";
 const ASHLR_DIR = ashlrDir(homedir());
@@ -354,6 +355,11 @@ export async function runCloudPull(opts?: {
 // ---------------------------------------------------------------------------
 
 if (import.meta.main) {
-  await runCloudPull();
-  process.exit(0);
+  try {
+    await runCloudPull();
+    process.exit(0);
+  } catch (err) {
+    process.stderr.write(formatError(err, debugEnabled(), "ashlr genome-cloud-pull"));
+    process.exit(1);
+  }
 }

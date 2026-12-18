@@ -11,10 +11,11 @@
 
 import "./glob-server-handlers";
 import { runStandalone } from "./_tool-base";
+import { exitWithError } from "../scripts/lib/cli-errors.ts";
 
 // Re-export core logic so existing tests that import from this module keep working.
 export { ashlrGlob } from "./glob-server-handlers";
 
 if (import.meta.main) {
-  await runStandalone("ashlr-glob", "0.1.0");
+  await runStandalone("ashlr-glob", "0.1.0").catch(exitWithError("ashlr-glob", 1));
 }

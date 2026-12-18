@@ -42,6 +42,7 @@ import { homedir } from "os";
 import { dirname, join } from "path";
 import { sha256Hex } from "../servers/_hash";
 import { cachedTier, readProTokenFile, type Tier } from "../servers/_pro.ts";
+import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -553,13 +554,18 @@ function parseCliArgs(argv: string[]): { dryRun: boolean; limit?: number } {
 }
 
 if (import.meta.main) {
-  const args = parseCliArgs(process.argv.slice(2));
-  const tier = cachedTier(homedir());
-  const result = await syncCloudDeltas({
-    tier,
-    dryRun: args.dryRun,
-    ...(args.limit !== undefined ? { limit: args.limit } : {}),
-  });
-  process.stdout.write(JSON.stringify(result) + "\n");
-  process.exit(0);
+  try {
+    const args = parseCliArgs(process.argv.slice(2));
+    const tier = cachedTier(homedir());
+    const result = await syncCloudDeltas({
+      tier,
+      dryRun: args.dryRun,
+      ...(args.limit !== undefined ? { limit: args.limit } : {}),
+    });
+    process.stdout.write(JSON.stringify(result) + "\n");
+    process.exit(0);
+  } catch (err) {
+    process.stderr.write(formatError(err, debugEnabled(), "ashlr genome-cloud-sync"));
+    process.exit(1);
+  }
 }
