@@ -86,19 +86,20 @@ function autoInstallBun() {
 
 // --- Main ---
 
-if (!hasBun()) {
+// One PATH scan decides both "is bun reachable" and "which binary to exec":
+// resolveBunExecutable walks every PATH dir, and hasBun() would walk it again.
+let bun = resolveBunExecutable({ includeUserBin: false });
+if (!bun) {
   // Default install dir may exist from a prior install that hadn't made it
   // onto PATH yet — try it before downloading anything.
   prependBunToPath();
-  if (!hasBun()) autoInstallBun();
+  bun = resolveBunExecutable({ includeUserBin: false });
 }
-
-const entrypoint = join(PLUGIN_ROOT, "scripts", "mcp-entrypoint.ts");
-// The router runs from PLUGIN_ROOT, so record the folder the host launched us
-// in first: that is the user's project, and the cwd clamp allows it.
-process.env.ASHLR_LAUNCH_CWD ||= process.cwd();
-// Invoke bun by its resolved absolute path rather than a PATH lookup.
-const bun = resolveBunExecutable();
+if (!bun) {
+  autoInstallBun();
+  // autoInstallBun already prepended ~/.bun/bin; resolve again to pick it up.
+  bun = resolveBunExecutable({ includeUserBin: false });
+}
 if (!bun) {
   fail({
     what: "bun answered `bun --version` but its path could not be resolved",
@@ -106,6 +107,11 @@ if (!bun) {
     fix: "open a new terminal, confirm `which bun` prints a path, then restart your editor",
   });
 }
+
+const entrypoint = join(PLUGIN_ROOT, "scripts", "mcp-entrypoint.ts");
+// The router runs from PLUGIN_ROOT, so record the folder the host launched us
+// in first: that is the user's project, and the cwd clamp allows it.
+process.env.ASHLR_LAUNCH_CWD ||= process.cwd();
 const child = spawn(bun, ["run", "--", entrypoint, ...process.argv.slice(2)], {
   cwd: PLUGIN_ROOT,
   stdio: ["inherit", "inherit", "inherit"],

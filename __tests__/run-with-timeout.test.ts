@@ -13,7 +13,7 @@
  */
 
 import { beforeAll, describe, test, expect } from "bun:test";
-import { runWithTimeout } from "../servers/_run-with-timeout";
+import { runWithTimeout, __resetLostExitForTests } from "../servers/_run-with-timeout";
 import { pidAlive } from "../servers/_pid-alive";
 import { timingBudgetMs } from "../scripts/timing-budget.ts";
 import { warmUpSpawn } from "./_spawn-warmup";
@@ -43,28 +43,56 @@ describe("runWithTimeout", () => {
 
   // Bun on macOS intermittently never reaps a spawned child: it exits as a
   // zombie and neither `exit` nor `close` is delivered (oven-sh/bun#34069).
-  // The POSIX `sh` wrapper reports the real exit status on a stderr trailer,
-  // so the run still settles quickly with the real code. This env hook drops
-  // the process listeners to reproduce that failure shape deterministically.
+  // The affected call settles with -1 once both stdio streams end (a short
+  // grace for the events to land), then the process latches onto the `sh`
+  // trailer wrapper so every later call still reports the real code. This
+  // env hook drops the process listeners to reproduce that failure shape
+  // deterministically.
   test.skipIf(isWin)("lost exit and close events still return the real exit code", async () => {
     process.env.ASHLR_RWT_SIMULATE_LOST_EXIT = "1";
     try {
       const started = Date.now();
-      const result = await runWithTimeout({
+      // First call: direct spawn with no process events. The EOF watch
+      // settles -1 (the spawn-error surface) and latches the escalation.
+      const lost = await runWithTimeout({
         command: "sh",
         args: ["-c", "echo hi; exit 7"],
         timeoutMs: timingBudgetMs(5_000),
       });
-      expect(result.exitCode).toBe(7);
-      expect(result.stdout.trim()).toBe("hi");
-      expect(result.timedOut).toBe(false);
+      expect(lost.exitCode).toBe(-1);
+      expect(lost.stdout.trim()).toBe("hi");
+      expect(lost.stderr).toContain("lost exit");
+      expect(lost.timedOut).toBe(false);
+
+      // Second call, still without process events: the trailer wrapper now
+      // reports the real exit code again.
+      const wrapped = await runWithTimeout({
+        command: "sh",
+        args: ["-c", "echo hi; exit 7"],
+        timeoutMs: timingBudgetMs(5_000),
+      });
+      expect(wrapped.exitCode).toBe(7);
+      expect(wrapped.stdout.trim()).toBe("hi");
+      expect(wrapped.timedOut).toBe(false);
       // The trailer is stripped from reported stderr.
-      expect(result.stderr).not.toContain("__RWT_EXIT_");
+      expect(wrapped.stderr).not.toContain("__RWT_EXIT_");
       // Settled via the trailer + short drain, nowhere near the timeout or
       // the hard deadline the pre-fix code burned through.
       expect(Date.now() - started).toBeLessThan(4_000);
+
+      // The escalation latches for the process, not the env: with the hook
+      // cleared the call still runs wrapped and reports the real code.
+      delete process.env.ASHLR_RWT_SIMULATE_LOST_EXIT;
+      const latched = await runWithTimeout({
+        command: "sh",
+        args: ["-c", "echo hi; exit 7"],
+        timeoutMs: timingBudgetMs(5_000),
+      });
+      expect(latched.exitCode).toBe(7);
+      expect(latched.stderr).not.toContain("__RWT_EXIT_");
     } finally {
       delete process.env.ASHLR_RWT_SIMULATE_LOST_EXIT;
+      __resetLostExitForTests();
     }
   });
 
