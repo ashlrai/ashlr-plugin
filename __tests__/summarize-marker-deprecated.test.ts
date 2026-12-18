@@ -9,29 +9,43 @@ test.each([
   {
     position: "as an isolated marker without a description",
     source: "export function legacyLookup() {\n  // DEPRECATED\n  return lookup();\n}",
-    retainedLine: "2:   // DEPRECATED",
+    retainedLines: ["2:   // DEPRECATED"],
+  },
+  {
+    position: "as an isolated marker followed by migration context",
+    source: [
+      "export function legacySession() {",
+      "  // DEPRECATED",
+      "  // Use openSessionV2 to preserve timezone offsets.",
+      "  return openSessionV1();",
+      "}",
+    ].join("\n"),
+    retainedLines: [
+      "2:   // DEPRECATED",
+      "3:   // Use openSessionV2 to preserve timezone offsets.",
+    ],
   },
   {
     position: "in a standalone comment",
     source: "export function loadV1() {\n  // DEPRECATED: use loadV2\n  return loadV2();\n}",
-    retainedLine: "2:   // DEPRECATED: use loadV2",
+    retainedLines: ["2:   // DEPRECATED: use loadV2"],
   },
   {
     position: "after an ordinary return statement",
     source: "export function readLabel() {\n  return 'legacy'; // DEPRECATED: use displayLabel\n}",
-    retainedLine: "2:   return 'legacy'; // DEPRECATED: use displayLabel",
+    retainedLines: ["2:   return 'legacy'; // DEPRECATED: use displayLabel"],
   },
   {
     position: "in a block comment",
     source: "/**\n * Reads the old session format.\n * DEPRECATED: use readSessionV2; v1 drops timezone offsets.\n */\nexport function readSession() {}",
-    retainedLine: "3:  * DEPRECATED: use readSessionV2; v1 drops timezone offsets.",
+    retainedLines: ["3:  * DEPRECATED: use readSessionV2; v1 drops timezone offsets."],
   },
-])("a fresh read summary retains the full numbered DEPRECATED line $position", ({ source, retainedLine }) => {
+])("a read summary retains numbered DEPRECATED context $position on a cache miss and hit", ({ source, retainedLines }) => {
   const fixture = fileURLToPath(new URL("./fixtures/summarize-deprecated.ts", import.meta.url));
   const home = mkdtempSync(join(tmpdir(), "ashlr-deprecated-summary-"));
   try {
     // A fresh process and home isolate the public entry point from mocks and caches.
-    const result = spawnSync(process.execPath, [fixture, source, retainedLine], {
+    const result = spawnSync(process.execPath, [fixture, source, ...retainedLines], {
       cwd: home,
       env: { HOME: home, USERPROFILE: home, ASHLR_STATS_SYNC: "1" },
       encoding: "utf8",
