@@ -42,32 +42,90 @@ export function processGroupAlive(pgid: number): boolean {
   return !linuxGroupOnlyZombies(pgid);
 }
 
-/** State letter and process group of `pid` from /proc, or null if unreadable. */
-function linuxStat(pid: number | string): { state: string; pgrp: number } | null {
+type LinuxStat = { state: string; pgrp: number };
+
+/**
+ * State letter and process group from a /proc stat file. "gone" means the
+ * entry vanished (the process exited between listing and reading); null means
+ * it exists but cannot be read (hidepid, another user), so nothing is known.
+ */
+function readStat(path: string): LinuxStat | "gone" | null {
   try {
-    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    const stat = readFileSync(path, "utf8");
     // Format: "pid (comm) S ppid pgrp ...". comm may contain spaces or
     // parentheses, so the fields start after the last ")".
     const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
     return { state: fields[0] ?? "", pgrp: Number(fields[2]) };
-  } catch {
-    return null;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === "ENOENT" || code === "ESRCH" ? "gone" : null;
   }
+}
+
+function linuxStat(pid: number | string): LinuxStat | null {
+  const stat = readStat(`/proc/${pid}/stat`);
+  return stat === "gone" ? null : stat;
 }
 
 function isDeadState(state: string): boolean {
   return state === "Z" || state === "X";
 }
 
+/**
+ * True only when every thread of `pid` has exited. A thread-group leader that
+ * calls pthread_exit reports Z while its other threads keep running, so a
+ * zombie leader alone does not mean the process is done. Unreadable task
+ * lists count as still running.
+ */
+function allTasksDead(pid: number | string): boolean {
+  let tids: string[];
+  try {
+    tids = readdirSync(`/proc/${pid}/task`);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === "ENOENT" || code === "ESRCH";
+  }
+  for (const tid of tids) {
+    const stat = readStat(`/proc/${pid}/task/${tid}/stat`);
+    if (stat === "gone") continue;
+    if (stat === null || !isDeadState(stat.state)) return false;
+  }
+  return true;
+}
+
 function isLinuxZombie(pid: number): boolean {
   if (process.platform !== "linux") return false;
   const stat = linuxStat(pid);
   // /proc unreadable (hidepid, exotic mounts): fall back to the kill result.
-  return stat !== null && isDeadState(stat.state);
+  return stat !== null && isDeadState(stat.state) && allTasksDead(pid);
+}
+
+/**
+ * True when /proc is mounted with hidepid, which hides or locks other users'
+ * processes. A scan then cannot rule out a hidden live member of the group.
+ */
+function procHidesPids(): boolean {
+  try {
+    for (const line of readFileSync("/proc/self/mountinfo", "utf8").split("\n")) {
+      const [mount, superblock] = line.split(" - ");
+      if (mount?.split(" ")[4] !== "/proc") continue;
+      const fields = superblock?.split(" ") ?? [];
+      if (fields[0] !== "proc") continue;
+      const hidepid = (fields[2] ?? "").split(",").find((opt) => opt.startsWith("hidepid="));
+      if (hidepid && !["hidepid=0", "hidepid=off"].includes(hidepid)) return true;
+    }
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 function linuxGroupOnlyZombies(pgid: number): boolean {
   if (process.platform !== "linux") return false;
+  // Any doubt keeps the group alive: the kill result already said a member
+  // exists, and treating a running group as dead lets ashlr__bash_stop skip
+  // SIGKILL and drop the session while the command keeps running.
+  if (procHidesPids()) return false;
   let entries: string[];
   try {
     entries = readdirSync("/proc");
@@ -77,13 +135,15 @@ function linuxGroupOnlyZombies(pgid: number): boolean {
   let sawMember = false;
   for (const entry of entries) {
     if (!/^\d+$/.test(entry)) continue;
-    const stat = linuxStat(entry);
-    if (!stat || stat.pgrp !== pgid) continue;
-    if (!isDeadState(stat.state)) return false;
+    const stat = readStat(`/proc/${entry}/stat`);
+    if (stat === "gone") continue;
+    // An entry we cannot read may be a live member of this group.
+    if (stat === null) return false;
+    if (stat.pgrp !== pgid) continue;
+    if (!isDeadState(stat.state) || !allTasksDead(entry)) return false;
     sawMember = true;
   }
-  // No member visible (hidepid, or every member exited between the kill and
-  // the scan): only report "only zombies" when we actually saw one, so an
-  // unreadable /proc falls back to the kill result.
+  // No member visible (every member exited between the kill and the scan):
+  // only report "only zombies" when we actually saw one.
   return sawMember;
 }

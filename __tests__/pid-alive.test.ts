@@ -55,6 +55,24 @@ function hasSetsid(): boolean {
   }
 }
 
+function hasPython3(): boolean {
+  try {
+    return spawnSync("python3", ["-c", "import ctypes"]).status === 0;
+  } catch {
+    return false;
+  }
+}
+
+// The main thread calls pthread_exit while a worker thread keeps sleeping:
+// the kernel then reports the thread-group leader as Z although the process
+// is still running.
+const ZOMBIE_LEADER_SCRIPT = [
+  "import ctypes, os, threading, time",
+  "threading.Thread(target=lambda: time.sleep(10)).start()",
+  "print(os.getpid(), flush=True)",
+  "ctypes.CDLL(None).pthread_exit(None)",
+].join("; ");
+
 describe("processGroupAlive", () => {
   test("invalid process group ids are not alive", () => {
     expect(processGroupAlive(0)).toBe(false);
@@ -99,6 +117,25 @@ describe("processGroupAlive", () => {
       expect(processGroupAlive(pgid)).toBe(false);
     } finally {
       sh.kill("SIGKILL");
+    }
+  });
+
+  test.skipIf(process.platform !== "linux" || !hasPython3())("a group whose leader is a zombie but whose worker thread runs is alive", async () => {
+    const child = spawn("python3", ["-c", ZOMBIE_LEADER_SCRIPT], { detached: true, stdio: ["ignore", "pipe", "ignore"] });
+    try {
+      const pid = await new Promise<number>((resolve) => {
+        child.stdout!.once("data", (d) => resolve(parseInt(String(d).trim(), 10)));
+      });
+      let state = "";
+      for (let i = 0; i < 80 && state !== "Z"; i++) {
+        await new Promise((r) => setTimeout(r, 25));
+        state = procState(pid);
+      }
+      expect(state).toBe("Z");
+      expect(pidAlive(pid)).toBe(true);
+      expect(processGroupAlive(pid)).toBe(true);
+    } finally {
+      try { process.kill(-child.pid!, "SIGKILL"); } catch { /* already gone */ }
     }
   });
 });
