@@ -7,7 +7,7 @@
  * Per lane: availability, cap headroom (`left` in capUnit), reset time, slot
  * target/running, jobs and tokens per hour, and a naive projected exhaustion
  * at the current burn rate. Every field is null ("unknown") when its source
- * is absent. The trailing window defaults to 6 hours (fleet-latency's span).
+ * is absent. The trailing window defaults to 6 hours.
  * jobs.jsonl `tokens` is cumulative per job: a job's first reading counts in
  * full at its timestamp, later readings count their positive delta.
  */

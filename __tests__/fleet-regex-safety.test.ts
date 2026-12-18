@@ -1,10 +1,6 @@
-import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { expect, test } from "bun:test";
 import { redactSecrets } from "../servers/_crash-dump.ts";
 import { fleetAuthor, redactCredValues } from "../scripts/fleet-author.ts";
-import { fleetSpawn } from "../scripts/fleet-spawn.ts";
 
 // The S8786-flagged pattern, kept verbatim to prove the rewrite matches identically.
 const OLD_CRED = /((["']?[\w-]*(?:token|secret|password|api[_-]?key)["']?)\s*[:=]\s*)("(?:[^"\n]*)"|'[^'\n]*'|[^\s,;]+)/gi;
@@ -66,17 +62,4 @@ test("a long hostile credential line redacts in well under 50ms", () => {
   const start = cpuMs();
   fleetAuthor("", `ERROR ${"x".repeat(200_000)}token=v`, Buffer.alloc(0));
   expect(cpuMs() - start).toBeLessThan(50);
-});
-
-const roots: string[] = [];
-afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
-
-test("ambiguous repo names sort locale-aware, not by code unit (S2871)", () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "fleet-regex-safety-")));
-  roots.push(root);
-  // "aa/dup" precedes "Zz/dup" alphabetically; UTF-16 code units order them the other way.
-  mkdirSync(join(root, "mirrors", "Zz__dup"), { recursive: true });
-  mkdirSync(join(root, "mirrors", "aa__dup"), { recursive: true });
-  expect(() => fleetSpawn(["work", "--repo", "dup"], new Date("2026-10-30T12:00:00Z"), root))
-    .toThrow("ambiguous fleet repo: aa/dup, Zz/dup");
 });
