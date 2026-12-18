@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
+const root = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 
 /** Markdown source with fenced code blocks and HTML comments removed. */
@@ -35,7 +35,21 @@ function anchors(source: string): Set<string> {
   return slugs;
 }
 
-const DOCS = ["README.md", "docs/README.md", "docs/PHANTOM-USAGE.md", "docs/phantom-preflight.md", "docs/multi-host-mcp.md", "docs/codex-quickstart.md", "docs/install-windows.md"];
+function withinRepository(path: string): boolean {
+  const rel = relative(root, path);
+  return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+const DOCS = [
+  "README.md",
+  "docs/README.md",
+  "docs/PHANTOM-USAGE.md",
+  "docs/phantom-preflight.md",
+  "docs/multi-host-mcp.md",
+  "docs/codex-quickstart.md",
+  "docs/install-windows.md",
+  "docs/ashlr-pipe.md",
+];
 
 describe("documentation links resolve", () => {
   test("the documentation index links to the support guide", () => {
@@ -59,9 +73,13 @@ describe("documentation links resolve", () => {
           continue;
         }
         const [file, fragment] = target.split("#");
-        const resolved = join(dirname(join(root, doc)), decodeURIComponent(file));
-        if (!existsSync(resolved)) {
+        const resolved = resolve(dirname(join(root, doc)), decodeURIComponent(file));
+        if (!withinRepository(resolved)) {
+          failures.push(`${doc}: link outside repository ${raw}`);
+        } else if (!existsSync(resolved)) {
           failures.push(`${doc}: missing file ${raw}`);
+        } else if (!withinRepository(realpathSync(resolved))) {
+          failures.push(`${doc}: link outside repository ${raw}`);
         } else if (fragment && resolved.endsWith(".md")) {
           if (!anchors(prose(readFileSync(resolved, "utf8"))).has(decodeURIComponent(fragment))) {
             failures.push(`${doc}: ${file} has no heading for #${fragment}`);
