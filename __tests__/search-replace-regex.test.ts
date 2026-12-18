@@ -9533,6 +9533,36 @@ describe("Unicode property escapes and named captures", () => {
 });
 
 describe("capture-group replacement", () => {
+  test("writes a literal $10.00 even when capture group 10 exists", async () => {
+    const file = join(tmpProj, "fixed-price.txt");
+    const original = "café: abcdefghi7\r\nkeep $10.00\nabcdefghi125";
+    const expected = "café: $10.00\r\nkeep $10.00\n$10.00";
+    const pattern = "(a)(b)(c)(d)(e)(f)(g)(h)(i)([0-9]+)";
+    // $$ emits a literal dollar, even immediately before a valid two-digit capture reference.
+    const replacement = "$$10.00";
+    const args = { pattern, replacement, roots: [file] };
+    await writeFile(file, original);
+
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 2 replacements");
+    expect(preview.originalBytes).toBe(Buffer.byteLength(original));
+    expect(preview.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+
+    expect(applyRegex(original, new RegExp(pattern, "g"), replacement, 100)).toEqual({
+      updated: expected,
+      count: 2,
+      capped: false,
+    });
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    const result = await tool!.handler(args, { env: {} });
+    expect(result.isError).not.toBe(true);
+    expect(result.content[0]?.text).toContain("1 file written, 2 total replacements");
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
   test("expands two-digit capture references in replacement order for every match", async () => {
     const file = join(tmpProj, "capture-fields.txt");
     const original = "café: [a,b,c,d,e,f,g,h,i,j]\r\nkeep [short,row]\n[alpha,beta,gamma,delta,epsilon,zeta,eta,theta,iota,kappa]";
