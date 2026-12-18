@@ -1,7 +1,7 @@
 # Pipe example output shape
 
 The [pipe handler](../servers/pipe-server-handlers.ts) advertises
-`return await ctx.grep({pattern:'TODO',cwd:'my project'});`. That expression
+`return await ctx.grep({pattern:'TODO',cwd:'my project',bypassSummary:true});`. That expression
 returns the grep tool's **text string** unchanged, including any status or
 error messages. It does not receive an array of match objects. Replace
 `my project` with an allowed directory. The tool is experimental and disabled

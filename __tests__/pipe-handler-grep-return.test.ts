@@ -65,7 +65,7 @@ test("the doc reproduces the handler-advertised minimal invocation verbatim", as
 
   await withGrepFixture(async (evaluate, calls) => {
     await evaluate(expr, "src/app.ts:3:TODO fix this\n");
-    expect(calls).toEqual([{ pattern: "TODO", cwd: "my project" }]);
+    expect(calls).toEqual([{ pattern: "TODO", cwd: "my project", bypassSummary: true }]);
   });
 });
 
@@ -109,7 +109,7 @@ test("the documented invocation returns grep output as a JSON string", async () 
 
     // Inside the expression the documented type really is a string.
     const inner = await evaluate(
-      "return typeof (await ctx.grep({pattern:'TODO',cwd:'my project'}));",
+      "return typeof (await ctx.grep({pattern:'TODO',cwd:'my project',bypassSummary:true}));",
       illustrated,
     );
     expect(JSON.parse(inner.text)).toBe("string");
@@ -120,7 +120,7 @@ test("the documented invocation returns grep output as a JSON string", async () 
     expect(res.text).toBe(JSON.stringify(annotated));
     expect(JSON.parse(res.text)).toBe(annotated);
 
-    expect(calls).toEqual(Array(3).fill({ pattern: "TODO", cwd: "my project" }));
+    expect(calls).toEqual(Array(3).fill({ pattern: "TODO", cwd: "my project", bypassSummary: true }));
   });
 });
 

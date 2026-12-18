@@ -6,7 +6,7 @@ make the same call (with different spacing):
 
 ```json
 {
-  "expr": "return await ctx.grep({ pattern: 'TODO', cwd: 'my project' });"
+  "expr": "return await ctx.grep({ pattern: 'TODO', cwd: 'my project', bypassSummary: true });"
 }
 ```
 
@@ -14,7 +14,7 @@ The input is an `ashlr__pipe` request whose required `expr` is an async
 function body. It passes `pattern: 'TODO'` and `cwd: 'my project'` to grep;
 the latter is grep's working directory, not the optional top-level pipe
 `cwd`. Replace it with an existing directory inside an allowed project root.
-The example does not set `bypassSummary`.
+The example sets `bypassSummary: true` so grep returns raw unsummarized text.
 
 `await ctx.grep(...)` resolves to the grep tool's **text output as a string**.
 The expression returns that string unchanged, without extracting matches. For

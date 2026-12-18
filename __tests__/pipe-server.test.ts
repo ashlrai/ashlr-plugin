@@ -530,8 +530,8 @@ describe("ashlr__pipe · basic execution", () => {
       expect(JSON.parse(result.text)).toBe(grepText);
     }
     expect(callLog.map((args) => JSON.parse(args))).toEqual([
-      { pattern: "TODO", cwd: "my project" },
-      { pattern: "TODO", cwd: "my project" },
+      { pattern: "TODO", cwd: "my project", bypassSummary: true },
+      { pattern: "TODO", cwd: "my project", bypassSummary: true },
     ]);
   });
 
@@ -556,7 +556,7 @@ describe("ashlr__pipe · basic execution", () => {
 
     const result = await ashlrPipe({ expr: expr! }, makeCtx(home));
     expect(JSON.parse(result.text)).toBe(grepText);
-    expect(callLog.map((args) => JSON.parse(args))).toEqual([{ pattern: "TODO", cwd: "my project" }]);
+    expect(callLog.map((args) => JSON.parse(args))).toEqual([{ pattern: "TODO", cwd: "my project", bypassSummary: true }]);
   });
 
   test("pipe server grep page reproduces the handler example and returns its text", async () => {
@@ -578,7 +578,7 @@ describe("ashlr__pipe · basic execution", () => {
       if (text === illustrated) expect(result.text).toBe(blocks[1][1]);
     }
     expect(calls.map((args) => JSON.parse(args))).toEqual(
-      Array(4).fill({ pattern: "TODO", cwd: "my project" }),
+      Array(4).fill({ pattern: "TODO", cwd: "my project", bypassSummary: true }),
     );
   });
 
@@ -586,10 +586,10 @@ describe("ashlr__pipe · basic execution", () => {
     const callLog: string[] = [];
     const grepText = "[ashlr__grep] status\n9:TODO ninth\n2:TODO second\n5:TODO fifth\n";
     registerTool({ name: "ashlr__grep", description: "stub", inputSchema: {}, handler: makeStubHandler(grepText, callLog) });
-    const expr = `const out = await ctx.grep({pattern:'TODO',cwd:'my project'}); return out.split('\\n').filter(l => l.includes('TODO'));`;
+    const expr = `const out = await ctx.grep({pattern:'TODO',cwd:'my project',bypassSummary:true}); return out.split('\\n').filter(l => l.includes('TODO'));`;
     const result = await ashlrPipe({ expr }, makeCtx(home));
     expect(JSON.parse(result.text)).toEqual(["9:TODO ninth", "2:TODO second", "5:TODO fifth"]);
-    expect(callLog.map((args) => JSON.parse(args))).toEqual([{ pattern: "TODO", cwd: "my project" }]);
+    expect(callLog.map((args) => JSON.parse(args))).toEqual([{ pattern: "TODO", cwd: "my project", bypassSummary: true }]);
   });
 
   test("documented TODO example returns the illustrated file and line pairs", async () => {

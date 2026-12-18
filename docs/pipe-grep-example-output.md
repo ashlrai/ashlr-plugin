@@ -1,6 +1,6 @@
 # Pipe grep example output
 
-The `ashlr__pipe` handler advertises `return await ctx.grep({pattern:'TODO',cwd:'my project'});`.
+The `ashlr__pipe` handler advertises `return await ctx.grep({pattern:'TODO',cwd:'my project',bypassSummary:true});`.
 That call returns the grep tool's text output as a **string**, which may
 contain status messages. The pipe serializes the returned string as JSON; it
 does not return an array of match objects. The actual text depends on the

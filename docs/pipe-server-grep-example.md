@@ -9,14 +9,14 @@ Call `ashlr__pipe` with these arguments:
 
 ```json
 {
-  "expr": "return await ctx.grep({pattern:'TODO',cwd:'my project'});"
+  "expr": "return await ctx.grep({pattern:'TODO',cwd:'my project',bypassSummary:true});"
 }
 ```
 
 Replace `my project` with an existing directory inside an allowed project root.
 The `cwd` here is an argument to grep, not the optional top-level pipe `cwd`.
-The pattern is `TODO`; no `bypassSummary` option is supplied, so grep uses its
-default behavior. No shell opt-in is needed for `ctx.grep`.
+The pattern is `TODO`; `bypassSummary:true` is supplied so grep returns raw
+unsummarized text. No shell opt-in is needed for `ctx.grep`.
 
 `ctx.grep` returns the grep tool's text as one string. Depending on the search,
 that text can contain matches, summaries, status messages, or an error; it is

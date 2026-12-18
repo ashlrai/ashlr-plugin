@@ -9,7 +9,8 @@
  * return type the prose advertises.
  *
  * Acceptance: both examples must call ctx.grep with the documented `pattern`
- * and `cwd` arguments and both surfaces must describe a string result.
+ * and `cwd` arguments, keep `bypassSummary: true` on the documented example,
+ * and both surfaces must describe a string result.
  */
 
 import { expect, test } from "bun:test";
@@ -68,6 +69,8 @@ interface GrepArgs {
   pattern?: string;
   /** Top-level argument names used in the call. */
   keys: string[];
+  /** Whether the call spells `bypassSummary: true` at top level. */
+  bypassSummaryTrue: boolean;
 }
 
 /** Extract the args object of the first `ctx.grep({...})` call in `expr`. */
@@ -96,6 +99,7 @@ function grepArgs(expr: string): GrepArgs {
   // Top-level `key: 'value'` pairs: find `pattern:` then its quoted value.
   const keys: string[] = [];
   const patternMatch = literal.match(/\bpattern\s*:\s*(['"])((?:\\.|(?!\1).)*)\1/);
+  const bypassSummaryTrue = /\bbypassSummary\s*:\s*true\b/.test(literal);
   let d = 0;
   let q: string | null = null;
   for (let j = 0; j < literal.length; j++) {
@@ -117,7 +121,7 @@ function grepArgs(expr: string): GrepArgs {
       j = end - 1;
     }
   }
-  return { pattern: patternMatch?.[2], keys };
+  return { pattern: patternMatch?.[2], keys, bypassSummaryTrue };
 }
 
 test("both ctx.grep examples use the grep tool surface documented in the catalog", async () => {
@@ -129,6 +133,7 @@ test("both ctx.grep examples use the grep tool surface documented in the catalog
   expect(required).toEqual(["pattern"]);
   expect(supported).toContain("pattern");
   expect(supported).toContain("cwd");
+  expect(supported).toContain("bypassSummary");
 
   for (const [source, example] of [["guide", doc.expr], ["handler", ad.expr]] as const) {
     const args = grepArgs(example);
@@ -137,6 +142,7 @@ test("both ctx.grep examples use the grep tool surface documented in the catalog
     }
     expect(args.keys, `${source} example must name the documented working-directory arg`).toContain("cwd");
     expect(args.pattern, `${source} example must search the documented TODO pattern`).toBe("TODO");
+    expect(args.bypassSummaryTrue, `${source} example must keep bypassSummary: true`).toBe(true);
     for (const key of args.keys) {
       expect(supported, `${source} example uses unsupported grep arg ${key}`).toContain(key);
     }
@@ -182,7 +188,7 @@ test("both grep examples return a string offline with the exact TODO arguments",
       expect(typeof value, `${source} example return type`).toBe("string");
       expect(value, `${source} example output`).toBe(output);
       expect(calls, `${source} example grep arguments`).toEqual([
-        { pattern: "TODO", cwd: "my project" },
+        { pattern: "TODO", cwd: "my project", bypassSummary: true },
       ]);
     }
   } finally {

@@ -38,7 +38,7 @@ test("reading notes match both source examples and their string result", async (
     const result = await ashlrPipe({ expr }, { sessionId: "pipe-reading-notes", env: {} });
     expect(result.text).toBe(blocks[2][2]);
     expect(typeof JSON.parse(result.text)).toBe("string");
-    expect(calls).toEqual([{ pattern: "TODO", cwd: "my project" }]);
+    expect(calls).toEqual([{ pattern: "TODO", cwd: "my project", bypassSummary: true }]);
   } finally {
     __restoreRegistryForTests(registry);
   }

@@ -32,7 +32,7 @@ test("documented ctx.grep call preserves blank lines and line boundaries", async
     expect(output.split("\n")).toEqual([
       "", "my project/a.ts:1:TODO first", "", "", "my project/b.ts:2:TODO second", "", "",
     ]);
-    expect(calls).toEqual([{ pattern: "TODO", cwd: "my project" }]);
+    expect(calls).toEqual([{ pattern: "TODO", cwd: "my project", bypassSummary: true }]);
   } finally {
     __restoreRegistryForTests(registry);
   }
