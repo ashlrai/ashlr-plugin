@@ -17,8 +17,8 @@
  * Schema version: 1 (initial)
  */
 
-import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, statSync } from "fs";
+import { Database, SQLiteError } from "bun:sqlite";
+import { mkdirSync, statSync } from "fs";
 import { join } from "path";
 import { home as defaultHome } from "./_home.ts";
 import { normalizeInPlace } from "./_embedding-model";
@@ -31,6 +31,7 @@ import { CliError } from "../scripts/lib/cli-errors.ts";
 
 const SCHEMA_VERSION = 1;
 const VACUUM_THRESHOLD_BYTES = 500 * 1024 * 1024; // 500 MB
+const BUSY_TIMEOUT_MS = 1000;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -325,21 +326,34 @@ class LiveContextDb implements ContextDb {
 }
 
 // ---------------------------------------------------------------------------
-// Schema migration
+// Connection setup and schema migration
 // ---------------------------------------------------------------------------
 
-function runMigration(db: Database): void {
-  // Check existing schema version
-  db.run(DDL_V1);
-
-  const row = db.query<{ version: number }, []>(
-    "SELECT version FROM schema_version ORDER BY rowid DESC LIMIT 1"
-  ).get();
-
-  if (!row) {
-    db.run("INSERT INTO schema_version (version) VALUES (?)", [SCHEMA_VERSION]);
+function initializeContextDb(db: Database): void {
+  db.run(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
+  db.run("PRAGMA foreign_keys = ON");
+  // A deferred transaction needs no write lock when the schema is already current.
+  const migrate = db.transaction(() => {
+    db.exec(DDL_V1);
+    if (!db.query("SELECT version FROM schema_version LIMIT 1").get()) {
+      db.run("INSERT INTO schema_version (version) VALUES (?)", [SCHEMA_VERSION]);
+    }
+  });
+  const deadline = performance.now() + BUSY_TIMEOUT_MS;
+  for (;;) {
+    try {
+      db.run("PRAGMA journal_mode = WAL");
+      migrate();
+      return;
+    } catch (err) {
+      // SQLite can return BUSY without waiting when switching journal modes or
+      // upgrading a read snapshot. Retry with a fresh transaction in both cases.
+      if (!(err instanceof SQLiteError) || !err.code?.startsWith("SQLITE_BUSY") || performance.now() >= deadline) {
+        throw err;
+      }
+      Bun.sleepSync(25);
+    }
   }
-  // Future migrations: if (row.version < 2) { ... db.run("INSERT INTO schema_version ...") }
 }
 
 // ---------------------------------------------------------------------------
@@ -360,28 +374,26 @@ export function openContextDb(home?: string): ContextDb {
   const dir = ashlrDir(home ?? defaultHome());
   const dbPath = join(dir, "context.db");
 
-  if (!existsSync(dir)) {
-    mkdirSync(dir, { recursive: true });
-  }
+  mkdirSync(dir, { recursive: true });
 
-  let db: Database;
+  let db: Database | undefined;
   try {
     db = new Database(dbPath, { create: true });
-    db.run("PRAGMA journal_mode = WAL");
-    db.run("PRAGMA foreign_keys = ON");
-    runMigration(db);
+    initializeContextDb(db);
   } catch (err) {
-    // An fs-coded error (EACCES, ENOENT, ENOSPC…) keeps its code and path so
-    // the callers' shared what/why/fix text applies. A SQLiteError — its code
-    // is "SQLITE_*", e.g. SQLITE_NOTADB — is a corrupt cache: deleting it is
-    // the fix, not a crash report.
-    const code = (err as { code?: unknown } | null)?.code;
-    if (typeof code === "string" && !code.startsWith("SQLITE")) throw err;
-    const msg = ((err instanceof Error ? err.message : String(err)).split("\n")[0] ?? "unknown").slice(0, 160);
+    db?.close();
+    if (!(err instanceof SQLiteError)) throw err;
+    const code = err.code ?? "SQLITE_ERROR";
+    let fix = "check the database path, permissions and free disk space, then run `ashlr-plugin doctor` if the error persists";
+    if (code.startsWith("SQLITE_BUSY") || code.startsWith("SQLITE_LOCKED")) {
+      fix = "wait for the other database operation to finish, then retry";
+    } else if (code === "SQLITE_NOTADB" || code.startsWith("SQLITE_CORRUPT")) {
+      fix = `delete it and it rebuilds on the next call: rm "${dbPath}"   (embeddings regenerate from your files)`;
+    }
     throw new CliError({
       what: `the context database at ${dbPath} could not be opened`,
-      why: `SQLite refused it (${msg}) — a crash or full disk likely left it corrupt`,
-      fix: `delete it and it rebuilds on the next call: rm "${dbPath}"   (embeddings regenerate from your files)`,
+      why: `${code}: ${err.message.split("\n")[0]!.slice(0, 160)}`,
+      fix,
     });
   }
 
