@@ -2,6 +2,7 @@
  * search-replace-regex.test.ts — v1.20 multi-file regex search/replace.
  *
  * Covers:
+ *   - a capped Unicode match at file start preserves every following byte
  *   - end-of-input match preserves all preceding text
  *   - dryRun: lists planned edits across 3 files, no writes
  *   - apply: same setup → files actually changed with correct counts
@@ -6966,6 +6967,34 @@ describe("ashlr__search_replace_regex · maxFiles cap", () => {
 // ---------------------------------------------------------------------------
 
 describe("ashlr__search_replace_regex · maxMatchesPerFile cap", () => {
+  test("replaces only the Unicode match at file start when capped at one match", async () => {
+    const file = join(tmpProj, "capped-start.txt");
+    const original = "📌42📌7\r\nkeep e\u0301\t📌9\nlast 📌12";
+    const expected = "pin📌7\r\nkeep e\u0301\t📌9\nlast 📌12";
+    await writeFile(file, original);
+
+    const args = {
+      pattern: "📌[0-9]+",
+      replacement: "pin",
+      flags: "u",
+      roots: [file],
+      maxMatchesPerFile: 1,
+    };
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 1 replacement");
+    expect(preview.text).toContain("cap hit");
+    expect(preview.originalBytes).toBe(Buffer.byteLength(original));
+    expect(preview.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 1 replacement");
+    expect(result.text).toContain("cap hit");
+    expect(result.originalBytes).toBe(Buffer.byteLength(original));
+    expect(result.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
   test("empty literal replacement removes only capped matches and preserves the rest", async () => {
     const file = join(tmpProj, "capped-removal.txt");
     const original = "café TODO TODO\r\nkeep TODO tail";
