@@ -372,6 +372,9 @@
  *     a blank line, CRLF and LF neighbors and a tail line with no
  *     trailing newline stay byte-identical
  *   - capture groups ($1 / $2, named $<k>) in replacement
+ *   - a replacement can place captured text between surrounding literal
+ *     text at every match, via dry run, the pure applyRegex path and
+ *     the tool handler
  *   - whole-match replacement wraps multiple TODO markers on one line
  *   - whole-match replacement wraps TODO markers on separate lines
  *   - whole-match replacement wraps TODO markers on nonadjacent lines
@@ -6750,6 +6753,36 @@ describe("ashlr__search_replace_regex · capture groups", () => {
     expect(await readFile(file, "utf-8")).toBe(
       "From 17/03/2024 to 04/12/2025; unchanged\n",
     );
+  });
+
+  test("places captured text between literal prefix and suffix through dry run, pure applyRegex and the tool handler", async () => {
+    const file = join(tmpProj, "capture-middle.txt");
+    const original = "tag(alpha) + tag(beta-2) + tag(Γειά)\nkeep tag()\n";
+    const expected = "prefix<alpha>suffix + prefix<beta-2>suffix + prefix<Γειά>suffix\nkeep tag()\n";
+    const args = {
+      pattern: "tag\\(([^)]+)\\)",
+      replacement: "prefix<$1>suffix",
+      roots: [file],
+    };
+    await writeFile(file, original);
+
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 3 replacements");
+    expect(preview.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+
+    expect(applyRegex(original, /tag\(([^)]+)\)/g, "prefix<$1>suffix", 100)).toEqual({
+      updated: expected,
+      count: 3,
+      capped: false,
+    });
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    const result = await tool!.handler(args, { env: {} });
+    expect(result.isError).not.toBe(true);
+    expect(result.content[0]?.text).toContain("1 file written, 3 total replacements");
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
   });
 
   test("named groups reorder captured text across files; unmatched optional group becomes empty", async () => {
