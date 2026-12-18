@@ -375,6 +375,8 @@
  *   - a replacement can place captured text between surrounding literal
  *     text at every match, via dry run, the pure applyRegex path and
  *     the tool handler
+ *   - a capture-based replacement can remove one matched substring while
+ *     preserving the rest of each match and unrelated surrounding text
  *   - whole-match replacement wraps multiple TODO markers on one line
  *   - whole-match replacement wraps TODO markers on separate lines
  *   - whole-match replacement wraps TODO markers on nonadjacent lines
@@ -9552,5 +9554,52 @@ describe("capture-group replacement", () => {
     expect(result.originalBytes).toBe(Buffer.byteLength(original));
     expect(result.newBytes).toBe(Buffer.byteLength(expected));
     expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
+  test("capture replacement can remove a matched substring while preserving surrounding text", async () => {
+    const file = join(tmpProj, "capture-remove-substring.txt");
+    const original =
+      "keep [drop:alpha] suffix café\r\n" +
+      "[drop:beta] start\n" +
+      "middle [drop:gamma]\n" +
+      "[drop:delta][drop:epsilon] pair\n" +
+      "leave [drop : spaced] and [DROP:zeta] alone\n";
+    const expected =
+      "keep alpha suffix café\r\n" +
+      "beta start\n" +
+      "middle gamma\n" +
+      "deltaepsilon pair\n" +
+      "leave [drop : spaced] and [DROP:zeta] alone\n";
+    const args = {
+      pattern: "\\[drop:([a-z]+)\\]",
+      replacement: "$1",
+      roots: [file],
+    };
+    await writeFile(file, original);
+
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 5 replacements");
+    expect(preview.originalBytes).toBe(Buffer.byteLength(original));
+    expect(preview.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+
+    expect(applyRegex(original, /\[drop:([a-z]+)\]/g, "$1", 100)).toEqual({
+      updated: expected,
+      count: 5,
+      capped: false,
+    });
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 5 replacements");
+    expect(result.originalBytes).toBe(Buffer.byteLength(original));
+    expect(result.newBytes).toBe(Buffer.byteLength(expected));
+
+    const after = await readFile(file, "utf-8");
+    expect(after).toBe(expected);
+    expect(after).toContain("keep alpha suffix café\r\n");
+    expect(after).toContain("beta start\n");
+    expect(after).toContain("middle gamma\n");
+    expect(after).toContain("deltaepsilon pair\n");
+    expect(after).toContain("leave [drop : spaced] and [DROP:zeta] alone\n");
   });
 });
