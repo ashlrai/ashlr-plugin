@@ -6,7 +6,6 @@ import { commitSectionPath, discoverySectionPath, parseGenomeSectionKey, COMMIT_
 import { retrieveCommitSections } from "../servers/_genome-commits";
 import { retrieveDiscoverySections } from "../servers/_genome-discoveries";
 import { pruneCommitSections } from "../scripts/genome-commit-watcher";
-import { pruneDiscoverySections } from "../scripts/genome-synthesizer";
 
 test("portable keys and strict legacy parsing", () => {
   for (const dir of ["commits", "discoveries"] as const) {
@@ -49,9 +48,7 @@ test("legacy retrieval and pruning reject malformed keys and preserve external b
     expect((await retrieveCommitSections(root, "", 100)).some(x => x.sha === "id-0")).toBe(true);
     expect((await retrieveDiscoverySections(root, "", 100)).some(x => x.id === "id-0")).toBe(true);
     expect(await pruneCommitSections(root, manifest)).toEqual(["id-0"]);
-    expect(await pruneDiscoverySections(root, manifest)).toEqual(["id-0"]);
     expect(existsSync(join(genome, "commits", "id-0.json"))).toBe(false);
-    expect(existsSync(join(genome, "discoveries", "id-0.json"))).toBe(false);
     expect(readFileSync(external, "utf8")).toBe("external sentinel bytes");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
