@@ -2,8 +2,8 @@
  * _genome-discoveries.ts — surface AI-synthesized discovery sections in
  * ashlr__grep retrieval.
  *
- * Mirrors `_genome-commits.ts` but for `kind: "discovery"` sections produced
- * by `scripts/genome-synthesizer.ts`. Reuses the keyword scorer exported by
+ * Mirrors `_genome-commits.ts` but for `kind: "discovery"` sections synced in
+ * from teammates' genomes. Reuses the keyword scorer exported by
  * the commit module so we have a single source of truth for tag/title/summary
  * scoring across all v2 section kinds.
  *
