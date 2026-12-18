@@ -40,7 +40,7 @@ const result = await summarizeIfLarge(source, {
   toolName: "ashlr__read",
   systemPrompt: PROMPTS.read,
   thresholdBytes: 1,
-  endpointOverride: endpoint,
+  ...(process.argv[2] === "legacy" ? { endpointOverride: endpoint } : {}),
 });
 
 assert.equal(requests, 1);
