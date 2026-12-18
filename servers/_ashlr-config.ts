@@ -27,6 +27,21 @@ export function ashlrConfigPath(home: string): string {
   return join(home, ".ashlr", "config.json");
 }
 
+/** Path to `~/.ashlr/settings.json` — legacy plugin settings (kill switches). */
+export function ashlrSettingsPath(home: string): string {
+  return join(home, ".ashlr", "settings.json");
+}
+
+/** Path to `~/.ashlr/brief.json` — the /ashlr-brief user-level toggle state. */
+export function briefConfigPath(home: string): string {
+  return join(home, ".ashlr", "brief.json");
+}
+
+/** Path to `~/.claude/settings.json` — Claude Code's user settings file. */
+export function claudeSettingsPath(home: string): string {
+  return join(home, ".claude", "settings.json");
+}
+
 /** Read `~/.ashlr/config.json`, returning {} on any error. */
 export function readAshlrConfig(home: string): Record<string, unknown> {
   const parsed = readJsonFile(ashlrConfigPath(home));

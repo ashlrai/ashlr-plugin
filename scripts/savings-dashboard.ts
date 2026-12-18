@@ -24,6 +24,7 @@ import { execSync } from "child_process";
 import { existsSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 import { buildTopProjects, renderNudgeSection } from "./savings-report-extras.ts";
 import { renderCompact } from "./hook-timings-report.ts";
 import { readHookTimingsDetailed } from "./hook-timing-reader.ts";
@@ -34,6 +35,10 @@ import { readStreaks } from "../servers/_streaks.ts";
 import { readAggregateCache } from "./stats-cloud-pull.ts";
 import { home as homeDir } from "../servers/_home.ts";
 import { proTokenPath } from "../servers/_pro.ts";
+import { lastNDayKeys } from "../servers/_stats-schema.ts";
+import { visibleWidth } from "../servers/_text-helpers.ts";
+
+export { visibleWidth };
 
 // ---------------------------------------------------------------------------
 // Types
@@ -127,12 +132,6 @@ function dim(s: string): string {
 // Visible-width helpers — strip ANSI before measuring
 // ---------------------------------------------------------------------------
 
-const ANSI_RE = /\x1b\[[0-9;]*m/g;
-
-export function visibleWidth(s: string): number {
-  return Array.from(s.replace(ANSI_RE, "")).length;
-}
-
 function padEnd(s: string, w: number, ch = " "): string {
   const pad = w - visibleWidth(s);
   return pad > 0 ? s + ch.repeat(pad) : s;
@@ -186,16 +185,6 @@ function fmtAge(iso: string | undefined): string {
 // ---------------------------------------------------------------------------
 // Date helpers
 // ---------------------------------------------------------------------------
-
-function lastNDayKeys(n: number, now: Date = new Date()): string[] {
-  const out: string[] = [];
-  for (let i = n - 1; i >= 0; i--) {
-    const d = new Date(now);
-    d.setUTCDate(d.getUTCDate() - i);
-    out.push(d.toISOString().slice(0, 10));
-  }
-  return out;
-}
 
 function bestDay(byDay: ByDay): { date: string; tokens: number } | null {
   let best: { date: string; tokens: number } | null = null;
@@ -862,7 +851,7 @@ function divider(label?: string): string {
 
 function renderHookPerformance(statsHome?: string): string[] {
   try {
-    const timingsPath = join(statsHome ?? join(homedir(), ".ashlr"), "hook-timings.jsonl");
+    const timingsPath = join(statsHome ?? ashlrDir(homedir()), "hook-timings.jsonl");
     const sinceMs = Date.now() - 24 * 3_600_000;
     const detailed = readHookTimingsDetailed({ path: timingsPath, sinceMs });
     const records = detailed.records;

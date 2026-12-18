@@ -31,7 +31,7 @@ import {
 } from "fs";
 import { homedir } from "os";
 import { anthropicBaseUrl, openaiBaseUrl } from "../servers/_base-urls.ts";
-import { genomeAutoEnabled } from "../servers/_ashlr-config.ts";
+import { ashlrDir, genomeAutoEnabled } from "../servers/_ashlr-config.ts";
 import { dirname, join, resolve } from "path";
 import { summarizeIfLarge as _summarizeIfLargeImpl, PROMPTS, type SummarizeResult, type SummarizeOpts } from "../servers/_summarize";
 import { safeKeyedFetch } from "../servers/_gateway-target.ts";
@@ -114,7 +114,7 @@ interface Proposal {
   generation: number;
 }
 
-const LOG_PATH = join(homedir(), ".ashlr", "genome-consolidation.log");
+const LOG_PATH = join(ashlrDir(homedir()), "genome-consolidation.log");
 
 // ---------------------------------------------------------------------------
 // Args

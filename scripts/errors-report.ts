@@ -14,6 +14,7 @@
 import { existsSync, readdirSync, readFileSync } from "fs";
 import { join } from "path";
 import { home as homeDir } from "../servers/_home.ts";
+import { stripAnsi } from "../servers/_text-helpers.ts";
 import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
@@ -76,7 +77,7 @@ export interface ErrorsReportData {
  */
 function parseLogLine(raw: string): RawLogLine | null {
   // Strip ANSI escape sequences.
-  const clean = raw.replace(/\x1b\[[0-9;]*m/g, "").trim();
+  const clean = stripAnsi(raw).trim();
   if (!clean) return null;
 
   // Detect level keywords — we only care about WARNING and ERROR lines.

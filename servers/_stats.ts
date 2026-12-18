@@ -35,6 +35,7 @@ import {
 export type { SessionBucket, LifetimeBucket, StatsFile } from "./_stats-schema";
 export { migrateToV2, currentIsoWeek, FIRST_SAVINGS_THRESHOLD_TOKENS } from "./_stats-schema";
 import { currentSessionId, candidateSessionIds } from "./_stats-session";
+import { claudeSettingsPath } from "./_ashlr-config";
 export {
   currentSessionId,
   candidateSessionIds,
@@ -665,7 +666,7 @@ export async function bumpSavingsInvocation(now: Date = new Date()): Promise<voi
  */
 export function getStatusLineEnabled(homeDir: string = home()): boolean {
   try {
-    const settingsPath = join(homeDir, ".claude", "settings.json");
+    const settingsPath = claudeSettingsPath(homeDir);
     if (!existsSync(settingsPath)) return true;
     const raw = readFileSync(settingsPath, "utf-8");
     const parsed = JSON.parse(raw) as { ashlr?: { statusLine?: unknown } };

@@ -30,7 +30,7 @@ import { join } from "path";
 
 import { readJsonFile } from "../servers/_json-file.ts";
 import { formatTokens } from "../servers/_text-helpers.ts";
-import { ashlrDir } from "../servers/_ashlr-config.ts";
+import { ashlrDir, claudeSettingsPath } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Thresholds + windows
@@ -131,7 +131,7 @@ export function isStatusLineConfigured(homeDir: string = homedir()): boolean {
   // install-status-line script itself refuses to overwrite a corrupt
   // settings.json, so the worst case is one wasted suggestion.
   const raw = readJsonFile<{ statusLine?: unknown; ashlr?: { statusLine?: unknown } }>(
-    join(homeDir, ".claude", "settings.json"),
+    claudeSettingsPath(homeDir),
   );
   if (!raw) return false;
   // Explicit opt-out wins: never nudge.

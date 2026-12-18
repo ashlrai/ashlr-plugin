@@ -31,7 +31,7 @@ import { spawn, type ChildProcess } from "child_process";
 import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync, watch, writeFileSync, type FSWatcher } from "fs";
 import { writeFile, readFile, mkdir, readdir, unlink } from "fs/promises";
 import { join, sep } from "path";
-import { randomBytes } from "crypto";
+import { newId } from "./_hash";
 import { registerExternalSessions, type ExternalSession } from "./bash-server";
 import { pidAlive } from "./_pid-alive";
 import { describeSpawnFailure } from "../scripts/lib/cli-errors";
@@ -113,10 +113,6 @@ interface PersistedWatchSession {
 // ---------------------------------------------------------------------------
 
 const SESSIONS = new Map<string, WatchSession>();
-
-function newId(): string {
-  return randomBytes(4).toString("hex");
-}
 
 // ---------------------------------------------------------------------------
 // Persistence

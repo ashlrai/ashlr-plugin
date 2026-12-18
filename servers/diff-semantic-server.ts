@@ -19,7 +19,7 @@
  */
 
 import { existsSync } from "fs";
-import { runWithTimeout } from "./_run-with-timeout";
+import { isGitRepo, parseNumstat, runGit, type FileStat } from "./_git";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { summarizeIfLarge, PROMPTS } from "./_summarize";
 import { CliError, exitWithError } from "../scripts/lib/cli-errors";
@@ -34,31 +34,6 @@ async function recordSaving(rawBytes: number, compactBytes: number): Promise<num
 }
 
 // ---------------------------------------------------------------------------
-// Git helpers (mirrors diff-server.ts — no shared dependency to keep servers
-// standalone)
-// ---------------------------------------------------------------------------
-
-async function runGit(
-  cwd: string,
-  args: string[],
-): Promise<{ ok: boolean; stdout: string; stderr: string }> {
-  const res = await runWithTimeout({
-    command: "git",
-    args: ["-C", cwd, ...args],
-    timeoutMs: 15_000,
-  });
-  return {
-    ok: res.exitCode === 0,
-    stdout: res.stdout || "",
-    stderr: res.stderr || "",
-  };
-}
-
-async function isGitRepo(cwd: string): Promise<boolean> {
-  const r = await runGit(cwd, ["rev-parse", "--is-inside-work-tree"]);
-  return r.ok && r.stdout.trim() === "true";
-}
-
 // ---------------------------------------------------------------------------
 // Input
 // ---------------------------------------------------------------------------
@@ -314,28 +289,6 @@ function detectRenames(files: FileDiff[]): RenameCandidate[] {
 // ---------------------------------------------------------------------------
 // Numstat helpers (for footer)
 // ---------------------------------------------------------------------------
-
-interface FileStat {
-  added: number;
-  deleted: number;
-  path: string;
-}
-
-function parseNumstat(raw: string): FileStat[] {
-  const out: FileStat[] = [];
-  for (const line of raw.split("\n")) {
-    if (!line) continue;
-    const parts = line.split("\t");
-    if (parts.length < 3) continue;
-    const [a, d, ...rest] = parts;
-    out.push({
-      added: a === "-" ? 0 : Number(a) || 0,
-      deleted: d === "-" ? 0 : Number(d) || 0,
-      path: rest.join("\t"),
-    });
-  }
-  return out;
-}
 
 function fmtKB(bytes: number): string {
   return (bytes / 1024).toFixed(1) + " KB";

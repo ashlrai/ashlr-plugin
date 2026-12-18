@@ -16,6 +16,7 @@ import { readFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { readStdin } from "./pretooluse-common";
+import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
 
 export const TRAILER = "Assisted-By: ashlr-plugin <https://plugin.ashlr.ai>";
 
@@ -32,7 +33,7 @@ interface HookResult {
   modified: boolean;
 }
 
-export function isAttributionEnabled(settingsPath = join(homedir(), ".claude", "settings.json")): boolean {
+export function isAttributionEnabled(settingsPath = claudeSettingsPath(homedir())): boolean {
   try {
     const raw = readFileSync(settingsPath, "utf8");
     const parsed = JSON.parse(raw);

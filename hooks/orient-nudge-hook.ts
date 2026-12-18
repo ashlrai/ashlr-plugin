@@ -45,6 +45,7 @@ import { homedir } from "os";
 import { dirname, join } from "path";
 
 import { noteHookError } from "./_hook-errors";
+import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
 import { runPostToolUseHook } from "./pretooluse-common";
 
 export const READ_TOOL_NAMES = new Set([
@@ -110,7 +111,7 @@ export function statePath(home: string = homedir()): string {
 }
 
 export function settingsPath(home: string = homedir()): string {
-  return join(home, ".claude", "settings.json");
+  return claudeSettingsPath(home);
 }
 
 export function isOptedOut(home: string = homedir()): boolean {

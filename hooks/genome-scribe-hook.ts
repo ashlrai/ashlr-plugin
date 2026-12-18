@@ -21,6 +21,7 @@
 import { existsSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
+import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
 import { runPostToolUseHook } from "./pretooluse-common";
 
 export const EDIT_TOOL_NAMES = new Set<string>([
@@ -63,7 +64,7 @@ export function passThrough(): HookOutput {
 // ---------------------------------------------------------------------------
 
 export function settingsPath(home: string = homedir()): string {
-  return join(home, ".claude", "settings.json");
+  return claudeSettingsPath(home);
 }
 
 export function isAutoNudgeEnabled(home: string = homedir()): boolean {

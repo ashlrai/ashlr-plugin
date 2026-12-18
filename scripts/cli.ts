@@ -9,10 +9,11 @@ import { homedir } from "os";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { jsonText } from "./lib/json-output.ts";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 import { debugEnabled, formatCliError, formatError, REINSTALL_FIX, suggestCommand } from "./lib/cli-errors.ts";
 import { home as homeDir } from "../servers/_home.ts";
 
-const STATS_PATH = join(homedir(), ".ashlr", "stats.json");
+const STATS_PATH = join(ashlrDir(homedir()), "stats.json");
 
 const SUBCOMMANDS = [
   "stats", "tools", "manifest", "mcp", "codex-start", "codex-resume", "codex-end", "codex-doctor",

@@ -39,7 +39,7 @@ import * as path from "path";
 import { executeNodeLlm } from "../servers/_orchestrate-executor.ts";
 import { isProSync } from "../servers/_pro.ts";
 import { isTelemetryEnabled, recordTelemetryEvent, type OrchestrationNodePayload } from "../servers/_telemetry.ts";
-import type { TaskGraph, TaskNode } from "../servers/_task-graph.ts";
+import { topoSort, type TaskGraph, type TaskNode } from "../servers/_task-graph.ts";
 import { emitOrchestrationRunTelemetry } from "./orchestrate-emit-telemetry.ts";
 
 // ---------------------------------------------------------------------------
@@ -196,56 +196,6 @@ function tierDefaultConcurrency(tier: Tier): number {
   if (tier === "team") return TEAM_NODE_CAP;
   if (tier === "pro") return PRO_NODE_CAP;
   return 1; // free tier never reaches the scheduler, but be defensive.
-}
-
-// ---------------------------------------------------------------------------
-// Topological sort — used as a TIEBREAKER for ready nodes so the runner has
-// stable, deterministic ordering between otherwise-parallel-eligible peers.
-// Duplicated here so the runner doesn't import the renderer (separation of
-// concerns).
-// ---------------------------------------------------------------------------
-
-function topoSort(nodes: readonly TaskNode[]): TaskNode[] {
-  const byId = new Map<string, TaskNode>();
-  const indegree = new Map<string, number>();
-  const inputOrder = new Map<string, number>();
-  nodes.forEach((n, i) => {
-    byId.set(n.id, n);
-    inputOrder.set(n.id, i);
-  });
-  const successors = new Map<string, string[]>();
-  for (const n of nodes) {
-    const deps = (Array.isArray(n.deps) ? n.deps : []).filter((d) => byId.has(d));
-    indegree.set(n.id, deps.length);
-    for (const d of deps) {
-      const list = successors.get(d) ?? [];
-      list.push(n.id);
-      successors.set(d, list);
-    }
-  }
-  const ready: string[] = [];
-  for (const [id, deg] of indegree) if (deg === 0) ready.push(id);
-  ready.sort((a, b) => (inputOrder.get(a) ?? 0) - (inputOrder.get(b) ?? 0));
-
-  const out: TaskNode[] = [];
-  const visited = new Set<string>();
-  while (ready.length > 0) {
-    const id = ready.shift()!;
-    if (visited.has(id)) continue;
-    visited.add(id);
-    const n = byId.get(id);
-    if (n) out.push(n);
-    for (const s of successors.get(id) ?? []) {
-      const next = (indegree.get(s) ?? 0) - 1;
-      indegree.set(s, next);
-      if (next === 0 && !visited.has(s)) ready.push(s);
-    }
-    ready.sort((a, b) => (inputOrder.get(a) ?? 0) - (inputOrder.get(b) ?? 0));
-  }
-  if (out.length < nodes.length) {
-    for (const n of nodes) if (!visited.has(n.id)) out.push(n);
-  }
-  return out;
 }
 
 // ---------------------------------------------------------------------------
