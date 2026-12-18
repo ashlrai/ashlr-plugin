@@ -362,6 +362,8 @@
  *     text (CRLF, Unicode, prefix look-alikes, EOF tail) is preserved
  *   - m-flag `^…$` line anchor rewrites only fully matching lines —
  *     leading-space/trailing-text/mid-line look-alikes stay byte-identical
+ *   - m-flag `^` start anchor rewrites only true line starts in a
+ *     multiline file — mid-line look-alikes stay byte-identical
  *   - multiline match and replacement preserve surrounding text
  *   - match on the second line of a multiline file is replaced while
  *     the first line and the separating newline stay byte-identical
@@ -768,6 +770,48 @@ describe("ashlr__search_replace_regex · apply", () => {
     expect(lines[4]).toBe("version=x90");
     expect(lines[5]).toBe("keep version=99 café");
     expect(lines[6]).toBe("release=100");
+  });
+
+  test("m-flag `^` start anchor rewrites only true line starts in a multiline file", async () => {
+    const file = join(tmpProj, "start-anchor-multiline.txt");
+    const original =
+      "version=12 keep\n" +
+      "preface version=34\r\n" +
+      "version=56 tail\n" +
+      "xversion=78\n" +
+      "keep version=99 café\n" +
+      "version=100";
+    const expected =
+      "release=12 keep\n" +
+      "preface version=34\r\n" +
+      "release=56 tail\n" +
+      "xversion=78\n" +
+      "keep version=99 café\n" +
+      "release=100";
+    await writeFile(file, original);
+
+    const args = { pattern: "^version", replacement: "release", flags: "m", roots: [file] };
+    const dryRun = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(dryRun.text).toContain("1 file, 3 replacements");
+    expect(dryRun.originalBytes).toBe(Buffer.byteLength(original, "utf-8"));
+    expect(dryRun.newBytes).toBe(Buffer.byteLength(expected, "utf-8"));
+    expect(await readFile(file)).toEqual(Buffer.from(original, "utf-8"));
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 3 replacements");
+    expect(result.originalBytes).toBe(Buffer.byteLength(original, "utf-8"));
+    expect(result.newBytes).toBe(Buffer.byteLength(expected, "utf-8"));
+    expect(await readFile(file)).toEqual(Buffer.from(expected, "utf-8"));
+
+    const lines = (await readFile(file, "utf-8")).split("\n");
+    expect(lines).toEqual([
+      "release=12 keep",
+      "preface version=34\r",
+      "release=56 tail",
+      "xversion=78",
+      "keep version=99 café",
+      "release=100",
+    ]);
   });
 
   test("replaces a multiline match while preserving surrounding text", async () => {
