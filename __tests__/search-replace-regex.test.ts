@@ -7874,6 +7874,33 @@ describe("ashlr__search_replace_regex · invalid regex refusal", () => {
     expect(await readFile(file)).toEqual(original);
   });
 
+  test("rejects an unterminated non-capturing group and leaves the target unchanged", async () => {
+    const file = join(tmpProj, "unterminated-noncapturing-group.txt");
+    const original = Buffer.from("(?:foo café\r\nfoo(?:bar)\n", "utf-8");
+    await writeFile(file, original);
+    const oldTime = new Date("2020-01-01T00:00:00Z");
+    await utimes(file, oldTime, oldTime);
+    const { mtimeMs } = await stat(file);
+
+    const args = { pattern: "(?:foo", replacement: "changed", roots: [file] };
+    const plan = await planSearchReplaceRegex(args);
+    expect(plan.ok).toBe(false);
+    if (!plan.ok) expect(plan.reason).toMatch(/invalid regex/i);
+    await expect(ashlrSearchReplaceRegex(args)).rejects.toThrow(/invalid regex/i);
+    expect(await readFile(file)).toEqual(original);
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    for (const dryRun of [false, true]) {
+      const result = await tool!.handler({ ...args, dryRun }, { env: {} });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toMatch(/invalid regex/i);
+      expect(result.content[0]?.text).toContain("nothing was changed");
+      expect(await readFile(file)).toEqual(original);
+      expect((await stat(file)).mtimeMs).toBe(mtimeMs);
+    }
+  });
+
   test("rejects an unknown Unicode property even when another alternative matches", async () => {
     const file = join(tmpProj, "invalid-property.txt");
     const original = Buffer.from("\uFEFFfoo café\r\nfoo 😀");
