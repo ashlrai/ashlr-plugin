@@ -1,0 +1,254 @@
+/**
+ * Behavior tests for hooks/session-end-consolidate.ts — the SessionEnd
+ * orchestrator Claude Code invokes on every session shutdown.
+ *
+ * Public contract pinned here:
+ *   - always exits 0; child failures never propagate
+ *   - ASHLR_GENOME_AUTO=0 → early exit, spawns nothing
+ *   - missing scripts/genome-auto-consolidate.ts → exit 0, spawns nothing
+ *   - children run under CLAUDE_PLUGIN_ROOT in a fixed order:
+ *       consolidate (awaited, --dir <target>)
+ *       → push (fire-and-forget, --quiet --cwd <target>)
+ *       → refresh (fire-and-forget, --quiet)
+ *       → hook-perf-emit (fire-and-forget)
+ *       → hook-health-nudge (awaited 1.5s, stdout → SessionEnd channel)
+ *       → status-line-nudge (awaited 1s, stdout → SessionEnd channel)
+ *       → telemetry-flush (fire-and-forget)
+ *       → session-event-emit (awaited 500ms, --dir <target>)
+ *   - each child is skipped when its script file is absent
+ *   - awaited-child budgets: a stuck health nudge is abandoned at ~1.5s and
+ *     shutdown continues instead of waiting for it
+ *   - target dir is PROJECT_ROOT when set, else the hook's cwd
+ *
+ * Method: point CLAUDE_PLUGIN_ROOT at a temp dir whose scripts/*.ts and
+ * hooks/*.ts are marker stubs that append "<name>|<argv>" to $MARKER_LOG.
+ * Fire-and-forget children keep running after the hook exits, so the test
+ * polls the marker log rather than reading it once at exit.
+ */
+
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+
+const HOOK = resolve(import.meta.dir, "..", "hooks", "session-end-consolidate.ts");
+
+const CHILDREN = {
+  consolidate: "scripts/genome-auto-consolidate.ts",
+  push: "scripts/genome-cloud-push.ts",
+  refresh: "scripts/genome-refresh-worker.ts",
+  perfEmit: "hooks/_hook-perf-emit.ts",
+  healthNudge: "hooks/sessionend-hook-health-nudge.ts",
+  statusNudge: "hooks/sessionend-status-line-nudge.ts",
+  telemetryFlush: "scripts/telemetry-flush.ts",
+  eventEmit: "scripts/session-event-emit.ts",
+} as const;
+type ChildName = keyof typeof CHILDREN;
+
+let home: string;
+let pluginRoot: string;
+let projectDir: string;
+let markerLog: string;
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "se-consolidate-home-"));
+  pluginRoot = mkdtempSync(join(tmpdir(), "se-consolidate-plugin-"));
+  projectDir = mkdtempSync(join(tmpdir(), "se-consolidate-proj-"));
+  markerLog = join(home, "markers.log");
+});
+
+afterEach(() => {
+  rmSync(home, { recursive: true, force: true });
+  rmSync(pluginRoot, { recursive: true, force: true });
+  rmSync(projectDir, { recursive: true, force: true });
+});
+
+function stubSource(name: ChildName, extra = ""): string {
+  return `import { appendFileSync } from "node:fs";
+try { appendFileSync(process.env.MARKER_LOG!, ${JSON.stringify(name)} + "|" + process.argv.slice(2).join(" ") + "\\n"); } catch {}
+${extra}
+`;
+}
+
+function writeStub(name: ChildName, extra = ""): void {
+  const p = join(pluginRoot, CHILDREN[name]);
+  mkdirSync(dirname(p), { recursive: true });
+  writeFileSync(p, stubSource(name, extra));
+}
+
+const NUDGE_STDOUT = {
+  healthNudge: "HEALTH_NUDGE_ON_STDOUT",
+  statusNudge: "STATUS_NUDGE_ON_STDOUT",
+} as const;
+
+function writeAllStubs(): void {
+  for (const name of Object.keys(CHILDREN) as ChildName[]) {
+    const nudgeOut = NUDGE_STDOUT[name as keyof typeof NUDGE_STDOUT];
+    writeStub(name, nudgeOut ? `process.stdout.write(${JSON.stringify(nudgeOut + "\\n")});` : "");
+  }
+}
+
+function runHook(env: Record<string, string> = {}, cwd?: string, useProjectRoot = true) {
+  const res = Bun.spawnSync({
+    cmd: [process.execPath, HOOK],
+    cwd,
+    env: {
+      HOME: home,
+      USERPROFILE: home,
+      PATH: process.env.PATH ?? "",
+      CLAUDE_PLUGIN_ROOT: pluginRoot,
+      ...(useProjectRoot ? { PROJECT_ROOT: projectDir } : {}),
+      MARKER_LOG: markerLog,
+      ASHLR_TELEMETRY: "off",
+      ...env,
+    },
+    stdin: new TextEncoder().encode('{"hook_event_name":"SessionEnd"}'),
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 30_000,
+  });
+  return { code: res.exitCode, stdout: res.stdout.toString(), stderr: res.stderr.toString() };
+}
+
+interface Marker { name: string; args: string }
+
+function markers(): Marker[] {
+  if (!existsSync(markerLog)) return [];
+  return readFileSync(markerLog, "utf-8")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => {
+      const idx = l.indexOf("|");
+      return { name: l.slice(0, idx), args: l.slice(idx + 1) };
+    });
+}
+
+/** Fire-and-forget children may still be flushing markers after exit — poll. */
+async function waitForMarkers(count: number, timeoutMs = 25_000): Promise<Marker[]> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const m = markers();
+    if (m.length >= count) return m;
+    await Bun.sleep(50);
+  }
+  return markers();
+}
+
+describe("session-end-consolidate hook", () => {
+  test("spawns the eight session-end children in contract order with the right args, exits 0", async () => {
+    writeAllStubs();
+    const res = runHook();
+    expect(res.code).toBe(0);
+
+    const m = await waitForMarkers(8);
+    const names = m.map((x) => x.name);
+    for (const name of Object.keys(CHILDREN)) expect(names).toContain(name);
+
+    // The awaited children form a strict ordering; fire-and-forget ones may
+    // land anywhere in the log but must all be present.
+    const idx = (n: ChildName) => names.indexOf(n);
+    expect(idx("consolidate")).toBe(0);
+    expect(idx("healthNudge")).toBeLessThan(idx("statusNudge"));
+    expect(idx("statusNudge")).toBeLessThan(idx("eventEmit"));
+
+    // Argument contract per child.
+    const args = (n: ChildName) => m.find((x) => x.name === n)!.args;
+    expect(args("consolidate")).toBe(`--dir ${projectDir}`);
+    expect(args("push")).toBe(`--quiet --cwd ${projectDir}`);
+    expect(args("refresh")).toBe("--quiet");
+    expect(args("eventEmit")).toBe(`--dir ${projectDir}`);
+
+    // Only the two awaited nudges may write to the SessionEnd channel.
+    expect(res.stdout).toContain(NUDGE_STDOUT.healthNudge);
+    expect(res.stdout).toContain(NUDGE_STDOUT.statusNudge);
+  });
+
+  test("stdout from ignored children never reaches the SessionEnd channel", () => {
+    writeAllStubs();
+    writeStub("consolidate", 'process.stdout.write("CONSOLIDATE_MUST_NOT_LEAK\\n");');
+    writeStub("telemetryFlush", 'process.stdout.write("FLUSH_MUST_NOT_LEAK\\n");');
+    const res = runHook();
+    expect(res.code).toBe(0);
+    expect(res.stdout).toContain(NUDGE_STDOUT.healthNudge);
+    expect(res.stdout).not.toContain("CONSOLIDATE_MUST_NOT_LEAK");
+    expect(res.stdout).not.toContain("FLUSH_MUST_NOT_LEAK");
+  });
+
+  test("ASHLR_GENOME_AUTO=0 exits 0 immediately and spawns nothing", async () => {
+    writeAllStubs();
+    const t0 = Date.now();
+    const res = runHook({ ASHLR_GENOME_AUTO: "0" });
+    expect(res.code).toBe(0);
+    expect(Date.now() - t0).toBeLessThan(10_000);
+    expect(await waitForMarkers(1, 500)).toHaveLength(0);
+  });
+
+  test("a missing consolidate script exits 0 and spawns nothing", async () => {
+    for (const name of Object.keys(CHILDREN) as ChildName[]) {
+      if (name !== "consolidate") writeStub(name);
+    }
+    const res = runHook();
+    expect(res.code).toBe(0);
+    expect(await waitForMarkers(1, 500)).toHaveLength(0);
+  });
+
+  test("absent optional scripts are skipped while the rest of the chain runs", async () => {
+    writeAllStubs();
+    rmSync(join(pluginRoot, CHILDREN.push));
+    rmSync(join(pluginRoot, CHILDREN.refresh));
+    const res = runHook();
+    expect(res.code).toBe(0);
+
+    const m = await waitForMarkers(6);
+    const names = m.map((x) => x.name);
+    expect(names).not.toContain("push");
+    expect(names).not.toContain("refresh");
+    for (const n of ["consolidate", "perfEmit", "healthNudge", "statusNudge", "telemetryFlush", "eventEmit"]) {
+      expect(names).toContain(n);
+    }
+  });
+
+  test("a failing consolidate child never propagates — the chain still runs and exits 0", async () => {
+    writeAllStubs();
+    writeStub("consolidate", "process.exit(7);");
+    const res = runHook();
+    expect(res.code).toBe(0);
+
+    const m = await waitForMarkers(8);
+    const names = m.map((x) => x.name);
+    // Push still fires after the failed consolidate — the contract is
+    // best-effort, not abort-on-error.
+    for (const n of ["consolidate", "push", "healthNudge", "statusNudge", "eventEmit"]) {
+      expect(names).toContain(n);
+    }
+  });
+
+  test("a health-nudge child stuck past its 1.5s budget is abandoned — shutdown continues", () => {
+    writeAllStubs();
+    // Marker write happens after the sleep, so it lands after the hook has
+    // already moved on — the point is the hook doesn't wait for it. The child
+    // sleeps 20s; if the budget didn't abandon it the hook could never exit
+    // in <18s. The margin absorbs slow subprocess spawns on loaded CI.
+    writeStub("healthNudge", "await Bun.sleep(20000);\nprocess.stdout.write('LATE\\n');");
+    const t0 = Date.now();
+    const res = runHook();
+    const elapsed = Date.now() - t0;
+    expect(res.code).toBe(0);
+    expect(elapsed).toBeLessThan(18_000);
+    expect(res.stdout).toContain(NUDGE_STDOUT.statusNudge);
+    expect(res.stdout).not.toContain("LATE");
+  });
+
+  test("target dir falls back to the hook's cwd when PROJECT_ROOT is unset", async () => {
+    writeAllStubs();
+    const res = runHook({}, projectDir, false);
+    expect(res.code).toBe(0);
+    // process.cwd() resolves /var → /private/var on macOS; the child argv
+    // carries the resolved path.
+    const cwd = realpathSync(projectDir);
+    const m = await waitForMarkers(8);
+    expect(m.find((x) => x.name === "consolidate")!.args).toBe(`--dir ${cwd}`);
+    expect(m.find((x) => x.name === "eventEmit")!.args).toBe(`--dir ${cwd}`);
+    expect(m.find((x) => x.name === "push")!.args).toBe(`--quiet --cwd ${cwd}`);
+  });
+});
