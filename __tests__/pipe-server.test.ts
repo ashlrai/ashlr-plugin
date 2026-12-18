@@ -209,7 +209,8 @@ describe("ashlr__pipe · handler error isolation", () => {
 
   test("ctx.grep returns the no-match sentinel for an empty directory", async () => {
     const emptyDir = await mkdtemp(join(home, "grep-empty-"));
-    await writeFile(join(home, "outside.txt"), "needle outside the search directory\n");
+    const outsideFile = join(home, "outside.txt");
+    await writeFile(outsideFile, "needle outside the search directory\n");
     const { initialize, request, stop } = startPipeRouter(home, home);
 
     try {
@@ -218,13 +219,24 @@ describe("ashlr__pipe · handler error isolation", () => {
       const grepArgs = { pattern: "needle", cwd: emptyDir, bypassSummary: true };
       const response = await request(2, "tools/call", {
         name: "ashlr__pipe",
-        arguments: { expr: `return await ctx.grep(${JSON.stringify(grepArgs)});` },
+        arguments: {
+          expr:
+            `const out = await ctx.grep(${JSON.stringify(grepArgs)});` +
+            `return { out, matchLines: out.split("\\n").filter((line) => /^.+:\\d+:/.test(line)) };`,
+        },
       });
       expect(response.error).toBeUndefined();
       expect(response.result.isError).not.toBe(true);
-      expect(response.result.content).toEqual([
-        { type: "text", text: JSON.stringify("[no matches]") },
-      ]);
+      expect(response.result.content).toHaveLength(1);
+      expect(response.result.content[0].type).toBe("text");
+
+      const value = JSON.parse(response.result.content[0].text) as {
+        out: string;
+        matchLines: string[];
+      };
+      expect(value).toEqual({ out: "[no matches]", matchLines: [] });
+      expect(value.out).not.toContain(outsideFile.replaceAll("\\", "/"));
+      expect(value.out).not.toContain("outside.txt");
     } finally {
       await stop();
     }
