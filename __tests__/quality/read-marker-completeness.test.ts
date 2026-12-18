@@ -20,7 +20,7 @@
  *      head/tail regions remain present even when no provider runs.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -78,7 +78,7 @@ function namedMarkerTokens(prompt: string): Set<string> {
 
 let tmp: string;
 let savedHome: string | undefined;
-let stubServer: { stop(): void } | null = null;
+let restoreFetch: (() => void) | null = null;
 
 beforeEach(async () => {
   tmp = await mkdtemp(join(tmpdir(), "ashlr-marker-complete-"));
@@ -89,8 +89,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  stubServer?.stop();
-  stubServer = null;
+  restoreFetch?.();
+  restoreFetch = null;
   if (savedHome === undefined) delete process.env.HOME;
   else process.env.HOME = savedHome;
   await rm(tmp, { recursive: true, force: true });
@@ -99,19 +99,20 @@ afterEach(async () => {
 /** Stub OpenAI-compatible endpoint that echoes the marker lines it saw. */
 function startEchoStub(): { url: string; lastBody: () => any } {
   let lastBody: any = null;
-  const srv = Bun.serve({
-    port: 0,
-    async fetch(req) {
-      lastBody = await req.json();
-      const user: string = lastBody.messages?.[1]?.content ?? "";
-      const kept = user.split("\n").filter((l) => MARKER_RE.test(l));
-      return Response.json({
-        choices: [{ message: { content: kept.join("\n") || "no markers found" } }],
-      });
-    },
-  });
-  stubServer = { stop: () => srv.stop() };
-  return { url: `http://127.0.0.1:${srv.port}/v1`, lastBody: () => lastBody };
+  const url = "http://127.0.0.1:1234/v1";
+  const stub = spyOn(globalThis, "fetch").mockImplementation((async (input, init) => {
+    const req = new Request(input, init);
+    expect(req.url).toBe(`${url}/chat/completions`);
+    expect(req.method).toBe("POST");
+    lastBody = await req.json();
+    const user: string = lastBody.messages?.[1]?.content ?? "";
+    const kept = user.split("\n").filter((l) => MARKER_RE.test(l));
+    return Response.json({
+      choices: [{ message: { content: kept.join("\n") || "no markers found" } }],
+    });
+  }) as typeof fetch);
+  restoreFetch = () => stub.mockRestore();
+  return { url, lastBody: () => lastBody };
 }
 
 /** One comment line per canonical marker, built from the table itself. */
@@ -311,8 +312,8 @@ describe("marker completeness through summarizeIfLarge", () => {
 
     // Second call serves from the on-disk cache with the provider down —
     // the cached summary must still carry every named marker.
-    stubServer?.stop();
-    stubServer = null;
+    restoreFetch?.();
+    restoreFetch = null;
     const r = await summarizeIfLarge(source, {
       toolName: "ashlr__read",
       systemPrompt: PROMPTS.read,

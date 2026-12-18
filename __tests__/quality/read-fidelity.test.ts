@@ -5,7 +5,7 @@
  * contract and its wiring without requiring a live LLM.
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,6 +21,19 @@ const IMPL_SPEC: string = "../../servers/_llm-providers/index.ts?unmocked";
 const { summarizeIfLarge } = (await import(IMPL_SPEC)) as typeof import(
   "../../servers/_llm-providers/index.ts"
 );
+
+const PROVIDER_ENDPOINT = "http://127.0.0.1:1234/v1";
+
+// Exercise the real provider request/response handling without opening a socket.
+function stubProvider(handler: { fetch(request: Request): Promise<Response> }) {
+  const stub = spyOn(globalThis, "fetch").mockImplementation((async (input, init) => {
+    const request = new Request(input, init);
+    expect(request.url).toBe(`${PROVIDER_ENDPOINT}/chat/completions`);
+    expect(request.method).toBe("POST");
+    return handler.fetch(request);
+  }) as typeof fetch);
+  return { stop: () => stub.mockRestore() };
+}
 
 describe("PROMPTS.read — load-bearing marker contract", () => {
   const prompt = PROMPTS.read;
@@ -79,8 +92,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       "}",
     ].join("\n");
     let messages: Array<{ role: string; content: string }> | undefined;
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
         messages = body.messages;
@@ -98,7 +110,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
         toolName: "ashlr__read",
         systemPrompt: prompt,
         thresholdBytes: 1,
-        endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+        endpointOverride: PROVIDER_ENDPOINT,
       });
 
       expect(messages).toEqual([
@@ -125,26 +137,42 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
     const testHome = mkdtempSync(join(tmpdir(), "read-fidelity-neg-"));
     process.env.HOME = testHome;
     const source = ["function f() {", "  // THREAD-UNSAFE: not reentrant.", "  g();", "}"].join("\n");
-    const server = Bun.serve({
-      port: 0,
+    const requests: Array<Array<{ role: string; content: string }>> = [];
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
+        requests.push(body.messages);
         const markers = threadUnsafeContract.test(body.messages[0].content) ? ["kept THREAD-UNSAFE"] : [];
         return Response.json({ choices: [{ message: { content: ["Calls g.", ...markers].join("\n") } }] });
       },
+    });
+    const run = (systemPrompt: string) => summarizeIfLarge(source, {
+      toolName: "ashlr__read",
+      systemPrompt,
+      thresholdBytes: 1,
+      endpointOverride: PROVIDER_ENDPOINT,
     });
 
     try {
       const weakened = prompt.replace("|THREAD-UNSAFE|", "|");
       expect(weakened).not.toMatch(threadUnsafeContract);
-      const result = await summarizeIfLarge(source, {
-        toolName: "ashlr__read",
-        systemPrompt: weakened,
-        thresholdBytes: 1,
-        endpointOverride: `http://127.0.0.1:${server.port}/v1`,
-      });
+      // Populate the cache for the original prompt first. Changing the prompt
+      // must still deliver a fresh request for the very same source.
+      const preserved = await run(prompt);
+      expect(preserved.summarized).toBe(true);
+      expect(preserved.wasCached).toBe(false);
+      expect(preserved.fellBack).toBe(false);
+      expect(preserved.text).toContain("kept THREAD-UNSAFE");
+
+      const result = await run(weakened);
       expect(result.summarized).toBe(true);
+      expect(result.wasCached).toBe(false);
+      expect(result.fellBack).toBe(false);
       expect(result.text).not.toContain("THREAD-UNSAFE");
+      expect(requests).toEqual([
+        [{ role: "system", content: prompt }, { role: "user", content: source }],
+        [{ role: "system", content: weakened }, { role: "user", content: source }],
+      ]);
     } finally {
       server.stop();
       if (originalHome === undefined) delete process.env.HOME;
@@ -199,8 +227,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       "export const OLD_FLAG = true;",
     ].join("\n");
     let messages: Array<{ role: string; content: string }> | undefined;
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
         messages = body.messages;
@@ -220,7 +247,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
         toolName: "ashlr__read",
         systemPrompt: prompt,
         thresholdBytes: 1,
-        endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+        endpointOverride: PROVIDER_ENDPOINT,
       });
 
       expect(messages).toEqual([
@@ -293,8 +320,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       "}",
     ].join("\n");
     // Stub provider: keeps FIXME lines only when the system prompt requests it.
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
         const markers = fixmeContract.test(body.messages[0].content)
@@ -310,7 +336,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
         toolName: "ashlr__read",
         systemPrompt,
         thresholdBytes: 1,
-        endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+        endpointOverride: PROVIDER_ENDPOINT,
       });
 
     try {
@@ -399,8 +425,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       "}",
     ].join("\n");
     let messages: Array<{ role: string; content: string }> | undefined;
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
         messages = body.messages;
@@ -420,7 +445,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
         toolName: "ashlr__read",
         systemPrompt: prompt,
         thresholdBytes: 1,
-        endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+        endpointOverride: PROVIDER_ENDPOINT,
       });
 
       expect(messages).toEqual([
@@ -457,8 +482,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
     const testHome = mkdtempSync(join(tmpdir(), "read-fidelity-neg-"));
     process.env.HOME = testHome;
     const source = ["function f() {", "  // HACK: retries until the lock frees.", "  g();", "}"].join("\n");
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
         const markers = hackContract.test(body.messages[0].content) ? ["kept HACK"] : [];
@@ -474,7 +498,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
         toolName: "ashlr__read",
         systemPrompt: weakened,
         thresholdBytes: 1,
-        endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+        endpointOverride: PROVIDER_ENDPOINT,
       });
       expect(result.summarized).toBe(true);
       expect(result.text).not.toContain("HACK");
@@ -520,8 +544,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       "export const x = 1;",
     ].join("\n");
     const withoutMarkers = "export function ok() {}\nexport const y = 2;";
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
         // Provider that honours the DEPRECATED clause only if the prompt requests it.
@@ -535,7 +558,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       toolName: "ashlr__read",
       systemPrompt: prompt,
       thresholdBytes: 1,
-      endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+      endpointOverride: PROVIDER_ENDPOINT,
     });
 
     try {
@@ -568,8 +591,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       "}",
     ].join("\n");
     let messages: Array<{ role: string; content: string }> | undefined;
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
         messages = body.messages;
@@ -589,7 +611,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
         toolName: "ashlr__read",
         systemPrompt: prompt,
         thresholdBytes: 1,
-        endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+        endpointOverride: PROVIDER_ENDPOINT,
       });
 
       expect(messages).toEqual([
@@ -623,8 +645,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       "  return input;",
       "}",
     ].join("\n");
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
         const honours = deprecatedContract.test(body.messages[0].content);
@@ -637,7 +658,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       toolName: "ashlr__read",
       systemPrompt,
       thresholdBytes: 1,
-      endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+      endpointOverride: PROVIDER_ENDPOINT,
     });
 
     try {
@@ -675,8 +696,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       "// NOTE: limit mirrors the server-side quota.",
       "// NOTED is a lookalike and must not be treated as a marker.",
     ].join("\n");
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
         const honours = noteContract.test(body.messages[0].content);
@@ -689,7 +709,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       toolName: "ashlr__read",
       systemPrompt,
       thresholdBytes: 1,
-      endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+      endpointOverride: PROVIDER_ENDPOINT,
     });
 
     try {
@@ -755,8 +775,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
     );
     expect(preserveRequestedMarkers(prompt, source)).toContain("4: // WARNING: mutates the shared module registry");
     let messages: Array<{ role: string; content: string }> | undefined;
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
         messages = body.messages;
@@ -771,7 +790,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
         toolName: "ashlr__read",
         systemPrompt: prompt,
         thresholdBytes: 1,
-        endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+        endpointOverride: PROVIDER_ENDPOINT,
       });
 
       // Wire level: the delivered system prompt carries each remaining
@@ -837,8 +856,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       "}",
     ].join("\n");
     let messages: Array<{ role: string; content: string }> | undefined;
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
         messages = body.messages;
@@ -857,7 +875,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
         toolName: "ashlr__read",
         systemPrompt: prompt,
         thresholdBytes: 1,
-        endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+        endpointOverride: PROVIDER_ENDPOINT,
       });
 
       expect(messages).toEqual([
@@ -887,8 +905,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       "// WARNING: registry is shared across all workers.",
       "// WARNINGS is a lookalike and must not be treated as a marker.",
     ].join("\n");
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
         const honours = warningContract.test(body.messages[0].content);
@@ -901,7 +918,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       toolName: "ashlr__read",
       systemPrompt,
       thresholdBytes: 1,
-      endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+      endpointOverride: PROVIDER_ENDPOINT,
     });
 
     try {
@@ -958,8 +975,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
     const todoContract =
       /Preserve VERBATIM with line numbers:\s*(?:[^;]*;\s*)?every (?:[A-Z-]+\|)*TODO(?:\|[A-Z-]+)* marker;/;
     let messages: Array<{ role: string; content: string }> | undefined;
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
         messages = body.messages;
@@ -981,7 +997,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
         toolName: "ashlr__read",
         systemPrompt: prompt,
         thresholdBytes: 1,
-        endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+        endpointOverride: PROVIDER_ENDPOINT,
       });
 
       expect(messages).toEqual([
@@ -1020,8 +1036,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       "}",
     ].join("\n");
     let messages: Array<{ role: string; content: string }> | undefined;
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
         messages = body.messages;
@@ -1040,7 +1055,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
         toolName: "ashlr__read",
         systemPrompt: prompt,
         thresholdBytes: 1,
-        endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+        endpointOverride: PROVIDER_ENDPOINT,
       });
 
       expect(messages).toEqual([
@@ -1110,8 +1125,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       "}",
     ].join("\n");
     let messages: Array<{ role: string; content: string }> | undefined;
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
         messages = body.messages;
@@ -1130,7 +1144,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
         toolName: "ashlr__read",
         systemPrompt: prompt,
         thresholdBytes: 1,
-        endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+        endpointOverride: PROVIDER_ENDPOINT,
       });
 
       expect(messages).toEqual([
@@ -1166,8 +1180,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       "  return template;",
       "}",
     ].join("\n");
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
         const honours = safetyContract.test(body.messages[0].content);
@@ -1180,7 +1193,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       toolName: "ashlr__read",
       systemPrompt,
       thresholdBytes: 1,
-      endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+      endpointOverride: PROVIDER_ENDPOINT,
     });
 
     try {
@@ -1378,8 +1391,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
       "}",
     ].join("\n");
     let messages: Array<{ role: string; content: string }> | undefined;
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = await request.json() as { messages: Array<{ role: string; content: string }> };
         messages = body.messages;
@@ -1396,7 +1408,7 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
         toolName: "ashlr__read",
         systemPrompt: prompt,
         thresholdBytes: 1,
-        endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+        endpointOverride: PROVIDER_ENDPOINT,
       });
 
       // Wire level: the delivered prompt requests SAFETY and carries the
@@ -1487,8 +1499,7 @@ describe("PROMPTS.read — WARNING and DEPRECATED markers together", () => {
       "  return 1;",
       "}",
     ].join("\n");
-    const server = Bun.serve({
-      port: 0,
+    const server = stubProvider({
       async fetch(request) {
         const body = (await request.json()) as { messages: Array<{ role: string; content: string }> };
         const system = body.messages[0].content;
@@ -1508,7 +1519,7 @@ describe("PROMPTS.read — WARNING and DEPRECATED markers together", () => {
           toolName: "ashlr__read",
           systemPrompt,
           thresholdBytes: 1,
-          endpointOverride: `http://127.0.0.1:${server.port}/v1`,
+          endpointOverride: PROVIDER_ENDPOINT,
         });
 
       const full = await run(prompt);
