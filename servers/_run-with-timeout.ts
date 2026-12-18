@@ -47,9 +47,10 @@
  *   can prove the trailer path returns the real exit code. Never set it in
  *   production.
  *
- *   - Stdout and stderr are each capped at 10 MB to prevent OOM on runaway
- *     output; excess bytes are silently dropped (the cap notice appears in
- *     stderr so callers can detect truncation).
+ *   - Stdout and stderr are each capped at 10 MB by default (`maxBytes`
+ *     overrides) to prevent OOM on runaway output; excess bytes are silently
+ *     dropped (the cap notice appears in stderr so callers can detect
+ *     truncation).
  */
 
 import { spawn } from "child_process";
@@ -82,6 +83,12 @@ export interface RunWithTimeoutOptions {
   /** Optional stdin to feed the child process (UTF-8 string). */
   input?: string;
   /**
+   * Per-stream cap on buffered output. Defaults to STREAM_CAP (10 MB).
+   * Callers that legitimately buffer very large listings (git ls-files on a
+   * monorepo, big diffs) pass the maxBuffer they previously gave spawnSync.
+   */
+  maxBytes?: number;
+  /**
    * Optional abort signal. Aborting kills the process group exactly like a
    * timeout does (and reports `timedOut: true`). Callers that stop waiting
    * early, such as a total cap racing several probes, use this so the child
@@ -105,6 +112,16 @@ export interface RunWithTimeoutResult {
  * surface as exit 127 instead of the -1 spawn-error contract. PATH entries
  * and relative paths resolve against the child's cwd.
  */
+/**
+ * Successful bare-name resolutions, keyed by command+PATH+cwd. A PATH scan is
+ * two syscalls per entry (stat + access) and hot tools spawn on every request,
+ * so without this every `runWithTimeout({command: "git"})` re-walked the whole
+ * PATH. Only hits are cached: a miss is re-checked next call so a binary
+ * installed mid-session is found right away, and a cached hit whose binary was
+ * later removed simply fails at the `sh` spawn with an honest exit code.
+ */
+const _execLookupHits = new Map<string, true>();
+
 function execLookupError(
   command: string,
   env: Record<string, string>,
@@ -126,10 +143,15 @@ function execLookupError(
   };
   if (command.includes("/")) return check(resolve(base, command));
   const pathEnv: string | undefined = env.PATH;
+  const cacheKey = `${command}${base}${pathEnv ?? ""}`;
+  if (_execLookupHits.has(cacheKey)) return null;
   let sawEacces = false;
   for (const dir of (pathEnv ?? DEFAULT_PATH).split(":")) {
     const r = check(join(dir === "" ? base : dir, command));
-    if (r === null) return null;
+    if (r === null) {
+      _execLookupHits.set(cacheKey, true);
+      return null;
+    }
     if (r === "EACCES") sawEacces = true;
   }
   return sawEacces ? "EACCES" : "ENOENT";
@@ -194,6 +216,7 @@ export function runWithTimeout(opts: RunWithTimeoutOptions): Promise<RunWithTime
     // process events. Trailer + drain must still settle the run.
     const noProcEvents = !isWin && !!process.env.ASHLR_RWT_SIMULATE_LOST_EXIT;
 
+    const streamCap = opts.maxBytes ?? STREAM_CAP;
     let stdout = "";
     let stderr = "";
     let stdoutCapped = false;
@@ -218,22 +241,22 @@ export function runWithTimeout(opts: RunWithTimeoutOptions): Promise<RunWithTime
     };
 
     child.stdout?.on("data", (b: Buffer) => {
-      if (stdout.length >= STREAM_CAP) {
+      if (stdout.length >= streamCap) {
         if (!stdoutCapped) {
           stdoutCapped = true;
-          stderr += `\n[_run-with-timeout: stdout capped at ${STREAM_CAP} bytes]\n`;
+          stderr += `\n[_run-with-timeout: stdout capped at ${streamCap} bytes]\n`;
         }
         return;
       }
-      const remaining = STREAM_CAP - stdout.length;
+      const remaining = streamCap - stdout.length;
       if (b.length <= remaining) {
         stdout += b.toString("utf-8");
       } else {
-        // Truncate the chunk so total stays at exactly STREAM_CAP.
+        // Truncate the chunk so total stays at exactly streamCap.
         stdout += b.subarray(0, remaining).toString("utf-8");
         if (!stdoutCapped) {
           stdoutCapped = true;
-          stderr += `\n[_run-with-timeout: stdout capped at ${STREAM_CAP} bytes]\n`;
+          stderr += `\n[_run-with-timeout: stdout capped at ${streamCap} bytes]\n`;
         }
       }
     });
@@ -253,22 +276,22 @@ export function runWithTimeout(opts: RunWithTimeoutOptions): Promise<RunWithTime
         }
         scanTail = scan.slice(-64);
       }
-      if (stderr.length >= STREAM_CAP) {
+      if (stderr.length >= streamCap) {
         if (!stderrCapped) {
           stderrCapped = true;
-          stderr += `\n[_run-with-timeout: stderr capped at ${STREAM_CAP} bytes]\n`;
+          stderr += `\n[_run-with-timeout: stderr capped at ${streamCap} bytes]\n`;
         }
         return;
       }
-      const remaining = STREAM_CAP - stderr.length;
+      const remaining = streamCap - stderr.length;
       if (b.length <= remaining) {
         stderr += chunk;
       } else {
-        // Truncate the chunk so total stays at exactly STREAM_CAP.
+        // Truncate the chunk so total stays at exactly streamCap.
         stderr += b.subarray(0, remaining).toString("utf-8");
         if (!stderrCapped) {
           stderrCapped = true;
-          stderr += `\n[_run-with-timeout: stderr capped at ${STREAM_CAP} bytes]\n`;
+          stderr += `\n[_run-with-timeout: stderr capped at ${streamCap} bytes]\n`;
         }
       }
     });

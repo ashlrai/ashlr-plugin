@@ -7,7 +7,7 @@
  */
 
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
-import { spawnSync } from "child_process";
+import { runWithTimeout } from "./_run-with-timeout";
 import { existsSync } from "fs";
 import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_summarize";
 import { recordSaving as recordSavingCore } from "./_stats";
@@ -66,21 +66,25 @@ function resolveRefArgs(ref: string): { args: string[]; label: string } {
   return { args: [r], label: r };
 }
 
-function runGit(cwd: string, args: string[]): { ok: boolean; stdout: string; stderr: string } {
-  const res = spawnSync("git", ["-C", cwd, ...args], {
-    encoding: "utf-8",
-    maxBuffer: 100 * 1024 * 1024,
-    timeout: 15_000,
+async function runGit(
+  cwd: string,
+  args: string[],
+): Promise<{ ok: boolean; stdout: string; stderr: string }> {
+  const res = await runWithTimeout({
+    command: "git",
+    args: ["-C", cwd, ...args],
+    timeoutMs: 15_000,
+    maxBytes: 100 * 1024 * 1024,
   });
   return {
-    ok: res.status === 0,
+    ok: res.exitCode === 0,
     stdout: res.stdout || "",
     stderr: res.stderr || "",
   };
 }
 
-function isGitRepo(cwd: string): boolean {
-  const r = runGit(cwd, ["rev-parse", "--is-inside-work-tree"]);
+async function isGitRepo(cwd: string): Promise<boolean> {
+  const r = await runGit(cwd, ["rev-parse", "--is-inside-work-tree"]);
   return r.ok && r.stdout.trim() === "true";
 }
 
@@ -219,7 +223,7 @@ export async function ashlrDiff(args: DiffArgs): Promise<string> {
       fix: `check the spelling, or list the parent with ashlr__ls {"path": "${cwd.replace(/[/\\][^/\\]+$/, "") || "."}"} and pick the right entry`,
     });
   }
-  if (!isGitRepo(cwd)) {
+  if (!(await isGitRepo(cwd))) {
     throw new CliError({
       what: `not a git repository: ${cwd}`,
       why: "ashlr__diff shells out to git diff, which needs a work tree",
@@ -231,7 +235,7 @@ export async function ashlrDiff(args: DiffArgs): Promise<string> {
   const { args: refArgs, label } = resolveRefArgs(refIn);
   const pathArgs = args.path ? ["--", args.path] : [];
 
-  const numstat = runGit(cwd, ["diff", "--numstat", ...refArgs, ...pathArgs]);
+  const numstat = await runGit(cwd, ["diff", "--numstat", ...refArgs, ...pathArgs]);
   if (!numstat.ok) {
     const msg = numstat.stderr.trim().split("\n")[0] || "git diff failed";
     throw new CliError({
@@ -243,7 +247,7 @@ export async function ashlrDiff(args: DiffArgs): Promise<string> {
   const files = parseNumstat(numstat.stdout);
   const totalChangedLines = files.reduce((s, f) => s + f.added + f.deleted, 0);
 
-  const raw = runGit(cwd, ["diff", ...refArgs, ...pathArgs]);
+  const raw = await runGit(cwd, ["diff", ...refArgs, ...pathArgs]);
   const rawDiff = raw.ok ? raw.stdout : "";
   const rawBytes = rawDiff.length;
 

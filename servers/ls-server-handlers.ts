@@ -8,7 +8,7 @@
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { existsSync, readdirSync, statSync } from "fs";
 import { dirname, resolve } from "path";
-import { spawnSync } from "child_process";
+import { runWithTimeout } from "./_run-with-timeout";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
 import { CliError } from "../scripts/lib/cli-errors";
@@ -36,7 +36,7 @@ const DEFAULT_MAX = 80;
 // Core logic (exported for tests)
 // ---------------------------------------------------------------------------
 
-function listDir(rootAbs: string): Entry[] {
+async function listDir(rootAbs: string): Promise<Entry[]> {
   let names: string[];
   if (!existsSync(rootAbs)) {
     throw new CliError({
@@ -59,25 +59,17 @@ function listDir(rootAbs: string): Entry[] {
   // produced) and lists tracked + non-ignored untracked paths in a single
   // spawn. -z keeps filenames with newlines as one record. Same command as
   // tree-server and glob-server use.
-  const git = spawnSync(
-    "git",
-    ["-C", rootAbs, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    { encoding: "utf-8", timeout: 5000, maxBuffer: 50 * 1024 * 1024 },
-  );
-  if (git.status === 0) {
+  const git = await runWithTimeout({
+    command: "git",
+    args: ["-C", rootAbs, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    timeoutMs: 5000,
+    maxBytes: 50 * 1024 * 1024,
+  });
+  if (git.exitCode === 0) {
     const set = new Set<string>();
     for (const line of git.stdout.split("\0")) {
       const first = line.split("/")[0];
       if (first) set.add(first);
-    }
-    if (set.size > 0) {
-      names = Array.from(set);
-    } else {
-      // Fallback for an empty index (fresh repo / all files ignored). Exclude
-      // ".git" so the fallback can't leak the repo internals the git-aware
-      // path never lists. A thrown fs error keeps its code + path so the
-      // caller sees the shared permission/missing-path fix text.
-      names = readdirSync(rootAbs).filter((n) => n !== ".git");
     }
     // An empty listing (fresh repo / all files ignored) falls back to the
     // directory itself, minus ".git" so the fallback can't leak the repo
@@ -140,7 +132,7 @@ export async function handleLs(args: LsOptions): Promise<string> {
   if (!clamp.ok) return clamp.message;
   const rootAbs = clamp.abs;
 
-  const result = listDir(rootAbs);
+  const result = await listDir(rootAbs);
 
   const total = result.length;
   const max = bypass ? total : maxEntries;

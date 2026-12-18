@@ -7,20 +7,20 @@ import { buildLLMShim } from "../servers/genome-server";
 import { syncCloudDeltas, type DeltaKind } from "../scripts/genome-cloud-sync";
 import { escapeRegExp } from "../servers/_text-helpers";
 
-test("S5850: orient keeps substring exclusions and anchors only the log suffix", () => {
+test("S5850: orient keeps substring exclusions and anchors only the log suffix", async () => {
   // Follow the Q13 ranker fixture: execute the actual function without spawning rg.
   const source = readFileSync(join(import.meta.dir, "../servers/orient-server.ts"), "utf8");
-  const body = source.slice(source.indexOf("function grepCandidates("), source.indexOf("\nfunction fallbackFileSearch("));
+  const body = source.slice(source.indexOf("async function grepCandidates("), source.indexOf("\nfunction fallbackFileSearch("));
   const js = new Bun.Transpiler({ loader: "ts" }).transformSync(body);
   const candidates = [
     "node_modules/auth.ts", "src/auth-node_modules.ts", "dist/auth.ts", "src/auth-dist.ts",
     "build/auth.ts", "src/auth-build.ts", "auth.lock.json", "auth.log", "src/auth.log/handler.ts",
     "src/auth.log.ts", "src/auth.ts", "src/catalog.ts",
   ];
-  const rank = new Function("resolveRg", "spawnSync", "fallbackFileSearch", "escapeRegExp", `${js}\nreturn grepCandidates;`)(
-    () => "rg", () => ({ status: 0, stdout: candidates.join("\n") }), () => [], escapeRegExp,
+  const rank = new Function("resolveRg", "runWithTimeout", "fallbackFileSearch", "escapeRegExp", `${js}\nreturn grepCandidates;`)(
+    () => "rg", async () => ({ exitCode: 0, stdout: candidates.join("\n"), stderr: "", timedOut: false }), () => [], escapeRegExp,
   );
-  expect(rank("/project", ["auth"], 20)).toEqual([
+  expect(await rank("/project", ["auth"], 20)).toEqual([
     "src/auth.log/handler.ts", "src/auth.log.ts", "src/auth.ts", "src/catalog.ts",
   ]);
 });
