@@ -1454,7 +1454,7 @@ describe("PROMPTS.read — THREAD-UNSAFE marker is listed once and not invented"
   });
 });
 
-describe("PROMPTS.read — WARNING and DEPRECATED markers together", () => {
+describe("PROMPTS.read — WARNING, DEPRECATED, and SAFETY markers together", () => {
   const prompt = PROMPTS.read;
   const contractFor = (marker: string) =>
     new RegExp(
@@ -1462,11 +1462,12 @@ describe("PROMPTS.read — WARNING and DEPRECATED markers together", () => {
     );
   const warningContract = contractFor("WARNING");
   const deprecatedContract = contractFor("DEPRECATED");
+  const safetyContract = contractFor("SAFETY");
 
   test("lists each marker exactly once as a whole token inside the VERBATIM clause", () => {
     const verbatim = prompt.indexOf("Preserve VERBATIM with line numbers:");
     const format = prompt.indexOf("Output as plain text");
-    for (const marker of ["WARNING", "DEPRECATED"]) {
+    for (const marker of ["WARNING", "DEPRECATED", "SAFETY"]) {
       // @deprecated (lowercase annotation) is a different token and must not count.
       expect(prompt.match(new RegExp(`\\b${marker}\\b`, "g"))).toHaveLength(1);
       expect(prompt).toMatch(new RegExp(`(?:^|[|\\s])${marker}(?=[|\\s])`));
@@ -1475,20 +1476,28 @@ describe("PROMPTS.read — WARNING and DEPRECATED markers together", () => {
     }
     expect(prompt).toMatch(warningContract);
     expect(prompt).toMatch(deprecatedContract);
+    expect(prompt).toMatch(safetyContract);
   });
 
-  test("dropping one marker leaves the other contract intact", () => {
+  test("dropping one marker leaves the other contracts intact", () => {
     const withoutWarning = prompt.replace("|WARNING|", "|");
     const withoutDeprecated = prompt.replace("|DEPRECATED|", "|");
+    const withoutSafety = prompt.replace("|SAFETY", "");
     expect(withoutWarning).not.toBe(prompt);
     expect(withoutDeprecated).not.toBe(prompt);
+    expect(withoutSafety).not.toBe(prompt);
     expect(withoutWarning).not.toMatch(warningContract);
     expect(withoutWarning).toMatch(deprecatedContract);
+    expect(withoutWarning).toMatch(safetyContract);
     expect(withoutDeprecated).not.toMatch(deprecatedContract);
     expect(withoutDeprecated).toMatch(warningContract);
+    expect(withoutDeprecated).toMatch(safetyContract);
+    expect(withoutSafety).not.toMatch(safetyContract);
+    expect(withoutSafety).toMatch(warningContract);
+    expect(withoutSafety).toMatch(deprecatedContract);
   });
 
-  test("keeps both numbered marker lines in one round-trip, and only what the prompt requests", async () => {
+  test("keeps all three numbered marker lines in one round-trip, and only what the prompt requests", async () => {
     const originalHome = process.env.HOME;
     const testHome = mkdtempSync(join(tmpdir(), "read-fidelity-wd-"));
     process.env.HOME = testHome;
@@ -1496,6 +1505,7 @@ describe("PROMPTS.read — WARNING and DEPRECATED markers together", () => {
       "export function legacy() {",
       "  // WARNING: not safe to call before init().",
       "  // DEPRECATED: use modern() instead.",
+      "  // SAFETY: sanitize before returning HTML.",
       "  return 1;",
       "}",
     ].join("\n");
@@ -1506,7 +1516,8 @@ describe("PROMPTS.read — WARNING and DEPRECATED markers together", () => {
         const kept = body.messages[1].content.split("\n").flatMap((line, index) => {
           const wanted =
             (/\bWARNING:/.test(line) && warningContract.test(system)) ||
-            (/\bDEPRECATED:/.test(line) && deprecatedContract.test(system));
+            (/\bDEPRECATED:/.test(line) && deprecatedContract.test(system)) ||
+            (/\bSAFETY:/.test(line) && safetyContract.test(system));
           return wanted ? [`${index + 1}: ${line}`] : [];
         });
         return Response.json({ choices: [{ message: { content: ["Legacy helper.", ...kept].join("\n") } }] });
@@ -1525,14 +1536,21 @@ describe("PROMPTS.read — WARNING and DEPRECATED markers together", () => {
       const full = await run(prompt);
       expect(full.text).toContain("2:   // WARNING: not safe to call before init().");
       expect(full.text).toContain("3:   // DEPRECATED: use modern() instead.");
+      expect(full.text).toContain("4:   // SAFETY: sanitize before returning HTML.");
 
       // Each drop removes only its own line.
       const noWarning = await run(prompt.replace("|WARNING|", "|"));
       expect(noWarning.text).not.toContain("WARNING");
       expect(noWarning.text).toContain("3:   // DEPRECATED: use modern() instead.");
+      expect(noWarning.text).toContain("4:   // SAFETY: sanitize before returning HTML.");
       const noDeprecated = await run(prompt.replace("|DEPRECATED|", "|"));
       expect(noDeprecated.text).not.toContain("DEPRECATED");
       expect(noDeprecated.text).toContain("2:   // WARNING: not safe to call before init().");
+      expect(noDeprecated.text).toContain("4:   // SAFETY: sanitize before returning HTML.");
+      const noSafety = await run(prompt.replace("|SAFETY", ""));
+      expect(noSafety.text).not.toContain("SAFETY");
+      expect(noSafety.text).toContain("2:   // WARNING: not safe to call before init().");
+      expect(noSafety.text).toContain("3:   // DEPRECATED: use modern() instead.");
     } finally {
       server.stop();
       if (originalHome === undefined) delete process.env.HOME;
