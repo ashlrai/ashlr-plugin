@@ -1734,6 +1734,40 @@ describe("ashlr__search_replace_regex · apply", () => {
     expect(await readFile(file)).toEqual(Buffer.from(expected));
   });
 
+  test("applying a planned empty replacement preserves surrounding edits made after planning", async () => {
+    const file = join(tmpProj, "planned-removal.txt");
+    const original = "before [drop:1] after\n";
+    const args = { pattern: "\\[drop:[0-9]+\\]", replacement: "", roots: [file] };
+    await writeFile(file, original);
+
+    const result = await planSearchReplaceRegex(args);
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error("Expected a deletion plan");
+    expect(result.plan.files).toEqual([{
+      path: file,
+      matches: 1,
+      capped: false,
+      originalBytes: Buffer.byteLength(original),
+      newBytes: Buffer.byteLength("before  after\n"),
+    }]);
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+
+    // Simulate an intervening edit, including a new match and new context.
+    const edited = "前 [drop:1] café\r\n[drop:22] keep [drop:x]\t末";
+    const expected = "前  café\r\n keep [drop:x]\t末";
+    await writeFile(file, edited);
+
+    const applied = await applySearchReplaceRegexPlan(result.plan, args);
+    expect(applied).toEqual({
+      written: 1,
+      totalReplacements: 2,
+      totalOriginalBytes: Buffer.byteLength(edited),
+      totalNewBytes: Buffer.byteLength(expected),
+      rollbackWarnings: [],
+    });
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
   test("tool removes every match with an empty replacement, at every boundary", async () => {
     const file = join(tmpProj, "strip-markers.txt");
     // Five matches at every boundary — line start, an adjacent pair
