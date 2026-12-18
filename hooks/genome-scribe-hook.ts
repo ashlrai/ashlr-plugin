@@ -22,7 +22,7 @@ import { existsSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
-import { runPostToolUseHook } from "./pretooluse-common";
+import { editSucceeded, runPostToolUseHook } from "./pretooluse-common";
 
 export const EDIT_TOOL_NAMES = new Set<string>([
   "Edit",
@@ -63,12 +63,8 @@ export function passThrough(): HookOutput {
 // Settings
 // ---------------------------------------------------------------------------
 
-export function settingsPath(home: string = homedir()): string {
-  return claudeSettingsPath(home);
-}
-
 export function isAutoNudgeEnabled(home: string = homedir()): boolean {
-  const path = settingsPath(home);
+  const path = claudeSettingsPath(home);
   if (!existsSync(path)) return true;
   try {
     const raw = JSON.parse(readFileSync(path, "utf-8")) as Record<
@@ -129,17 +125,6 @@ function extractFilePath(
   if (!toolInput) return undefined;
   const fp = toolInput.file_path ?? toolInput.path;
   return typeof fp === "string" ? fp : undefined;
-}
-
-/** Was the edit applied successfully? MCP responses vary; be lenient. */
-export function editSucceeded(
-  toolResponse: Record<string, unknown> | undefined,
-): boolean {
-  if (!toolResponse) return true; // no signal → assume success
-  if (toolResponse.isError === true) return false;
-  if (toolResponse.is_error === true) return false;
-  if (typeof toolResponse.success === "boolean") return toolResponse.success;
-  return true;
 }
 
 export interface DecideOpts {

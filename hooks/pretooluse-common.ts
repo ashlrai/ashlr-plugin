@@ -116,6 +116,15 @@ function postToolUsePassThrough(): PostToolUseOutput {
   return { hookSpecificOutput: { hookEventName: "PostToolUse" } };
 }
 
+/** Was the edit applied successfully? MCP responses vary; be lenient. */
+export function editSucceeded(toolResponse: Record<string, unknown> | undefined): boolean {
+  if (!toolResponse) return true; // no signal → assume success
+  if (toolResponse.isError === true) return false;
+  if (toolResponse.is_error === true) return false;
+  if (typeof toolResponse.success === "boolean") return toolResponse.success;
+  return true;
+}
+
 /**
  * Shared stdio entry point for the PostToolUse hooks: read the payload from
  * stdin, run `decide`, print the output. A bad payload or a throwing decide

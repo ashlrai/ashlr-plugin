@@ -31,10 +31,10 @@ const MAX_GENOME_WALK = 8;
 
 /**
  * Walk up from `startDir` (inclusive) looking for a directory that contains
- * `.ashlrcode/genome/manifest.json`. No $HOME cap — this is an internal
- * helper used only after a write, so we trust the path is valid.
+ * `.ashlrcode/genome/manifest.json`. No $HOME cap — callers pass the
+ * directory of a file that was just written, so we trust the path is valid.
  */
-function findGenomeRoot(startDir: string): string | null {
+export function findGenomeRoot(startDir: string): string | null {
   let current = startDir;
   for (let i = 0; i <= MAX_GENOME_WALK; i++) {
     if (genomeExists(current)) return current;

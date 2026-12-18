@@ -19,7 +19,7 @@ import { homedir } from "os";
 import { join, dirname, resolve, isAbsolute } from "path";
 
 import { noteHookError } from "./_hook-errors";
-import { readStdin } from "./pretooluse-common";
+import { editSucceeded, readStdin } from "./pretooluse-common";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -156,14 +156,6 @@ interface PostToolUsePayload {
   tool_name?: string;
   tool_input?: unknown;
   tool_response?: Record<string, unknown>;
-}
-
-function editSucceeded(toolResponse: Record<string, unknown> | undefined): boolean {
-  if (!toolResponse) return true;
-  if (toolResponse.isError === true) return false;
-  if (toolResponse.is_error === true) return false;
-  if (typeof toolResponse.success === "boolean") return toolResponse.success;
-  return true;
 }
 
 // ---------------------------------------------------------------------------

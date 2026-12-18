@@ -25,7 +25,7 @@ import { getCalibrationMultiplier } from "../scripts/read-calibration";
 import { recordSaving } from "./_stats";
 import { logGenomeCompressionRatioEvent } from "./_telemetry";
 import { clampToCwd, primaryProjectRoot } from "./_cwd-clamp";
-import { assertGrepInput, resolveRg, rgExitError, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
+import { assertGrepInput, estimateMatchCount, resolveRg, rgExitError, rgStopReason, rgTextArgs, truncateRgText } from "./_rg-text";
 import { budgetScale, tunedDetail } from "./_tuner";
 import { extname } from "path";
 import { getEmbeddingCache } from "./_tool-base";
@@ -152,36 +152,6 @@ export async function _warmIndexFiles(
     } catch {
       /* best-effort — never block grep */
     }
-  }
-}
-
-/**
- * Estimate total matches by shelling out to `rg -c` (count-only, small
- * output). Returns null when rg is unavailable or the call fails — callers
- * should treat null as "unknown" rather than zero.
- */
-async function estimateMatchCount(pattern: string, cwd: string): Promise<number | null> {
-  try {
-    // `--` stops rg flag parsing so a caller-supplied pattern starting with
-    // `-` cannot smuggle in flags like --invert-match or -uuu.
-    const res = await runWithTimeout({
-      command: resolveRg(),
-      args: ["-c", "--", pattern, cwd],
-      timeoutMs: 3_000,
-    });
-    if (res.exitCode !== 0 && res.exitCode !== 1) return null; // 1 == no matches
-    const out = res.stdout ?? "";
-    if (!out.trim()) return 0;
-    let total = 0;
-    for (const line of out.split("\n")) {
-      const idx = line.lastIndexOf(":");
-      if (idx < 0) continue;
-      const n = parseInt(line.slice(idx + 1), 10);
-      if (Number.isFinite(n)) total += n;
-    }
-    return total;
-  } catch {
-    return null;
   }
 }
 
