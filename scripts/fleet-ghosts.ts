@@ -16,10 +16,10 @@ import { lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from
 import { tmpdir } from "node:os";
 import { join, resolve, win32 } from "node:path";
 import { pidAlive } from "../servers/_pid-alive.ts";
+import { escapeRegExp } from "../servers/_text-helpers.ts";
 import { fleetCli, readFleetText } from "./lib/fleet-common.ts";
 
 const SUFFIXES = [".base", ".log.gz", ".pid", ".log"] as const;
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const isDir = (path: string) => { try { return statSync(path).isDirectory(); } catch { return false; } };
 // Tiny bound: a pid file is a few digits; refuse links and oversized content.
 const readPid = (dir: string, name: string): number | null => {
@@ -129,7 +129,7 @@ export function readProcessTable(
 
 export function processMentionsJob(line: string, lane: string, name: string, platform: NodeJS.Platform = process.platform): boolean {
   const tail = lane === "." ? `${name}.base` : `${lane}/${name}.base`;
-  const escaped = platform === "win32" ? tail.split("/").map(esc).join("[\\\\/]") : esc(tail);
+  const escaped = platform === "win32" ? tail.split("/").map(escapeRegExp).join("[\\\\/]") : escapeRegExp(tail);
   const pattern = new RegExp(`(^|[^\\w.\\-])${escaped}(?![\\w\\-])`, platform === "win32" ? "i" : "");
   return pattern.test(line);
 }

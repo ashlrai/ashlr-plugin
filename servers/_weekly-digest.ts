@@ -21,6 +21,7 @@ import { join } from "path";
 
 import { ashlrDir, readAshlrConfig } from "./_ashlr-config.ts";
 import { currentIsoWeek, todayKey } from "./_stats-schema";
+import { formatTokens } from "./_text-helpers";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -300,18 +301,12 @@ export function computeBannerContent(
 export function renderDigestBanner(content: DigestBannerContent): string {
   const { tokens, dollars, comparisonA, comparisonB, currentStreak, topTool, topToolPct } = content;
 
-  function fmtTokens(n: number): string {
-    if (n < 1000) return String(n);
-    if (n < 1_000_000) return (n / 1000).toFixed(1) + "K";
-    return (n / 1_000_000).toFixed(1) + "M";
-  }
-
   const dollarStr = dollars < 0.01 ? "~$0.00" : dollars < 100
     ? `~$${dollars.toFixed(2)}`
     : `~$${Math.round(dollars)}`;
 
   const lines: string[] = [];
-  lines.push(`Last week: ${fmtTokens(tokens)} tokens saved · ${dollarStr}`);
+  lines.push(`Last week: ${formatTokens(tokens)} tokens saved · ${dollarStr}`);
 
   const comparisons: string[] = [];
   if (comparisonA) comparisons.push(comparisonA);
