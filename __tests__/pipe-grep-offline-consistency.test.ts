@@ -20,12 +20,28 @@ import {
   registerTool,
 } from "../servers/_tool-base";
 import { ashlrPipe } from "../servers/pipe-server";
+import catalog from "../servers/_tool-catalog.json" with { type: "json" };
 
 const GUIDE = new URL("../docs/ashlr-pipe.md", import.meta.url);
 const HANDLERS = new URL("../servers/pipe-server-handlers.ts", import.meta.url);
 
 const DOC_HEADING = "### Return grep output from a working directory";
 const STRING_RESULT_PHRASE = "returns the grep tool's text output as a string";
+
+interface CatalogTool {
+  name: string;
+  description: string;
+  inputSchema: {
+    properties?: Record<string, unknown>;
+    required?: string[];
+  };
+}
+
+function grepCatalogTool(): CatalogTool {
+  const matches = (catalog as CatalogTool[]).filter((tool) => tool.name === "ashlr__grep");
+  expect(matches).toHaveLength(1);
+  return matches[0];
+}
 
 /** The documented worked example: its JSON request plus surrounding prose. */
 async function documentedExample(): Promise<{ section: string; expr: string }> {
@@ -104,13 +120,26 @@ function grepArgs(expr: string): GrepArgs {
   return { pattern: patternMatch?.[2], keys };
 }
 
-test("both ctx.grep examples use the documented pattern and cwd arguments", async () => {
+test("both ctx.grep examples use the grep tool surface documented in the catalog", async () => {
   const [doc, ad] = await Promise.all([documentedExample(), advertisedExample()]);
+  const grep = grepCatalogTool();
+  const supported = new Set(Object.keys(grep.inputSchema.properties ?? {}));
+  const required = grep.inputSchema.required ?? [];
+
+  expect(required).toEqual(["pattern"]);
+  expect(supported).toContain("pattern");
+  expect(supported).toContain("cwd");
+
   for (const [source, example] of [["guide", doc.expr], ["handler", ad.expr]] as const) {
     const args = grepArgs(example);
-    expect(args.keys, `${source} example must pass an args object`).toContain("pattern");
-    expect(args.keys, `${source} example must name the working directory`).toContain("cwd");
+    for (const name of required) {
+      expect(args.keys, `${source} example must include required arg ${name}`).toContain(name);
+    }
+    expect(args.keys, `${source} example must name the documented working-directory arg`).toContain("cwd");
     expect(args.pattern, `${source} example must search the documented TODO pattern`).toBe("TODO");
+    for (const key of args.keys) {
+      expect(supported, `${source} example uses unsupported grep arg ${key}`).toContain(key);
+    }
   }
 });
 
@@ -120,9 +149,12 @@ test("both surfaces describe the grep example as returning a string", async () =
   expect(ad.tail).toContain(STRING_RESULT_PHRASE);
 });
 
-test("the guide and handler advertise the same grep call", async () => {
+test("the handler example matches the documented grep call and catalog schema", async () => {
   const [doc, ad] = await Promise.all([documentedExample(), advertisedExample()]);
+  const grep = grepCatalogTool();
+  const pattern = grep.inputSchema.properties?.pattern as { description?: string } | undefined;
   expect(ad.expr.replace(/\s+/g, "")).toBe(doc.expr.replace(/\s+/g, ""));
+  expect(pattern?.description).toBe("Query or regex");
 });
 
 test("both grep examples return a string offline with the exact TODO arguments", async () => {
