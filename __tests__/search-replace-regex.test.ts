@@ -728,6 +728,39 @@ describe("ashlr__search_replace_regex · apply", () => {
     expect(await readFile(file, "utf-8")).toBe(expected);
   });
 
+  test("replaces separate dotall blocks without consuming the lines between them", async () => {
+    const file = join(tmpProj, "multiline-blocks.txt");
+    const header = "Header café\r\n";
+    const between = "  keep\t東京\r\n\n";
+    const footer = "xBEGIN GAMMA\nkeep\nEND extra\r\nFooter";
+    const original =
+      header + "BEGIN ALPHA\nfirst\nsecond\nEND\n" + between +
+      "BEGIN BETA\none\n\nthree\nEND\n" + footer;
+    const expected = header + "done ALPHA\n" + between + "done BETA\n" + footer;
+    await writeFile(file, original);
+
+    const args = {
+      pattern: "^BEGIN ([A-Z]+)\\n.*?\\nEND$",
+      replacement: "done $1",
+      flags: "ms",
+      roots: [file],
+    };
+    const withoutDotAll = await ashlrSearchReplaceRegex({ ...args, flags: "m", dryRun: true });
+    expect(withoutDotAll.text).toContain("0 files, 0 replacements");
+
+    const dryRun = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(dryRun.text).toContain("1 file, 2 replacements");
+    expect(dryRun.originalBytes).toBe(Buffer.byteLength(original));
+    expect(dryRun.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 2 replacements");
+    expect(result.originalBytes).toBe(Buffer.byteLength(original));
+    expect(result.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
   test("replaces a pattern holding a real newline character, not the \\n escape", async () => {
     // The pattern string itself contains an LF byte, so the regex matches the
     // line break literally. Both look-alikes — the same words on one line and
