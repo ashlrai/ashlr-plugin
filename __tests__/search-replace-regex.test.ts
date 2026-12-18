@@ -7395,6 +7395,36 @@ describe("ashlr__search_replace_regex · invalid regex refusal", () => {
     }
   });
 
+  test("rejects an out-of-range Unicode code point even with a matching alternative", async () => {
+    const file = join(tmpProj, "invalid-code-point.txt");
+    const original = Buffer.from("foo café\r\nfoo 😀\n\\u{110000}", "utf-8");
+    await writeFile(file, original);
+    const oldTime = new Date("2020-01-01T00:00:00Z");
+    await utimes(file, oldTime, oldTime);
+    const { mtimeMs } = await stat(file);
+
+    const args = { pattern: "foo|\\u{110000}", flags: "u", replacement: "changed", roots: [file] };
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+
+    for (const dryRun of [false, true]) {
+      const options = { ...args, dryRun };
+      const plan = await planSearchReplaceRegex(options);
+      expect(plan.ok).toBe(false);
+      if (!plan.ok) expect(plan.reason).toMatch(/invalid regex/i);
+      expect(await readFile(file)).toEqual(original);
+
+      await expect(ashlrSearchReplaceRegex(options)).rejects.toThrow(/invalid regex/i);
+      expect(await readFile(file)).toEqual(original);
+
+      const result = await tool!.handler(options, { env: {} });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toMatch(/invalid regex/i);
+      expect(await readFile(file)).toEqual(original);
+      expect((await stat(file)).mtimeMs).toBe(mtimeMs);
+    }
+  });
+
   test("rejects a reversed character range without rewriting the valid prefix", async () => {
     const file = join(tmpProj, "reversed-range.txt");
     const original = Buffer.from("foo fooz\r\nfoo café\n", "utf-8");
