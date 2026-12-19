@@ -29,7 +29,7 @@ import { randomBytes } from "crypto";
 import { recordNudgeClicked, maybeSyncToCloud as maybeSyncNudgeEvents } from "../servers/_nudge-events.ts";
 import { proTokenPath, validateProToken } from "../servers/_pro.ts";
 import { PLAINTEXT_FALLBACK_WARNING, storeProToken } from "../servers/_pro-token-keychain.ts";
-import { CliError, debugEnabled, exitWithError, formatError } from "./lib/cli-errors.ts";
+import { CliError, debugEnabled, exitWithError, formatError, guardFlags } from "./lib/cli-errors.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ashlrDir } from "../servers/_ashlr-config.ts";
 
@@ -841,5 +841,6 @@ async function main(): Promise<number> {
 }
 
 if (import.meta.main) {
+  guardFlags("ashlr upgrade", "upgrade-flow", process.argv.slice(2), { flags: ["--annual", "--no-poll"], valued: { "--tier": ["pro", "team"], "--email": "string" } });
   main().then((code) => process.exit(code)).catch(exitWithError("ashlr upgrade", 1));
 }
