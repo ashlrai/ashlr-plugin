@@ -131,14 +131,27 @@ describe("scripts/context-status.ts", () => {
       // Give the openers time to contend on the missing schema.
       await Bun.sleep(200);
       writer.exec("COMMIT");
-      for (const result of await readers) {
+      const all = await readers;
+      for (const r of all) if (r.code !== 0 || r.stderr) console.error("DIAG_CHILD", journalMode, r.code, JSON.stringify(r.stderr.slice(0, 1500)));
+      for (const result of all) {
         expect(result.stderr).toBe("");
         expect(result.code).toBe(0);
       }
       expect(writer.query("SELECT version FROM schema_version").all()).toEqual([{ version: SCHEMA_VERSION }]);
+    } catch (e) {
+      console.error("DIAG_BODY_ERROR", journalMode, String(e).slice(0, 2000));
+      throw e;
     } finally {
       writer.close();
-      rmSync(home, { recursive: true, force: true });
+      try {
+        rmSync(home, { recursive: true, force: true });
+      } catch (e) {
+        const { readdirSync } = await import("fs");
+        let left: string[] = [];
+        try { left = readdirSync(join(home, ".ashlr")); } catch (x) { left = ["<readdir " + String((x as any)?.code) + ">"]; }
+        console.error("DIAG_RM_ERROR", journalMode, (e as any)?.code, String(e).slice(0, 500), JSON.stringify(left));
+        throw e;
+      }
     }
   });
 

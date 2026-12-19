@@ -400,7 +400,15 @@ jobs:
         env:
           TESTING: "1"
           ASHLR_DISABLE_CLOUD_LLM: "1"
-        run: bun scripts/windows-release-diagnostics.ts
+        shell: bash
+        run: |
+          fails=0; runs=0
+          for i in $(seq 1 15); do
+            for k in 1 2 3 4; do (timeout 150 bun test --timeout=30000 __tests__/context-status.test.ts -t "concurrent first opens" > "out-$k.txt" 2>&1; echo $? > "rc-$k.txt") & done
+            wait
+            for k in 1 2 3 4; do runs=$((runs+1)); rc=$(cat "rc-$k.txt"); if [ "$rc" != "0" ]; then fails=$((fails+1)); echo "=== iteration $i/$k rc=$rc"; grep -v '^(pass)' "out-$k.txt" | tail -80; fi; done
+          done
+          echo "DIAG_TOTAL_FAILS=$fails/$runs"
       - name: MCP server smoke — spawn efficiency-server and issue canonical tool calls
         if: github.event_name != 'workflow_dispatch' || inputs.validation_scope == '' || inputs.validation_scope == 'full'
         shell: pwsh
