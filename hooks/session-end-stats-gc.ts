@@ -23,38 +23,24 @@ import { maybeSyncToCloud as maybeSyncNudgeEvents, recordNudgeDismissedIfPending
 import { maybeCloudSync } from "../scripts/stats-cloud-sync.ts";
 import { home as homeDir } from "../servers/_home.ts";
 import { noteHookError } from "./_hook-errors";
+import { raceWithTimeout, readStdinWithin } from "./_hook-stdin";
 
 const DEADLINE_MS = 800;
 
 async function main(): Promise<void> {
   const sessionId = currentSessionId();
   // Drain stdin defensively; the hook payload is unused here.
-  try {
-    if (!process.stdin.isTTY) {
-      await Promise.race([
-        (async () => {
-          for await (const _ of process.stdin as AsyncIterable<unknown>) { /* discard */ }
-        })(),
-        new Promise((r) => setTimeout(r, 50)),
-      ]);
-    }
-  } catch { /* ignore */ }
+  await readStdinWithin(50);
 
   // Emit implicit-dismissal telemetry if a nudge was shown this session but
   // never clicked. Best-effort; never blocks the GC path.
   try {
-    await Promise.race([
-      recordNudgeDismissedIfPending(),
-      new Promise((r) => setTimeout(r, 200)),
-    ]);
+    await raceWithTimeout(recordNudgeDismissedIfPending(), 200, null);
     maybeSyncNudgeEvents();
   } catch { /* telemetry is decoration */ }
 
   try {
-    const dropped = await Promise.race([
-      dropSessionBucket(sessionId),
-      new Promise<null>((r) => setTimeout(() => r(null), DEADLINE_MS)),
-    ]);
+    const dropped = await raceWithTimeout(dropSessionBucket(sessionId), DEADLINE_MS, null);
     if (dropped) {
       const summary = {
         ts: new Date().toISOString(),
