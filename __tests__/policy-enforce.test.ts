@@ -83,6 +83,28 @@ describe("Team policy through the PreToolUse hook group", () => {
     expect(result.stdout).toBe("");
   });
 
+  test.each(["Edit", "Write", "MultiEdit"])("a path denial still blocks hidden files under minimatch 11 (%s)", tool => {
+    // minimatch 11 stopped letting `?(secure)*` match a leading dot by default;
+    // deny rules must keep blocking dotfiles as they did on minimatch 10.
+    const reply = JSON.stringify({ rules: {
+      allow: [], requireConfirm: [],
+      deny: [{ match: "/etc/?(secure)*", kind: "path", reason: "etc blocked" }],
+    } });
+    const result = run(tool, { file_path: "/etc/.env" }, { FIXTURE_REPLY: reply });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("etc blocked");
+  });
+
+  test("the dotfile-aware path denial still lets unrelated hidden files through", () => {
+    const reply = JSON.stringify({ rules: {
+      allow: [], requireConfirm: [],
+      deny: [{ match: "/etc/?(secure)*", kind: "path", reason: "etc blocked" }],
+    } });
+    const result = run("Write", { file_path: "/var/.env" }, { FIXTURE_REPLY: reply });
+    expect(result.status).toBe(0);
+    expect(result.stderr).not.toContain("etc blocked");
+  });
+
   test("enforces a freshly fetched policy even when its cache cannot be written", () => {
     writeFileSync(join(home, ".ashlr"), "occupied");
     expect(run("Edit", {}).status).toBe(2);

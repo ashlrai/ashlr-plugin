@@ -8,6 +8,10 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+
+- Security: team-policy deny rules match hidden files again. The minimatch 11 upgrade in v1.38.22 ([#1706](https://github.com/ashlrai/ashlr-plugin/pull/1706)) stopped extglob patterns such as `/etc/?(secure)*` from matching a leading dot by default, so a deny rule that blocked `/etc/.env` under minimatch 10 let Edit, Write and MultiEdit calls through. Deny rules now match with `dot: true`; requireConfirm and allow rules keep the default matching. A regression test covers the three tools.
+
 ## [1.38.22] - 2026-12-19
 
 ### Fixed
