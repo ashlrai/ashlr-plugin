@@ -29,6 +29,7 @@ import {
 import { homedir } from "os";
 import { dirname, join, resolve } from "path";
 import { sha256Hex } from "../servers/_hash";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { ashlrDir, genomeAutoEnabled } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
@@ -235,20 +236,6 @@ interface SeenCache {
   /** FIFO list of hashes; oldest at index 0, newest at end. */
   hashes: string[];
 }
-
-function loadSeen(): SeenCache {
-  if (!existsSync(SEEN_PATH)) return { hashes: [] };
-  try {
-    const raw = JSON.parse(readFileSync(SEEN_PATH, "utf-8")) as unknown;
-    if (raw && typeof raw === "object" && Array.isArray((raw as SeenCache).hashes)) {
-      return { hashes: (raw as SeenCache).hashes.filter((h) => typeof h === "string") };
-    }
-  } catch {
-    /* ignore */
-  }
-  return { hashes: [] };
-}
-
 
 /** ULID-like sortable id. Not a strict ULID — good enough for dedup + ordering. */
 function makeId(): string {
@@ -488,15 +475,9 @@ export function runPropose(
 }
 
 function loadSeenFrom(path: string): SeenCache {
-  if (path === SEEN_PATH) return loadSeen();
-  if (!existsSync(path)) return { hashes: [] };
-  try {
-    const raw = JSON.parse(readFileSync(path, "utf-8")) as unknown;
-    if (raw && typeof raw === "object" && Array.isArray((raw as SeenCache).hashes)) {
-      return { hashes: (raw as SeenCache).hashes.filter((h) => typeof h === "string") };
-    }
-  } catch {
-    /* ignore */
+  const raw = readJsonFile<Partial<SeenCache>>(path);
+  if (raw && Array.isArray(raw.hashes)) {
+    return { hashes: raw.hashes.filter((h) => typeof h === "string") };
   }
   return { hashes: [] };
 }

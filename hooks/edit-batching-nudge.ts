@@ -33,10 +33,11 @@
  *     only after the window resets — so the agent isn't spammed every call.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { mkdirSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
 import { resolveSessionId } from "../servers/_history-tracker";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { runPostToolUseHook } from "./pretooluse-common";
 
 export const EDIT_TOOL_NAMES = new Set(["Edit", "ashlr__edit"]);
@@ -71,8 +72,8 @@ export function statePath(home: string = homedir()): string {
 
 export function loadState(path: string, sessionId: string): BatchState {
   try {
-    if (!existsSync(path)) return { sessionId, timestamps: [] };
-    const raw = JSON.parse(readFileSync(path, "utf-8")) as Partial<BatchState>;
+    const raw = readJsonFile<Partial<BatchState>>(path);
+    if (!raw) return { sessionId, timestamps: [] };
     if (typeof raw.sessionId !== "string" || raw.sessionId !== sessionId) {
       return { sessionId, timestamps: [] };
     }
