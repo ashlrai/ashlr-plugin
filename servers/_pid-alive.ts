@@ -142,7 +142,7 @@ function scanZombieOnlyMembers(pgid: number): string[] | null {
     if (!isDeadState(stat.state) || !allTasksDead(entry)) return null;
     members.push(entry);
   }
-  return members.sort();
+  return members.sort((a, b) => Number(a) - Number(b));
 }
 
 function linuxGroupOnlyZombies(pgid: number): boolean {
