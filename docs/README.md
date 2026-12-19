@@ -17,7 +17,7 @@ ashlr-plugin is the efficiency layer of the [Ashlr ecosystem](../README.md#part-
 
 | Read | For |
 |---|---|
-| [Get support](../SUPPORT.md) | Ask a question, report a bug, or request a feature. For install and setup checks, run `ashlr-plugin doctor --json`. |
+| [Get support](../SUPPORT.md) | Ask a question, report a bug, request a feature, or report a security issue privately. For install and setup checks, run `ashlr-plugin doctor --json`. |
 | [`AGENTS.md`](../AGENTS.md) | What agents may do, the kept limits, the docs-only test set, and the [hot files](../AGENTS.md#hot-files) to keep out of a diff |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md#from-branch-to-main) | Branch, `bun scripts/premerge-local.ts`, the secret scan, the PR template, `CI Gate` and auto-merge through the merge queue |
 | [Contribute from a fork](../CONTRIBUTING.md#contribute-from-a-fork-with-your-own-agent) | No write access: fork, hand the issue to your own agent, and open a PR against `ashlrai/ashlr-plugin` `main` |

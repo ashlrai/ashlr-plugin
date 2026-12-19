@@ -43,13 +43,27 @@ describe("CI Gate on fork pull requests", () => {
 
   test("a fork pull request restores the cache and does not save it", () => {
     const fast = job("fast");
-    // Dependabot may advance the action, but both halves must stay pinned to
-    // the same full commit SHA instead of a mutable tag or branch.
-    const restore = fast.match(/^ {8}uses: actions\/cache\/restore@([a-f0-9]{40})(?:[ \t]+#[^\r\n]*)?[ \t]*$/m);
-    const save = fast.match(/^ {8}uses: actions\/cache\/save@([a-f0-9]{40})(?:[ \t]+#[^\r\n]*)?[ \t]*$/m);
-    expect(restore).not.toBeNull();
-    expect(save).not.toBeNull();
-    expect(save?.[1]).toBe(restore?.[1]);
+    // Dependabot and Renovate may advance the action, so no single release is
+    // named here. Both halves must stay pinned to a full commit SHA with its
+    // release tag, and to the same release as every other actions/cache step in
+    // ci.yml, so a grouped upgrade moves them together.
+    const pin = (path: string) =>
+      [...fast.matchAll(new RegExp(`^ {8}uses: actions/cache/${path}@([a-f0-9]{40}) # (v\\d+\\.\\d+\\.\\d+)[ \\t]*$`, "gm"))].map(
+        (match) => `${match[1]} # ${match[2]}`,
+      );
+    const restore = pin("restore");
+    const save = pin("save");
+    expect(restore).toHaveLength(1);
+    expect(save).toHaveLength(1);
+    expect(save[0]).toBe(restore[0]);
+    // No other cache reference in the job, pinned or not, can slip past.
+    const references = fast.match(/^\s+uses: actions\/cache\b[^\r\n]*$/gm) ?? [];
+    expect(references).toHaveLength(2);
+    const whole = [...ci.matchAll(/^\s+uses: actions\/cache@([a-f0-9]{40}) # (v\d+\.\d+\.\d+)[ \t]*$/gm)].map(
+      (match) => `${match[1]} # ${match[2]}`,
+    );
+    expect(whole.length).toBeGreaterThan(0);
+    expect(new Set([...whole, restore[0]])).toEqual(new Set([restore[0]]));
     expect(fast).not.toContain("uses: actions/cache@");
     expect(fast).toContain("github.event.pull_request.head.repo.fork == false");
     expect(fast).toContain("persist-credentials: false");
