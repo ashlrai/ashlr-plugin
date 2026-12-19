@@ -16,7 +16,9 @@ function prose(source: string): string {
 /** `[text](target)` and `![alt](target)` targets, plus HTML href/src attributes. */
 function links(source: string): string[] {
   const out: string[] = [];
-  for (const match of source.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)) out.push(match[1]);
+  for (const match of source.matchAll(/\[[^\]]*\]\((<[^>\n]+>|[^)\s]+)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^\n)]*\)))?[ \t]*\)/g)) {
+    out.push(match[1]);
+  }
   for (const match of source.matchAll(/(?:href|src)="([^"]+)"/g)) out.push(match[1]);
   return out;
 }
@@ -54,6 +56,24 @@ const DOCS = [
 ];
 
 describe("documentation links resolve", () => {
+  test("extracts Markdown link destinations with optional titles and spaces", () => {
+    expect(links(prose([
+      '[guide](pipe-grep-return.md "Return type")',
+      "[parent](../README.md 'Readme')",
+      '[example](<example output.md> "Example")',
+      '[heading](#count-matching-lines)',
+      '```md',
+      '[example](missing.md)',
+      '```',
+      '<!-- [hidden](missing.md) -->',
+    ].join("\n")))).toEqual([
+      "pipe-grep-return.md",
+      "../README.md",
+      "<example output.md>",
+      "#count-matching-lines",
+    ]);
+  });
+
   test("the documentation index links to the support guide", () => {
     expect(links(prose(read("docs/README.md")))).toContain("../SUPPORT.md");
   });
@@ -63,6 +83,7 @@ describe("documentation links resolve", () => {
       const source = prose(read(doc));
       const slugs = anchors(source);
       const failures: string[] = [];
+      let relativeFileLinks = 0;
       for (const raw of links(source)) {
         const target = raw.replace(/^<|>$/g, "");
         if (/^[a-z][a-z0-9+.-]*:/i.test(target)) {
@@ -74,6 +95,7 @@ describe("documentation links resolve", () => {
           if (!slugs.has(decodeURIComponent(target.slice(1)))) failures.push(`${doc}: missing anchor ${raw}`);
           continue;
         }
+        relativeFileLinks++;
         const [file, fragment] = target.split("#");
         const resolved = resolve(dirname(join(root, doc)), decodeURIComponent(file));
         if (!withinRepository(resolved)) {
@@ -89,6 +111,9 @@ describe("documentation links resolve", () => {
         }
       }
       expect(failures).toEqual([]);
+      if (doc === "docs/ashlr-pipe.md") {
+        expect(relativeFileLinks).toBeGreaterThan(0);
+      }
     });
   }
 });
