@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { PROMPTS, summarizeIfLarge } from "../../servers/_summarize";
 
-const source = [
-  "export function add(a: number, b: number) {",
-  "  return a + b;",
-  "}",
-].join("\n");
+const [sourcePath] = process.argv.slice(2);
+assert.ok(sourcePath, "expected a temporary source file path");
+const source = readFileSync(sourcePath, "utf8");
 
 type Message = { role: string; content: string };
 const requests: Array<{ url: string; messages: Message[] }> = [];
