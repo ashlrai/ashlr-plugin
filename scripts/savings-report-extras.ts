@@ -14,6 +14,7 @@
 import { existsSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { join, basename } from "path";
+import type { NudgeSummary } from "../servers/_nudge-events.ts";
 import type { LifetimeBucket } from "../servers/_stats.ts";
 import {
   CALIBRATION_PATH,
@@ -96,12 +97,7 @@ export function renderProUpsellHint(
   );
 }
 
-export interface NudgeSummary {
-  shown: number;
-  clicked: number;
-  dismissed: number;
-  conversionPct: number;
-}
+export type { NudgeSummary };
 
 // ---------------------------------------------------------------------------
 // Session-log reader
