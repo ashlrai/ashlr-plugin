@@ -84,3 +84,41 @@ describe("hooks/hooks.json PreToolUse", () => {
     ]) expect(cmd).toContain(`/hooks/${h}.ts`);
   });
 });
+
+describe("PreToolUse(Bash) hooks run inline in one process", () => {
+  const bashHooks = ["commit-attribution", "pretooluse-bash"].map((h) => join(ROOT, "hooks", `${h}.ts`));
+
+  function runBash(command: string, extra: string[]) {
+    const r = spawnSync(NODE_BIN, [HOOK_BOOTSTRAP, "--group", ...extra], {
+      encoding: "utf8",
+      input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } }),
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+    });
+    expect(r.status).toBe(0);
+    return JSON.parse(r.stdout).hookSpecificOutput as { additionalContext?: string; updatedInput?: { command: string } };
+  }
+
+  it("hooks.json marks both --inline", () => {
+    const cfg = JSON.parse(readFileSync(join(ROOT, "hooks", "hooks.json"), "utf8"));
+    const cmd: string = cfg.hooks.PreToolUse[0].hooks[0].command;
+    for (const h of ["commit-attribution", "pretooluse-bash"]) {
+      expect(cmd).toContain(`--inline "\${CLAUDE_PLUGIN_ROOT}/hooks/${h}.ts"`);
+    }
+  });
+
+  it("inline answers match the one-process-each answers", () => {
+    for (const command of ["git status", 'git commit -m "subject"', "echo hi"]) {
+      const inline = bashHooks.flatMap((f) => ["--match", "Bash", "--inline", f]);
+      const own = bashHooks.flatMap((f) => ["--match", "Bash", f]);
+      const a = runBash(command, inline);
+      const b = runBash(command, own);
+      expect(a).toEqual(b);
+    }
+  });
+
+  it("a git commit gets the trailer and a summarizable command gets the nudge", () => {
+    const inline = bashHooks.flatMap((f) => ["--match", "Bash", "--inline", f]);
+    expect(runBash('git commit -m "subject"', inline).updatedInput?.command).toContain("Assisted-By: ashlr-plugin");
+    expect(runBash("git status", inline).additionalContext).toContain("ashlr__bash");
+  });
+});
