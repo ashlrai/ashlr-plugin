@@ -192,7 +192,7 @@ export function commitsDir(cwd: string): string {
   return join(cwd, ".ashlrcode", "genome", COMMITS_SUBDIR);
 }
 
-export function commitSectionPath(cwd: string, sha: string): string {
+export function commitSectionPath(sha: string): string {
   // Relative path INSIDE the genome dir (matches SectionMetaV2.path convention).
   return `${COMMITS_SUBDIR}/${sha}.json`;
 }
@@ -215,7 +215,7 @@ export async function writeCommitSectionFile(
     await mkdir(dir, { recursive: true });
   }
   await writeFile(abs, JSON.stringify(payload, null, 2), "utf-8");
-  return commitSectionPath(cwd, payload.sha);
+  return commitSectionPath(payload.sha);
 }
 
 export async function readCommitSectionFile(
