@@ -32,7 +32,7 @@ test("walkthrough request matches the advertised example and its documented stri
     const result = await ashlrPipe({ expr }, { sessionId: "pipe-grep-walkthrough", env: {} });
     expect(result.text).toBe(blocks[2][2]);
     expect(JSON.parse(result.text)).toBe(fixture);
-    expect(calls).toEqual([{ pattern: "TODO", cwd: "my project" }]);
+    expect(calls).toEqual([{ pattern: "TODO", cwd: "my project", bypassSummary: true }]);
   } finally {
     __restoreRegistryForTests(registry);
   }

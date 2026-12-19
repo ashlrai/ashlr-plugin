@@ -15,14 +15,15 @@ server starts. Without it, the handler module is a no-op.
 
 ```json
 {
-  "expr": "return await ctx.grep({ pattern: 'TODO', cwd: 'my project' });"
+  "expr": "return await ctx.grep({ pattern: 'TODO', cwd: 'my project', bypassSummary: true });"
 }
 ```
 
 `expr` is an async function body. `ctx.grep` forwards its argument object to
 the `ashlr__grep` tool; `cwd: 'my project'` is grep's working directory (use a
-real directory inside an allowed project root). The expression returns
-whatever grep returned, with no extraction.
+real directory inside an allowed project root), and `bypassSummary: true` keeps
+the returned text unsummarized. The expression returns whatever grep returned,
+with no extraction.
 
 ## 3. What happens
 

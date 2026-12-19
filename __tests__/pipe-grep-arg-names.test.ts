@@ -220,8 +220,9 @@ test("the handler's advertised grep example uses the supported argument names", 
   ]);
   const calls = grepCallKeys(expr);
   expect(calls).toHaveLength(1);
-  // The advertised minimal call names exactly the supported pattern + cwd.
-  expect(calls[0].keys).toEqual(["pattern", "cwd"]);
+  // The advertised minimal call names the supported pattern + cwd args and
+  // keeps bypassSummary on for raw grep text.
+  expect(calls[0].keys).toEqual(["pattern", "cwd", "bypassSummary"]);
   for (const name of required) {
     expect(calls[0].keys).toContain(name);
   }

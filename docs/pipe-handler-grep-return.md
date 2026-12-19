@@ -16,7 +16,7 @@ The description's `Example:` field is the smallest advertised call — one
 
 ```json
 {
-  "expr": "return await ctx.grep({pattern:'TODO',cwd:'my project'});"
+  "expr": "return await ctx.grep({pattern:'TODO',cwd:'my project',bypassSummary:true});"
 }
 ```
 
@@ -65,7 +65,7 @@ is:
 - The description advertises `ctx.grep`, `ctx.read`, `ctx.ls`, and `ctx.glob`
   plus the opt-in `ctx.bash`; no other `ctx` methods are documented.
 - Because the documented type is plain text, the returned string can carry
-  any shape grep emits — `path:line:text` match lines, summarized prose, the
+  any shape grep emits — raw `path:line:text` match lines with this documented `bypassSummary:true` call, the
   `[no matches]` sentinel, status lines, or error text — including the status
   messages the description calls out explicitly. Split and filter it before
   treating lines as matches; see

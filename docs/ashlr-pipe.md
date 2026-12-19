@@ -121,16 +121,18 @@ existing directory within an allowed project root):
 
 ```json
 {
-  "expr": "return await ctx.grep({ pattern: 'TODO', cwd: 'my project' });"
+  "expr": "return await ctx.grep({ pattern: 'TODO', cwd: 'my project', bypassSummary: true });"
 }
 ```
 
-`ctx.grep` returns the grep tool's text output as a string. Its contents depend
-on the search and may include matches or status messages, including when no
-matches are found. The pipe serializes that string as JSON and may truncate it
-according to `max_output_bytes`; large intermediate results may also be capped.
-See the [data-flow trace](pipe-example-data-flow.md) for the path from request
-to handler response and the [return type](pipe-grep-return-type.md) for the
+`ctx.grep` returns the grep tool's text output as a string. This documented
+example opts into `bypassSummary: true` so the returned text stays as raw grep
+output instead of an LLM summary. Its contents still depend on the search and
+may include matches or status messages, including when no matches are found.
+The pipe serializes that string as JSON and may truncate it according to
+`max_output_bytes`; large intermediate results may also be capped. See the
+[data-flow trace](pipe-example-data-flow.md) for the path from request to
+handler response and the [return type](pipe-grep-return-type.md) for the
 advertised type contract.
 
 ### Filter empty grep-result lines
