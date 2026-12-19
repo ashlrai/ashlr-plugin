@@ -45,16 +45,12 @@ interface NudgeEvent {
 // Paths
 // ---------------------------------------------------------------------------
 
-function home(override?: string): string {
-  return override ?? homeDir();
-}
-
 export function nudgeEventsPath(homeOverride?: string): string {
-  return join(home(homeOverride), ".ashlr", "nudge-events.jsonl");
+  return join(homeOverride ?? homeDir(), ".ashlr", "nudge-events.jsonl");
 }
 
 function sessionStatePath(homeOverride?: string): string {
-  return join(home(homeOverride), ".ashlr", "nudge-session-state.json");
+  return join(homeOverride ?? homeDir(), ".ashlr", "nudge-session-state.json");
 }
 
 // ---------------------------------------------------------------------------

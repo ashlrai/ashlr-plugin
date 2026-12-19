@@ -15,6 +15,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolveLocusExecutable } from "./locus-resolve.ts";
 import { fleetCli } from "./lib/fleet-common.ts";
+import { isPlainObject } from "../servers/_json-file.ts";
 
 export interface DirtyPull {
   number: number; title: string; url: string; state: string; isDraft: boolean;
@@ -47,24 +48,23 @@ interface TriageInput {
   repo: string; defaultBranch: string; defaultFiles: Record<string, string>;
   prs: DirtyPull[]; addedLines: Record<string, Record<string, string[]>>;
 }
-const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 function readInput(path: string): TriageInput {
   const input: TriageInput = JSON.parse(readFileSync(path, "utf8"));
-  if (!isObject(input) || typeof input.repo !== "string" || !REPO.test(input.repo) ||
+  if (!isPlainObject(input) || typeof input.repo !== "string" || !REPO.test(input.repo) ||
       typeof input.defaultBranch !== "string" || !input.defaultBranch.trim() ||
-      !isObject(input.defaultFiles) || !Object.values(input.defaultFiles).every(v => typeof v === "string") ||
-      !isObject(input.addedLines) || !Array.isArray(input.prs) || !input.prs.every(p => isObject(p) &&
+      !isPlainObject(input.defaultFiles) || !Object.values(input.defaultFiles).every(v => typeof v === "string") ||
+      !isPlainObject(input.addedLines) || !Array.isArray(input.prs) || !input.prs.every(p => isPlainObject(p) &&
         Number.isSafeInteger(p.number) && p.number > 0 &&
         [p.title, p.url, p.state, p.mergeStateStatus, p.headRefOid, p.baseRefName, p.updatedAt].every(v => typeof v === "string") &&
         typeof p.isDraft === "boolean" && typeof p.isCrossRepository === "boolean" &&
-        (p.headRepository === null || isObject(p.headRepository))) ||
+        (p.headRepository === null || isPlainObject(p.headRepository))) ||
       new Set(input.prs.map(p => p.number)).size !== input.prs.length)
     throw new Error("Invalid triage input");
   return input;
 }
 function onDefault(pr: DirtyPull, input: TriageInput): boolean {
   const added = input.addedLines[String(pr.number)];
-  if (!isObject(added) || !Object.values(added).every(lines => Array.isArray(lines) &&
+  if (!isPlainObject(added) || !Object.values(added).every(lines => Array.isArray(lines) &&
       lines.every(line => typeof line === "string" && !/[\r\n]/.test(line)))) throw new Error("Invalid added lines");
   if (pr.baseRefName !== input.defaultBranch || !Object.values(added).some(lines => lines.length)) return false;
   return Object.entries(added).every(([path, lines]) => {
