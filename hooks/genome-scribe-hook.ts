@@ -18,10 +18,12 @@
  *   - Opt-out: `ashlr.genomeScribeAutoNudge: false` in ~/.claude/settings.json.
  */
 
-import { existsSync, readFileSync } from "fs";
+import { existsSync } from "fs";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { homedir } from "os";
 import { join } from "path";
-import { runPostToolUseHook } from "./pretooluse-common";
+import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
+import { editSucceeded, runPostToolUseHook } from "./pretooluse-common";
 
 export const EDIT_TOOL_NAMES = new Set<string>([
   "Edit",
@@ -35,10 +37,10 @@ export function isEditTool(name: string | undefined): boolean {
   return name.startsWith("mcp__") && name.endsWith("ashlr__edit");
 }
 
-export const SUBSTANTIAL_LOC_THRESHOLD = 20;
+const SUBSTANTIAL_LOC_THRESHOLD = 20;
 // Accept both POSIX "/" and Windows "\\" separators so Claude Code hook
 // payloads containing native paths match identically on Linux/macOS/Windows.
-export const ARCHITECTURAL_PATH_RE =
+const ARCHITECTURAL_PATH_RE =
   /(^|[/\\])(config|auth|routing)[/\\]|schema|migration|policy/i;
 
 interface PostToolUsePayload {
@@ -62,24 +64,10 @@ export function passThrough(): HookOutput {
 // Settings
 // ---------------------------------------------------------------------------
 
-export function settingsPath(home: string = homedir()): string {
-  return join(home, ".claude", "settings.json");
-}
-
 export function isAutoNudgeEnabled(home: string = homedir()): boolean {
-  const path = settingsPath(home);
-  if (!existsSync(path)) return true;
-  try {
-    const raw = JSON.parse(readFileSync(path, "utf-8")) as Record<
-      string,
-      unknown
-    >;
-    const val = raw["ashlr.genomeScribeAutoNudge"];
-    if (val === false) return false;
-    return true;
-  } catch {
-    return true;
-  }
+  const path = claudeSettingsPath(home);
+  const raw = readJsonFile<Record<string, unknown>>(path);
+  return raw?.["ashlr.genomeScribeAutoNudge"] !== false;
 }
 
 // ---------------------------------------------------------------------------
@@ -95,7 +83,7 @@ export function genomePresent(cwd: string): boolean {
  * we know are present (old_string, new_string, edits[]); never read the file
  * off disk.
  */
-export function estimateChangedLoc(
+function estimateChangedLoc(
   toolInput: Record<string, unknown> | undefined,
 ): number {
   if (!toolInput) return 0;
@@ -122,23 +110,12 @@ export function estimateChangedLoc(
   return total;
 }
 
-export function extractFilePath(
+function extractFilePath(
   toolInput: Record<string, unknown> | undefined,
 ): string | undefined {
   if (!toolInput) return undefined;
   const fp = toolInput.file_path ?? toolInput.path;
   return typeof fp === "string" ? fp : undefined;
-}
-
-/** Was the edit applied successfully? MCP responses vary; be lenient. */
-export function editSucceeded(
-  toolResponse: Record<string, unknown> | undefined,
-): boolean {
-  if (!toolResponse) return true; // no signal → assume success
-  if (toolResponse.isError === true) return false;
-  if (toolResponse.is_error === true) return false;
-  if (typeof toolResponse.success === "boolean") return toolResponse.success;
-  return true;
 }
 
 export interface DecideOpts {

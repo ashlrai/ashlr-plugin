@@ -7,7 +7,7 @@
  */
 
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
-import { runWithTimeout } from "./_run-with-timeout";
+import { isGitRepo, parseNumstat, runGit, type FileStat } from "./_git";
 import { existsSync } from "fs";
 import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_summarize";
 import { recordSaving as recordSavingCore } from "./_stats";
@@ -66,52 +66,18 @@ function resolveRefArgs(ref: string): { args: string[]; label: string } {
   return { args: [r], label: r };
 }
 
-async function runGit(
+const DIFF_MAX_BYTES = 100 * 1024 * 1024;
+
+async function runGitDiff(
   cwd: string,
   args: string[],
 ): Promise<{ ok: boolean; stdout: string; stderr: string }> {
-  const res = await runWithTimeout({
-    command: "git",
-    args: ["-C", cwd, ...args],
-    timeoutMs: 15_000,
-    maxBytes: 100 * 1024 * 1024,
-  });
-  return {
-    ok: res.exitCode === 0,
-    stdout: res.stdout || "",
-    stderr: res.stderr || "",
-  };
-}
-
-async function isGitRepo(cwd: string): Promise<boolean> {
-  const r = await runGit(cwd, ["rev-parse", "--is-inside-work-tree"]);
-  return r.ok && r.stdout.trim() === "true";
+  return runGit(cwd, args, { maxBytes: DIFF_MAX_BYTES });
 }
 
 // ---------------------------------------------------------------------------
 // numstat + hunk parsing
 // ---------------------------------------------------------------------------
-
-interface FileStat {
-  added: number;
-  deleted: number;
-  path: string;
-}
-
-function parseNumstat(raw: string): FileStat[] {
-  const out: FileStat[] = [];
-  for (const line of raw.split("\n")) {
-    if (!line) continue;
-    const parts = line.split("\t");
-    if (parts.length < 3) continue;
-    const [a, d, ...rest] = parts;
-    const path = rest.join("\t");
-    const added = a === "-" ? 0 : Number(a) || 0;
-    const deleted = d === "-" ? 0 : Number(d) || 0;
-    out.push({ added, deleted, path });
-  }
-  return out;
-}
 
 function padCol(s: string, w: number): string {
   if (s.length >= w) return s;
@@ -235,7 +201,7 @@ export async function ashlrDiff(args: DiffArgs): Promise<string> {
   const { args: refArgs, label } = resolveRefArgs(refIn);
   const pathArgs = args.path ? ["--", args.path] : [];
 
-  const numstat = await runGit(cwd, ["diff", "--numstat", ...refArgs, ...pathArgs]);
+  const numstat = await runGitDiff(cwd, ["diff", "--numstat", ...refArgs, ...pathArgs]);
   if (!numstat.ok) {
     const msg = numstat.stderr.trim().split("\n")[0] || "git diff failed";
     throw new CliError({
@@ -247,7 +213,7 @@ export async function ashlrDiff(args: DiffArgs): Promise<string> {
   const files = parseNumstat(numstat.stdout);
   const totalChangedLines = files.reduce((s, f) => s + f.added + f.deleted, 0);
 
-  const raw = await runGit(cwd, ["diff", ...refArgs, ...pathArgs]);
+  const raw = await runGitDiff(cwd, ["diff", ...refArgs, ...pathArgs]);
   const rawDiff = raw.ok ? raw.stdout : "";
   const rawBytes = rawDiff.length;
 

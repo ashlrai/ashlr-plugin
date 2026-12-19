@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "os";
 import { join } from "path";
 
-import { resolveRg, rgStopReason, truncateRgText, RG_TEXT_BUDGET } from "../servers/_rg-text";
+import { estimateMatchCount, resolveRg, rgStopReason, truncateRgText, RG_TEXT_BUDGET } from "../servers/_rg-text";
 import { escapeRegExp } from "../servers/_text-helpers.ts";
 
 const ROUTER = join(import.meta.dir, "../servers/_router.ts");
@@ -166,4 +166,39 @@ test("every rg caller shares the one resolver", () => {
     expect(src).toMatch(/import \{[^}]*\bresolveRg\b[^}]*\} from "\.{1,2}\/(servers\/|\.\.\/)?_rg-text"/);
     expect(src).not.toMatch(/function (resolveRg|rgBinary)\(/);
   }
+});
+
+describe("estimateMatchCount", () => {
+  let dir: string;
+  beforeAll(() => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), "rg-count-")));
+    writeFileSync(join(dir, "a.txt"), "needle one\nneedle two\nhay\n");
+    writeFileSync(join(dir, "b.txt"), "needle three\n--flag here\n");
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  test.skipIf(!RG_AVAILABLE)("sums the per-file counts", async () => {
+    expect(await estimateMatchCount("needle", dir)).toBe(3);
+  });
+
+  test.skipIf(!RG_AVAILABLE)("reports 0 when nothing matches", async () => {
+    expect(await estimateMatchCount("zzz-no-such-text", dir)).toBe(0);
+  });
+
+  test.skipIf(!RG_AVAILABLE)("treats a pattern that starts with a dash as a pattern, not a flag", async () => {
+    expect(await estimateMatchCount("--flag", dir)).toBe(1);
+  });
+
+  test.skipIf(!RG_AVAILABLE)("returns null when rg fails", async () => {
+    expect(await estimateMatchCount("needle", join(dir, "missing-dir"))).toBeNull();
+  });
+
+  test("grep servers share the one copy", () => {
+    const root = join(import.meta.dir, "..");
+    for (const rel of ["servers/efficiency-search.ts", "servers/grep-server.ts"]) {
+      const src = readFileSync(join(root, rel), "utf8");
+      expect(src).toMatch(/import \{[^}]*\bestimateMatchCount\b[^}]*\} from "\.\/_rg-text"/);
+      expect(src).not.toMatch(/function estimateMatchCount\(/);
+    }
+  });
 });

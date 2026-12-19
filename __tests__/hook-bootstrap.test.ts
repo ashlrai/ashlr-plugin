@@ -286,6 +286,7 @@ describe("scripts/hook-bootstrap.mjs --group", () => {
     const result = runGroup(["--if-env", "PATH;rm", gated, always], { hook_event_name: "PostToolUse", tool_name: "Read" });
     expect(result.status).toBe(0);
     expect(result.stderr).toContain("invalid --if-env name");
+    expect(result.stderr).toContain("the other hooks still ran\n  fix: run `ashlr-plugin doctor`");
     expect(JSON.parse(result.stdout).hookSpecificOutput.additionalContext).toBe("after");
   });
 

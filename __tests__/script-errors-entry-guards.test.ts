@@ -184,11 +184,6 @@ describe("entry guards stay wired", () => {
     });
   }
 
-  test("genome-synthesizer catches with exitWithError", () => {
-    const src = readFileSync(join(ROOT, "scripts/genome-synthesizer.ts"), "utf8");
-    expect(src).toContain('.catch(exitWithError("ashlr genome-synthesizer"');
-  });
-
   test("migrate-stats-to-sqlite explains a crash with why and fix", () => {
     const src = readFileSync(join(ROOT, "scripts/migrate-stats-to-sqlite.ts"), "utf8");
     const at = src.indexOf("stats migration failed:");

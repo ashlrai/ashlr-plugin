@@ -1,28 +1,72 @@
 # Changelog
 
 <!-- fresh:begin release-summary -->
-Latest documented release: [1.38.13] (2026-12-14). Package version: 1.38.17.
+Latest documented release: [1.38.17] (2026-12-17). Package version: 1.38.17.
 <!-- fresh:end -->
 
 All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Less disk work on every tool call. `recordSaving` no longer runs a locked read-modify-write of `~/.ashlr/repo-savings/<repo>.json` per call: per-repo savings are summed in memory and written on the stats debounce (250 ms, at once under `ASHLR_STATS_SYNC=1`, and on exit), and the streak file is checked once per day instead of once per call. A cached `ashlr__read` drops from about 0.9 ms to about 0.06 ms. `ashlr__grep` no longer parses the whole BM25 corpus (`~/.ashlr/embed-corpus.json`, megabytes on a long-lived install) to read its doc count, and corpus updates are written once per burst (1 s debounce, flushed when the process runs out of work) without re-reading a file nothing else touched. With a 2.3 MB corpus a grep drops from about 140 ms to about 37 ms, and from about 95 ms to about 8 ms of server CPU (interleaved runs on a loaded Mac).
+- Fewer hook processes before every Bash call. `commit-attribution` and `pretooluse-bash` now export `decide(payload)` and run `--inline`, sharing one `bun` process, so a Bash call starts 1 PreToolUse `bun` instead of 2 (about 258 -> 209 ms of CPU per call, median of 3 runs on a loaded Mac). The git-commit check now runs before the settings file is read, so non-commit Bash calls skip that read.
+- Fewer hook processes after every tool call. `session-log-append`, `post-tool-use-genome` and `posttooluse-native-nudge` now export `decide(payload)` and run `--inline` with the other PostToolUse hooks, so a native Read, Grep, Edit or Write starts 1 `bun` after the call instead of 4, and a Bash call 1 instead of 2. Their timing rows are written in one ledger write per event. The session log, genome proposals, nudges and kill switches (`ASHLR_SESSION_LOG=0`, `ASHLR_GENOME_AUTO=0`) are unchanged, and each hook still runs as a script for Codex.
+- Faster tool calls. `runWithTimeout` (`servers/_run-with-timeout.ts`) no longer pays for the `/bin/sh` exit-status trailer on every POSIX spawn: a call now launches the command directly and only switches that process onto the wrapper once it has observed the lost-exit signature (both stdio pipes ended with no `exit`/`close` in 300 ms, oven-sh/bun#34069). That call settles -1, the same surface as a spawn error, and every later call reports real exit codes through the trailer. A missing or non-executable command still returns `exitCode: -1`, resolved the way execvp would on both paths, and a spawn `error` carries the same `[spawn error: spawn <cmd> <CODE>]` marker callers grep for. The cwd allow-list roots (cwd, `~/.claude`, `~/.ashlr`) are canonicalized once instead of per call, and `scripts/bootstrap.mjs` reuses the resolved bun path instead of scanning PATH twice.
+- The MCP router no longer blocks on synchronous subprocess calls. `ashlr__grep`, `ashlr__glob`, `ashlr__ls`, `ashlr__tree`, `ashlr__orient`, `ashlr__diff`, the GitHub tools, `ashlr__rename_file` and `ashlr__search_replace_regex` spawn through the async `runWithTimeout` instead of `spawnSync`, so one slow git or ripgrep call no longer stalls other requests on the same server. `runWithTimeout` takes a per-call `maxBytes` cap (10 MB per stream by default) and caches successful PATH lookups. Results are unchanged. ([#1665](https://github.com/ashlrai/ashlr-plugin/pull/1665))
+- `node scripts/setup.mjs` and the OS gate script (`scripts/os-gate.mjs`) report failures in the same `what / why / fix` shape as the `ashlr-plugin` CLI: an unsupported OS, a missing or unstartable bun, and a failed platform job now say what to run next. ([#1714](https://github.com/ashlrai/ashlr-plugin/pull/1714))
+
+### Fixed
+
+- SessionEnd terminates health and status-line nudge children when their time budgets expire, so a stuck nudge cannot keep the host's output pipe open during shutdown.
+- The embedding cache (`servers/_embedding-cache.ts`) retries a SQLite `BUSY` raised while switching journal mode or upgrading a read snapshot, and skips the write lock when the schema is already current, so concurrent sessions stop failing the first cache open. ([#1642](https://github.com/ashlrai/ashlr-plugin/pull/1642))
+
+## [1.38.17] - 2026-12-17
+
+### Fixed
+
+- The MCP server answers requests it already read when the host closes stdin (some clients send a batch, then EOF) instead of exiting before the replies. Exit waits for every in-flight request, bounded by a hard cap, and a stdin read error (`EIO`, `ECONNRESET`) is treated the same as EOF instead of crashing. ([#1605](https://github.com/ashlrai/ashlr-plugin/pull/1605))
+- Hooks that read the event from stdin await it before they write: `post-tool-use-embedding` (so its timing row is always written), `session-log-append`, `pulse-emit` and the brief-trigger hook. The embed worker is spawned detached so it outlives the hook. ([#1607](https://github.com/ashlrai/ashlr-plugin/pull/1607), [#1608](https://github.com/ashlrai/ashlr-plugin/pull/1608), [#1609](https://github.com/ashlrai/ashlr-plugin/pull/1609), [#1614](https://github.com/ashlrai/ashlr-plugin/pull/1614), [#1618](https://github.com/ashlrai/ashlr-plugin/pull/1618))
+- Windows: `ashlr__test` reports a missing test runner as a failed spawn (`cmd.exe` exits 9009 instead of raising ENOENT), and `ashlr__sql` finalizes its SQLite statements so the temp database can be removed. ([#1611](https://github.com/ashlrai/ashlr-plugin/pull/1611), [#1616](https://github.com/ashlrai/ashlr-plugin/pull/1616))
+- Windows test suite fixes only: EBUSY retries on temp-dir cleanup, resolved paths in fixtures, `USERPROFILE` set next to `HOME`. ([#1610](https://github.com/ashlrai/ashlr-plugin/pull/1610), [#1612](https://github.com/ashlrai/ashlr-plugin/pull/1612), [#1613](https://github.com/ashlrai/ashlr-plugin/pull/1613), [#1617](https://github.com/ashlrai/ashlr-plugin/pull/1617), [#1619](https://github.com/ashlrai/ashlr-plugin/pull/1619), [#1620](https://github.com/ashlrai/ashlr-plugin/pull/1620))
+
+## [1.38.16] - 2026-12-17
+
+### Changed
+
+- Weekly benchmark refresh and hero video refresh. ([#1601](https://github.com/ashlrai/ashlr-plugin/pull/1601), [#1585](https://github.com/ashlrai/ashlr-plugin/pull/1585))
+- Tests only: the Windows bash tail-wait test gets a CI-scaled timeout. ([#1602](https://github.com/ashlrai/ashlr-plugin/pull/1602))
+
+## [1.38.15] - 2026-12-17
+
 ### Removed
 
 - `ashlr__websearch` and its WebSearch PreToolUse hook. An MCP tool cannot run Claude Code's web search, so the tool always returned zero results, and in the default redirect mode the hook denied every native WebSearch call and pointed at it. Web search works again with the plugin installed. The MCP server now registers 53 tools by default.
+
+### Changed
+
+- Hooks start fewer processes. The six SessionStart skill hooks and five PostToolUse nudges (`edit-batching-nudge`, `genome-scribe-hook`, `posttooluse-genome-refresh`, `orient-nudge-hook`, `posttooluse-stale-result`) now share one `bun` process per event (`hooks/_inline-group.ts`, marked `--inline` in `hooks/hooks.json`) instead of one each. A native Edit starts 4 hook processes after the call instead of 7, and a session start 2 instead of 7. Hook output is unchanged.
+
+### Fixed
+
+- `$ saved` figures price the model you actually use. Full ids such as `claude-opus-4-7`, `claude-opus-4-7[1m]` or `claude-haiku-4-5-20251001`, and bare family names such as `opus`, now map to their own rate in `ASHLR_PRICING_MODEL` and `CLAUDE_CODE_MODEL`. Before, they fell back to Sonnet pricing.
+- Brief mode no longer switches on from ordinary prompts. "Give me a brief on the auth flow" or "write a brief standard procedure" used to save brief mode for every later session. The documented phrases ("be brief", "brief mode on", "/ashlr-brief on concise", "brief = lite") still work.
+
+## [1.38.14] - 2026-12-17
+
+### Removed
+
 - `scripts/embed-tune.ts --apply` (and `--config`): it wrote `embedThreshold` to `~/.ashlr/config.json`, which nothing reads. Set `ASHLR_EMBED_THRESHOLD` instead. ([#1429](https://github.com/ashlrai/ashlr-plugin/pull/1429))
 - Stale notes in `docs/`: the pre-launch legal checklist, the Pro positioning note, the pasted install prompt, the router migration guide and the multi-turn design note. ([#1429](https://github.com/ashlrai/ashlr-plugin/pull/1429))
 
 ### Changed
 
-- Hooks start fewer processes. The six SessionStart skill hooks and five PostToolUse nudges (`edit-batching-nudge`, `genome-scribe-hook`, `posttooluse-genome-refresh`, `orient-nudge-hook`, `posttooluse-stale-result`) now share one `bun` process per event (`hooks/_inline-group.ts`, marked `--inline` in `hooks/hooks.json`) instead of one each. A native Edit starts 4 hook processes after the call instead of 7, and a session start 2 instead of 7. Hook output is unchanged.
 - Errors from the scripts behind the slash commands and from the two node launchers say what happened, why, and the exact command that fixes it, in the same `what / why / fix` shape the `ashlr-plugin` CLI uses. Covered: a missing or unresolvable bun in `ashlr-plugin` and the MCP bootstrap (including a failed or invisible bun install), `genome-init` (no `--dir`, missing folder, existing genome), `set-hook-mode`, a malformed `~/.claude/settings.json` in `install-status-line`, a refused file write, a missing or empty sign-in and an unrecognized account in `genome-keygen` and `genome-team-init`, a missing `origin` remote, and `genome-rewrap` failing to start bun. Twelve script entry points and the MCP router share one top-level handler; the router no longer prints a stack trace by default. Set `ASHLR_DEBUG=1` to see it.
 - CI: the `install smoke (windows)` and `install smoke (macos)` jobs run on schedule and `workflow_dispatch` only, so they no longer hold the merge queue. `affected checks (windows-latest)` and `affected checks (macos-latest)` are set to `if: false` and kept only so the release gate's pinned job inventory stays at 17 jobs. `CI Gate` is unchanged. ([#1408](https://github.com/ashlrai/ashlr-plugin/pull/1408))
 - CI: the GitHub Actions group is bumped (CodeQL init, analyze and upload-sarif, 4.39.5 to 4.39.6). ([#1409](https://github.com/ashlrai/ashlr-plugin/pull/1409))
 - Docs: `server.json` and the fact sheet point at 1.38.13. ([#1407](https://github.com/ashlrai/ashlr-plugin/pull/1407))
 - Errors from the six GitHub tools (`ashlr__pr`, `ashlr__issue`, `ashlr__pr_comment`, `ashlr__pr_approve`, `ashlr__issue_create`, `ashlr__issue_close`) say what happened, why, and the command or argument that fixes it: gh not installed, not signed in, timed out, rate limited or refused, a PR, issue or repo that does not exist, a bad number, mode, repo, close reason or empty field, the `ASHLR_REQUIRE_GH_CONFIRM` guard, and a self-approval. They are logged as caller errors, not crashes. A gh that timed out or could not start used to read `exit null` or `exit undefined`. The standalone `servers/github-server.ts` entry now serves the same registry as the router, so its error text and tool schemas cannot drift.
-
 - Errors from the MCP tools say what happened, why, and the fix, in the same shape. A missing or unreadable path names the folder to list with `ashlr__ls` or `ashlr__glob`; a call to a tool name the server does not register names the closest real tool and points to `ashlr-plugin tools --json`; a tool behind an opt-in flag names the variable that turns it on; a machine or network failure (a program that is not installed, a timeout, no network) lists the install hint. ([#1464](https://github.com/ashlrai/ashlr-plugin/pull/1464), [#1574](https://github.com/ashlrai/ashlr-plugin/pull/1574))
 - Errors from `genome-key` and `install-onnx-model` say what happened and the command that fixes it: a missing or invalid team genome key, an unset `ASHLR_PRO_TOKEN`, a rejected sync call (status and a short body excerpt), and model files that failed to download.
 - Hooks start faster. `hooks/hooks.json` now registers one `hook-bootstrap.mjs --group` entry for PreToolUse (it was one command per hook) and one for SessionEnd, so node starts once per event. `--if-env NAME[,NAME]` skips the opt-in hooks (`policy-enforce`, `audit-upload`, the budget guard and the eco router) without starting bun unless their variable is set. `posttooluse-dedupe-output.ts` is folded into `posttooluse-stale-result.ts`. ([#1442](https://github.com/ashlrai/ashlr-plugin/pull/1442), [#1462](https://github.com/ashlrai/ashlr-plugin/pull/1462), [#1521](https://github.com/ashlrai/ashlr-plugin/pull/1521))

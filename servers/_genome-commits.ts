@@ -124,13 +124,15 @@ export async function retrieveCommitSections(
       } catch {
         continue;
       }
+      // A malformed section file is skipped, not allowed to blank every result.
+      if (typeof payload?.sha !== "string") continue;
       out.push({
         sha: payload.sha,
         shortSha: payload.sha.slice(0, 7),
-        date: payload.date,
-        message: payload.message,
-        summary: payload.summary,
-        filesChanged: payload.filesChanged,
+        date: typeof payload.date === "string" ? payload.date : "",
+        message: typeof payload.message === "string" ? payload.message : "",
+        summary: typeof payload.summary === "string" ? payload.summary : "",
+        filesChanged: Array.isArray(payload.filesChanged) ? payload.filesChanged : [],
         score,
         // Surface the section's manifest-level freshness so callers can
         // render a [fresh|stale: Xd] badge on the commit header.

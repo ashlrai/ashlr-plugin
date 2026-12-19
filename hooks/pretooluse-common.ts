@@ -13,6 +13,7 @@ import { basename, resolve, dirname, join, sep } from "path";
 import { fileURLToPath } from "url";
 import { home as homeDir } from "../servers/_home.ts";
 import { readJsonFile } from "../servers/_json-file.ts";
+import { ashlrConfigPath, ashlrSettingsPath } from "../servers/_ashlr-config.ts";
 
 // Keep synchronous APIs while loading optional code only on the path using it.
 function timingLedger(): typeof import("./_hook-timing-ledger") {
@@ -63,44 +64,48 @@ export interface PreToolUsePayload {
 export function parsePayload(raw: string): PreToolUsePayload | null {
   if (!raw) return null;
   try {
-    const p = JSON.parse(raw);
-    const input = p?.tool_input ?? {};
-    const toolName =
-      typeof p?.tool_name === "string"
-        ? p.tool_name
-        : typeof p?.toolName === "string"
-          ? p.toolName
-          : typeof p?.tool === "string"
-            ? p.tool
-            : "";
-    const filePath =
-      typeof input.file_path === "string"
-        ? input.file_path
-        : typeof input.path === "string" && (toolName === "Read" || toolName === "Edit" || toolName === "Write")
-          ? input.path
-          : "";
-    return {
-      tool_name: toolName,
-      file_path: filePath,
-      pattern: typeof input.pattern === "string" ? input.pattern : "",
-      search_path: typeof input.path === "string" ? input.path : "",
-      command:
-        typeof input.command === "string"
-          ? input.command
-          : typeof input.cmd === "string"
-            ? input.cmd
-            : typeof p?.command === "string"
-              ? p.command
-              : typeof p?.cmd === "string"
-                ? p.cmd
-                : "",
-      bypass: input.bypassSummary === true,
-      old_string: typeof input.old_string === "string" ? input.old_string : "",
-      new_string: typeof input.new_string === "string" ? input.new_string : "",
-    };
+    return payloadFrom(JSON.parse(raw));
   } catch {
     return null;
   }
+}
+
+/** {@link parsePayload} for a payload that is already parsed (inline hooks). */
+export function payloadFrom(p: any): PreToolUsePayload {
+  const input = p?.tool_input ?? {};
+  const toolName =
+    typeof p?.tool_name === "string"
+      ? p.tool_name
+      : typeof p?.toolName === "string"
+        ? p.toolName
+        : typeof p?.tool === "string"
+          ? p.tool
+          : "";
+  const filePath =
+    typeof input.file_path === "string"
+      ? input.file_path
+      : typeof input.path === "string" && (toolName === "Read" || toolName === "Edit" || toolName === "Write")
+        ? input.path
+        : "";
+  return {
+    tool_name: toolName,
+    file_path: filePath,
+    pattern: typeof input.pattern === "string" ? input.pattern : "",
+    search_path: typeof input.path === "string" ? input.path : "",
+    command:
+      typeof input.command === "string"
+        ? input.command
+        : typeof input.cmd === "string"
+          ? input.cmd
+          : typeof p?.command === "string"
+            ? p.command
+            : typeof p?.cmd === "string"
+              ? p.cmd
+              : "",
+    bypass: input.bypassSummary === true,
+    old_string: typeof input.old_string === "string" ? input.old_string : "",
+    new_string: typeof input.new_string === "string" ? input.new_string : "",
+  };
 }
 
 export interface PostToolUseOutput {
@@ -111,8 +116,17 @@ export interface PostToolUseOutput {
 }
 
 /** `{ hookSpecificOutput: { hookEventName: "PostToolUse" } }` — the no-op answer. */
-export function postToolUsePassThrough(): PostToolUseOutput {
+function postToolUsePassThrough(): PostToolUseOutput {
   return { hookSpecificOutput: { hookEventName: "PostToolUse" } };
+}
+
+/** Was the edit applied successfully? MCP responses vary; be lenient. */
+export function editSucceeded(toolResponse: Record<string, unknown> | undefined): boolean {
+  if (!toolResponse) return true; // no signal → assume success
+  if (toolResponse.isError === true) return false;
+  if (toolResponse.is_error === true) return false;
+  if (typeof toolResponse.success === "boolean") return toolResponse.success;
+  return true;
 }
 
 /**
@@ -256,7 +270,7 @@ function normalizeMode(v: unknown): HookMode | null {
  * settings-based opt-out keeps working after that hook is removed.
  */
 export function isRedirectEnabled(home: string = homeDir()): boolean {
-  const raw = readJsonFile<{ toolRedirect?: boolean }>(join(home, ".ashlr", "settings.json"));
+  const raw = readJsonFile<{ toolRedirect?: boolean }>(ashlrSettingsPath(home));
   return raw?.toolRedirect !== false;
 }
 
@@ -269,8 +283,8 @@ export function isRedirectEnabled(home: string = homeDir()): boolean {
  * settings is where users put intent, config is plugin-managed state).
  */
 function getPerHookOverride(hookKey: string, home: string): HookMode | null {
-  for (const file of ["settings.json", "config.json"]) {
-    const raw = readJsonFile<{ hookModes?: Record<string, unknown> }>(join(home, ".ashlr", file));
+  for (const path of [ashlrSettingsPath(home), ashlrConfigPath(home)]) {
+    const raw = readJsonFile<{ hookModes?: Record<string, unknown> }>(path);
     const m = normalizeMode(raw?.hookModes?.[hookKey]);
     if (m) return m;
   }
@@ -288,7 +302,7 @@ export function getHookMode(home: string = homeDir()): HookMode {
     const codexMode = normalizeMode(process.env.ASHLR_CODEX_HOOK_MODE);
     return codexMode ?? "nudge";
   }
-  const fileMode = normalizeMode(readJsonFile<{ hookMode?: unknown }>(join(home, ".ashlr", "config.json"))?.hookMode);
+  const fileMode = normalizeMode(readJsonFile<{ hookMode?: unknown }>(ashlrConfigPath(home))?.hookMode);
   if (fileMode) return fileMode;
   // Legacy kill switch: ~/.ashlr/settings.json { toolRedirect: false } → "off"
   if (!isRedirectEnabled(home)) return "off";
@@ -343,7 +357,7 @@ export function getHookModeFor(
  * the user's current configuration without requiring a Claude Code restart.
  */
 export function getConfiguredHookMode(home: string = homeDir()): HookMode {
-  const fileMode = normalizeMode(readJsonFile<{ hookMode?: unknown }>(join(home, ".ashlr", "config.json"))?.hookMode);
+  const fileMode = normalizeMode(readJsonFile<{ hookMode?: unknown }>(ashlrConfigPath(home))?.hookMode);
   if (fileMode) return fileMode;
   const envMode = normalizeMode(process.env.ASHLR_HOOK_MODE);
   if (envMode) return envMode;
@@ -985,7 +999,9 @@ export function installHookTimeout(hookName: string, timeoutMs?: number): void {
   const timer = setTimeout(() => {
     try {
       process.stderr.write(
-        `[ashlr ${hookName}] hook timeout — exceeded ${ms}ms, forcing exit 0\n`,
+        `[ashlr ${hookName}] hook timeout — exceeded ${ms}ms, forcing exit 0\n` +
+          "  why: the hook was cut off so it could not stall your tool call; the call itself ran normally\n" +
+          "  fix: run /ashlr-hook-timings to see which hook is slow; on a slow disk, raise ASHLR_HOOK_TIMEOUT_MS (milliseconds)\n",
       );
       recordHookTiming({
         hook: hookName,

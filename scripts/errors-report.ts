@@ -14,7 +14,8 @@
 import { existsSync, readdirSync, readFileSync } from "fs";
 import { join } from "path";
 import { home as homeDir } from "../servers/_home.ts";
-import { debugEnabled, formatError } from "./lib/cli-errors.ts";
+import { stripAnsi } from "../servers/_text-helpers.ts";
+import { debugEnabled, formatError, guardFlags } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -37,7 +38,7 @@ interface RawLogLine {
   tool?: string;
 }
 
-export interface ErrorSignature {
+interface ErrorSignature {
   signature: string;
   count: number;
   firstSeen: Date;
@@ -45,12 +46,12 @@ export interface ErrorSignature {
   sample: string;
 }
 
-export interface ToolErrorCount {
+interface ToolErrorCount {
   tool: string;
   count: number;
 }
 
-export interface ErrorsReportData {
+interface ErrorsReportData {
   totalErrors: number;
   uniqueSignatures: number;
   windowHours: number;
@@ -76,7 +77,7 @@ export interface ErrorsReportData {
  */
 function parseLogLine(raw: string): RawLogLine | null {
   // Strip ANSI escape sequences.
-  const clean = raw.replace(/\x1b\[[0-9;]*m/g, "").trim();
+  const clean = stripAnsi(raw).trim();
   if (!clean) return null;
 
   // Detect level keywords — we only care about WARNING and ERROR lines.
@@ -413,6 +414,7 @@ if (import.meta.main) {
   // Parse --hours N
   let hours = 168;
   const argv = process.argv.slice(2);
+  guardFlags("ashlr errors-report", "errors-report", argv, { flags: ["--json"], valued: { "--hours": "posint" } });
   const hi = argv.indexOf("--hours");
   if (hi !== -1 && argv[hi + 1]) {
     const parsed = parseInt(argv[hi + 1], 10);

@@ -8,6 +8,7 @@ import { fleetSteer } from "./fleet-steer.ts";
 import { lstatSync, readFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
+import { CliError, exitWithError } from "./lib/cli-errors.ts";
 import { fleetSnapshot } from "./fleet-snapshot.ts";
 import { SnapshotCursorCache } from "./fleet-snapshot-cursors.ts";
 import { fleetUiPort } from "./fleet-port-slot.ts";
@@ -30,7 +31,7 @@ export function fleetPanels(): FleetPanel[] {
     return { id: panel.id, script: panel.script, title: panel.title, lanes: panel.lanes };
   });
 }
-export function fleetGraph(root: string) {
+function fleetGraph(root: string) {
   const state = fleetState(join(root, "fleet"));
   const lanes = new Set([...Object.keys(record(state.targets)), ...Object.keys(record(state.holds))]);
   const jobs = [...new Map((state.jobs ?? []).map((value, index) => {
@@ -160,8 +161,25 @@ export function startFleetShare(options: { root?: string; port?: number; hostnam
 if (import.meta.main) {
   const args = process.argv.slice(2), share = args.includes("--share"), rest = args.filter(arg => arg !== "--share");
   const port = rest[0] === undefined ? undefined : Number(rest[0]);
-  if (rest.length > 1 || (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535))) throw new Error("Usage: bun scripts/fleet-ui-server.ts [--share] [port 1..65535]");
-  const server = startFleetUi({ port });
+  const fail: (error: unknown) => never = exitWithError("fleet-ui-server", 1);
+  if (rest.length > 1 || (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535))) {
+    fail(new CliError({
+      what: `invalid arguments: ${args.join(" ")}`,
+      why: "the only arguments are --share and one port number from 1 to 65535",
+      fix: "bun scripts/fleet-ui-server.ts   (this worktree's own port), or name one: bun scripts/fleet-ui-server.ts 8790",
+    }));
+  }
+  // A taken port (EADDRINUSE) or a bad panels.json exits with what/why/fix, not a source frame.
+  let server: ReturnType<typeof startFleetUi>;
+  try { server = startFleetUi({ port }); } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") fail(error);
+    const taken = fleetUiPort(port, join(import.meta.dir, ".."));
+    fail(new CliError({
+      what: `port ${taken} is already in use`,
+      why: "another program (often an earlier fleet UI) is listening on 127.0.0.1 at that port",
+      fix: `find it with: lsof -i :${taken}   then stop it, or name a free port: bun scripts/fleet-ui-server.ts ${taken + 1 > 65535 ? 8790 : taken + 1}`,
+    }));
+  }
   console.log(`Fleet UI: http://127.0.0.1:${server.port}`);
   const servers = [server];
   if (share) {

@@ -96,8 +96,7 @@ describe("ashlr__rename_file · registered contract", () => {
     const res = await call({ from: "src/foo.ts", to: "src/bar.ts" });
     expect(res.isError).toBeFalsy();
     expect(res.content[0]!.type).toBe("text");
-    expect(res.text).toContain("src/foo.ts");
-    expect(res.text).toContain("src/bar.ts");
+    expect(res.text).toContain(`${moved} → ${dest}`);
     expect(res.text).toContain("1 importer");
 
     expect(existsSync(moved)).toBe(false);

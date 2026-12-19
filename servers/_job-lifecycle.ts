@@ -31,7 +31,7 @@ export const FINAL_JOB_STATES = ["done", "merged", "failed", "killed", "deleted"
 export type JobRecord = Record<string, unknown>;
 
 /** Supersession predicate; every listed guard must hold for a transition to apply. */
-export type JobGuard = (job: Readonly<JobRecord>) => boolean;
+type JobGuard = (job: Readonly<JobRecord>) => boolean;
 
 const KNOWN_STATES = new Set<string>(JOB_STATES);
 
@@ -44,8 +44,8 @@ export function jobStateOf(job: Readonly<JobRecord> | null | undefined): JobStat
   return KNOWN_STATES.has(state) ? state as JobState : undefined;
 }
 
-export const notKilled: JobGuard = job => jobStateOf(job) !== "killed";
-export const notDeleted: JobGuard = job => jobStateOf(job) !== "deleted" && job.deleted !== true;
+const notKilled: JobGuard = job => jobStateOf(job) !== "killed";
+const notDeleted: JobGuard = job => jobStateOf(job) !== "deleted" && job.deleted !== true;
 
 /** Job-id key order shared by the stream readers: job_id, then id, then job. */
 export function jobIdOf(job: Readonly<JobRecord> | null | undefined): string | undefined {

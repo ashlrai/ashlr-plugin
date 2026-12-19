@@ -12,6 +12,7 @@ import {
   NUDGE_READ_THRESHOLD,
   buildPassThrough,
   buildRedirectBlock,
+  editSucceeded,
   enforcementDisabled,
   isInsidePluginRoot,
   nudgeVariantIndex,
@@ -185,5 +186,24 @@ describe("nudgeVariantIndex", () => {
     const seen = new Set<number>();
     for (let i = 0; i < 50; i++) seen.add(nudgeVariantIndex(`file-${i}.ts`, 4));
     expect(seen.size).toBeGreaterThan(1);
+  });
+});
+
+describe("editSucceeded", () => {
+  test("no response means success", () => {
+    expect(editSucceeded(undefined)).toBe(true);
+    expect(editSucceeded({})).toBe(true);
+  });
+
+  test("either error flag means failure", () => {
+    expect(editSucceeded({ isError: true })).toBe(false);
+    expect(editSucceeded({ is_error: true })).toBe(false);
+    expect(editSucceeded({ isError: true, success: true })).toBe(false);
+  });
+
+  test("a boolean success field decides otherwise", () => {
+    expect(editSucceeded({ success: false })).toBe(false);
+    expect(editSucceeded({ success: true })).toBe(true);
+    expect(editSucceeded({ success: "no" })).toBe(true);
   });
 });

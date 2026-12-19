@@ -46,7 +46,7 @@ export interface SummarizationStats {
  * successful ashlr tool invocation appear. Used by the WAD-D north-star
  * metric (weekly-active-developers-using-it-daily).
  */
-export interface DailyActiveMap {
+interface DailyActiveMap {
   [date: string]: true;
 }
 
@@ -111,6 +111,17 @@ export function emptyStats(): StatsFile {
 /** UTC YYYY-MM-DD for the given timestamp (or now). */
 export function todayKey(nowMs: number = Date.now()): string {
   return new Date(nowMs).toISOString().slice(0, 10);
+}
+
+/** The last `n` UTC day keys, oldest first, ending at `now`'s day. */
+export function lastNDayKeys(n: number, now: Date = new Date()): string[] {
+  const out: string[] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(now);
+    d.setUTCDate(d.getUTCDate() - i);
+    out.push(d.toISOString().slice(0, 10));
+  }
+  return out;
 }
 
 /**

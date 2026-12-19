@@ -27,6 +27,7 @@
  */
 
 import { writeFileSync } from "fs";
+import { exitWithError, formatCliError } from "./lib/cli-errors.ts";
 
 interface EvalCase {
   id: string;
@@ -205,7 +206,11 @@ async function main(): Promise<void> {
   const asJson = args.includes("--json");
 
   if (!["lite", "standard", "concise"].includes(level)) {
-    process.stderr.write(`[brief-eval] unknown level "${level}" (expected lite|standard|concise)\n`);
+    process.stderr.write(formatCliError({
+      what: `unknown level "${level}"`,
+      why: "the brief level picks how terse the injected ruleset is",
+      fix: "rerun with --level lite, --level standard or --level concise",
+    }, "ashlr brief-eval"));
     process.exit(2);
   }
   if (live) {
@@ -247,5 +252,7 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  void main();
+  // An unhandled rejection (e.g. an --out path that cannot be written) used to
+  // print a raw stack; route it through the shared what/why/fix formatter.
+  main().catch(exitWithError("ashlr brief-eval", 1));
 }

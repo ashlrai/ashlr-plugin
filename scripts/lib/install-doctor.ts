@@ -4,9 +4,9 @@ import { isAbsolute, join, resolve, sep } from "node:path";
 import inventory from "../../.claude-plugin/install-manifest.json";
 import { fileDigest } from "./install-manifest.ts";
 
-export type CheckStatus = "ok" | "warn" | "fail";
+type CheckStatus = "ok" | "warn" | "fail";
 /** One finding. `fix` is a single plain-words next step ("" when status is ok). */
-export interface DoctorCheck {
+interface DoctorCheck {
   name: string;
   status: CheckStatus;
   detail: string;

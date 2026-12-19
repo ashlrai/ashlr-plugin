@@ -23,9 +23,8 @@
  *   Under bun on macOS the runtime intermittently never reaps a spawned child:
  *   the process exits, becomes a zombie, and neither `exit` nor `close` is ever
  *   delivered, while `child.exitCode` stays null forever (oven-sh/bun#34069).
- *   stdio data still flows in that state, so on POSIX the real command runs
- *   under a thin `/bin/sh` wrapper that prints its exit status to stderr as a
- *   trailing marker line:
+ *   stdio data still flows in that state, so a thin `/bin/sh` wrapper can
+ *   report the real exit status on a stderr trailer:
  *
  *     sh -c '"$@"; rc=$?; printf "<marker>%s__\n" "$rc" >&2' run-with-timeout \
  *       <command> <args...>
@@ -36,16 +35,28 @@
  *   returned stderr. A marker per call makes collisions with real stderr
  *   output a non-issue. Windows keeps the direct spawn.
  *
- *   Because `sh` itself always spawns, a missing/ non-executable command can
- *   no longer surface through the `error` event. To keep the `exitCode: -1`
- *   contract we resolve `command` the way execvp would (PATH search of the
- *   child env, or the given path relative to the child cwd) before spawning,
- *   and return -1 immediately when the lookup fails.
+ *   The wrapper roughly doubles spawn cost (an extra `sh` process plus a
+ *   second wait hop), and the flake is rare, so it is ADAPTIVE: calls spawn
+ *   the command directly while the runtime delivers exit notifications. When
+ *   both stdio streams end but neither `exit` nor `close` arrives within
+ *   LOST_EXIT_DRAIN_MS — the flake's signature — the run settles with the
+ *   event code it has (-1 when none, the same surface as a spawn error, so
+ *   callers keep working) and `sawLostExit` flips every later call in this
+ *   process onto the wrapper path, restoring exact exit codes where the
+ *   runtime cannot report them.
+ *
+ *   A missing/ non-executable command keeps the `exitCode: -1` contract on
+ *   both paths: on the wrapped path `sh` would mask it as exit 127, and on
+ *   the direct path the runtime's `error` event is itself subject to the
+ *   same event-delivery flake this file defends against. So `command` is
+ *   resolved the way execvp would (PATH search of the child env, or the
+ *   given path relative to the child cwd) before spawning — a cached lookup —
+ *   and -1 returns immediately when it fails.
  *
  *   `ASHLR_RWT_SIMULATE_LOST_EXIT=1` is a test hook: when set, `exit`/`close`
- *   listeners are not registered, reproducing the Bun failure shape so tests
- *   can prove the trailer path returns the real exit code. Never set it in
- *   production.
+ *   listeners are not registered, reproducing the Bun failure shape so the
+ *   EOF watch (and the trailer wrapper it escalates to) can be exercised
+ *   deterministically. Never set it in production.
  *
  *   - Stdout and stderr are each capped at 10 MB by default (`maxBytes`
  *     overrides) to prevent OOM on runaway output; excess bytes are silently
@@ -65,6 +76,29 @@ const EXIT_DRAIN_MS = 1_000;
  * in-flight pipe bytes remain.
  */
 const TRAILER_DRAIN_MS = 100;
+/**
+ * Direct-spawn path: after BOTH stdio streams end, how long to wait for
+ * `exit`/`close` before declaring the lost-exit flake. Stream EOF rides the
+ * same event delivery as the process notification, so a healthy runtime
+ * answers in the same turn; the grace only runs when the flake actually hits.
+ * Longer than TRAILER_DRAIN_MS because a false positive costs one -1 result,
+ * while a true flake on a healthy-looking machine is indistinguishable from a
+ * slow delivery.
+ */
+const LOST_EXIT_DRAIN_MS = 300;
+
+/**
+ * Flips when this process observes the lost-exit signature (see header):
+ * every later POSIX call spawns through the `sh` trailer wrapper so real exit
+ * codes keep reporting on runtimes that cannot deliver `exit`/`close`.
+ */
+let sawLostExit = false;
+
+/** Reset the lost-exit latch so later test cases stay on the direct path. */
+export function __resetLostExitForTests(): void {
+  sawLostExit = false;
+}
+
 /** Past the timeout and the 250 ms SIGKILL grace, how long before we give up. */
 const HARD_DEADLINE_SLACK_MS = 2_000;
 
@@ -166,9 +200,21 @@ export function runWithTimeout(opts: RunWithTimeoutOptions): Promise<RunWithTime
     const isWin = process.platform === "win32";
     const env = opts.env ?? (process.env as Record<string, string>);
 
-    // On POSIX the command runs under an `sh` wrapper (see file header), so a
-    // missing binary would surface as exit 127. Keep the -1 contract by
-    // resolving the command first, the way execvp would.
+    // Test hook: reproduce Bun's lost-exit shape by never subscribing to the
+    // process events, so the EOF watch and its escalation can be exercised.
+    const noProcEvents = !isWin && !!process.env.ASHLR_RWT_SIMULATE_LOST_EXIT;
+
+    // POSIX runs the command directly while the runtime delivers exit
+    // notifications; the `sh` trailer wrapper is kept for processes that have
+    // observed the lost-exit flake (see the file header for why it exists).
+    const useWrapper = !isWin && sawLostExit;
+
+    // Resolve the command the way execvp would before spawning. On the
+    // wrapped path a missing binary would surface as exit 127, not a spawn
+    // error; on the direct path the `error` event usually reports it, but on
+    // a runtime that drops process events nothing ever arrives — the pre-scan
+    // keeps the -1 contract either way. Bare-name hits are cached, so the
+    // steady-state cost is one Map lookup.
     if (!isWin) {
       const miss = execLookupError(opts.command, env, opts.cwd);
       if (miss) {
@@ -184,17 +230,15 @@ export function runWithTimeout(opts: RunWithTimeoutOptions): Promise<RunWithTime
 
     // The trailer marker the `sh` wrapper prints on stderr once the command
     // finishes. Per-call random tag so real stderr cannot collide with it.
+    // Only built on the wrapped path — direct spawns never see a trailer.
     const markerTag = `__RWT_EXIT_${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
-    const markerRe = new RegExp(`${markerTag}_(\\d+)__`);
-    const stripRe = new RegExp(`\\n?${markerTag}_\\d+__\\n?`);
+    const markerRe = useWrapper ? new RegExp(`${markerTag}_(\\d+)__`) : null;
+    const stripRe = useWrapper ? new RegExp(`\\n?${markerTag}_\\d+__\\n?`) : null;
 
-    const child = isWin
-      ? spawn(opts.command, opts.args, {
-          cwd: opts.cwd,
-          env,
-          stdio: opts.input !== undefined ? ["pipe", "pipe", "pipe"] : ["ignore", "pipe", "pipe"],
-        })
-      : spawn(
+    const stdio: ["pipe" | "ignore", "pipe", "pipe"] =
+      opts.input !== undefined ? ["pipe", "pipe", "pipe"] : ["ignore", "pipe", "pipe"];
+    const child = useWrapper
+      ? spawn(
           "/bin/sh",
           [
             "-c",
@@ -203,18 +247,15 @@ export function runWithTimeout(opts: RunWithTimeoutOptions): Promise<RunWithTime
             opts.command,
             ...opts.args,
           ],
-          {
-            cwd: opts.cwd,
-            env,
-            stdio: opts.input !== undefined ? ["pipe", "pipe", "pipe"] : ["ignore", "pipe", "pipe"],
-            // POSIX: own process group so timeout can kill the whole tree.
-            detached: true,
-          },
-        );
-
-    // Test hook: reproduce Bun's lost-exit shape by never subscribing to the
-    // process events. Trailer + drain must still settle the run.
-    const noProcEvents = !isWin && !!process.env.ASHLR_RWT_SIMULATE_LOST_EXIT;
+          { cwd: opts.cwd, env, stdio, detached: true },
+        )
+      : spawn(opts.command, opts.args, {
+          cwd: opts.cwd,
+          env,
+          stdio,
+          // POSIX: own process group so timeout can kill the whole tree.
+          detached: !isWin,
+        });
 
     const streamCap = opts.maxBytes ?? STREAM_CAP;
     let stdout = "";
@@ -222,9 +263,10 @@ export function runWithTimeout(opts: RunWithTimeoutOptions): Promise<RunWithTime
     let stdoutCapped = false;
     let stderrCapped = false;
     let timedOut = false;
-    // On POSIX the spawned process is the `sh` wrapper, which always exits 0
+    // On the wrapped path the spawned process is `sh`, which always exits 0
     // once the trailer prints, so the real status comes from the trailer.
-    // `eventCode` is the wrapper's own code (Windows: the command's code).
+    // `eventCode` is the spawned process's own code — the command's code on
+    // the direct path, the wrapper's on the wrapped one.
     let trailerCode: number | null = null;
     let eventCode: number | null = null;
     const reportedCode = (): number | null => trailerCode ?? eventCode;
@@ -234,10 +276,39 @@ export function runWithTimeout(opts: RunWithTimeoutOptions): Promise<RunWithTime
     let scanTail = "";
 
     const noteCompletion = (drainMs: number): void => {
-      if (settled || drainTimer) return;
-      // When every stream already ended there is nothing left to wait for.
+      if (settled) return;
+      // When every stream already ended there is nothing left to wait for —
+      // settle now even if an EOF/lost-exit watch is armed; `exit` delivered
+      // means the runtime is healthy and the code is real.
       if (stdoutEnded && stderrEnded) settle(reportedCode());
-      else drainTimer = setTimeout(() => settle(reportedCode(), "exit drain"), drainMs);
+      else if (!drainTimer) {
+        drainTimer = setTimeout(() => settle(reportedCode(), "exit drain"), drainMs);
+      }
+    };
+
+    /**
+     * Runs when either stdio stream ends. Both pipes at EOF mean the command
+     * is done: with a reported code there is nothing left to wait for —
+     * settling now is equivalent to `close` arriving — while POSIX direct
+     * spawns with NO code get a short grace for `exit`/`close` to land.
+     * Nothing after LOST_EXIT_DRAIN_MS is the lost-exit signature: settle
+     * with -1 (the same surface as a spawn error, so callers keep working)
+     * and wrap all later spawns of this process so their exit codes stay
+     * accurate on the flaky runtime.
+     */
+    const watchLostExit = (): void => {
+      if (settled || !stdoutEnded || !stderrEnded) return;
+      if (reportedCode() !== null) {
+        settle(reportedCode());
+        return;
+      }
+      if (isWin || drainTimer) return;
+      drainTimer = setTimeout(() => {
+        // A kill we issued can lag its own reap — that is not evidence the
+        // runtime drops exits, so it does not flip the wrapper latch.
+        if (!killed) sawLostExit = true;
+        settle(null, "lost exit");
+      }, LOST_EXIT_DRAIN_MS);
     };
 
     child.stdout?.on("data", (b: Buffer) => {
@@ -260,16 +331,16 @@ export function runWithTimeout(opts: RunWithTimeoutOptions): Promise<RunWithTime
         }
       }
     });
-    child.stdout?.on("end", () => { stdoutEnded = true; });
+    child.stdout?.on("end", () => { stdoutEnded = true; watchLostExit(); });
 
     child.stderr?.on("data", (b: Buffer) => {
       const chunk = b.toString("utf-8");
-      if (!isWin) {
+      if (useWrapper) {
         // Scan a sliding tail so a marker split across chunk boundaries is
         // still caught. This runs even when the cap drops the chunk: the
         // trailer still reports the real exit code.
         const scan = scanTail + chunk;
-        const m = markerRe.exec(scan);
+        const m = markerRe?.exec(scan);
         if (m) {
           trailerCode = parseInt(m[1], 10);
           noteCompletion(TRAILER_DRAIN_MS);
@@ -295,7 +366,7 @@ export function runWithTimeout(opts: RunWithTimeoutOptions): Promise<RunWithTime
         }
       }
     });
-    child.stderr?.on("end", () => { stderrEnded = true; });
+    child.stderr?.on("end", () => { stderrEnded = true; watchLostExit(); });
 
     // Write stdin if provided, then close it.
     if (opts.input !== undefined && child.stdin) {
@@ -367,8 +438,16 @@ export function runWithTimeout(opts: RunWithTimeoutOptions): Promise<RunWithTime
       opts.signal?.removeEventListener("abort", onAbort);
       if (drainTimer) clearTimeout(drainTimer);
       let err = stderr;
-      if (!isWin) err = err.replace(stripRe, "");
-      if (spawnErr) err += `\n[spawn error: ${spawnErr.message}]`;
+      if (stripRe) err = err.replace(stripRe, "");
+      if (spawnErr) {
+        // Same "spawn <cmd> <CODE>" shape the exec pre-scan emits — callers
+        // grep the trailing errno out of the marker. Non-errno spawn errors
+        // keep the bare message shape.
+        const code = (spawnErr as NodeJS.ErrnoException).code;
+        err += code
+          ? `\n[spawn error: spawn ${opts.command} ${code}]`
+          : `\n[spawn error: ${spawnErr.message}]`;
+      }
       else if (note && code === null) err += `\n[_run-with-timeout: settled by ${note}]`;
       resolveP({
         stdout,

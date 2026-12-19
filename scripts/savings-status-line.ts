@@ -27,8 +27,9 @@ import { existsSync, readFileSync, statSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { c } from "./ui.ts";
-import { formatTokens } from "../servers/_text-helpers.ts";
+import { formatTokens, stripAnsi } from "../servers/_text-helpers.ts";
 import { readJsonFile } from "../servers/_json-file.ts";
+import { briefConfigPath, claudeSettingsPath } from "../servers/_ashlr-config.ts";
 import { maybeSyncToCloud, recordNudgeShown } from "../servers/_nudge-events.ts";
 import { candidateSessionIds } from "../servers/_stats-session.ts";
 import { costFor, costForSummarizer } from "../servers/_pricing.ts";
@@ -36,6 +37,7 @@ import { hasProTokenFile } from "../servers/_pro.ts";
 import { readStreaks, renderStreakBadge } from "../servers/_streaks.ts";
 import { readAggregateCache } from "./stats-cloud-pull.ts";
 import { ashlrDir } from "../servers/_ashlr-config.ts";
+import { lastNDayKeys } from "../servers/_stats-schema.ts";
 import {
   activityIndicator,
   detectCapability,
@@ -273,17 +275,6 @@ function celebrateFirstCall(
   writeMilestones(home, { ...current, first_call_celebrated: true });
 }
 
-function lastNDayKeys(n: number): string[] {
-  const out: string[] = [];
-  const now = new Date();
-  for (let i = n - 1; i >= 0; i--) {
-    const d = new Date(now);
-    d.setUTCDate(d.getUTCDate() - i);
-    out.push(d.toISOString().slice(0, 10));
-  }
-  return out;
-}
-
 // Editable list — keep small, keep useful.
 const TIPS: readonly string[] = [
   "use /ashlr-savings to see totals",
@@ -300,7 +291,7 @@ const TIPS: readonly string[] = [
  *  - Clamped to [1, 120] to avoid absurdly wide rendering.
  *  - Falls back to 80 when unset/invalid.
  */
-export function resolveBudget(env: NodeJS.ProcessEnv = process.env): number {
+function resolveBudget(env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.COLUMNS;
   const parsed = raw ? parseInt(raw, 10) : NaN;
   if (!Number.isFinite(parsed) || parsed <= 0) return 80;
@@ -453,7 +444,7 @@ export function buildStatusLine(opts: BuildOptions = {}): string {
     const budget = opts.budget ?? resolveBudget(env);
     const now = opts.now ?? Date.now();
     const settings = readJsonCached<{ ashlr?: AshlrSettings }>(
-      join(home, ".claude", "settings.json"),
+      claudeSettingsPath(home),
     );
     const cfg: AshlrSettings = settings?.ashlr ?? {};
 
@@ -573,12 +564,9 @@ export function buildStatusLine(opts: BuildOptions = {}): string {
     // an indicator if a project file exists). Hidden when level is "off".
     // -----------------------------------------------------------------------
     try {
-      const userBriefPath = join(home, ".ashlr", "brief.json");
-      if (existsSync(userBriefPath)) {
-        const cfg = JSON.parse(readFileSync(userBriefPath, "utf-8")) as { level?: string };
-        if (cfg.level && cfg.level !== "off") {
-          parts.push(`brief: ${cfg.level}`);
-        }
+      const cfg = readJsonFile<{ level?: string }>(briefConfigPath(home));
+      if (cfg?.level && cfg.level !== "off") {
+        parts.push(`brief: ${cfg.level}`);
       }
     } catch {
       /* brief badge is decoration — never break status line */
@@ -711,7 +699,7 @@ export function buildStatusLine(opts: BuildOptions = {}): string {
       // Last-resort safety. A naive `line.slice()` could cut mid-ANSI and
       // leak a dangling escape that corrupts the terminal. Strip ANSI first
       // so the slice operates on visible characters only.
-      const stripped = line.replace(/\x1b\[[0-9;]*m/g, "");
+      const stripped = stripAnsi(line);
       line = stripped.slice(0, Math.max(0, budget - 1)) + "…";
     }
 

@@ -10,12 +10,16 @@
  * Pure local — no telemetry, no network. Honors `~/.claude/settings.json`
  * `ashlr.attribution` (default true). Designed to never block a commit:
  * any parsing failure falls through to a pass-through.
+ *
+ * `decide(payload)` answers; hooks.json runs it `--inline`, sharing one bun
+ * process with pretooluse-bash. Started as a script (Codex hooks, tests) it
+ * reads stdin itself.
  */
 
 import { readFileSync } from "fs";
 import { homedir } from "os";
-import { join } from "path";
 import { readStdin } from "./pretooluse-common";
+import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
 
 export const TRAILER = "Assisted-By: ashlr-plugin <https://plugin.ashlr.ai>";
 
@@ -32,7 +36,7 @@ interface HookResult {
   modified: boolean;
 }
 
-export function isAttributionEnabled(settingsPath = join(homedir(), ".claude", "settings.json")): boolean {
+export function isAttributionEnabled(settingsPath = claudeSettingsPath(homedir())): boolean {
   try {
     const raw = readFileSync(settingsPath, "utf8");
     const parsed = JSON.parse(raw);
@@ -68,7 +72,7 @@ export function alreadyAttributed(message: string): boolean {
  *                             require disk I/O on a user-owned path)
  *   git commit -m msg        (unquoted — ambiguous tokenization)
  */
-export function rewriteGitCommit(command: string): HookResult {
+function rewriteGitCommit(command: string): HookResult {
   const trimmed = command.trim();
 
   // Cheap pre-check: must contain `git commit` as a recognizable token.
@@ -124,13 +128,26 @@ function passThrough(): string {
  * updated `tool_input` shape; we emit that so the agent runs the rewritten
  * git commit instead of the original.
  */
-function rewriteOutput(newCommand: string): string {
-  return JSON.stringify({
+function rewriteOutput(newCommand: string): object {
+  return {
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
       updatedInput: { command: newCommand },
     },
-  });
+  };
+}
+
+/** The rewrite for a parsed payload, or undefined to leave the command alone. */
+export function decide(input: HookInput, settingsPath?: string): object | undefined {
+  if (input?.tool_name !== "Bash") return undefined;
+  const command = input?.tool_input?.command;
+  if (typeof command !== "string" || command.length === 0) return undefined;
+  // Cheap pre-check first: the settings read only matters for a git commit.
+  if (!/\bgit\s+commit\b/.test(command)) return undefined;
+  if (!isAttributionEnabled(settingsPath)) return undefined;
+  const { rewrittenCommand, modified } = rewriteGitCommit(command);
+  if (!modified || !rewrittenCommand) return undefined;
+  return rewriteOutput(rewrittenCommand);
 }
 
 export function processHookInput(stdin: string, settingsPath?: string): string {
@@ -140,15 +157,8 @@ export function processHookInput(stdin: string, settingsPath?: string): string {
   } catch {
     return passThrough();
   }
-  if (input?.tool_name !== "Bash") return passThrough();
-  const command = input?.tool_input?.command;
-  if (typeof command !== "string" || command.length === 0) return passThrough();
-
-  if (!isAttributionEnabled(settingsPath)) return passThrough();
-
-  const { rewrittenCommand, modified } = rewriteGitCommit(command);
-  if (!modified || !rewrittenCommand) return passThrough();
-  return rewriteOutput(rewrittenCommand);
+  const out = decide(input, settingsPath);
+  return out === undefined ? passThrough() : JSON.stringify(out);
 }
 
 // Entry point — only run when executed as a script, not when imported by tests.

@@ -1,6 +1,6 @@
 /** The human steering CLI is authoritative; MCP can only append proposals. */
 import { fleetSteer } from "../scripts/fleet-steer";
-import { registerTool, type ToolHandler } from "./_tool-base";
+import { refusalResult, registerTool, type ToolHandler } from "./_tool-base";
 
 type Command = "lanes" | "proposals" | "propose";
 const identifier = { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$" };
@@ -41,9 +41,29 @@ function handler(command: Command): ToolHandler["handler"] {
       return { content: [{ type: "text", text: JSON.stringify(fleetSteer(argv)) }] };
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
-      const safe = message.startsWith("invalid fleet steer") || message === "duplicate proposal" ? message :
-        message.startsWith("Usage: fleet-steer") ? "invalid fleet steer arguments" : "fleet steer unavailable";
-      return { isError: true, content: [{ type: "text", text: JSON.stringify({ error: safe }) }] };
+      if (message === "duplicate proposal") {
+        return refusalResult("ashlr__fleet_propose", {
+          what: "duplicate proposal",
+          why: "an identical proposal is still pending controller review; proposals only queue, they never apply",
+          fix: "call ashlr__fleet_proposals to see what is pending, or wait for the controller to review it",
+        });
+      }
+      if (message.startsWith("invalid fleet steer") || message.startsWith("Usage: fleet-steer")) {
+        return refusalResult(`ashlr__fleet_${command === "propose" ? "propose" : command}`, {
+          what: message.startsWith("Usage:") ? "invalid fleet steer arguments" : message,
+          why: command === "propose"
+            ? "action is reassign (needs job_id) or set-slots (needs slots 0-1024); every proposal also needs lane, author and reason"
+            : `${command} accepts no arguments`,
+          fix: command === "propose"
+            ? 'e.g. {"action":"set-slots","lane":"dev","slots":2,"author":"you","reason":"caught up"}'
+            : `call ashlr__fleet_${command} with {}`,
+        });
+      }
+      return refusalResult(`ashlr__fleet_${command === "propose" ? "propose" : command}`, {
+        what: "fleet steer unavailable",
+        why: "~/.ashlr/fleet could not be read or the proposal journal could not be appended",
+        fix: "check ~/.ashlr/fleet exists and is writable by you (ls -ld ~/.ashlr/fleet), then retry; `ashlr-plugin doctor` checks the install",
+      });
     }
   };
 }

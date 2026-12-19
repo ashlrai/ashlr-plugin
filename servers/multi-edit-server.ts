@@ -13,10 +13,10 @@
  * the shared recordSaving from _stats.
  */
 
-import { readFile, rename, unlink, writeFile } from "fs/promises";
-import { basename, dirname, join } from "path";
+import { readFile, rename, writeFile } from "fs/promises";
+import { atomicTempPath, removeTempFile, writeFileAtomic } from "./_json-file";
 import { recordSaving } from "./_stats";
-import { refreshGenomeAfterEdit } from "./_genome-live";
+import { refreshGenomeAfterEdit } from "./_genome-refresh";
 import { clampToCwd } from "./_cwd-clamp";
 import { findFuzzyMatch } from "./_edit-match";
 import { validateEdit } from "./_edit-validate";
@@ -53,30 +53,6 @@ function firstLine(s: string): string {
   return (s.split("\n")[0] ?? "").slice(0, 72);
 }
 
-async function removeTemp(path: string): Promise<void> {
-  try {
-    await unlink(path);
-  } catch {
-    // Best effort only. A failed edit should report the original write error,
-    // not a cleanup miss for a temp file that may already be gone.
-  }
-}
-
-async function atomicWriteFile(path: string, content: string): Promise<void> {
-  const tempPath = join(
-    dirname(path),
-    `.${basename(path)}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`,
-  );
-
-  try {
-    await writeFile(tempPath, content, "utf-8");
-    await rename(tempPath, path);
-  } catch (err) {
-    await removeTemp(tempPath);
-    throw err;
-  }
-}
-
 async function writeChangedFilesAtomically(
   changes: Array<{ path: string; original: string; updated: string }>,
 ): Promise<void> {
@@ -87,10 +63,7 @@ async function writeChangedFilesAtomically(
     // Stage every new file image before replacing any original file. If a
     // later file cannot be written, no earlier original has changed.
     for (const change of changes) {
-      const tempPath = join(
-        dirname(change.path),
-        `.${basename(change.path)}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`,
-      );
+      const tempPath = atomicTempPath(change.path);
       await writeFile(tempPath, change.updated, "utf-8");
       staged.push({ path: change.path, tempPath, original: change.original });
     }
@@ -101,13 +74,13 @@ async function writeChangedFilesAtomically(
     }
   } catch (err) {
     for (const item of staged) {
-      await removeTemp(item.tempPath);
+      await removeTempFile(item.tempPath);
     }
 
     const rollbackErrors: string[] = [];
     for (const item of committed.reverse()) {
       try {
-        await atomicWriteFile(item.path, item.original);
+        await writeFileAtomic(item.path, item.original);
       } catch (rollbackErr) {
         const msg = rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr);
         rollbackErrors.push(`${item.path}: ${msg}`);
@@ -156,6 +129,7 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
   if (!Array.isArray(edits) || edits.length === 0) {
     throw new CliError({
       what: "'edits' must be a non-empty array",
+      why: "ashlr__multi_edit applies a batch of search/replace edits, and none was given",
       fix: 'pass edits: [{"path": "src/a.ts", "search": "old", "replace": "new"}, ...]',
     });
   }

@@ -17,6 +17,7 @@
 
 import { join } from "path";
 import { existsSync } from "fs";
+import { noteHookError } from "./_hook-errors";
 import { pluginRootFrom } from "./pretooluse-common";
 
 if (process.env.ASHLR_GENOME_AUTO === "0") process.exit(0);
@@ -197,8 +198,8 @@ main()
   .then(() => process.exit(0))
   .catch((err) => {
     // Hooks must never report failure to the host — log and exit cleanly.
-    process.stderr.write(
-      `[session-end-consolidate] ${err instanceof Error ? err.message : String(err)}\n`,
-    );
+    noteHookError("session-end-consolidate", "main", err, {
+      why: "session-end housekeeping (genome consolidate, cloud push, refresh) stopped early; it runs again at the next session end",
+    });
     process.exit(0);
   });

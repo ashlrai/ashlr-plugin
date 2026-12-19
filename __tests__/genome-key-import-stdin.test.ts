@@ -68,7 +68,8 @@ describe("genome-key import", () => {
 
   test("usage and the export hint no longer show a key argument", async () => {
     const r = await run([], "");
-    expect(r.err).toContain("import   <genomeId>   (key from stdin)");
+    expect(r.err).toContain("<generate|export|import|rotate> <genome-id>");
+    expect(r.err).toContain("import reads the key from stdin");
     expect(r.err).not.toContain("<base32>");
   });
 });

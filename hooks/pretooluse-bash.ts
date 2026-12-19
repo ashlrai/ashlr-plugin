@@ -18,39 +18,60 @@
  *
  * `ASHLR_HOOK_MODE=off` (or the legacy `~/.ashlr/settings.json
  * { toolRedirect: false }` killswitch) disables the nudge entirely.
+ *
+ * `decide(payload)` answers; hooks.json runs it `--inline`, sharing one bun
+ * process with commit-attribution. Started as a script (Codex hooks, tests) it
+ * reads stdin itself.
  */
 
 import {
   buildNudgeContext,
   buildPassThrough,
-  createHookExit,
+  flushHookTimings,
   getHookModeFor,
   installHookTimeout,
-  parsePayload,
+  payloadFrom,
   readStdin,
+  recordHookTiming,
 } from "./pretooluse-common";
 
-if (import.meta.main) installHookTimeout("pretooluse-bash");
+const HANDLED_TOOLS = new Set(["Bash", "exec_command", "functions.exec_command"]);
 
-const exit = createHookExit("pretooluse-bash");
-
-const raw = await readStdin();
-const payload = parsePayload(raw);
-if (!payload) await exit(0, "ok");
-
-const tool = payload!.tool_name || undefined;
-const handledTools = new Set(["Bash", "exec_command", "functions.exec_command"]);
-if (!handledTools.has(payload!.tool_name)) await exit(0, "ok", tool);
-if (!payload!.command) await exit(0, "ok", tool);
-
-const mode = getHookModeFor("bash");
-if (mode === "off") {
-  process.stdout.write(JSON.stringify(buildPassThrough()));
-  await exit(0, "ok", tool);
+/** The nudge (or a pass-through) for a Bash payload; undefined when the hook has nothing to say. */
+export function decide(raw: unknown): object | undefined {
+  const startedAt = Date.now();
+  const payload = payloadFrom(raw);
+  let out: object | undefined;
+  if (HANDLED_TOOLS.has(payload.tool_name) && payload.command) {
+    // buildNudgeContext("Bash", ...) returns null when the command isn't in the
+    // summarizer registry — passing through silently in that case is intentional.
+    out =
+      getHookModeFor("bash") === "off"
+        ? buildPassThrough()
+        : (buildNudgeContext("Bash", { command: payload.command }) ?? buildPassThrough());
+  }
+  recordHookTiming({
+    hook: "pretooluse-bash",
+    tool: payload.tool_name || undefined,
+    durationMs: Date.now() - startedAt,
+    outcome: "ok",
+  });
+  return out;
 }
 
-// buildNudgeContext("Bash", ...) returns null when the command isn't in the
-// summarizer registry — passing through silently in that case is intentional.
-const nudge = buildNudgeContext("Bash", { command: payload!.command });
-process.stdout.write(JSON.stringify(nudge ?? buildPassThrough()));
-await exit(0, "ok", tool);
+if (import.meta.main) {
+  installHookTimeout("pretooluse-bash");
+  let raw: unknown = null;
+  try {
+    const text = await readStdin();
+    if (text) raw = JSON.parse(text);
+  } catch {
+    /* unparseable: nothing to say */
+  }
+  if (raw !== null) {
+    const out = decide(raw);
+    if (out !== undefined) process.stdout.write(JSON.stringify(out));
+  }
+  await flushHookTimings();
+  process.exit(0);
+}

@@ -14,7 +14,7 @@ export interface Companion {
 	repo: string;
 }
 
-export const COMPANIONS: Companion[] = [
+const COMPANIONS: Companion[] = [
 	{ name: "phantom", command: "phm", repo: "ashlrai/phantom" },
 	{
 		name: "phantom-secrets",
@@ -27,9 +27,9 @@ export const COMPANIONS: Companion[] = [
 	{ name: "ashlr-stack", command: "stack", repo: "ashlrai/ashlr-stack" },
 ];
 
-export const COMPANION_TIMEOUT_MS = 2000;
+const COMPANION_TIMEOUT_MS = 2000;
 
-export type CompanionRun =
+type CompanionRun =
 	| { kind: "ran"; code: number | null; stdout: string }
 	| { kind: "missing" }
 	| { kind: "timeout" };
@@ -59,20 +59,20 @@ export interface CompanionResult {
 }
 
 /** Handshake capability a companion advertises when `<command> doctor --fix` exists. */
-export const DOCTOR_FIX_CAPABILITY = "doctor-fix";
+const DOCTOR_FIX_CAPABILITY = "doctor-fix";
 
 /**
  * Companions whose `doctor --fix` is a safe dry run by default (writes
  * nothing; `--apply` makes the repairs). Keyed by companion name, valued by
  * the command the user runs.
  */
-export const DOCTOR_FIX_COMMANDS: Record<string, string> = {
+const DOCTOR_FIX_COMMANDS: Record<string, string> = {
 	locus: "locus",
 	lexicon: "lexicon",
 	"ashlr-md": "mdopener-mcp",
 };
 
-export const doctorFixStep = (command: string): string =>
+const doctorFixStep = (command: string): string =>
 	`${command} doctor --fix   # preview safe repairs (writes nothing); add --apply to make them`;
 
 export const LOCUS_DOCTOR_FIX_STEP = doctorFixStep("locus");
@@ -85,7 +85,7 @@ export const MDOPENER_DOCTOR_FIX_STEP = doctorFixStep("mdopener-mcp");
  * companion is one of DOCTOR_FIX_COMMANDS, answered, its health is not ok,
  * and it lists `doctor-fix`.
  */
-export function companionNextSteps(
+function companionNextSteps(
 	r: Pick<CompanionResult, "name" | "state" | "health" | "capabilities">,
 ): string[] {
 	const command = new Map(Object.entries(DOCTOR_FIX_COMMANDS)).get(r.name);
@@ -163,7 +163,7 @@ export const defaultCompanionRunner: CompanionRunner = (command, timeoutMs) =>
 		});
 	});
 
-export function parseCompanion(
+function parseCompanion(
 	c: Companion,
 	run: CompanionRun,
 ): CompanionResult {

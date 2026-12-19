@@ -74,6 +74,16 @@ function expectMethodologyPatternsToMatch(methodology: string): void {
   );
 }
 
+function readDeclaredGrepPatterns(): string[] {
+  const source = readFileSync(
+    fileURLToPath(new URL("../scripts/run-benchmark.ts", import.meta.url)),
+    "utf-8",
+  );
+  const match = source.match(/export const GREP_PATTERNS = (\[[^\n]+\]) as const;/);
+  expect(match).not.toBeNull();
+  return JSON.parse(match![1]!);
+}
+
 // ---------------------------------------------------------------------------
 // Setup / teardown
 // ---------------------------------------------------------------------------
@@ -92,9 +102,14 @@ afterEach(() => {
 
 describe("run-benchmark", () => {
   test("configures the five distinct documented grep patterns offline", () => {
+    const declaredPatterns = readDeclaredGrepPatterns();
+
     expect(GREP_PATTERNS).toHaveLength(5);
     expect(new Set(GREP_PATTERNS).size).toBe(GREP_PATTERNS.length);
     expect(GREP_PATTERNS).toEqual(["function ", "import ", "TODO", "class ", "interface "]);
+    expect(declaredPatterns).toEqual([...GREP_PATTERNS]);
+    expect(declaredPatterns.filter((pattern) => pattern === "TODO")).toHaveLength(1);
+    expect(GREP_PATTERNS).toContain("TODO");
   });
 
   test("selects function and class grep patterns exactly once each", () => {

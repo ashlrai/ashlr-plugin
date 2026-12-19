@@ -9,8 +9,8 @@
  */
 
 import { readFile, writeFile } from "fs/promises";
-import { estimateTokensFromString } from "@ashlr/core-efficiency";
-import { refreshGenomeAfterEdit } from "./_genome-live";
+import { summarizeEdit } from "./_edit-summary";
+import { refreshGenomeAfterEdit } from "./_genome-refresh";
 import { recordSaving } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
 import { invalidateCached } from "./_read-cache";
@@ -33,34 +33,6 @@ export interface EditResult {
 }
 
 const FUZZY_SIZE_LIMIT = 2 * 1024 * 1024; // 2 MB
-
-const TINY_EDIT_CHARS = 120;
-
-function summarizeEdit(
-  relPath: string,
-  search: string,
-  replace: string,
-  matchCount: number,
-  strict: boolean,
-  /** Echo the first line of what was removed and added. Only worth its tokens when the match was not exact. */
-  echo = false,
-): string {
-  const first = (s: string) => s.split("\n")[0]?.slice(0, 72) ?? "";
-  // Tiny edits: the removed/added detail lines cost more than the edit itself,
-  // and the caller already knows what it sent. Return the header only.
-  // Same for an exact, unique match: the hunk applied exactly as sent, so the
-  // echo is the caller's own text played back. Fuzzy matches and replace-all
-  // edits keep the detail lines.
-  // `echo` (fuzzy) always keeps them: the caller cannot know what was replaced.
-  if (!echo && (search.length + replace.length < TINY_EDIT_CHARS || (strict && matchCount === 1))) {
-    return `[ashlr__edit] ${relPath}  ·  ${strict ? "1 of " + matchCount : matchCount + " of " + matchCount} hunks applied`;
-  }
-  return [
-    `[ashlr__edit] ${relPath}  ·  ${strict ? "1 of " + matchCount : matchCount + " of " + matchCount} hunks applied`,
-    `  - removed (${estimateTokensFromString(search)} tok):  ${first(search)}${search.length > 72 ? "…" : ""}`,
-    `  + added   (${estimateTokensFromString(replace)} tok):  ${first(replace)}${replace.length > 72 ? "…" : ""}`,
-  ].join("\n");
-}
 
 /** ASHLR_EDIT_VALIDATE=block refused an edit that breaks the file's syntax; nothing was written. */
 function syntaxRefusal(relPath: string, detail: string): CliError {
@@ -138,7 +110,7 @@ export async function ashlrEdit(input: EditArgs): Promise<EditResult> {
         const baseBytes = search.length + replace.length;
         // Echo the file text the fuzzy match actually replaced, not the caller's search.
         const matched = original.slice(fuzzyMatch.start, fuzzyMatch.end);
-        const compactSummary = summarizeEdit(relPath, matched, replace, 1, true, true);
+        const compactSummary = summarizeEdit(relPath, matched, replace, 1, true, { echo: true });
         await recordSaving(baseBytes, compactSummary.length, "ashlr__edit");
 
         appendEdit({ relPath, hunksApplied: 1 });
@@ -237,7 +209,7 @@ export async function ashlrEdit(input: EditArgs): Promise<EditResult> {
   // multiplying by `count` (which would inflate 5-10×).
   const baseBytes = search.length + replace.length;
   const naiveBytes = !strict && count > 1 ? baseBytes + 500 : baseBytes;
-  const compactSummary = summarizeEdit(relPath, search, replace, count, strict);
+  const compactSummary = summarizeEdit(relPath, search, replace, count, strict, { collapseExactSingle: true });
   await recordSaving(naiveBytes, compactSummary.length, "ashlr__edit");
 
   const hunksApplied = strict ? 1 : count;

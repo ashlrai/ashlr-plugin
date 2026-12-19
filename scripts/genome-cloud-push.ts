@@ -56,6 +56,8 @@ import { loadKeypair, unwrapDek } from "../servers/_genome-crypto-v2";
 import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
 import { ashlrDir as ashlrDirFor, proTokenPath as proTokenPathFor } from "../servers/_ashlr-config.ts";
 import { home } from "../servers/_home.ts";
+import { readJsonFile } from "../servers/_json-file.ts";
+import { bearerJson as api } from "./lib/bearer-json.ts";
 import { accountLookupFailed, apiCallFailed, exitWithError, formatCliError, type CliErrorParts } from "./lib/cli-errors.ts";
 
 const DEFAULT_API = process.env.ASHLR_API_URL ?? "https://api.ashlr.ai";
@@ -139,8 +141,7 @@ type VClock = Record<string, number>;
 
 function loadVClock(genomeId: string): VClock {
   const path = vclockPath(genomeId);
-  if (!existsSync(path)) return {};
-  try { return JSON.parse(readFileSync(path, "utf-8")) as VClock; } catch { return {}; }
+  return readJsonFile<VClock>(path) ?? {};
 }
 
 function saveVClock(genomeId: string, vc: VClock): void {
@@ -223,29 +224,6 @@ function enumerateSections(cwd: string): SectionFile[] {
     } catch { /* skip */ }
   }
   return out;
-}
-
-// ---------------------------------------------------------------------------
-// API helpers
-// ---------------------------------------------------------------------------
-
-async function api<T>(
-  method: string,
-  url: string,
-  token: string,
-  body?: unknown,
-): Promise<{ status: number; body: T | null; text: string }> {
-  const headers: Record<string, string> = { authorization: `Bearer ${token}` };
-  const init: RequestInit = { method, headers };
-  if (body !== undefined) {
-    headers["content-type"] = "application/json";
-    init.body = JSON.stringify(body);
-  }
-  const res = await fetch(url, init);
-  const text = await res.text();
-  let j: T | null = null;
-  try { j = text ? (JSON.parse(text) as T) : null; } catch { /* non-JSON */ }
-  return { status: res.status, body: j, text };
 }
 
 // ---------------------------------------------------------------------------

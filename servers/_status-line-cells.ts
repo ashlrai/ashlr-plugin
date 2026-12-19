@@ -130,7 +130,7 @@ export function valuesToRamp(values: readonly number[], rampLen: number): number
 
 export const BRAND_DARK: RGB = { r: 0, g: 208, b: 156 }; // #00d09c
 export const BRAND_LIGHT: RGB = { r: 124, g: 255, b: 214 }; // #7cffd6
-export const PULSE_CELL: RGB = { r: 255, g: 255, b: 255 };
+const PULSE_CELL: RGB = { r: 255, g: 255, b: 255 };
 
 function lerp(a: number, b: number, t: number): number {
   return Math.round(a + (b - a) * Math.max(0, Math.min(1, t)));
@@ -192,14 +192,14 @@ export function sweepFactor(cellIndex: number, headCell: number, width: number):
 // Heartbeat glyph
 // ---------------------------------------------------------------------------
 
-export const HEARTBEAT_FRAMES = [
+const HEARTBEAT_FRAMES = [
   "\u2840", "\u2844", "\u2846", "\u2847", "\u28C7",
   "\u28E7", "\u28F7", "\u28FF", "\u28F7", "\u28E7",
   "\u28C7", "\u2847", "\u2846", "\u2844", "\u2840",
 ] as const;
-export const HEARTBEAT_IDLE = "\u00B7";
-export const HEARTBEAT_ASCII_IDLE = ".";
-export const HEARTBEAT_ASCII_ACTIVE = ["-", "=", "*", "=", "-"] as const;
+const HEARTBEAT_IDLE = "\u00B7";
+const HEARTBEAT_ASCII_IDLE = ".";
+const HEARTBEAT_ASCII_ACTIVE = ["-", "=", "*", "=", "-"] as const;
 
 const HEARTBEAT_IDLE_COLOR: RGB = { r: 100, g: 110, b: 120 };
 

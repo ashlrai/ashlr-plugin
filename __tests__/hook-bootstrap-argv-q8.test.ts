@@ -130,7 +130,8 @@ describe("hook-bootstrap --match pattern validation (S8705)", () => {
       JSON.stringify({ hook_event_name: "PostToolUse", tool_name: "Read" }),
     );
     expect(result.status).toBe(0);
-    expect(result.stderr).toContain("skipping hook with invalid --match pattern");
+    expect(result.stderr).toContain("skipping hook with invalid --match pattern\n  why: that entry in the host hook config is malformed");
+    expect(result.stderr).toContain("\n  fix: run `ashlr-plugin doctor`");
     expect(existsSync(record)).toBe(false);
   });
 

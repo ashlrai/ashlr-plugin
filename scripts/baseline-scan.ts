@@ -25,6 +25,7 @@
  */
 
 import { sha256Hex } from "../servers/_hash.ts";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { spawnSync } from "child_process";
 import {
   existsSync,
@@ -40,7 +41,7 @@ import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 export const FILE_CAP = 5000;
 export const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-export const EXCLUDED_DIRS = new Set([
+const EXCLUDED_DIRS = new Set([
   "node_modules",
   ".git",
   "dist",
@@ -147,7 +148,7 @@ function gitListFiles(dir: string): string[] | null {
   return text.split("\0").filter((s) => s.length > 0);
 }
 
-export function walkReaddir(root: string, cap: number): {
+function walkReaddir(root: string, cap: number): {
   files: string[];
   truncated: boolean;
 } {
@@ -260,14 +261,14 @@ const ENTRY_CANDIDATES = [
   "Makefile",
 ];
 
-export function detectEntryPoints(dir: string, files: Set<string>): string[] {
+function detectEntryPoints(dir: string, files: Set<string>): string[] {
   const found: string[] = [];
 
   // package.json: main / bin / exports
   const pkgPath = join(dir, "package.json");
   if (existsSync(pkgPath)) {
     try {
-      const pkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
+      const pkg = (readJsonFile<any>(pkgPath) ?? {});
       if (typeof pkg.main === "string") {
         found.push(`${pkg.main} (package.json main)`);
       }
@@ -364,25 +365,42 @@ export function findLargestSourceFiles(
   files: string[],
   topN: number = 3,
 ): LargestFile[] {
-  const candidates: LargestFile[] = [];
+  if (topN <= 0) return [];
+  const sized: Array<{ rel: string; size: number; order: number }> = [];
   for (const rel of files) {
     if (!SOURCE_EXTS.has(extOf(rel))) continue;
     if (rel.includes("node_modules/")) continue;
-    const full = join(dir, rel);
-    const s = safeStat(full);
+    const s = safeStat(join(dir, rel));
     if (!s) continue;
     // Skip files > 2MB — almost certainly generated/minified
     if (s.size > 2 * 1024 * 1024) continue;
-    let loc = 0;
+    sized.push({ rel, size: s.size, order: sized.length });
+  }
+  // A file cannot have more lines than bytes. Reading the biggest files first
+  // lets us stop as soon as the next file is smaller (in bytes) than the topN-th
+  // line count found so far: nothing left can place, not even by tying. This
+  // returns exactly what reading every file would, without reading most of them.
+  sized.sort((a, b) => b.size - a.size);
+  const best: Array<LargestFile & { order: number }> = [];
+  const ranksAbove = (a: { loc: number; order: number }, b: { loc: number; order: number }) =>
+    a.loc !== b.loc ? a.loc > b.loc : a.order < b.order;
+  for (const { rel, size, order } of sized) {
+    if (best.length >= topN && size < best[topN - 1]!.loc) break;
+    let loc: number;
     try {
-      loc = countLines(readFileSync(full));
+      loc = countLines(readFileSync(join(dir, rel)));
     } catch {
       continue;
     }
-    candidates.push({ path: rel, loc });
+    const entry = { path: rel, loc, order };
+    let at = best.length;
+    while (at > 0 && ranksAbove(entry, best[at - 1]!)) at--;
+    if (at < topN) {
+      best.splice(at, 0, entry);
+      best.length = Math.min(best.length, topN);
+    }
   }
-  candidates.sort((a, b) => b.loc - a.loc);
-  return candidates.slice(0, topN);
+  return best.map(({ path, loc }) => ({ path, loc }));
 }
 
 const TEST_PATTERNS: Array<{ re: RegExp; loc: string }> = [
@@ -415,7 +433,7 @@ export function detectTests(
   const pkgPath = join(dir, "package.json");
   if (existsSync(pkgPath)) {
     try {
-      const pkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
+      const pkg = (readJsonFile<any>(pkgPath) ?? {});
       const all = {
         ...(pkg.dependencies ?? {}),
         ...(pkg.devDependencies ?? {}),
@@ -449,7 +467,7 @@ export function detectGenome(
   return { present: true, sections };
 }
 
-export function detectRuntime(
+function detectRuntime(
   dir: string,
 ): { name: Baseline["runtime"]["name"]; notes: string[] } {
   const notes: string[] = [];
@@ -468,7 +486,7 @@ export function detectRuntime(
   let pkgType: string | undefined;
   if (existsSync(pkgPath)) {
     try {
-      const pkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
+      const pkg = (readJsonFile<any>(pkgPath) ?? {});
       pkgType = pkg.type;
       if (pkgType) notes.push(`package.json type=${pkgType}`);
     } catch {
@@ -525,7 +543,53 @@ export function parseStatusHeader(header: string): {
   return { branch, upstream, ahead: count("ahead"), behind: count("behind") };
 }
 
-export function detectGit(dir: string): GitInfo {
+/**
+ * The commit id HEAD points at, read from the `.git` files without starting
+ * git. Handles a plain checkout and a linked worktree (`.git` file, `commondir`),
+ * loose and packed refs. Returns null for anything else (a subdirectory of the
+ * repo, a malformed HEAD), and the caller then asks git.
+ */
+export function readHeadSha(dir: string): string | null {
+  const isSha = (t: string) => /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(t);
+  const read = (p: string): string | null => {
+    try {
+      return readFileSync(p, "utf-8").trim();
+    } catch {
+      return null;
+    }
+  };
+  let gitDir = join(dir, ".git");
+  const pointer = read(gitDir);
+  if (pointer !== null) {
+    // A linked worktree: `.git` is a file naming its private git dir.
+    if (!pointer.startsWith("gitdir: ")) return null;
+    gitDir = resolve(dir, pointer.slice("gitdir: ".length));
+  }
+  const head = read(join(gitDir, "HEAD"));
+  if (head === null) return null;
+  if (isSha(head)) return head;
+  if (!head.startsWith("ref: ")) return null;
+  const ref = head.slice("ref: ".length);
+  if (!ref.startsWith("refs/") || ref.split("/").includes("..")) return null;
+  const common = read(join(gitDir, "commondir"));
+  const commonDir = common ? resolve(gitDir, common) : gitDir;
+  for (const base of new Set([gitDir, commonDir])) {
+    const loose = read(join(base, ref));
+    if (loose !== null) return isSha(loose) ? loose : null;
+  }
+  const packed = read(join(commonDir, "packed-refs"));
+  for (const line of packed?.split("\n") ?? []) {
+    if (line.endsWith(` ${ref}`) && isSha(line.slice(0, line.indexOf(" ")))) return line.slice(0, line.indexOf(" "));
+  }
+  return null;
+}
+
+/**
+ * `known` is the git info of an earlier scan. When HEAD still starts with its
+ * `lastSha`, the commit (and so its subject) is the same one, and the second
+ * git process (`git log -1`, about 10 ms) is skipped.
+ */
+export function detectGit(dir: string, known?: GitInfo): GitInfo {
   const status = spawnSync("git", ["status", "--porcelain=v1", "-b"], {
     cwd: dir,
     encoding: "utf-8",
@@ -536,16 +600,22 @@ export function detectGit(dir: string): GitInfo {
   const lines = status.stdout.split("\n");
   const uncommitted = lines.slice(1).filter((l) => l.trim().length > 0).length;
   const { branch, upstream, ahead, behind } = parseStatusHeader(lines[0] ?? "");
-  const last = spawnSync("git", ["log", "-1", "--pretty=%h%x00%s"], {
-    cwd: dir,
-    encoding: "utf-8",
-  });
   let lastSha: string | undefined;
   let lastSubject: string | undefined;
-  if (last.status === 0) {
-    const [sha, subj] = last.stdout.trim().split("\0");
-    lastSha = sha;
-    lastSubject = subj;
+  const head = known?.lastSha && known.lastSubject !== undefined ? readHeadSha(dir) : null;
+  if (head && known?.lastSha && head.startsWith(known.lastSha)) {
+    lastSha = known.lastSha;
+    lastSubject = known.lastSubject;
+  } else {
+    const last = spawnSync("git", ["log", "-1", "--pretty=%h%x00%s"], {
+      cwd: dir,
+      encoding: "utf-8",
+    });
+    if (last.status === 0) {
+      const [sha, subj] = last.stdout.trim().split("\0");
+      lastSha = sha;
+      lastSubject = subj;
+    }
   }
   return {
     isRepo: true,
@@ -570,7 +640,7 @@ export function cachePathFor(dir: string, home: string = homedir()): string {
   return join(cacheDir(home), `${h}.json`);
 }
 
-export interface CacheCheck {
+interface CacheCheck {
   baseline?: Baseline;
   cachedAt?: number;
   ageMs?: number;
@@ -662,7 +732,7 @@ export function scan(opts: ScanOpts = {}): Baseline {
           ...c.baseline,
           // Branch, dirty count and last commit move without touching any
           // probed path, so a day-old cache must not report them.
-          git: detectGit(dir),
+          git: detectGit(dir, c.baseline.git),
           genome: detectGenome(dir),
           cache: { cached: true, ageMs: c.ageMs },
         };
@@ -837,10 +907,10 @@ async function main(): Promise<void> {
   } catch (err) {
     if (json) {
       process.stdout.write(
-        JSON.stringify({ error: String(err), fileCount: 0 }) + "\n",
+        JSON.stringify({ error: formatError(err, false, "ashlr baseline").trimEnd(), fileCount: 0 }) + "\n",
       );
     } else {
-      process.stdout.write(`[ashlr baseline · error: ${String(err)}]\n`);
+      process.stdout.write(`[ashlr baseline · ${formatError(err, debugEnabled(), "ashlr baseline").trimEnd()}]\n`);
     }
     return;
   }

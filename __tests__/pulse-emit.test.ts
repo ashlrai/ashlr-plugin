@@ -169,6 +169,9 @@ describe("hooks/pulse-emit.ts", () => {
     );
     expect(r.code).toBe(0);
     expect(r.stderr).toContain("[ashlr-pulse-emit] OTLP POST failed:");
+    expect(r.stderr).toContain("\n  why: nothing accepted the span at ASHLR_PULSE_OTLP_ENDPOINT");
+    expect(r.stderr).toContain("\n  fix: check that ASHLR_PULSE_OTLP_ENDPOINT points at a running OTLP collector, or unset it");
+    expect(r.stderr).not.toMatch(/\n\s+at .+:\d+:\d+/);
   });
 
   it("test harness preserves a child's exit code and stderr", async () => {

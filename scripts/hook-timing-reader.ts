@@ -10,9 +10,10 @@ import {
 import { homedir } from "os";
 import { join } from "path";
 import { isPlainObject } from "../servers/_json-file.ts";
+import { ashlrDir } from "../servers/_ashlr-config.ts";
 
-export const HOOK_TIMING_CHUNK_BYTES = 64 * 1024;
-export const HOOK_TIMING_MAX_ROW_BYTES = 64 * 1024;
+const HOOK_TIMING_CHUNK_BYTES = 64 * 1024;
+const HOOK_TIMING_MAX_ROW_BYTES = 64 * 1024;
 export const HOOK_TIMING_SOURCE_MAX_BYTES = 16 * 1024 * 1024;
 const METADATA_MAX_BYTES = 16 * 1024;
 
@@ -24,7 +25,7 @@ export interface HookTimingRecord {
   outcome: "ok" | "bypass" | "block" | "error" | "timeout";
 }
 
-export interface HookTimingSourceQuality {
+interface HookTimingSourceQuality {
   path: string;
   source: "retained" | "active";
   exists: boolean;
@@ -305,7 +306,7 @@ export function readHookTimingsDetailed(
   const opts = typeof options === "string"
     ? { path: options, sinceMs: requestedSinceMs }
     : { ...options, sinceMs: options.sinceMs ?? requestedSinceMs };
-  const path = opts.path ?? join(homedir(), ".ashlr", "hook-timings.jsonl");
+  const path = opts.path ?? join(ashlrDir(homedir()), "hook-timings.jsonl");
   const sinceMs = Number.isFinite(opts.sinceMs) ? opts.sinceMs! : null;
   const chunkBytes = Math.max(1024, Math.min(opts.chunkBytes ?? HOOK_TIMING_CHUNK_BYTES, 1024 * 1024));
   const maxRowBytes = Math.max(1024, Math.min(opts.maxRowBytes ?? HOOK_TIMING_MAX_ROW_BYTES, 1024 * 1024));

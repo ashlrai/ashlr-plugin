@@ -4,13 +4,14 @@
 import { constants, closeSync, fstatSync, lstatSync, openSync, readSync, type Stats } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
+import { ashlrDir } from "../../servers/_ashlr-config.ts";
 
 /** Single bound for every bounded fleet file read (4 MiB). */
 export const FLEET_MAX_BYTES = 4 * 1024 * 1024;
 
 /** ~/.ashlr — the fleet family's data root. Functions, not constants, so a
  * HOME fixed after import (tests, spawned CLIs) still wins. */
-export const defaultAshlrRoot = () => join(homedir(), ".ashlr");
+export const defaultAshlrRoot = () => ashlrDir(homedir());
 /** ~/.ashlr/fleet — the fleet state/journal root. */
 export const defaultFleetRoot = () => join(defaultAshlrRoot(), "fleet");
 /** ~/.ashlr-runs — the router queue root the fleet reads. */

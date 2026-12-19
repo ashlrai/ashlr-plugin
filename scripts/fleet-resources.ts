@@ -40,7 +40,7 @@ const iso = (ms: number | null) => {
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 };
 
-export interface LaneLedger {
+interface LaneLedger {
   availability: string | null;
   usedPct: number | null;
   cap: number | null;
@@ -265,7 +265,7 @@ export function writeAtomic(dir: string, name: string, text: string): void {
   }
 }
 
-export const RESOURCES_FILE = "resources.json";
+const RESOURCES_FILE = "resources.json";
 /** A cached ledger stays authoritative this long; absent, unsafe, corrupt or older rebuilds. */
 export const RESOURCES_TTL_MS = 60_000;
 

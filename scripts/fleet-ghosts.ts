@@ -135,7 +135,7 @@ export function processMentionsJob(line: string, lane: string, name: string, pla
 }
 
 interface Job { base: boolean; log: boolean; gz: boolean; pid: number | null }
-export interface GhostLane {
+interface GhostLane {
   lane: string; reported: number; live: number; live_unknown: number;
   stalled: string[];   // .log present but no live process found
   ghosts: string[];    // .base worktree, no .log, .log.gz archived, no live process
@@ -163,7 +163,7 @@ const note = (jobs: Map<string, Job>, dir: string, name: string): boolean => {
 };
 
 /** One job's liveness verdict inside a lane, as seen by the process checks. */
-export interface JobVerdict {
+interface JobVerdict {
   name: string;
   /** A <job>.log marks a reported-running job. */
   reported: boolean;
@@ -256,6 +256,8 @@ if (import.meta.main) {
     return fleetGhosts(args[0]!);
   }, failure => {
     const code = (failure as NodeJS.ErrnoException).code;
-    return code ? `fleet-ghosts: ${args[0]}: ${code}` : "fleet-ghosts: usage: bun scripts/fleet-ghosts.ts RUNS_DIR";
+    return code
+      ? `fleet-ghosts: could not read ${args[0]} (${code})\n  why: the runs folder is missing or not readable by this user\n  fix: check it with: ls -ld "${args[0]}"   then: bun scripts/fleet-ghosts.ts ~/.ashlr-runs`
+      : "fleet-ghosts: expected exactly one argument, the runs folder\n  why: it scans that folder's job records for processes that outlived their job\n  fix: bun scripts/fleet-ghosts.ts ~/.ashlr-runs";
   });
 }

@@ -8,7 +8,7 @@ import { windowsProcessEnv } from "./fleet-ghosts";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
 const LEDGER = new URL("../hooks/_hook-timing-ledger.ts", import.meta.url).href;
-export const PROFILE_OPERATIONS = ["mkdirSync", "chmodSync", "openSync", "writeFileSync", "fsyncSync", "closeSync", "renameSync", "rmSync", "lstatSync", "fstatSync", "statSync", "existsSync", "readFileSync", "readdirSync", "readSync"] as const;
+const PROFILE_OPERATIONS = ["mkdirSync", "chmodSync", "openSync", "writeFileSync", "fsyncSync", "closeSync", "renameSync", "rmSync", "lstatSync", "fstatSync", "statSync", "existsSync", "readFileSync", "readdirSync", "readSync"] as const;
 const CATEGORIES = ["parent", "lock-directory", "lock-owner", "ledger", "other"] as const;
 type Metric = { calls: number; errors: number; ms: number };
 type Metrics = Record<string, Metric>;

@@ -51,15 +51,18 @@ describe("parallelize documentation consistency", () => {
     expect(body(site)).toBe(body(command));
   });
 
-  test("illustrative citations point to the named exports in real source files", () => {
-    const report = command.split("## Illustrative output\n")[1];
-    const citations = [...report.matchAll(/`(\w+)`[^`\n]*?\((servers\/[^:]+):(\d+)\)/g)];
+  const report = command.split("## Illustrative output\n")[1];
+  const citations = [...report.matchAll(/`(\w+)`[^`\n]*?\((servers\/[^:]+):(\d+)\)/g)];
+
+  test("illustrative report cites all expected exports in order", () => {
     expect(citations.map((match) => match[1])).toEqual([
       "pidAlive", "RunWithTimeoutOptions", "RunWithTimeoutResult", "runWithTimeout",
     ]);
-    for (const [, name, file, line] of citations) {
+  });
+  for (const [, name, file, line] of citations) {
+    test(`illustrative citation for ${name} points to its export at ${file}:${line}`, () => {
       const sourceLine = readFileSync(join(root, file), "utf8").split("\n")[Number(line) - 1];
       expect(sourceLine).toMatch(new RegExp(`^export (?:interface|(?:async )?function) ${name}\\b`));
-    }
-  });
+    });
+  }
 });

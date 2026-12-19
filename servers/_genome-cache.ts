@@ -10,7 +10,7 @@
 
 import { statSync } from "fs";
 import { join } from "path";
-import { retrieveSectionsV2 as _retrieveSectionsV2 } from "@ashlr/core-efficiency";
+import { retrieveSectionsV2 as _retrieveSectionsV2 } from "@ashlr/core-efficiency/genome";
 
 const CAPACITY = 64;
 

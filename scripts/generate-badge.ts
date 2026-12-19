@@ -17,6 +17,7 @@ import { writeFile } from "fs/promises";
 
 // Re-use the shared stats reader — never touch _stats.ts otherwise.
 import { readStats } from "../servers/_stats.ts";
+import { exitWithError } from "./lib/cli-errors.ts";
 import type { StatsFile } from "../servers/_stats.ts";
 
 // Duplicate the 4-line pricing helper rather than importing from the server
@@ -343,5 +344,5 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  await main();
+  await main().catch(exitWithError("ashlr badge", 1));
 }

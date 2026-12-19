@@ -23,13 +23,13 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
-  readFileSync,
   writeFileSync,
 } from "fs";
 import { homedir } from "os";
 import { dirname, join, resolve } from "path";
 import { sha256Hex } from "../servers/_hash";
-import { genomeAutoEnabled } from "../servers/_ashlr-config.ts";
+import { readJsonFile } from "../servers/_json-file.ts";
+import { ashlrDir, genomeAutoEnabled } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // 5A Pre-filter constants
@@ -80,7 +80,7 @@ const TRIVIAL = new Set<string>(["TodoWrite", "ashlr__savings"]);
 // roughly corresponds to a paragraph of prose + one code block.
 const MIN_CONTENT_LEN = 400;
 const MAX_SEEN = 10_000;
-const SEEN_PATH = join(homedir(), ".ashlr", "genome-proposals-seen.json");
+const SEEN_PATH = join(ashlrDir(homedir()), "genome-proposals-seen.json");
 
 // Minimum manifest section count before the overlap gate kicks in. Below this,
 // a genome is too fresh to have built a meaningful vocabulary and the gate
@@ -160,16 +160,8 @@ function findGenomeDir(start: string): string | null {
 }
 
 function currentGeneration(genomeDir: string): number {
-  const manifestFile = join(genomeDir, "manifest.json");
-  if (!existsSync(manifestFile)) return 1;
-  try {
-    const raw = JSON.parse(readFileSync(manifestFile, "utf-8")) as {
-      generation?: { number?: number };
-    };
-    return raw.generation?.number ?? 1;
-  } catch {
-    return 1;
-  }
+  const raw = readJsonFile<{ generation?: { number?: number } }>(join(genomeDir, "manifest.json"));
+  return raw?.generation?.number ?? 1;
 }
 
 /**
@@ -185,15 +177,10 @@ function currentGeneration(genomeDir: string): number {
  */
 export function buildManifestVocabulary(genomeDir: string): Set<string> {
   const manifestFile = join(genomeDir, "manifest.json");
-  if (!existsSync(manifestFile)) return new Set();
-  let manifest: {
+  const manifest = readJsonFile<{
     sections?: Array<{ title?: string; tags?: string[]; summary?: string }>;
-  };
-  try {
-    manifest = JSON.parse(readFileSync(manifestFile, "utf-8"));
-  } catch {
-    return new Set();
-  }
+  }>(manifestFile);
+  if (!manifest) return new Set();
   const sections = Array.isArray(manifest.sections) ? manifest.sections : [];
   if (sections.length < MANIFEST_GATE_MIN_SECTIONS) return new Set();
 
@@ -235,20 +222,6 @@ interface SeenCache {
   /** FIFO list of hashes; oldest at index 0, newest at end. */
   hashes: string[];
 }
-
-function loadSeen(): SeenCache {
-  if (!existsSync(SEEN_PATH)) return { hashes: [] };
-  try {
-    const raw = JSON.parse(readFileSync(SEEN_PATH, "utf-8")) as unknown;
-    if (raw && typeof raw === "object" && Array.isArray((raw as SeenCache).hashes)) {
-      return { hashes: (raw as SeenCache).hashes.filter((h) => typeof h === "string") };
-    }
-  } catch {
-    /* ignore */
-  }
-  return { hashes: [] };
-}
-
 
 /** ULID-like sortable id. Not a strict ULID — good enough for dedup + ordering. */
 function makeId(): string {
@@ -488,15 +461,9 @@ export function runPropose(
 }
 
 function loadSeenFrom(path: string): SeenCache {
-  if (path === SEEN_PATH) return loadSeen();
-  if (!existsSync(path)) return { hashes: [] };
-  try {
-    const raw = JSON.parse(readFileSync(path, "utf-8")) as unknown;
-    if (raw && typeof raw === "object" && Array.isArray((raw as SeenCache).hashes)) {
-      return { hashes: (raw as SeenCache).hashes.filter((h) => typeof h === "string") };
-    }
-  } catch {
-    /* ignore */
+  const raw = readJsonFile<Partial<SeenCache>>(path);
+  if (raw && Array.isArray(raw.hashes)) {
+    return { hashes: raw.hashes.filter((h) => typeof h === "string") };
   }
   return { hashes: [] };
 }

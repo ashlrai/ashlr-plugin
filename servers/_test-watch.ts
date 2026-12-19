@@ -31,7 +31,7 @@ import { spawn, type ChildProcess } from "child_process";
 import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync, watch, writeFileSync, type FSWatcher } from "fs";
 import { writeFile, readFile, mkdir, readdir, unlink } from "fs/promises";
 import { join, sep } from "path";
-import { randomBytes } from "crypto";
+import { newId } from "./_hash";
 import { registerExternalSessions, type ExternalSession } from "./bash-server";
 import { pidAlive } from "./_pid-alive";
 import { describeSpawnFailure } from "../scripts/lib/cli-errors";
@@ -114,10 +114,6 @@ interface PersistedWatchSession {
 
 const SESSIONS = new Map<string, WatchSession>();
 
-function newId(): string {
-  return randomBytes(4).toString("hex");
-}
-
 // ---------------------------------------------------------------------------
 // Persistence
 // ---------------------------------------------------------------------------
@@ -155,7 +151,7 @@ async function unpersistSession(id: string): Promise<void> {
  * Prune stale JSON files whose pids are no longer alive. Called once at
  * module load; dead files don't count against MAX_WATCH_SESSIONS.
  */
-export async function reloadWatchSessions(): Promise<void> {
+async function reloadWatchSessions(): Promise<void> {
   if (!existsSync(WATCH_DIR)) return;
   let entries: string[];
   try {
@@ -469,7 +465,7 @@ function stopTestWatchInternal(session: WatchSession): void {
   for (const fn of [...session.dataEmitter]) fn();
 }
 
-export function stopTestWatch(id: string, _signal?: NodeJS.Signals): string | null {
+function stopTestWatch(id: string, _signal?: NodeJS.Signals): string | null {
   const s = SESSIONS.get(id);
   if (!s) return null;
   const label = s.label;
@@ -481,7 +477,7 @@ export function stopTestWatch(id: string, _signal?: NodeJS.Signals): string | nu
 // Tail adapter — mirrors ashlr__bash_tail's semantics so the same tool works
 // ---------------------------------------------------------------------------
 
-export async function tailTestWatch(
+async function tailTestWatch(
   id: string,
   waitMs: number,
   _maxBytes: number,

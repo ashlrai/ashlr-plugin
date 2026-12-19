@@ -35,6 +35,7 @@ import {
 export type { SessionBucket, LifetimeBucket, StatsFile } from "./_stats-schema";
 export { migrateToV2, currentIsoWeek, FIRST_SAVINGS_THRESHOLD_TOKENS } from "./_stats-schema";
 import { currentSessionId, candidateSessionIds } from "./_stats-session";
+import { claudeSettingsPath } from "./_ashlr-config";
 export {
   currentSessionId,
   candidateSessionIds,
@@ -48,8 +49,9 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { randomBytes, randomInt } from "crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createRequire } from "node:module";
 
-import { home } from "./_home.ts";
+import { home, homeWithOverride } from "./_home.ts";
 
 /**
  * Backend switch. When `ASHLR_STATS_BACKEND=sqlite`, all exported async
@@ -58,6 +60,8 @@ import { home } from "./_home.ts";
  * path. Default `json` — flip to `sqlite` in v1.16 once VS Code and the
  * other direct-stats.json readers catch up.
  */
+const require = createRequire(import.meta.url);
+
 /** bun:sqlite is only needed when ASHLR_STATS_BACKEND=sqlite, so load it on demand. */
 const sqliteBackend = () => import("./_stats-sqlite");
 
@@ -343,11 +347,65 @@ export function _isAccountingSuppressed(): boolean {
 
 /**
  * Per-repo weekly savings for /ashlr savings self-tuning (separate file;
- * global stats unchanged). Loaded on demand and best-effort: a failed import
- * must not break recordSaving's never-throws contract.
+ * global stats unchanged). One recordRepoSaving is a locked read-modify-write
+ * (about ten sync syscalls), so deltas are summed here and written on the same
+ * debounce as stats.json: at once under ASHLR_STATS_SYNC=1, otherwise within
+ * DEBOUNCE_MS and on exit. Home and cwd are captured when the saving is
+ * recorded. Best-effort: nothing here may break recordSaving's never-throws
+ * contract.
  */
-async function recordRepoSavingSafe(tokensSaved: number): Promise<void> {
-  try { (await import("./_repo-savings")).recordRepoSaving(tokensSaved); } catch { /* ignore */ }
+const _pendingRepoSaved = new Map<string, { homeDir: string; cwd: string; tokens: number }>();
+let _repoSavingsTimer: ReturnType<typeof setTimeout> | null = null;
+
+function queueRepoSaving(tokensSaved: number): void {
+  if (!(tokensSaved > 0)) return;
+  try {
+    const homeDir = homeWithOverride();
+    const cwd = process.cwd();
+    const key = `${homeDir}\0${cwd}`;
+    const entry = _pendingRepoSaved.get(key);
+    if (entry) entry.tokens += tokensSaved;
+    else _pendingRepoSaved.set(key, { homeDir, cwd, tokens: tokensSaved });
+    if (isSyncMode()) flushRepoSavings();
+    else if (!_repoSavingsTimer) {
+      _repoSavingsTimer = setTimeout(flushRepoSavings, DEBOUNCE_MS);
+      // Same reason as the stats debounce: never hold a hook or CLI process open.
+      _repoSavingsTimer.unref?.();
+    }
+  } catch { /* ignore */ }
+}
+
+/** Write every queued per-repo delta now. Sync, so it also runs as an exit handler. */
+function flushRepoSavings(): void {
+  if (_repoSavingsTimer) { clearTimeout(_repoSavingsTimer); _repoSavingsTimer = null; }
+  if (_pendingRepoSaved.size === 0) return;
+  const pending = [..._pendingRepoSaved.values()];
+  _pendingRepoSaved.clear();
+  try {
+    // Loaded on demand (and synchronously, for the exit path): _stats.ts is
+    // imported by every hook process, most of which never record a saving.
+    const { recordRepoSaving } = require("./_repo-savings.ts") as typeof import("./_repo-savings");
+    for (const p of pending) recordRepoSaving(p.tokens, p.homeDir, p.cwd);
+  } catch { /* ignore */ }
+}
+
+process.on("exit", flushRepoSavings);
+
+/** `${home}|${UTC day}` of the last streak bump this process made. */
+let _streakBumpedFor = "";
+
+/**
+ * Bump the daily saving streak. bumpStreak re-reads streaks.json to find out
+ * it already ran today, so ask it once per home and UTC day, not once per
+ * tool call. Best-effort: streak tracking must never break accounting.
+ */
+async function bumpStreakOncePerDay(): Promise<void> {
+  const key = `${home()}|${todayKey()}`;
+  if (key === _streakBumpedFor) return;
+  try {
+    (await import("./_streaks.ts")).bumpStreak();
+    _streakBumpedFor = key;
+  } catch { /* ignore */ }
 }
 
 /**
@@ -370,7 +428,7 @@ export async function recordSaving(
   const compactSafe = Number.isFinite(compactBytes) && compactBytes >= 0 ? compactBytes : 0;
   const saved = Math.max(0, Math.ceil((rawSafe - compactSafe) / 4));
   if (useSqlite()) {
-    await recordRepoSavingSafe(saved);
+    queueRepoSaving(saved);
     return (await sqliteBackend()).recordSaving(rawBytes, compactBytes, toolName, opts);
   }
   // `rawTok` is the counterfactual token count — tokens that *would have*
@@ -384,10 +442,8 @@ export async function recordSaving(
     if (firstActiveToday) heartbeatToday = today;
     return { result: saved, updated: s };
   });
-  await recordRepoSavingSafe(saved);
-  // Bump the daily saving streak (gated internally to once per day).
-  // Fire-and-forget + best-effort — streak tracking must never break accounting.
-  try { (await import("./_streaks.ts")).bumpStreak(); } catch { /* ignore */ }
+  queueRepoSaving(saved);
+  await bumpStreakOncePerDay();
   // WAD-D: once per UTC day per machine, emit the daily-active heartbeat.
   // Fire-and-forget; the emitter itself gates on telemetry consent.
   if (heartbeatToday) {
@@ -665,7 +721,7 @@ export async function bumpSavingsInvocation(now: Date = new Date()): Promise<voi
  */
 export function getStatusLineEnabled(homeDir: string = home()): boolean {
   try {
-    const settingsPath = join(homeDir, ".claude", "settings.json");
+    const settingsPath = claudeSettingsPath(homeDir);
     if (!existsSync(settingsPath)) return true;
     const raw = readFileSync(settingsPath, "utf-8");
     const parsed = JSON.parse(raw) as { ashlr?: { statusLine?: unknown } };
@@ -749,6 +805,7 @@ export async function _drainWrites(): Promise<void> {
   }
   // best-effort: this is a test-only drain; underlying flushes already reported any errors via their own logging paths, so we just need the queue to settle.
   await writeQueue.catch(() => {});
+  flushRepoSavings();
 }
 
 /** Test hook: reset in-memory cache so next read goes to disk. */
@@ -756,4 +813,6 @@ export function _resetMemCache(): void {
   _memCache = null;
   _pendingStats = null;
   if (_debounceTimer) { clearTimeout(_debounceTimer); _debounceTimer = null; }
+  _pendingRepoSaved.clear();
+  _streakBumpedFor = "";
 }

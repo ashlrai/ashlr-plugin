@@ -16,6 +16,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CliError, exitWithError } from "./lib/cli-errors.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -28,7 +29,11 @@ function readJson(file: string): { file: string; data: any } {
 
 export function bumpVersion(version: string): string[] {
   if (!SEMVER.test(version)) {
-    throw new Error(`invalid SemVer: "${version}" (expected e.g. 1.34.0)`);
+    throw new CliError({
+      what: `"${version}" is not a valid version`,
+      why: "versions must be SemVer: MAJOR.MINOR.PATCH, optionally with a -prerelease suffix",
+      fix: "bun run scripts/bump-version.ts 1.34.0   (use your real version number)",
+    });
   }
 
   const plugins = ["package.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"].map(readJson);
@@ -37,7 +42,11 @@ export function bumpVersion(version: string): string[] {
 
   const packages = registry.data.packages;
   if (!Array.isArray(packages) || !packages.length) {
-    throw new Error("server.json must declare at least one package");
+    throw new CliError({
+      what: "server.json lists no packages",
+      why: "the version bump needs a packages[0] entry to update, and the file has none",
+      fix: "restore server.json (git checkout server.json), then run this again",
+    });
   }
   for (const manifest of [...plugins, registry]) manifest.data.version = version;
   for (const pkg of packages) pkg.version = version;
@@ -55,15 +64,17 @@ export function bumpVersion(version: string): string[] {
 if (import.meta.main) {
   const version = process.argv[2];
   if (!version) {
-    console.error("usage: bun run scripts/bump-version.ts <version>");
-    process.exit(1);
+    exitWithError("ashlr bump-version", 1)(new CliError({
+      what: "no version was given",
+      why: "this script needs the new version as its only argument",
+      fix: "bun run scripts/bump-version.ts 1.34.0   (use your real version number)",
+    }));
   }
   try {
     const touched = bumpVersion(version);
     console.log(`✓ bumped to ${version}:`);
     for (const f of touched) console.log(`  - ${f}`);
   } catch (e) {
-    console.error(`✗ ${(e as Error).message}`);
-    process.exit(1);
+    exitWithError("ashlr bump-version", 1)(e);
   }
 }

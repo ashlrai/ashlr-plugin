@@ -52,6 +52,7 @@ import { clampToCwd } from "./_cwd-clamp";
 import { CliError, describeSpawnFailure, exitWithError } from "../scripts/lib/cli-errors";
 import { runStandalone } from "./_tool-base";
 import { pidAlive, processGroupAlive } from "./_pid-alive";
+import { newId } from "./_hash";
 import { home as homeDir } from "./_home.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -565,9 +566,8 @@ export async function ashlrBash(args: BashToolArgs): Promise<string> {
   if (clamp.ok === false) return clamp.message;
   const cwd = clamp.abs;
   requireCwdFolder(cwd);
-  const timeoutCheck = validateNumber(args.timeout_ms, "timeout_ms", MIN_TIMEOUT_MS, MAX_TIMEOUT_MS);
-  if (timeoutCheck.ok === false) return `ashlr__bash error: ${timeoutCheck.message}`;
-  const timeoutMs = Number.isNaN(timeoutCheck.value) ? 60_000 : timeoutCheck.value;
+  const timeoutCheck = validateNumber("ashlr__bash", args.timeout_ms, "timeout_ms", MIN_TIMEOUT_MS, MAX_TIMEOUT_MS, 60_000);
+  const timeoutMs = Number.isNaN(timeoutCheck) ? 60_000 : timeoutCheck;
   const compact = args.compact !== false;
 
   const refusal = refusalReason(command);
@@ -739,19 +739,30 @@ const MAX_TAIL_BYTES = 1_000_000;
 const IS_WINDOWS = process.platform === "win32";
 
 function validateNumber(
+  tool: string,
   value: unknown,
   name: string,
   min: number,
   max: number,
-): { ok: true; value: number } | { ok: false; message: string } {
-  if (value === undefined) return { ok: true, value: NaN };
+  example: number,
+): number {
+  if (value === undefined) return NaN;
+  const fix = `call ${tool} again with {"${name}": ${example}} (any whole number from ${min} to ${max}), or leave ${name} out for the default`;
   if (typeof value !== "number" || !Number.isFinite(value)) {
-    return { ok: false, message: `${name} must be a finite number` };
+    throw new CliError({
+      what: `${name} must be a finite number (got ${JSON.stringify(value) ?? String(value)})`,
+      why: `${name} is a count in a JSON number; strings, null and NaN are not accepted`,
+      fix,
+    });
   }
   if (value < min || value > max) {
-    return { ok: false, message: `${name} must be between ${min} and ${max}` };
+    throw new CliError({
+      what: `${name} must be between ${min} and ${max} (got ${value})`,
+      why: `${tool} bounds ${name} so a mistyped value cannot hang the session or cut the output to nothing`,
+      fix,
+    });
   }
-  return { ok: true, value: Math.floor(value) };
+  return Math.floor(value);
 }
 
 // ---------------------------------------------------------------------------
@@ -878,10 +889,6 @@ async function reloadSessions(): Promise<void> {
   await persistSessions();
 }
 
-function newId(): string {
-  return randomBytes(4).toString("hex");
-}
-
 function isNamedSignal(signal: unknown): signal is NodeJS.Signals {
   return typeof signal === "string" && Object.hasOwn(osConstants.signals, signal);
 }
@@ -973,9 +980,8 @@ export async function ashlrBashStart(args: BashToolArgs): Promise<string> {
   if (clamp.ok === false) return clamp.message;
   const cwd = clamp.abs;
   requireCwdFolder(cwd);
-  const timeoutCheck = validateNumber(args.timeout_ms, "timeout_ms", MIN_TIMEOUT_MS, MAX_TIMEOUT_MS);
-  if (timeoutCheck.ok === false) return `ashlr__bash_start error: ${timeoutCheck.message}`;
-  const timeoutMs = Number.isNaN(timeoutCheck.value) ? DEFAULT_START_TIMEOUT_MS : timeoutCheck.value;
+  const timeoutCheck = validateNumber("ashlr__bash_start", args.timeout_ms, "timeout_ms", MIN_TIMEOUT_MS, MAX_TIMEOUT_MS, 60_000);
+  const timeoutMs = Number.isNaN(timeoutCheck) ? DEFAULT_START_TIMEOUT_MS : timeoutCheck;
 
   const refusal = refusalReason(command);
   if (refusal) return `[refused] ${refusal}`;
@@ -1055,13 +1061,11 @@ export async function ashlrBashStart(args: BashToolArgs): Promise<string> {
 export async function ashlrBashTail(args: BashToolArgs): Promise<string> {
   await sessionsReady;
   const id = args.id;
-  const maxBytesCheck = validateNumber(args.max_bytes, "max_bytes", MIN_TAIL_BYTES, MAX_TAIL_BYTES);
-  if (maxBytesCheck.ok === false) return `ashlr__bash_tail error: ${maxBytesCheck.message}`;
-  const waitCheck = validateNumber(args.wait_ms, "wait_ms", MIN_WAIT_MS, MAX_WAIT_MS);
-  if (waitCheck.ok === false) return `ashlr__bash_tail error: ${waitCheck.message}`;
+  const maxBytesCheck = validateNumber("ashlr__bash_tail", args.max_bytes, "max_bytes", MIN_TAIL_BYTES, MAX_TAIL_BYTES, 2048);
+  const waitCheck = validateNumber("ashlr__bash_tail", args.wait_ms, "wait_ms", MIN_WAIT_MS, MAX_WAIT_MS, 1500);
   if (typeof id !== "string") throw unknownSession("ashlr__bash_tail", id);
-  const maxBytes = Number.isNaN(maxBytesCheck.value) ? 2048 : maxBytesCheck.value;
-  const waitMs = Number.isNaN(waitCheck.value) ? 1500 : waitCheck.value;
+  const maxBytes = Number.isNaN(maxBytesCheck) ? 2048 : maxBytesCheck;
+  const waitMs = Number.isNaN(waitCheck) ? 1500 : waitCheck;
 
   // Route to external provider (e.g. test-watch) if it owns this id.
   const ext = findExternalProvider(id);

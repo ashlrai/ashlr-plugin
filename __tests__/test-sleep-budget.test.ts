@@ -22,6 +22,7 @@ const BUDGET_MS = 2000;
  * short: every entry is wall time paid on every CI run.
  */
 const ALLOW: Record<string, string> = {
+  "bash-handlers-contract.test.ts": "one `sleep 30` background session that the test stops via ashlr__bash_stop",
   "bash-server.test.ts": "long-lived `sleep N` children that the test kills (timeout/stop/process-group cases)",
   "run-with-timeout.test.ts": "long-lived `sleep N` children killed by the timeout under test",
   "test-server.test.ts": "60s/30s child processes killed by the timeout under test",
@@ -30,6 +31,7 @@ const ALLOW: Record<string, string> = {
   "fleet-ghosts.test.ts": "fake `ps` command strings and a live child used as a ghost-detection target; no wait is paid",
   "orchestrate-run.test.ts": "`delayMs` is retry-policy config exercised with an injected clock, not a real wait",
   "stdin-eof-exit.test.ts": "one `sleep 3` tool call must outlast the 2s stdin-EOF grace to prove in-flight requests drain (Windows EOF fix #1605)",
+  "hook-stdin.test.ts": "8s watchdog kill for an open-stdin child; the child exits in ~50ms so the timer never fires, it only guards a hang",
 };
 
 interface Hit {

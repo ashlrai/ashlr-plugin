@@ -23,6 +23,7 @@ import {
   snipCompact,
   type Message,
 } from "@ashlr/core-efficiency";
+import { CliError, debugEnabled, exitWithError, formatError } from "../scripts/lib/cli-errors.ts";
 
 interface Row {
   path: string;
@@ -153,34 +154,43 @@ function printTable(rows: Row[]) {
 // Main
 // ---------------------------------------------------------------------------
 
-const opts = parseArgs();
+async function main() {
+  const opts = parseArgs();
 
-let paths: string[] = [];
-if (opts.path) paths = [opts.path];
-else if (opts.dir) paths = await walkDir(opts.dir);
-else {
-  // Default: bench 6 representative files from the sibling ashlr-core-efficiency
-  const fallback = resolve(process.cwd(), "../ashlr-core-efficiency/src");
-  paths = await walkDir(fallback);
-}
+  let paths: string[] = [];
+  if (opts.path) paths = [opts.path];
+  else if (opts.dir) paths = await walkDir(opts.dir);
+  else {
+    // Default: bench 6 representative files from the sibling ashlr-core-efficiency
+    const fallback = resolve(process.cwd(), "../ashlr-core-efficiency/src");
+    paths = await walkDir(fallback);
+  }
 
-if (paths.length === 0) {
-  console.error("No files found to benchmark. Pass --path or --dir.");
-  process.exit(1);
-}
+  if (paths.length === 0) {
+    throw new CliError({
+      what: "no files found to benchmark",
+      why: `the scan found no .ts/.tsx/.js/.jsx/.mjs file over 500 bytes${opts.dir ? ` under ${opts.dir}` : " (the default looks for a sibling ../ashlr-core-efficiency checkout)"}`,
+      fix: "pass --path <file> to bench one file or --dir <dir> to scan a directory",
+    });
+  }
 
-const rows: Row[] = [];
-for (const p of paths) {
-  try {
-    rows.push(await benchFile(p));
-  } catch (err) {
-    console.error(`skip ${p}:`, err instanceof Error ? err.message : err);
+  const rows: Row[] = [];
+  for (const p of paths) {
+    try {
+      rows.push(await benchFile(p));
+    } catch (err) {
+      process.stderr.write(formatError(err, debugEnabled(), `ashlr bench (skipping ${p})`));
+    }
+  }
+
+  if (opts.json) {
+    console.log(JSON.stringify(rows, null, 2));
+  } else {
+    console.log("\nashlr__read benchmark · chars/4 token heuristic · snipCompact applied\n");
+    printTable(rows);
   }
 }
 
-if (opts.json) {
-  console.log(JSON.stringify(rows, null, 2));
-} else {
-  console.log("\nashlr__read benchmark · chars/4 token heuristic · snipCompact applied\n");
-  printTable(rows);
+if (import.meta.main) {
+  main().catch(exitWithError("ashlr bench", 1));
 }

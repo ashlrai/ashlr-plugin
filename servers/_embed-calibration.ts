@@ -5,6 +5,8 @@
  * can tune EMBED_HIT_THRESHOLD from real usage instead of guesses.
  */
 
+import { closeSync, openSync, readFileSync, readSync } from "fs";
+import { join } from "path";
 import { home as homeDir } from "./_home.ts";
 import { sha256Hex } from "./_hash";
 
@@ -86,14 +88,27 @@ export function projectHash(cwd: string): string {
   return sha256Hex(cwd).slice(0, 8);
 }
 
+/**
+ * `docCount` of the BM25 corpus at ~/.ashlr/embed-corpus.json (0 when missing
+ * or unreadable). Every ashlr__grep asks, and the file grows with each token
+ * ever indexed (megabytes on a long-lived install), so read the count from the
+ * head of the file: the embedder writes `{"docCount":N,"df":{...}}`. Any other
+ * layout falls back to parsing the whole file.
+ */
 export function readCorpusDocCount(): number {
+  const p = join(homeDir(), ".ashlr", "embed-corpus.json");
   try {
-    const { readFileSync, existsSync } = require("fs") as typeof import("fs");
-    const { join } = require("path") as typeof import("path");
-    const p = join(homeDir(), ".ashlr", "embed-corpus.json");
-    if (!existsSync(p)) return 0;
-    const raw = readFileSync(p, "utf-8");
-    const parsed = JSON.parse(raw) as { docCount?: number };
+    const fd = openSync(p, "r");
+    let head: string;
+    try {
+      const buf = Buffer.alloc(64);
+      head = buf.toString("utf-8", 0, readSync(fd, buf, 0, buf.length, 0));
+    } finally {
+      closeSync(fd);
+    }
+    const fast = /^\{"docCount":(\d+),/.exec(head);
+    if (fast) return Number(fast[1]);
+    const parsed = JSON.parse(readFileSync(p, "utf-8")) as { docCount?: number };
     return typeof parsed.docCount === "number" && Number.isFinite(parsed.docCount) ? parsed.docCount : 0;
   } catch {
     return 0;
@@ -111,9 +126,9 @@ export async function recordEmbedCalibration(record: {
 }): Promise<void> {
   try {
     const { appendFile, mkdir } = await import("fs/promises");
-    const { dirname, join } = await import("path");
-    const path = join(homeDir(), ".ashlr", "embed-calibration.jsonl");
-    await mkdir(dirname(path), { recursive: true }).catch(() => undefined);
+    const dir = join(homeDir(), ".ashlr");
+    const path = join(dir, "embed-calibration.jsonl");
+    await mkdir(dir, { recursive: true }).catch(() => undefined);
     const line = JSON.stringify({ ts: new Date().toISOString(), ...record }) + "\n";
     await appendFile(path, line, "utf-8");
   } catch {

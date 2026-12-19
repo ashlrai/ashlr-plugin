@@ -196,6 +196,30 @@ export function _readLastProjectHintForTest(home: string = resolveHintHome()): s
 }
 
 /**
+ * The cwd and HOME config dirs are fixed once `adoptLaunchCwd()` runs at
+ * startup, but `allowedRoots()` recomputed their canonical forms on every
+ * tool call. Memoize them keyed on cwd so a `process.chdir` (tests,
+ * adoptLaunchCwd) still re-resolves.
+ */
+let _fixedRoots: { cwd: string; cwdAbs: string; dirs: string[] } | null = null;
+function fixedRoots(): { cwdAbs: string; dirs: string[] } {
+  const cwd = process.cwd();
+  if (_fixedRoots && _fixedRoots.cwd === cwd) return _fixedRoots;
+  const cwdAbs = canonical(cwd);
+  const dirs = [cwdAbs];
+  for (const sub of [".claude", ".ashlr"]) {
+    try {
+      const abs = canonical(resolve(homedir(), sub));
+      if (!dirs.includes(abs)) dirs.push(abs);
+    } catch {
+      // Home dir missing or sub-dir doesn't exist — skip silently.
+    }
+  }
+  _fixedRoots = { cwd, cwdAbs, dirs };
+  return _fixedRoots;
+}
+
+/**
  * Collect the canonicalized allow-list of root paths the clamp accepts.
  * Always includes `process.cwd()`; optionally extends with
  * `CLAUDE_PROJECT_DIR` (from Claude Code) and `ASHLR_ALLOW_PROJECT_PATHS`
@@ -204,8 +228,8 @@ export function _readLastProjectHintForTest(home: string = resolveHintHome()): s
  * by the session-start hook. Deduped so refusal messages stay readable.
  */
 function allowedRoots(): string[] {
-  const cwdAbs = canonical(process.cwd());
-  const roots: string[] = [cwdAbs];
+  const { cwdAbs, dirs } = fixedRoots();
+  const roots: string[] = [...dirs];
 
   // User-owned config dirs (~/.claude, ~/.ashlr): always allowed. The agent
   // routinely needs to touch ~/.claude/plans, ~/.claude/CLAUDE.md, and
@@ -216,14 +240,6 @@ function allowedRoots(): string[] {
   // who could already read/write the user's project can already reach them
   // via shell, so adding them to the allow-list does not widen the threat
   // surface meaningfully.
-  for (const sub of [".claude", ".ashlr"]) {
-    try {
-      const abs = canonical(resolve(homedir(), sub));
-      if (!roots.includes(abs)) roots.push(abs);
-    } catch {
-      // Home dir missing or sub-dir doesn't exist — skip silently.
-    }
-  }
 
   const claudeProjectDir = process.env["CLAUDE_PROJECT_DIR"];
   if (claudeProjectDir) {
@@ -297,6 +313,19 @@ export function adoptLaunchCwd(): string | null {
   }
 }
 
+/** The ~/.claude and ~/.ashlr canonical dirs — constant for the process (homedir() itself is runtime-cached). */
+let _homeConfigDirs: Set<string> | null = null;
+function homeConfigDirs(): Set<string> {
+  if (!_homeConfigDirs) {
+    const home = canonical(homedir());
+    _homeConfigDirs = new Set([
+      canonical(join(home, ".claude")),
+      canonical(ashlrDir(home)),
+    ]);
+  }
+  return _homeConfigDirs;
+}
+
 /**
  * Pick the user's primary project root from the allow-list.
  *
@@ -310,14 +339,10 @@ export function adoptLaunchCwd(): string | null {
  * directory the MCP server happens to be living in.
  */
 export function primaryProjectRoot(): string {
-  const home = canonical(homedir());
-  const homeConfigDirs = new Set([
-    canonical(join(home, ".claude")),
-    canonical(ashlrDir(home)),
-  ]);
+  const homeDirs = homeConfigDirs();
   for (const root of allowedRoots()) {
     if (cwdLooksLikePluginRoot(root)) continue;
-    if (homeConfigDirs.has(root)) continue;
+    if (homeDirs.has(root)) continue;
     return root;
   }
   return canonical(process.cwd());

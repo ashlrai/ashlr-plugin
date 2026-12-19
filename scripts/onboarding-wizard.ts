@@ -25,22 +25,22 @@ import { dirname, join } from "path";
 import { createInterface } from "readline";
 import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 import { resolvePluginRoot } from "./lib/plugin-root.ts";
-import { ashlrDir, ashlrConfigPath, readAshlrConfig } from "../servers/_ashlr-config.ts";
+import { ashlrDir, ashlrConfigPath, readAshlrConfig, claudeSettingsPath } from "../servers/_ashlr-config.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
-export const STAMP_FILENAME = "installed-at";
+const STAMP_FILENAME = "installed-at";
 export const WIDTH = 72;
-export const YES_TIMEOUT_MS = 5000;
+const YES_TIMEOUT_MS = 5000;
 /**
  * Permissions prompt timeout is longer than the generic YES_TIMEOUT_MS so
  * the user has time to register that a grant is happening before it
  * auto-accepts. Paired with a once-per-second visible countdown so the
  * "it just auto-approved without asking me" UX bug can't recur.
  */
-export const PERMISSIONS_COUNTDOWN_MS = 30_000;
+const PERMISSIONS_COUNTDOWN_MS = 30_000;
 const TOTAL_STEPS = 9;
 
 // ---------------------------------------------------------------------------
@@ -310,7 +310,7 @@ export async function runDoctorCheck(
   if (!hasDeps) issues.push(`Dependencies missing — run: cd "${pluginRoot}" && bun install`);
 
   // Allowlist
-  const settingsPath = join(home, ".claude/settings.json");
+  const settingsPath = claudeSettingsPath(home);
   let allowlistOk = false;
   try {
     if (existsSync(settingsPath)) {
@@ -393,7 +393,7 @@ export function estimateReadPayload(sizeBytes: number): number {
 }
 
 /** Result of the real live demo — either a measured payload size or an error. */
-export interface RealReadDemoResult {
+interface RealReadDemoResult {
   /** Bytes returned by ashlr__read. null when the real call failed. */
   payloadBytes: number | null;
   /** First ~240 chars of the compact payload for display. null on failure. */
@@ -419,7 +419,7 @@ export interface RealReadDemoResult {
  * On any failure returns `error` set and the caller renders the fake
  * estimate so onboarding still tells a coherent story.
  */
-export async function runRealReadDemo(
+async function runRealReadDemo(
   demoFile: string,
   opts: { pluginRoot?: string; timeoutMs?: number } = {},
 ): Promise<RealReadDemoResult> {
@@ -551,7 +551,7 @@ export async function askYesNo(
  * terminal only ever shows the current count, not a vertical stack. When
  * stdin is consumed the line is overwritten with a final status message.
  */
-export async function askYesNoWithCountdown(
+async function askYesNoWithCountdown(
   question: string,
   totalMs: number = PERMISSIONS_COUNTDOWN_MS,
   interactive: boolean = true,
@@ -617,7 +617,7 @@ function blank(): void {
 }
 
 // Step 0: greeting
-export function renderGreeting(): void {
+function renderGreeting(): void {
   blank();
   out("▬".repeat(WIDTH));
   out(wrap("You just installed ashlr. Let's show you what it does."));
@@ -652,7 +652,7 @@ export function renderGreeting(): void {
 }
 
 // Step 1: doctor check
-export function renderDoctorOutput(result: DoctorResult): void {
+function renderDoctorOutput(result: DoctorResult): void {
   out(divider(1, "Doctor check"));
   blank();
   out(`Plugin root:  ${result.pluginRoot ?? "(not found)"}`);
@@ -1190,7 +1190,7 @@ export async function renderProTeaser(
 }
 
 // Step 8: final message
-export function renderFinalMessage(): void {
+function renderFinalMessage(): void {
   out(divider(9, "Done"));
   blank();
   out("▬".repeat(WIDTH));
@@ -1207,7 +1207,7 @@ export function renderFinalMessage(): void {
 // Main wizard orchestrator
 // ---------------------------------------------------------------------------
 
-export interface SkippedStep {
+interface SkippedStep {
   step: string;
   reason: string;
   /** What to run to activate this feature. */
@@ -1331,7 +1331,7 @@ export async function runWizard(opts: WizardOpts): Promise<void> {
   // Check if status line is already configured in ~/.claude/settings.json.
   let statusLineInstalled = false;
   try {
-    const settingsPath = join(home, ".claude", "settings.json");
+    const settingsPath = claudeSettingsPath(home);
     if (existsSync(settingsPath)) {
       const raw = readFileSync(settingsPath, "utf-8");
       const s = JSON.parse(raw) as { statusLine?: unknown };

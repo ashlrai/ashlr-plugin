@@ -30,6 +30,7 @@ import { fileURLToPath } from "url";
 import { spawnSync } from "child_process";
 
 import { runBenchmark } from "./run-benchmark";
+import { exitWithError, missingFlagValue, unknownFlag } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Debug logging — gated behind ASHLR_DEBUG (matches servers/_stats-sqlite.ts).
@@ -103,17 +104,33 @@ const REFS: RefConfig[] = [
 interface Args {
   out: string;
   dryRun: boolean;
+  help: boolean;
 }
 
-function parseArgs(argv: string[]): Args {
+export const BENCHMARK_REFS_USAGE = `usage: bun run scripts/benchmark-refs.ts [--out <file>] [--dry-run]
+  run the benchmark on the three bench/refs repos and write the cross-language result.
+  --out      result file (default: docs/benchmarks-v2.json)
+  --dry-run  print results without writing the result file
+  Each run git-inits bench/refs/* on first use; run it in a scratch copy of the repo.
+`;
+
+export function parseArgs(argv: string[]): Args {
   const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const args: Args = {
     out: resolve(pluginRoot, "docs/benchmarks-v2.json"),
     dryRun: false,
+    help: false,
   };
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--out" && argv[i + 1]) args.out = resolve(argv[++i]!);
-    else if (argv[i] === "--dry-run") args.dryRun = true;
+    if (argv[i] === "--out") {
+      const value = argv[++i];
+      if (!value || value.startsWith("--")) throw missingFlagValue("benchmark-refs", "--out");
+      args.out = resolve(value);
+    } else if (argv[i] === "--dry-run") args.dryRun = true;
+    else if (argv[i] === "--help" || argv[i] === "-h") args.help = true;
+    // A full run overwrites the committed headline file, so an unrecognized
+    // flag (a typo of --dry-run, say) must stop here instead of running.
+    else throw unknownFlag("benchmark-refs", argv[i]!);
   }
   return args;
 }
@@ -161,7 +178,6 @@ export async function runRefsBenchmark(opts: {
   const refsBaseDir = resolve(pluginRoot, "bench/refs");
 
   const byRepo: Record<string, RefRepoResult> = {};
-  const tmpDir = resolve(pluginRoot, "tmp-bench-refs");
 
   for (const ref of REFS) {
     const refDir = refOverrides?.[ref.key] ?? resolve(refsBaseDir, ref.key);
@@ -171,15 +187,11 @@ export async function runRefsBenchmark(opts: {
       continue;
     }
 
-    const tmpOut = resolve(tmpDir, `${ref.key}.json`);
-    // Ensure tmp dir exists
-    const { mkdirSync } = await import("fs");
-    mkdirSync(tmpDir, { recursive: true });
-
     debugLog(`\n[benchmark-refs] === ${ref.key} (${ref.language}) ===`);
     // Ref dirs are committed as plain directories (no .git); init on first run.
     ensureGitRepo(refDir);
-    const result = await runBenchmark({ repo: refDir, out: tmpOut, dryRun: true });
+    // dryRun: per-repo results are only aggregated here, so `out` is never written.
+    const result = await runBenchmark({ repo: refDir, out: "", dryRun: true });
 
     const refrev = readRefrev(refDir);
     const perTool: RefRepoResult["perTool"] = {
@@ -277,16 +289,22 @@ export async function runRefsBenchmark(opts: {
 // ---------------------------------------------------------------------------
 
 if (import.meta.main) {
-  const args = parseArgs(process.argv.slice(2));
+  const args = ((): Args => {
+    try {
+      return parseArgs(process.argv.slice(2));
+    } catch (err) {
+      return exitWithError("ashlr benchmark-refs", 2)(err);
+    }
+  })();
+  if (args.help) {
+    process.stdout.write(BENCHMARK_REFS_USAGE);
+    process.exit(0);
+  }
   const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
   try {
     await runRefsBenchmark({ pluginRoot, out: args.out, dryRun: args.dryRun });
   } catch (err) {
-    console.error(
-      "[benchmark-refs] ERROR:",
-      err instanceof Error ? err.message : String(err),
-    );
-    process.exit(1);
+    exitWithError("ashlr benchmark-refs", 1)(err);
   }
 }

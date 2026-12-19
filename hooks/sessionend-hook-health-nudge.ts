@@ -30,17 +30,13 @@ import {
   closeSync,
   existsSync,
   fstatSync,
-  mkdirSync,
   openSync,
   readSync,
-  renameSync,
-  writeFileSync,
 } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { percentile } from "../scripts/hook-timings-report";
-import { isPlainObject, readJsonFile } from "../servers/_json-file.ts";
-import { ashlrDir } from "../servers/_ashlr-config.ts";
+import { isPlainObject, readJsonFile, writeJsonFileAtomic } from "../servers/_json-file.ts";
 
 // ---------------------------------------------------------------------------
 // Thresholds + windows
@@ -51,7 +47,7 @@ export const REGRESSION_P95_MS = 200;
 /** Max budget — a single sample over this triggers a regression nudge. */
 export const REGRESSION_MAX_MS = 1000;
 /** Minimum sample count for p95 to be meaningful. */
-export const MIN_SAMPLES_FOR_P95 = 5;
+const MIN_SAMPLES_FOR_P95 = 5;
 /** Per-category throttle window (24h). */
 export const THROTTLE_WINDOW_MS = 24 * 60 * 60_000;
 /** Tail-read line cap — both jsonls. Keeps total scan budget well under 50ms. */
@@ -96,12 +92,7 @@ export function writeHealthState(
   homeDir: string = homedir(),
 ): void {
   try {
-    const dir = ashlrDir(homeDir);
-    mkdirSync(dir, { recursive: true });
-    const finalPath = healthNudgeStatePath(homeDir);
-    const tmpPath = `${finalPath}.${process.pid}.tmp`;
-    writeFileSync(tmpPath, JSON.stringify(state, null, 2));
-    renameSync(tmpPath, finalPath);
+    writeJsonFileAtomic(healthNudgeStatePath(homeDir), state, 2);
   } catch {
     /* best-effort */
   }

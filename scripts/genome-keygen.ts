@@ -30,7 +30,8 @@ import {
   saveKeypair,
   type StoredKeypair,
 } from "../servers/_genome-crypto-v2";
-import { accountLookupFailed, apiCallFailed, exitWithError, formatCliError, notSignedIn, type CliErrorParts } from "./lib/cli-errors.ts";
+import { bearerJson as api } from "./lib/bearer-json.ts";
+import { accountLookupFailed, apiCallFailed, exitWithError, formatCliError, guardFlags, notSignedIn, type CliErrorParts } from "./lib/cli-errors.ts";
 import { readProTokenFile } from "../servers/_pro.ts";
 
 const NAME = "ashlr genome-keygen";
@@ -63,21 +64,6 @@ function parseArgs(argv: string[]): Args {
 
 function err(m: string): void { process.stderr.write(m + "\n"); }
 function out(m: string): void { process.stdout.write(m + "\n"); }
-
-async function api<T>(method: string, url: string, token: string, body?: unknown): Promise<{ status: number; body: T | null }> {
-  const headers: Record<string, string> = {
-    authorization: `Bearer ${token}`,
-  };
-  const init: RequestInit = { method, headers };
-  if (body !== undefined) {
-    headers["content-type"] = "application/json";
-    init.body = JSON.stringify(body);
-  }
-  const res = await fetch(url, init);
-  let j: T | null = null;
-  try { j = (await res.json()) as T; } catch { /* non-JSON / 404 body */ }
-  return { status: res.status, body: j };
-}
 
 export async function run(argv: string[]): Promise<number> {
   const args = parseArgs(argv);
@@ -158,6 +144,7 @@ export async function run(argv: string[]): Promise<number> {
 }
 
 if (import.meta.main) {
+  guardFlags(NAME, "genome-keygen", process.argv.slice(2), { flags: ["--force", "--dry-run", "--json", "-h", "--help"], valued: { "--endpoint": "string" } });
   run(process.argv.slice(2))
     .then((code) => process.exit(code))
     .catch(exitWithError(NAME, 1));

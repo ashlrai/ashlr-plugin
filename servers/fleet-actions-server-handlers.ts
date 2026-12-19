@@ -4,7 +4,7 @@ import { defaultFleetRoot } from "../scripts/lib/fleet-common";
 import { jobChildren, jobIdOf, type JobRecord } from "./_job-lifecycle";
 import { appendFleetRecord } from "./fleet-intent-server-handlers";
 import { readFleetJobsText } from "./fleet-state-server-handlers";
-import { registerTool } from "./_tool-base";
+import { refusalResult, registerTool } from "./_tool-base";
 
 const fields: Record<string, string[]> = {
   pause: ["lane"], resume: ["lane"], kill: ["job_id"],
@@ -82,6 +82,19 @@ registerTool({
   inputSchema,
   handler: async args => {
     try { return { content: [{ type: "text", text: JSON.stringify(fleetAct(args)) }] }; }
-    catch (error) { return { isError: true, content: [{ type: "text", text: error instanceof Error && error.message.startsWith("invalid fleet action") ? error.message : "fleet action audit unavailable" }] }; }
+    catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      return message.startsWith("invalid fleet action")
+        ? refusalResult("ashlr__fleet_act", {
+            what: message,
+            why: "action is pause|resume (lane), kill (job_id), reassign (job_id+lane), slots (lane+slots) or steer (job_id+message); every call also needs requested_by and reason",
+            fix: 'retry with only that action\'s fields, e.g. {"action":"pause","lane":"dev","requested_by":"you","reason":"maintenance"}',
+          })
+        : refusalResult("ashlr__fleet_act", {
+            what: "the fleet action audit could not be written",
+            why: "~/.ashlr/fleet is missing, unwritable, or failed the link checks",
+            fix: "check it exists and is writable by you (ls -ld ~/.ashlr/fleet), then retry; `ashlr-plugin doctor` checks the install",
+          });
+    }
   },
 });

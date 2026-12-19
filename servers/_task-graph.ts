@@ -40,7 +40,7 @@ export interface TaskNode {
   estimatedTokens: number; // rough budget for sequencing + soft-throttle
 }
 
-export interface TaskHandoff {
+interface TaskHandoff {
   fromNode: string;
   toNode: string;
   contextSummary: string;  // <=200 words — what the receiver needs to know
@@ -282,6 +282,55 @@ function findCycle(nodes: TaskNode[]): string[] | null {
     }
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Topological sort — Kahn's algorithm with stable input-order tiebreaker.
+// Shared by the runner (scheduling order) and the renderer (display order).
+// ---------------------------------------------------------------------------
+
+export function topoSort(nodes: readonly TaskNode[]): TaskNode[] {
+  const byId = new Map<string, TaskNode>();
+  const indegree = new Map<string, number>();
+  const inputOrder = new Map<string, number>();
+  nodes.forEach((n, i) => {
+    byId.set(n.id, n);
+    inputOrder.set(n.id, i);
+  });
+  const successors = new Map<string, string[]>();
+  for (const n of nodes) {
+    const deps = (Array.isArray(n.deps) ? n.deps : []).filter((d) => byId.has(d));
+    indegree.set(n.id, deps.length);
+    for (const d of deps) {
+      const list = successors.get(d) ?? [];
+      list.push(n.id);
+      successors.set(d, list);
+    }
+  }
+  const ready: string[] = [];
+  for (const [id, deg] of indegree) if (deg === 0) ready.push(id);
+  ready.sort((a, b) => (inputOrder.get(a) ?? 0) - (inputOrder.get(b) ?? 0));
+
+  const out: TaskNode[] = [];
+  const visited = new Set<string>();
+  while (ready.length > 0) {
+    const id = ready.shift()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    const n = byId.get(id);
+    if (n) out.push(n);
+    for (const s of successors.get(id) ?? []) {
+      const next = (indegree.get(s) ?? 0) - 1;
+      indegree.set(s, next);
+      if (next === 0 && !visited.has(s)) ready.push(s);
+    }
+    ready.sort((a, b) => (inputOrder.get(a) ?? 0) - (inputOrder.get(b) ?? 0));
+  }
+  // Cycle fallback — validator should have rejected this, but be defensive.
+  if (out.length < nodes.length) {
+    for (const n of nodes) if (!visited.has(n.id)) out.push(n);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
