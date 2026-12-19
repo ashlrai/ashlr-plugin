@@ -4,6 +4,7 @@
 import { constants, closeSync, fstatSync, lstatSync, openSync, readSync, type Stats } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
+import { isPlainObject } from "../../servers/_json-file.ts";
 import { ashlrDir } from "../../servers/_ashlr-config.ts";
 
 /** Single bound for every bounded fleet file read (4 MiB). */
@@ -19,7 +20,7 @@ export const defaultRunsRoot = () => join(homedir(), ".ashlr-runs");
 
 /** Plain-object view of a parsed value; anything else reads as {}. */
 export const asRecord = (value: unknown): Record<string, unknown> =>
-  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  isPlainObject(value) ? value : {};
 
 /** A job row's lane: the pool/lane aliases, else the unassigned bucket. */
 export const jobLane = (job: Record<string, unknown>): string =>
