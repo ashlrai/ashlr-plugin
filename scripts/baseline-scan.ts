@@ -128,10 +128,30 @@ function safeReadDir(p: string): string[] {
   }
 }
 
+/** Tracked and untracked-but-not-ignored files, or null when `dir` is not in a git work tree. */
+function gitListFiles(dir: string): string[] | null {
+  // `ls-files` itself fails outside a work tree, so no separate
+  // `rev-parse --is-inside-work-tree` probe (one process spawn) is needed.
+  const r = spawnSync(
+    "git",
+    [
+      "ls-files",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "-z",
+    ],
+    { cwd: dir, encoding: "buffer", maxBuffer: 64 * 1024 * 1024 },
+  );
+  if (r.status !== 0) return null;
+  const buf = r.stdout as Buffer;
+  if (!buf || buf.length === 0) return [];
+  const text = buf.toString("utf-8");
+  return text.split("\0").filter((s) => s.length > 0);
+}
+
 const GIT_MAX_BUFFER = 64 * 1024 * 1024;
-// Tracked and untracked-but-not-ignored files. `ls-files` itself fails outside
-// a work tree, so no separate `rev-parse --is-inside-work-tree` probe (one
-// process spawn) is needed.
+// gitListFiles' listing, for the async path in scan().
 const LS_FILES_ARGS = ["ls-files", "--cached", "--others", "--exclude-standard", "-z"];
 
 function parseLsFiles(out: string | null): string[] | null {
@@ -195,8 +215,7 @@ function toPosix(p: string): string {
 type Listing = { files: string[]; truncated: boolean; viaGit: boolean };
 
 export function listFiles(dir: string, cap: number = FILE_CAP): Listing {
-  const r = spawnSync("git", LS_FILES_ARGS, { cwd: dir, encoding: "buffer", maxBuffer: GIT_MAX_BUFFER });
-  return shapeListing(dir, cap, parseLsFiles(r.status === 0 ? (r.stdout as Buffer).toString("utf-8") : null));
+  return shapeListing(dir, cap, gitListFiles(dir));
 }
 
 /** listFiles() for scan(): the same listing, without blocking on git. */
