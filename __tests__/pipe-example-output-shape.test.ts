@@ -34,7 +34,7 @@ test("documented grep text and derived file-and-line output match the pipe examp
     expect(JSON.parse(await run(directExpr!))).toBe(sample);
     expect(JSON.parse(await run(expr))).toEqual(documented);
     expect(calls).toEqual([
-      { pattern: "TODO", cwd: "my project" },
+      { pattern: "TODO", cwd: "my project", bypassSummary: true },
       { pattern: "TODO", cwd: ".", bypassSummary: true },
     ]);
 

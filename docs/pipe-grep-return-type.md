@@ -14,7 +14,7 @@ The description's `Example:` field is the expression to pass as `expr`:
 
 ```json
 {
-  "expr": "return await ctx.grep({pattern:'TODO',cwd:'my project'});"
+  "expr": "return await ctx.grep({pattern:'TODO',cwd:'my project',bypassSummary:true});"
 }
 ```
 
@@ -61,7 +61,7 @@ the documented type warns — so the response's `text` field is:
 
 ## Caveats on the string type
 
-- The string is opaque text: it can contain matches, summarized prose, the
+- The string is opaque text: even with the documented `bypassSummary:true` call it can contain matches, the
   `[no matches]` sentinel, status lines, or error text. Split and filter it
   before treating lines as matches; see
   [pipe-grep-return.md](pipe-grep-return.md) for the empty-result patterns.

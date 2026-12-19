@@ -4,12 +4,12 @@ This traces the [working-directory grep example](ashlr-pipe.md#return-grep-outpu
 
 ```json
 {
-  "expr": "return await ctx.grep({ pattern: 'TODO', cwd: 'my project' });"
+  "expr": "return await ctx.grep({ pattern: 'TODO', cwd: 'my project', bypassSummary: true });"
 }
 ```
 
 1. **Request and execution.** The [handler schema](../servers/pipe-server-handlers.ts#L31-L56) requires `expr`. The [handler](../servers/pipe-server-handlers.ts#L57-L66) passes the arguments and tool-call context to `ashlrPipe`. That function [validates the expression and limits](../servers/pipe-server.ts#L174-L226), builds a strict async function with `ctx`, and executes it with a deadline ([source](../servers/pipe-server.ts#L228-L257)). The inner `cwd` belongs to the grep call; it is not the optional top-level pipe `cwd`.
-2. **Dispatch.** `ctx.grep` forwards `{ pattern: 'TODO', cwd: 'my project' }` to the registered `ashlr__grep` handler with the parent context. It does not set `bypassSummary`, so grep's default applies. The proxy joins the returned content blocks' text with no separator, caps large intermediate text, and returns a string to the expression ([source](../servers/pipe-server.ts#L118-L148)). The [grep handler](../servers/grep-server-handlers.ts#L46-L59) passes the pattern and directory to `ashlrGrep` and wraps its text in a content block. Grep [checks the directory against allowed roots](../servers/grep-server.ts#L198-L208); its actual output depends on the search and may include status or error text.
+2. **Dispatch.** `ctx.grep` forwards `{ pattern: 'TODO', cwd: 'my project', bypassSummary: true }` to the registered `ashlr__grep` handler with the parent context. That keeps the returned text in raw grep form instead of a summary. The proxy joins the returned content blocks' text with no separator, caps large intermediate text, and returns a string to the expression ([source](../servers/pipe-server.ts#L118-L148)). The [grep handler](../servers/grep-server-handlers.ts#L46-L59) passes the pattern and directory to `ashlrGrep` and wraps its text in a content block. Grep [checks the directory against allowed roots](../servers/grep-server.ts#L198-L208); its actual output depends on the search and may include status or error text.
 3. **Intermediate value.** Suppose grep returns this illustrative text, with a newline after each line:
 
    ```text

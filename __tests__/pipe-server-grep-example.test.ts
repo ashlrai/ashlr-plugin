@@ -2,7 +2,7 @@
  * pipe-server-grep-example.test.ts — verifies the ctx.grep example advertised
  * in the ashlr__pipe tool description in servers/pipe-server-handlers.ts:
  *
- *   Example: `return await ctx.grep({pattern:'TODO',cwd:'my project'});`
+ *   Example: `return await ctx.grep({pattern:'TODO',cwd:'my project',bypassSummary:true});`
  *
  * The example names the pattern TODO and resolves to the grep tool's text
  * output as a string, which the pipe JSON-serializes inside text content.
@@ -106,14 +106,14 @@ test("the advertised example calls grep with TODO and returns its text", async (
 
     // Inside the expression the documented return type really is a string.
     const inner = await evaluate(
-      "return typeof (await ctx.grep({pattern:'TODO',cwd:'my project'}));",
+      "return typeof (await ctx.grep({pattern:'TODO',cwd:'my project',bypassSummary:true}));",
       grepText,
     );
     expect(JSON.parse(inner.text)).toBe("string");
 
     expect(calls).toEqual([
-      { pattern: "TODO", cwd: "my project" },
-      { pattern: "TODO", cwd: "my project" },
+      { pattern: "TODO", cwd: "my project", bypassSummary: true },
+      { pattern: "TODO", cwd: "my project", bypassSummary: true },
     ]);
   });
 });
@@ -133,7 +133,7 @@ test("the advertised example returns status and empty-result text unchanged", as
       expect(JSON.parse(result.text)).toBe(text);
     }
     expect(calls).toEqual(
-      Array(shapes.length).fill({ pattern: "TODO", cwd: "my project" }),
+      Array(shapes.length).fill({ pattern: "TODO", cwd: "my project", bypassSummary: true }),
     );
   });
 });
@@ -156,6 +156,6 @@ test("the pipe-server grep example doc reproduces the call and its response", as
     const result = await evaluate(expr, illustrated);
     expect(result.text).toBe(blocks[1][1]);
     expect(JSON.parse(result.text)).toBe(illustrated);
-    expect(calls).toEqual([{ pattern: "TODO", cwd: "my project" }]);
+    expect(calls).toEqual([{ pattern: "TODO", cwd: "my project", bypassSummary: true }]);
   });
 });

@@ -65,7 +65,7 @@ test("the doc reproduces the handler-advertised example query verbatim", async (
 
   await withGrepFixture(async (evaluate, calls) => {
     await evaluate(expr, "my project/notes.md:7:TODO later\n");
-    expect(calls).toEqual([{ pattern: "TODO", cwd: "my project" }]);
+    expect(calls).toEqual([{ pattern: "TODO", cwd: "my project", bypassSummary: true }]);
   });
 });
 
@@ -99,7 +99,7 @@ test("the documented query returns grep output as a JSON string", async () => {
 
     // Inside the expression the documented type really is a string.
     const inner = await evaluate(
-      "return typeof (await ctx.grep({pattern:'TODO',cwd:'my project'}));",
+      "return typeof (await ctx.grep({pattern:'TODO',cwd:'my project',bypassSummary:true}));",
       illustrated,
     );
     expect(JSON.parse(inner.text)).toBe("string");
@@ -115,7 +115,7 @@ test("the documented query returns grep output as a JSON string", async () => {
       expect(res.text).toBe(JSON.stringify(output));
       expect(JSON.parse(res.text)).toBe(output);
     }
-    expect(calls).toEqual(Array(6).fill({ pattern: "TODO", cwd: "my project" }));
+    expect(calls).toEqual(Array(6).fill({ pattern: "TODO", cwd: "my project", bypassSummary: true }));
   });
 });
 

@@ -73,7 +73,7 @@ Write a file without echoing its contents. Existing files use ashlr__edit for co
 
 ### ashlr__pipe
 
-[EXPERIMENTAL] Executes model-authored JS code server-side ; off by default, enable with ASHLR_PIPE_ENABLE=1. Call ctx.&#123;grep,read,ls,glob&#125; with the wrapped ashlr__ tool args; only the return value enters context. Typical 80–95% token savings vs individual calls. ctx.bash requires the additional ASHLR_PIPE_ALLOW_BASH=1 flag. Example: `return await ctx.grep({pattern:'TODO',cwd:'my project'});` returns the grep tool's text output as a string, which may include status messages.
+[EXPERIMENTAL] Executes model-authored JS code server-side ; off by default, enable with ASHLR_PIPE_ENABLE=1. Call ctx.&#123;grep,read,ls,glob&#125; with the wrapped ashlr__ tool args; only the return value enters context. Typical 80–95% token savings vs individual calls. ctx.bash requires the additional ASHLR_PIPE_ALLOW_BASH=1 flag. Example: `return await ctx.grep({pattern:'TODO',cwd:'my project',bypassSummary:true});` returns the grep tool's text output as a string, which may include status messages.
 
 Requires `ASHLR_PIPE_ENABLE=1` (experimental, excluded from the default count).
 

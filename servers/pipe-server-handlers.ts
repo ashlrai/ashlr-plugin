@@ -27,7 +27,7 @@ export function registerPipeHandlerIfEnabled(): void {
       "Call ctx.{grep,read,ls,glob} with the wrapped ashlr__ tool args; only the return value enters context. " +
       "Typical 80–95% token savings vs individual calls. " +
       "ctx.bash requires the additional ASHLR_PIPE_ALLOW_BASH=1 flag. " +
-      "Example: `return await ctx.grep({pattern:'TODO',cwd:'my project'});` " +
+      "Example: `return await ctx.grep({pattern:'TODO',cwd:'my project',bypassSummary:true});` " +
       "returns the grep tool's text output as a string, which may include status messages.",
     inputSchema: {
       type: "object",

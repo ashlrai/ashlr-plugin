@@ -2,7 +2,7 @@
  * pipe-server-grep-spaces.test.ts — a grep match in a file whose name contains
  * a space must reach the model as one intact `path:line:text` entry.
  *
- * The handler advertises `ctx.grep({pattern:'TODO',cwd:'my project'})`, so
+ * The handler advertises `ctx.grep({pattern:'TODO',cwd:'my project',bypassSummary:true})`, so
  * spaces in paths are the documented case. The pipe returns the tool's text
  * unchanged (JSON-serialized), so the space must survive the join, the JSON
  * round trip, and `split("\n")` — and must not be quoted, escaped or split.
@@ -44,7 +44,7 @@ test("ctx.grep returns a match in a file with a space in its name as one intact 
       },
     });
     const result = await ashlrPipe(
-      { expr: "return await ctx.grep({pattern:'TODO',cwd:'my project'});" },
+      { expr: "return await ctx.grep({pattern:'TODO',cwd:'my project',bypassSummary:true});" },
       ctx,
     );
     expect(JSON.parse(result.text)).toBe(grepText);
@@ -53,15 +53,15 @@ test("ctx.grep returns a match in a file with a space in its name as one intact 
     const inner = await ashlrPipe(
       {
         expr:
-          "const out = await ctx.grep({pattern:'TODO',cwd:'my project'});" +
+          "const out = await ctx.grep({pattern:'TODO',cwd:'my project',bypassSummary:true});" +
           " return out.split('\\n').filter(Boolean).map(l => l.split(':')[0]);",
       },
       ctx,
     );
     expect(JSON.parse(inner.text)).toEqual(["my project/my file.ts", "my project/plain.ts"]);
     expect(calls).toEqual([
-      { pattern: "TODO", cwd: "my project" },
-      { pattern: "TODO", cwd: "my project" },
+      { pattern: "TODO", cwd: "my project", bypassSummary: true },
+      { pattern: "TODO", cwd: "my project", bypassSummary: true },
     ]);
   } finally {
     __restoreRegistryForTests(registry);

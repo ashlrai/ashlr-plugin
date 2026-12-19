@@ -123,7 +123,7 @@ test("documented grep example uses the string-returning ctx.grep interface", asy
     const result = await evaluate(expr);
     expect(typeof result).toBe("string");
     expect(result).toBe(output);
-    expect(calls).toEqual([{ pattern: "TODO", cwd: "my project" }]);
+    expect(calls).toEqual([{ pattern: "TODO", cwd: "my project", bypassSummary: true }]);
   });
 });
 
@@ -141,8 +141,8 @@ test("handler-advertised grep example is the documented string-returning call", 
     expect(await evaluate(advertised)).toBe(output);
     expect(await evaluate(expr)).toBe(output);
     expect(calls).toEqual([
-      { pattern: "TODO", cwd: "my project" },
-      { pattern: "TODO", cwd: "my project" },
+      { pattern: "TODO", cwd: "my project", bypassSummary: true },
+      { pattern: "TODO", cwd: "my project", bypassSummary: true },
     ]);
   });
 });
@@ -238,9 +238,9 @@ test("registered handler returns the documented grep result as text content", as
       "my project/file.ts:1", "status: done",
     ]);
     expect(report.calls).toEqual([
-      { pattern: "TODO", cwd: "my project" },
-      { pattern: "TODO", cwd: "my project" },
-      { pattern: "TODO", cwd: "my project" },
+      { pattern: "TODO", cwd: "my project", bypassSummary: true },
+      { pattern: "TODO", cwd: "my project", bypassSummary: true },
+      { pattern: "TODO", cwd: "my project", bypassSummary: true },
       { pattern: "TODO", cwd: ".", bypassSummary: true },
     ]);
 
