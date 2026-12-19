@@ -45,6 +45,7 @@ import {
 import { observeToolCall } from "../servers/_miss-tracker";
 import { runPostToolUseHook } from "./pretooluse-common";
 import { homeWithOverride } from "../servers/_home.ts";
+import { readJsonFile } from "../servers/_json-file.ts";
 // logMultiTurnStaleEvent removed in v1.30 (1.5) — multi_turn_stale_estimate was never populated.
 
 // ---------------------------------------------------------------------------
@@ -182,10 +183,8 @@ interface StaleNudgeState {
 
 function hasNudgeFiredThisSession(sessionId: string, homeDir: string): boolean {
   try {
-    const p = staleNudgePath(homeDir);
-    if (!existsSync(p)) return false;
-    const raw = JSON.parse(readFileSync(p, "utf-8")) as Partial<StaleNudgeState>;
-    return raw.sessionId === sessionId;
+    const raw = readJsonFile<Partial<StaleNudgeState>>(staleNudgePath(homeDir));
+    return raw?.sessionId === sessionId;
   } catch {
     return false;
   }

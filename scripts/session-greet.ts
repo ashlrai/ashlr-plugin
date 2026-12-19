@@ -24,7 +24,7 @@
  * if first-run.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, writeFileSync } from "fs";
 import { readJsonFile } from "../servers/_json-file.ts";
 import { homedir } from "os";
 import { dirname, join } from "path";
@@ -161,9 +161,8 @@ export function loadStats(home: string = homedir()): Stats | null {
  */
 export function loadSessionState(home: string = homedir()): SessionState | null {
   try {
-    const p = sessionStatePath(home);
-    if (!existsSync(p)) return null;
-    const raw = JSON.parse(readFileSync(p, "utf-8")) as Partial<SessionState>;
+    const raw = readJsonFile<Partial<SessionState>>(sessionStatePath(home));
+    if (!raw) return null;
     // Minimum viable shape — anything less and we treat as corrupt.
     if (
       typeof raw.firstRunAt !== "string" ||

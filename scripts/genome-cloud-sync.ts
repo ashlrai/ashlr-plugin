@@ -41,6 +41,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSy
 import { homedir } from "os";
 import { dirname, join } from "path";
 import { sha256Hex } from "../servers/_hash";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { cachedTier, readProTokenFile, type Tier } from "../servers/_pro.ts";
 import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
@@ -149,12 +150,7 @@ export function cursorPath(cwd: string): string {
 
 export function readCursor(cwd: string): CloudCursorFile | null {
   const p = cursorPath(cwd);
-  if (!existsSync(p)) return null;
-  try {
-    return JSON.parse(readFileSync(p, "utf-8")) as CloudCursorFile;
-  } catch {
-    return null;
-  }
+  return readJsonFile<CloudCursorFile>(p);
 }
 
 export function writeCursor(cwd: string, c: CloudCursorFile): void {
