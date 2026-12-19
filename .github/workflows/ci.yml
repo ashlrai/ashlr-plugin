@@ -376,7 +376,7 @@ jobs:
   integration-windows:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.validation_scope == '' || inputs.validation_scope == 'full' || inputs.validation_scope == 'windows-diagnostics'))
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Disable CRLF auto-conversion
@@ -402,13 +402,15 @@ jobs:
           ASHLR_DISABLE_CLOUD_LLM: "1"
         shell: bash
         run: |
-          fails=0; runs=0
-          for i in $(seq 1 15); do
-            for k in 1 2 3 4; do (timeout 150 bun test --timeout=30000 __tests__/context-status.test.ts -t "concurrent first opens" > "out-$k.txt" 2>&1; echo $? > "rc-$k.txt") & done
-            wait
-            for k in 1 2 3 4; do runs=$((runs+1)); rc=$(cat "rc-$k.txt"); if [ "$rc" != "0" ]; then fails=$((fails+1)); echo "=== iteration $i/$k rc=$rc"; grep -v '^(pass)' "out-$k.txt" | tail -80; fi; done
+          set +e
+          tail -5 out-1.txt 2>/dev/null
+          for i in $(seq 1 8); do
+            start=$(date +%s)
+            timeout 600 bun test --parallel=4 --timeout=10000 --path-ignore-patterns='**/hook-timings-bounded.test.ts' __tests__ > full.txt 2>&1; rc=$?
+            echo "=== full iteration $i rc=$rc secs=$(( $(date +%s) - start ))"
+            grep -E "DIAG_|^\(fail\)| fail$| pass$" full.txt | head -60
+            grep -n -A25 "DIAG_RM_ERROR\|DIAG_BODY_ERROR" full.txt | head -80
           done
-          echo "DIAG_TOTAL_FAILS=$fails/$runs"
       - name: MCP server smoke — spawn efficiency-server and issue canonical tool calls
         if: github.event_name != 'workflow_dispatch' || inputs.validation_scope == '' || inputs.validation_scope == 'full'
         shell: pwsh
