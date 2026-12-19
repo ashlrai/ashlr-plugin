@@ -364,25 +364,42 @@ export function findLargestSourceFiles(
   files: string[],
   topN: number = 3,
 ): LargestFile[] {
-  const candidates: LargestFile[] = [];
+  if (topN <= 0) return [];
+  const sized: Array<{ rel: string; size: number; order: number }> = [];
   for (const rel of files) {
     if (!SOURCE_EXTS.has(extOf(rel))) continue;
     if (rel.includes("node_modules/")) continue;
-    const full = join(dir, rel);
-    const s = safeStat(full);
+    const s = safeStat(join(dir, rel));
     if (!s) continue;
     // Skip files > 2MB — almost certainly generated/minified
     if (s.size > 2 * 1024 * 1024) continue;
-    let loc = 0;
+    sized.push({ rel, size: s.size, order: sized.length });
+  }
+  // A file cannot have more lines than bytes. Reading the biggest files first
+  // lets us stop as soon as the next file is smaller (in bytes) than the topN-th
+  // line count found so far: nothing left can place, not even by tying. This
+  // returns exactly what reading every file would, without reading most of them.
+  sized.sort((a, b) => b.size - a.size);
+  const best: Array<LargestFile & { order: number }> = [];
+  const ranksAbove = (a: { loc: number; order: number }, b: { loc: number; order: number }) =>
+    a.loc !== b.loc ? a.loc > b.loc : a.order < b.order;
+  for (const { rel, size, order } of sized) {
+    if (best.length >= topN && size < best[topN - 1]!.loc) break;
+    let loc: number;
     try {
-      loc = countLines(readFileSync(full));
+      loc = countLines(readFileSync(join(dir, rel)));
     } catch {
       continue;
     }
-    candidates.push({ path: rel, loc });
+    const entry = { path: rel, loc, order };
+    let at = best.length;
+    while (at > 0 && ranksAbove(entry, best[at - 1]!)) at--;
+    if (at < topN) {
+      best.splice(at, 0, entry);
+      best.length = Math.min(best.length, topN);
+    }
   }
-  candidates.sort((a, b) => b.loc - a.loc);
-  return candidates.slice(0, topN);
+  return best.map(({ path, loc }) => ({ path, loc }));
 }
 
 const TEST_PATTERNS: Array<{ re: RegExp; loc: string }> = [
