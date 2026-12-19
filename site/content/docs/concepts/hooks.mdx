@@ -49,7 +49,7 @@ The redirect hooks deny the native call and name the ashlr tool to use when `ASH
 
 ### PostToolUse
 
-One `--group` entry starts these hooks in parallel. Each keeps its own tool filter, covering native tools, the matching ashlr tools, or both.
+One `--group` entry starts these hooks in parallel. Each keeps its own tool filter, covering native tools, the matching ashlr tools, or both. The always-on hooks share one process, so a native Read, Grep, Edit, Write or Bash call starts one `bun` here. `post-tool-use-embedding.ts` and the two opt-in hooks (`audit-upload.ts`, `pulse-emit.ts`) get their own.
 
 | Hook | What it does |
 |---|---|
