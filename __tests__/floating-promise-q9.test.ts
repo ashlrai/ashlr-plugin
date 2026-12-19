@@ -65,7 +65,8 @@ describe("CLI entry points report main() rejection (S9383)", () => {
     const tail = src.slice(src.lastIndexOf("main()"));
     expect(tail).not.toContain(".finally(");
     expect(tail).toContain(".catch(");
-    expect(tail).toContain("process.stderr.write");
+    // The shared helper (hooks/_hook-errors.ts) writes the failure to stderr.
+    expect(tail).toContain("noteHookError(");
     expect(tail.slice(tail.indexOf(".catch("))).toContain("process.exit(0)");
   });
 });

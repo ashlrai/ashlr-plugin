@@ -22,6 +22,7 @@ const BUDGET_MS = 2000;
  * short: every entry is wall time paid on every CI run.
  */
 const ALLOW: Record<string, string> = {
+  "bash-handlers-contract.test.ts": "one `sleep 30` background session that the test stops via ashlr__bash_stop",
   "bash-server.test.ts": "long-lived `sleep N` children that the test kills (timeout/stop/process-group cases)",
   "run-with-timeout.test.ts": "long-lived `sleep N` children killed by the timeout under test",
   "test-server.test.ts": "60s/30s child processes killed by the timeout under test",
