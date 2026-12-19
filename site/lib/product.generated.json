@@ -1,9 +1,9 @@
 {
-  "version": "1.38.19",
+  "version": "1.38.20",
   "release": {
-    "version": "1.38.19",
+    "version": "1.38.20",
     "date": "2026-12-19",
-    "notes": "### Fixed\n\n- On Windows, `ashlr__logs` reports a folder whose name matches the log path as unreadable, with the fix, as it does on macOS and Linux, instead of showing it as an empty log. The Windows full suite also passes again: `benchmark-refs.ts` `--out` is compared resolved, and the per-call disk test holds the stats debounce timer instead of racing it ([#1759](https://github.com/ashlrai/ashlr-plugin/pull/1759)).\n- Test-only: the root suite's entrypoint harness supplies `guardFlags`, and the Windows per-call disk test points `USERPROFILE` at its temp home, so the full cross-platform qualification passes again ([#1758](https://github.com/ashlrai/ashlr-plugin/pull/1758)). v1.38.18 was tagged but failed that qualification and was never published, so this release carries its changes (below)."
+    "notes": "### Fixed\n\n- Test-only: on Windows, the `context-status` tests wait, for up to 5 seconds, for Windows to finish releasing the files that the just-exited SQLite child processes held, then remove their temp homes. Bun's `rmSync` ignores Node's `maxRetries`, so this cleanup raced the OS and failed the full Windows qualification of v1.38.19. A handle that really leaks still fails the test ([#1761](https://github.com/ashlrai/ashlr-plugin/pull/1761)). v1.38.19 was tagged but failed that qualification and was never published, so this release carries its changes and v1.38.18's (below)."
   },
   "install": {
     "bootstrap": "curl -fsSL https://plugin.ashlr.ai/install.sh | bash",
