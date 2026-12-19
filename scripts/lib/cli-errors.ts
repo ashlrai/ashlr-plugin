@@ -43,6 +43,24 @@ export function pluginRootNotFound(): CliError {
   });
 }
 
+/** A script got a flag it does not know. `script` is the file stem, for example "run-benchmark". */
+export function unknownFlag(script: string, flag: string): CliError {
+  return new CliError({
+    what: `unknown option ${flag}`,
+    why: "this script does not accept it, so it stopped before running anything",
+    fix: `bun run scripts/${script}.ts --help`,
+  });
+}
+
+/** A flag that takes a value came last, or was followed by another flag. */
+export function missingFlagValue(script: string, flag: string): CliError {
+  return new CliError({
+    what: `${flag} needs a value`,
+    why: "the next argument is missing or is another option",
+    fix: `bun run scripts/${script}.ts --help`,
+  });
+}
+
 /** Shared by the team-genome commands: no Pro token on this machine. */
 export const notSignedIn = (what: string): CliErrorParts => ({
   what,
