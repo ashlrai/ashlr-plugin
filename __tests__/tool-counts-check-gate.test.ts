@@ -22,7 +22,7 @@ const SUB_CHECKS = ["server", "site", "vscode"] as const;
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "tool-counts-gate-"));
   temporary.push(dir);
-  for (const file of [...countFiles, "servers/_tool-catalog.json", "scripts/sync-tool-counts.ts"]) {
+  for (const file of [...countFiles, "servers/_tool-catalog.json", "scripts/sync-tool-counts.ts", "scripts/lib/cli-errors.ts"]) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     cpSync(join(root, file), join(dir, file));
   }

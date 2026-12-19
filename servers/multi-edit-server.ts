@@ -156,6 +156,7 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
   if (!Array.isArray(edits) || edits.length === 0) {
     throw new CliError({
       what: "'edits' must be a non-empty array",
+      why: "ashlr__multi_edit applies a batch of search/replace edits, and none was given",
       fix: 'pass edits: [{"path": "src/a.ts", "search": "old", "replace": "new"}, ...]',
     });
   }

@@ -256,6 +256,8 @@ if (import.meta.main) {
     return fleetGhosts(args[0]!);
   }, failure => {
     const code = (failure as NodeJS.ErrnoException).code;
-    return code ? `fleet-ghosts: ${args[0]}: ${code}` : "fleet-ghosts: usage: bun scripts/fleet-ghosts.ts RUNS_DIR";
+    return code
+      ? `fleet-ghosts: could not read ${args[0]} (${code})\n  why: the runs folder is missing or not readable by this user\n  fix: check it with: ls -ld "${args[0]}"   then: bun scripts/fleet-ghosts.ts ~/.ashlr-runs`
+      : "fleet-ghosts: expected exactly one argument, the runs folder\n  why: it scans that folder's job records for processes that outlived their job\n  fix: bun scripts/fleet-ghosts.ts ~/.ashlr-runs";
   });
 }

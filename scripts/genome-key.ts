@@ -244,7 +244,11 @@ async function cmdRotate(genomeId: string): Promise<void> {
       const plaintext = decryptSection(blob, currentKey);
       decrypted.push({ path: sec.path, plaintext, vclock: sec.vclock });
     } catch {
-      process.stderr.write(`[genome-key] WARNING: failed to decrypt ${sec.path} — skipping\n`);
+      process.stderr.write(formatCliError({
+        what: `could not decrypt ${sec.path}; it is left out of the rotation`,
+        why: "it was encrypted with a different key than the one on this machine, or the stored blob is corrupt",
+        fix: `the remote copy keeps its old encryption: have a teammate who can read it export their key, import it with ${SCRIPT} import ${genomeId}, and rotate again`,
+      }, NAME));
     }
   }
 
@@ -287,14 +291,12 @@ async function cmdRotate(genomeId: string): Promise<void> {
 const [,, command, genomeId, ...rest] = process.argv;
 
 if (!command || !genomeId) {
-  process.stderr.write(
-    "Usage:\n" +
-    "  bun run scripts/genome-key.ts generate <genomeId>\n" +
-    "  bun run scripts/genome-key.ts export   <genomeId>\n" +
-    "  bun run scripts/genome-key.ts import   <genomeId>   (key from stdin)\n" +
-    "  bun run scripts/genome-key.ts rotate   <genomeId>\n",
-  );
-  process.exit(1);
+  const known = command && (COMMANDS as readonly string[]).includes(command);
+  die({
+    what: known ? `${command} needs a genome id` : command ? `unknown command ${JSON.stringify(command)}` : "no command was given",
+    why: `usage is ${SCRIPT} <${COMMANDS.join("|")}> <genome-id>; the id is the repo's team genome (import reads the key from stdin)`,
+    fix: `${SCRIPT} ${known ? command : (command && suggestCommand(command, COMMANDS)) || "generate"} <genome-id>   (for example: my-team-repo)`,
+  });
 }
 
 // genomeId is a CLI arg — it becomes a filename under team-keys/ and a URL
