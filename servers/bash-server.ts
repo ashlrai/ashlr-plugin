@@ -51,7 +51,7 @@ import { logEvent } from "./_events";
 import { clampToCwd } from "./_cwd-clamp";
 import { CliError, describeSpawnFailure, exitWithError } from "../scripts/lib/cli-errors";
 import { runStandalone } from "./_tool-base";
-import { pidAlive } from "./_pid-alive";
+import { pidAlive, processGroupAlive } from "./_pid-alive";
 import { newId } from "./_hash";
 import { home as homeDir } from "./_home.ts";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -911,19 +911,10 @@ function normalizeSignal(signal: unknown): NodeJS.Signals | number | null {
  * POSIX sessions run in their own process group behind a `/bin/sh` wrapper
  * (see spawnShell). The wrapper can die from SIGTERM while the command it
  * runs traps or ignores it, so liveness must look at the whole group, not
- * only the wrapper pid. Falls back to the bare pid for sessions that are
- * not group leaders (restored from an older version).
+ * only the wrapper pid (processGroupAlive, which ignores zombie members).
+ * Falls back to the bare pid for sessions that are not group leaders
+ * (restored from an older version).
  */
-function processGroupAlive(pid: number): boolean {
-  if (IS_WINDOWS || !Number.isSafeInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(-pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
 function sessionAlive(pid: number): boolean {
   return processGroupAlive(pid) || pidAlive(pid);
 }

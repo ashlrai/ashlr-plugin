@@ -19,6 +19,7 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ### Fixed
 
+- `ashlr__bash_stop` and the session list no longer treat a finished command as running in a container whose PID 1 does not reap orphans (agent sandboxes, `docker run` without `--init`). The process-group check counted zombie members, so every stop waited the full 2 seconds and escalated to SIGKILL, and a restarted server kept dead sessions in `ashlr__bash_list`. On Linux the group check now looks in `/proc` for a member that is still running, and keeps the group alive when it cannot tell (a zombie leader with live threads, a `hidepid` mount, or members that change during the scan).
 - SessionEnd terminates health and status-line nudge children when their time budgets expire, so a stuck nudge cannot keep the host's output pipe open during shutdown.
 - The embedding cache (`servers/_embedding-cache.ts`) retries a SQLite `BUSY` raised while switching journal mode or upgrading a read snapshot, and skips the write lock when the schema is already current, so concurrent sessions stop failing the first cache open. ([#1642](https://github.com/ashlrai/ashlr-plugin/pull/1642))
 
