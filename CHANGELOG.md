@@ -1,12 +1,18 @@
 # Changelog
 
 <!-- fresh:begin release-summary -->
-Latest documented release: [1.38.19] (2026-12-19). Package version: 1.38.19.
+Latest documented release: [1.38.20] (2026-12-19). Package version: 1.38.20.
 <!-- fresh:end -->
 
 All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+## [1.38.20] - 2026-12-19
+
+### Fixed
+
+- Test-only: on Windows, the `context-status` tests wait, for up to 5 seconds, for Windows to finish releasing the files that the just-exited SQLite child processes held, then remove their temp homes. Bun's `rmSync` ignores Node's `maxRetries`, so this cleanup raced the OS and failed the full Windows qualification of v1.38.19. A handle that really leaks still fails the test ([#1761](https://github.com/ashlrai/ashlr-plugin/pull/1761)). v1.38.19 was tagged but failed that qualification and was never published, so this release carries its changes and v1.38.18's (below).
 
 ## [1.38.19] - 2026-12-19
 
