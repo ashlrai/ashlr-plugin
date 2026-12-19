@@ -18,7 +18,8 @@
  *   - Opt-out: `ashlr.genomeScribeAutoNudge: false` in ~/.claude/settings.json.
  */
 
-import { existsSync, readFileSync } from "fs";
+import { existsSync } from "fs";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { homedir } from "os";
 import { join } from "path";
 import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
@@ -65,18 +66,8 @@ export function passThrough(): HookOutput {
 
 export function isAutoNudgeEnabled(home: string = homedir()): boolean {
   const path = claudeSettingsPath(home);
-  if (!existsSync(path)) return true;
-  try {
-    const raw = JSON.parse(readFileSync(path, "utf-8")) as Record<
-      string,
-      unknown
-    >;
-    const val = raw["ashlr.genomeScribeAutoNudge"];
-    if (val === false) return false;
-    return true;
-  } catch {
-    return true;
-  }
+  const raw = readJsonFile<Record<string, unknown>>(path);
+  return raw?.["ashlr.genomeScribeAutoNudge"] !== false;
 }
 
 // ---------------------------------------------------------------------------

@@ -15,7 +15,7 @@ import { existsSync, readdirSync, readFileSync } from "fs";
 import { join } from "path";
 import { home as homeDir } from "../servers/_home.ts";
 import { stripAnsi } from "../servers/_text-helpers.ts";
-import { debugEnabled, formatError } from "./lib/cli-errors.ts";
+import { debugEnabled, formatError, guardFlags } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -414,6 +414,7 @@ if (import.meta.main) {
   // Parse --hours N
   let hours = 168;
   const argv = process.argv.slice(2);
+  guardFlags("ashlr errors-report", "errors-report", argv, { flags: ["--json"], valued: { "--hours": "posint" } });
   const hi = argv.indexOf("--hours");
   if (hi !== -1 && argv[hi + 1]) {
     const parsed = parseInt(argv[hi + 1], 10);

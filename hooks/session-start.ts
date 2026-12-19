@@ -36,6 +36,7 @@ import { initSessionBucket } from "../servers/_stats";
 import { cwdLooksLikePluginRoot } from "../servers/_cwd-clamp";
 import { readAshlrConfig, writeAshlrConfig } from "../servers/_ashlr-config.ts";
 import { noteHookError } from "./_hook-errors";
+import { raceWithTimeout, readStdinWithin } from "./_hook-stdin";
 import {
   isFirstRun,
   writeStamp,
@@ -732,25 +733,6 @@ function loadProTokenFromKeychain(): void {
   }
 }
 
-/**
- * Race `work` against a `ms` ceiling and clear the timer once either side
- * settles. A bare `setTimeout` in a Promise.race keeps the hook process alive
- * until it fires, which held every SessionStart open for the full 2s.
- */
-async function raceWithTimeout<T, F>(work: Promise<T>, ms: number, fallback: F): Promise<T | F> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      work,
-      new Promise<F>((resolve) => {
-        timer = setTimeout(() => resolve(fallback), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 async function main(): Promise<void> {
   // Source ~/.ashlr/env so ASHLR_PRO_TOKEN from the upgrade flow is available
   // without requiring a shell restart.
@@ -790,22 +772,7 @@ async function main(): Promise<void> {
   }
 
   // Drain stdin (Claude Code passes hook input as JSON) but we don't need it.
-  try {
-    // Best-effort, non-blocking-ish: only attempt if stdin is a pipe.
-    if (!process.stdin.isTTY) {
-      // Read but don't wait forever
-      await Promise.race([
-        (async () => {
-          for await (const _ of process.stdin as AsyncIterable<unknown>) {
-            // discard
-          }
-        })(),
-        new Promise((r) => setTimeout(r, 50)),
-      ]);
-    }
-  } catch {
-    /* ignore */
-  }
+  await readStdinWithin(50);
 
   let result: BuildResult;
   try {

@@ -85,7 +85,12 @@ if (import.meta.main) {
     console.log(result === "ALL" ? result : JSON.stringify(result));
   } catch {
     // Never turn missing history, invalid arguments or Git failures into a skip.
-    console.error("affected-tests: unable to select tests; supply a valid base with shared history. Usage: bun scripts/affected-tests.ts <base>");
+    console.error(
+      "affected-tests: could not select tests\n" +
+        "  why: the base argument is missing, is not a commit in this clone, or shares no history with HEAD\n" +
+        "  fix: git fetch origin   then: bun scripts/affected-tests.ts origin/main\n" +
+        "Usage: bun scripts/affected-tests.ts <base>",
+    );
     process.exitCode = 1;
   }
 }

@@ -286,7 +286,6 @@ export function checkProjectHint(home: string): ProjectHintResult {
 
 // ---------- helpers ----------
 
-
 function versionCompare(a: string, b: string): number {
   const pa = a.split(".").map((n) => parseInt(n, 10) || 0);
   const pb = b.split(".").map((n) => parseInt(n, 10) || 0);

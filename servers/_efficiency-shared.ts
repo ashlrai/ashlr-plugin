@@ -1,5 +1,6 @@
 /** Shared formatting and ripgrep resolution for legacy and current efficiency handlers. */
-import { type Message, snipCompact } from "@ashlr/core-efficiency";
+import { snipCompact } from "@ashlr/core-efficiency/compression";
+import type { Message } from "@ashlr/core-efficiency";
 import type { LifetimeBucket, SessionBucket } from "./_stats";
 import { costFor } from "./_pricing";
 import { lastNDayKeys } from "./_stats-schema.ts";

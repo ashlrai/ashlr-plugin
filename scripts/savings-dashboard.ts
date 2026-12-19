@@ -30,7 +30,7 @@ import { renderCompact } from "./hook-timings-report.ts";
 import { readHookTimingsDetailed } from "./hook-timing-reader.ts";
 import { readNudgeSummarySync } from "../servers/_nudge-events.ts";
 import { costFor as _costFor, pricing as _pricing, pricingModel as _pricingModel } from "../servers/_pricing.ts";
-import { CliError, debugEnabled, formatError } from "./lib/cli-errors.ts";
+import { CliError, debugEnabled, formatError, guardFlags } from "./lib/cli-errors.ts";
 import { readStreaks } from "../servers/_streaks.ts";
 import { readAggregateCache } from "./stats-cloud-pull.ts";
 import { home as homeDir } from "../servers/_home.ts";
@@ -1178,6 +1178,7 @@ async function watchMode(statsPath: string): Promise<void> {
 // ---------------------------------------------------------------------------
 
 if (import.meta.main) {
+  guardFlags("ashlr dashboard", "savings-dashboard", process.argv.slice(2), { flags: ["--watch", "--handoff", "--json"] });
   const watch = process.argv.includes("--watch");
   const handoff = process.argv.includes("--handoff");
   try {

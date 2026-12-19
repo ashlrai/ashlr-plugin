@@ -73,8 +73,7 @@ const OFF_PATTERNS: RegExp[] = [
 ];
 
 function readConfig(homeDir: string): BriefConfig {
-  const path = briefConfigPath(homeDir);
-  return readJsonFile<BriefConfig>(path) ?? {};
+  return readJsonFile<BriefConfig>(briefConfigPath(homeDir)) ?? {};
 }
 
 function writeConfig(homeDir: string, cfg: BriefConfig): void {

@@ -20,7 +20,7 @@ test("portable keys and strict legacy parsing", () => {
       expect(parseGenomeSectionKey(path, dir)).toBeNull();
     }
   }
-  expect(commitSectionPath("", "abc")).toBe("commits/abc.json");
+  expect(commitSectionPath("abc")).toBe("commits/abc.json");
   expect(discoverySectionPath("", "old-id")).toBe("discoveries/old-id.json");
 });
 

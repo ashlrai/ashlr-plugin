@@ -37,7 +37,7 @@
  * message, file paths, optional 2-3 sentence summary. No diff content.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, unlinkSync } from "fs";
+import { existsSync, mkdirSync, writeFileSync, readdirSync, statSync, unlinkSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
 import { sha256Hex } from "../servers/_hash";
@@ -149,7 +149,8 @@ export function cursorPath(cwd: string): string {
 // ---------------------------------------------------------------------------
 
 export function readCursor(cwd: string): CloudCursorFile | null {
-  return readJsonFile<CloudCursorFile>(cursorPath(cwd));
+  const p = cursorPath(cwd);
+  return readJsonFile<CloudCursorFile>(p);
 }
 
 export function writeCursor(cwd: string, c: CloudCursorFile): void {
@@ -189,9 +190,7 @@ export function findGenomeIdForCwd(home: string, cwd: string): string | null {
 
     const hash = sha256Hex(url).slice(0, 8);
     const marker = join(home, ".ashlr", "genomes", hash, ".ashlr-cloud-genome");
-    if (!existsSync(marker)) return null;
-    const parsed = JSON.parse(readFileSync(marker, "utf-8")) as { genomeId?: string };
-    return parsed.genomeId ?? null;
+    return readJsonFile<{ genomeId?: string }>(marker)?.genomeId ?? null;
   } catch {
     return null;
   }

@@ -209,8 +209,10 @@ describe("ashlr-bash · safety", () => {
       { home },
     );
     const text: string = r.result.content[0].text;
-    expect(text).toContain("ashlr__bash error");
-    expect(text).toContain("timeout_ms must be between 100 and 600000");
+    expect(text).toContain("ashlr__bash: timeout_ms must be between 100 and 600000 (got 0)");
+    expect(text).toContain("  why: ");
+    expect(text).toContain('  fix: call ashlr__bash again with {"timeout_ms": 60000}');
+    expect(r.result.isError).toBe(true);
     expect(text).not.toContain("should-not-run");
   });
 });
@@ -431,8 +433,8 @@ describe("ashlr-bash · tail mode", () => {
         timeout_ms: 1_000_000_000,
       }));
       const t = text(r);
-      expect(t).toContain("ashlr__bash_start error");
-      expect(t).toContain("timeout_ms must be between 100 and 600000");
+      expect(t).toContain("ashlr__bash_start: timeout_ms must be between 100 and 600000 (got 1000000000)");
+      expect(t).toContain("  fix: call ashlr__bash_start again with");
       expect(t).not.toContain("[started]");
       expect(t).not.toContain("should-not-run");
     } finally { await s.close(); }
@@ -446,13 +448,18 @@ describe("ashlr-bash · tail mode", () => {
         id: "missing",
         wait_ms: -1,
       }));
-      expect(text(waitResp)).toContain("wait_ms must be between 0 and 30000");
+      expect(text(waitResp)).toContain("wait_ms must be between 0 and 30000 (got -1)");
+      expect(text(waitResp)).toContain('  fix: call ashlr__bash_tail again with {"wait_ms": 1500}');
 
       const bytesResp = await s.send(callNamed(3, "ashlr__bash_tail", {
         id: "missing",
         max_bytes: 0,
       }));
-      expect(text(bytesResp)).toContain("max_bytes must be between 1 and 1000000");
+      expect(text(bytesResp)).toContain("max_bytes must be between 1 and 1000000 (got 0)");
+
+      const typed = await s.send(callNamed(4, "ashlr__bash_tail", { id: "missing", wait_ms: "soon" }));
+      expect(text(typed)).toContain('wait_ms must be a finite number (got "soon")');
+      expect(text(typed)).toContain("  why: ");
     } finally { await s.close(); }
   });
 

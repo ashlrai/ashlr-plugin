@@ -27,6 +27,7 @@ import { existsSync } from "fs";
 import { join, dirname } from "path";
 
 import { noteHookError } from "./_hook-errors";
+import { readStdinWithin } from "./_hook-stdin";
 import { readCurrentSession } from "../servers/_stats";
 import { home as homeDir } from "../servers/_home.ts";
 
@@ -186,19 +187,8 @@ export function buildRollupLine(opts: {
 /** Read and parse stdin with a 200ms timeout. Returns {} on failure. */
 async function readStdinPayload(): Promise<SubagentStopPayload> {
   try {
-    if (process.stdin.isTTY) return {};
-    const chunks: Buffer[] = [];
-    await Promise.race([
-      (async () => {
-        for await (const chunk of process.stdin as AsyncIterable<Buffer>) {
-          chunks.push(chunk);
-        }
-      })(),
-      new Promise((r) => setTimeout(r, 200)),
-    ]);
-    const raw = Buffer.concat(chunks).toString("utf-8").trim();
-    if (!raw) return {};
-    return JSON.parse(raw) as SubagentStopPayload;
+    const raw = await readStdinWithin(200);
+    return raw ? (JSON.parse(raw) as SubagentStopPayload) : {};
   } catch {
     return {};
   }

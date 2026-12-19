@@ -55,7 +55,7 @@
   "dependencies": {
     "@ashlr/core-efficiency": "0.3.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "minimatch": "^10.2.5",
+    "minimatch": "^11.0.18",
     "postgres": "^3.4.9",
     "tree-sitter-wasms": "^0.1.13",
     "web-tree-sitter": "0.22.6"

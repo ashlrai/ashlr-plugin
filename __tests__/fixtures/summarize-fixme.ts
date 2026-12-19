@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 import { PROMPTS, summarizeIfLarge } from "../../servers/_summarize";
 
-const fixme = "  // FIXME: preserve the original record ID when retrying.";
-const source = [
-  "export function save() {",
-  fixme,
-  "  return write();",
-  "}",
-].join("\n");
+const sourcePath = process.argv[2];
+assert.ok(sourcePath, "expected a temporary source fixture");
+const fixme = `  // FIXME: preserve the original record ID when retrying (${basename(sourcePath, ".ts")}).`;
+const source = readFileSync(sourcePath, "utf8");
 
 const preservationClause =
   /Preserve VERBATIM with line numbers:\s*(?:[^;]*;\s*)?every (?:[A-Z-]+\|)*FIXME(?:\|[A-Z-]+)* marker;/;

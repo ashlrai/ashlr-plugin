@@ -43,6 +43,81 @@ export function pluginRootNotFound(): CliError {
   });
 }
 
+/** A script got a flag it does not know. `script` is the file stem, for example "run-benchmark". */
+export function unknownFlag(script: string, flag: string): CliError {
+  return new CliError({
+    what: `unknown option ${flag}`,
+    why: "this script does not accept it, so it stopped before running anything",
+    fix: `bun run scripts/${script}.ts --help`,
+  });
+}
+
+/** A flag that takes a value came last, or was followed by another flag. */
+export function missingFlagValue(script: string, flag: string): CliError {
+  return new CliError({
+    what: `${flag} needs a value`,
+    why: "the next argument is missing or is another option",
+    fix: `bun run scripts/${script}.ts --help`,
+  });
+}
+
+/**
+ * What a script's command line accepts. `valued` maps each flag that takes a
+ * value to its type: "string", "posint", or the list of allowed words.
+ */
+export interface FlagSpec {
+  flags?: readonly string[];
+  valued?: Readonly<Record<string, "string" | "posint" | readonly string[]>>;
+}
+
+/**
+ * The first bad option in `argv`, or undefined. Scripts that used to ignore a
+ * typo (`--dryrun`, a missing `--settings` value) acted on defaults, and some
+ * of them write config files. Positional arguments are left to the script.
+ */
+export function checkFlags(script: string, argv: readonly string[], spec: FlagSpec): CliError | undefined {
+  const bool = spec.flags ?? [];
+  const valued = spec.valued ?? {};
+  const accepted = [...bool, ...Object.keys(valued).map((f) => `${f} <value>`)].join(", ");
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    const type = Object.hasOwn(valued, a) ? valued[a]! : undefined;
+    if (type === undefined) {
+      if (!a.startsWith("-") || a === "-" || bool.includes(a)) continue;
+      return new CliError({
+        what: `unknown option ${a}`,
+        why: "this command does not accept it, so it stopped before changing anything",
+        fix: `rerun without ${a}; accepted options: ${accepted || "none"}`,
+      });
+    }
+    const v = argv[i + 1];
+    const example = Array.isArray(type) ? type[0]! : type === "posint" ? "24" : "<value>";
+    if (v === undefined || v.startsWith("-")) {
+      return new CliError({
+        what: `${a} needs a value`,
+        why: "the next argument is missing or is another option",
+        fix: `bun run scripts/${script}.ts ${a} ${example}`,
+      });
+    }
+    if (type === "posint" && !/^[1-9]\d*$/.test(v)) {
+      return new CliError({ what: `${a} must be a whole number above 0 (got "${v}")`, why: "it is a count, so words and decimals have no meaning", fix: `bun run scripts/${script}.ts ${a} ${example}` });
+    }
+    if (Array.isArray(type) && !type.includes(v)) {
+      return new CliError({ what: `${a} must be one of ${type.join(", ")} (got "${v}")`, why: "those are the only values it understands", fix: `bun run scripts/${script}.ts ${a} ${example}` });
+    }
+    i++;
+  }
+  return undefined;
+}
+
+/** Entry-point guard: print the bad-option message and exit 1 before the script does anything. */
+export function guardFlags(name: string, script: string, argv: readonly string[], spec: FlagSpec): void {
+  const bad = checkFlags(script, argv, spec);
+  if (!bad) return;
+  process.stderr.write(formatCliError(bad.parts, name));
+  process.exit(1);
+}
+
 /** Shared by the team-genome commands: no Pro token on this machine. */
 export const notSignedIn = (what: string): CliErrorParts => ({
   what,

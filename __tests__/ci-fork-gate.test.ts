@@ -43,13 +43,30 @@ describe("CI Gate on fork pull requests", () => {
 
   test("a fork pull request restores the cache and does not save it", () => {
     const fast = job("fast");
-    // Dependabot may advance the action, but both halves must stay pinned to
-    // the same full commit SHA instead of a mutable tag or branch.
-    const restore = fast.match(/^ {8}uses: actions\/cache\/restore@([a-f0-9]{40})(?:[ \t]+#[^\r\n]*)?[ \t]*$/m);
-    const save = fast.match(/^ {8}uses: actions\/cache\/save@([a-f0-9]{40})(?:[ \t]+#[^\r\n]*)?[ \t]*$/m);
-    expect(restore).not.toBeNull();
-    expect(save).not.toBeNull();
-    expect(save?.[1]).toBe(restore?.[1]);
+    // Dependabot and Renovate may advance the action, so no single release is
+    // named here. Both halves must stay pinned to a full commit SHA with its
+    // release tag, and to the same release as every other actions/cache step in
+    // ci.yml, so a grouped upgrade moves them together.
+    // Every cache step, named or a bare `- uses:` entry, is checked.
+    const uses = /^[ \t]+(?:- )?uses:[ \t]*(actions\/cache(?:\/[a-z]+)?)@([^\s#]+)(?:[ \t]+#[ \t]*([^\r\n]*?))?[ \t]*$/gm;
+    const pinned = (text: string) =>
+      [...text.matchAll(uses)].map((match) => ({
+        action: match[1],
+        pin: /^[a-f0-9]{40}$/.test(match[2]) && /^v\d+\.\d+\.\d+$/.test(match[3] ?? "") ? `${match[2]} # ${match[3]}` : null,
+        line: match[0].trim(),
+      }));
+    const steps = pinned(fast);
+    // Only the restore and save pair touch the cache in this job.
+    expect(steps.map((step) => step.action)).toEqual(["actions/cache/restore", "actions/cache/save"]);
+    expect(fast.match(/actions\/cache\b/g) ?? []).toHaveLength(2);
+    const [restore, save] = steps;
+    expect(restore.pin, restore.line).not.toBeNull();
+    expect(save.pin, save.line).toBe(restore.pin);
+    // Every cache step in ci.yml stays on that one release.
+    const all = pinned(ci);
+    expect(all.length).toBeGreaterThan(2);
+    expect(ci.match(/actions\/cache\b/g) ?? []).toHaveLength(all.length);
+    for (const step of all) expect(step.pin, step.line).toBe(restore.pin);
     expect(fast).not.toContain("uses: actions/cache@");
     expect(fast).toContain("github.event.pull_request.head.repo.fork == false");
     expect(fast).toContain("persist-credentials: false");
