@@ -1,9 +1,9 @@
 {
-  "version": "1.38.20",
+  "version": "1.38.21",
   "release": {
-    "version": "1.38.20",
+    "version": "1.38.21",
     "date": "2026-12-19",
-    "notes": "### Fixed\n\n- Test-only: on Windows, the `context-status` tests wait, for up to 5 seconds, for Windows to finish releasing the files that the just-exited SQLite child processes held, then remove their temp homes. Bun's `rmSync` ignores Node's `maxRetries`, so this cleanup raced the OS and failed the full Windows qualification of v1.38.19. A handle that really leaks still fails the test ([#1761](https://github.com/ashlrai/ashlr-plugin/pull/1761)). v1.38.19 was tagged but failed that qualification and was never published, so this release carries its changes and v1.38.18's (below)."
+    "notes": "### Fixed\n\n- Release-only: the release workflow now runs its pre-publish tests on the same Bun (1.4.4) that `ci.yml` qualifies with, instead of the newest Bun. On `latest` it ran Bun 1.5.0 and refused v1.38.20, which had passed the full qualification. A test keeps the two pins equal ([#1763](https://github.com/ashlrai/ashlr-plugin/pull/1763)). v1.38.20 was tagged but never published, so this release carries its changes, v1.38.19's and v1.38.18's (below)."
   },
   "install": {
     "bootstrap": "curl -fsSL https://plugin.ashlr.ai/install.sh | bash",

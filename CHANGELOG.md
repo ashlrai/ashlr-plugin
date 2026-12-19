@@ -1,12 +1,18 @@
 # Changelog
 
 <!-- fresh:begin release-summary -->
-Latest documented release: [1.38.20] (2026-12-19). Package version: 1.38.20.
+Latest documented release: [1.38.21] (2026-12-19). Package version: 1.38.21.
 <!-- fresh:end -->
 
 All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+## [1.38.21] - 2026-12-19
+
+### Fixed
+
+- Release-only: the release workflow now runs its pre-publish tests on the same Bun (1.4.4) that `ci.yml` qualifies with, instead of the newest Bun. On `latest` it ran Bun 1.5.0 and refused v1.38.20, which had passed the full qualification. A test keeps the two pins equal ([#1763](https://github.com/ashlrai/ashlr-plugin/pull/1763)). v1.38.20 was tagged but never published, so this release carries its changes, v1.38.19's and v1.38.18's (below).
 
 ## [1.38.20] - 2026-12-19
 
