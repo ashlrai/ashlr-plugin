@@ -16,9 +16,9 @@ import { preflightMode, runPhantomPreflight, type PreflightRunner } from "../ser
 import { spawn } from "bun";
 import { runWithTimeout } from "../servers/_run-with-timeout.ts";
 import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { existsSync, statSync } from "fs";
 import { readFile } from "fs/promises";
-import { readJsonFile as readJson } from "../servers/_json-file.ts";
 import { devNull, homedir } from "os";
 import { basename, dirname, join } from "path";
 import { fileURLToPath } from "url";
@@ -97,12 +97,8 @@ function coloredGlyph(status: Status): string {
 
 // ---------- plugin.json ----------
 
-async function readPluginJson(root: string): Promise<{ name?: string; version?: string } | null> {
-  try {
-    return JSON.parse(await readFile(join(root, ".claude-plugin/plugin.json"), "utf8"));
-  } catch {
-    return null;
-  }
+function readPluginJson(root: string): { name?: string; version?: string } | null {
+  return readJsonFile(join(root, ".claude-plugin/plugin.json"));
 }
 
 // ---------- latest release ----------
@@ -441,7 +437,7 @@ export async function buildReport(opts: BuildOpts): Promise<Report> {
   const bunOffPathFn = opts.bunOffPath ?? getBunOffPath;
   const phantomVersionFn = opts.phantomVersion ?? (() => getPhantomVersion());
 
-  const plugin = await readPluginJson(root);
+  const plugin = readPluginJson(root);
   const currentVersion = plugin?.version ?? "unknown";
   const [latestVersion, bunVersion, bunOffPath] = await Promise.all([
     fetchLatest(),
@@ -486,10 +482,10 @@ export async function buildReport(opts: BuildOpts): Promise<Report> {
     });
   }
 
-  const mcpSdkPkg = await readJson<{ version?: string }>(
+  const mcpSdkPkg = readJsonFile<{ version?: string }>(
     join(root, "node_modules/@modelcontextprotocol/sdk/package.json"),
   );
-  const corePkg = await readJson<{ version?: string }>(
+  const corePkg = readJsonFile<{ version?: string }>(
     join(root, "node_modules/@ashlr/core-efficiency/package.json"),
   );
   if (!mcpSdkPkg || !corePkg) {
@@ -607,7 +603,7 @@ export async function buildReport(opts: BuildOpts): Promise<Report> {
       fix: `mkdir -p ${dirname(statsPath)}  # harmless; created automatically`,
     };
   } else {
-    const stats = await readJson<any>(statsPath);
+    const stats = readJsonFile<any>(statsPath);
     if (!stats) {
       statsLine = {
         status: "warn",
@@ -676,7 +672,7 @@ export async function buildReport(opts: BuildOpts): Promise<Report> {
   // the Read/Grep/Edit routing is now handled by pretooluse-{read,grep,edit}.ts
   // and gated by `ASHLR_HOOK_MODE` / `~/.ashlr/settings.json` instead of the
   // old `~/.claude/settings.json { ashlr: { toolRedirect } }` toggle.
-  const settings = existsSync(settingsPath) ? await readJson<any>(settingsPath) : null;
+  const settings = existsSync(settingsPath) ? readJsonFile<any>(settingsPath) : null;
   const ashlr = settings?.ashlr ?? {};
   const attribution = ashlr.attribution ?? true;
   const editBatchingNudge = ashlr.editBatchingNudge ?? true;
