@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PROMPTS } from "../servers/_summarize";
 
 // Isolate the implementation from mock.module patches in other test files.
@@ -25,6 +28,11 @@ test("read summary preserves repeated identical TODO markers on separate lines",
     },
   });
 
+  // A summary persisted by an earlier run under the same HOME would be
+  // returned before the provider stub sees the prompt.
+  const originalHome = process.env.HOME;
+  const testHome = mkdtempSync(join(tmpdir(), "ashlr-repeated-todo-"));
+  process.env.HOME = testHome;
   try {
     const result = await summarizeIfLarge(source, {
       toolName: "ashlr__read",
@@ -42,6 +50,9 @@ test("read summary preserves repeated identical TODO markers on separate lines",
       "2:   // TODO: finish this\n3:   // TODO: finish this\n[ashlr summary ·",
     );
   } finally {
+    if (originalHome === undefined) delete process.env.HOME;
+    else process.env.HOME = originalHome;
+    rmSync(testHome, { recursive: true, force: true });
     server.stop();
   }
 });
