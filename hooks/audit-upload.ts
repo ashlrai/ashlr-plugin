@@ -21,6 +21,12 @@ if (!token) {
   process.exit(0);
 }
 
+/** Best-effort stderr trace; the helper loads on failure only. */
+async function auditFailed(what: string, e: unknown, why: string, fix: string): Promise<void> {
+  const { hookErrorText } = await import("./_hook-errors");
+  process.stderr.write(hookErrorText(`[ashlr-audit-upload] ${what}`, e, { why, fix }));
+}
+
 // Claude Code passes the hook payload on stdin as JSON
 let payload: Record<string, unknown> = {};
 try {
@@ -30,7 +36,9 @@ try {
   }
 } catch (e) {
   // Malformed stdin — exit cleanly, but leave a stderr trace.
-  process.stderr.write("[ashlr-audit-upload] stdin parse failed: " + (e instanceof Error ? e.message : String(e)) + "\n");
+  await auditFailed("stdin parse failed", e,
+    "the host sent a hook payload that is not JSON, so this tool call was not added to the audit log",
+    "run /ashlr-doctor; if it repeats, update the plugin with /ashlr-update");
   process.exit(0);
 }
 
@@ -49,7 +57,9 @@ if (!gitCommit && cwd) {
     gitCommit = proc.stdout.toString().trim();
   } catch (e) {
     // Not in a git repo — ignore, but leave a stderr trace.
-    process.stderr.write("[ashlr-audit-upload] git rev-parse failed: " + (e instanceof Error ? e.message : String(e)) + "\n");
+    await auditFailed("git rev-parse failed", e,
+      "git could not be started, so the audit event is sent without a commit",
+      "install git and make sure it is on PATH (check with: git --version)");
   }
 }
 
@@ -80,7 +90,9 @@ try {
 } catch (e) {
   // Fire-and-forget — any network or timeout error is silently dropped, but
   // we leave a stderr trace so production failures can be grepped.
-  process.stderr.write("[ashlr-audit-upload] POST /audit/event failed: " + (e instanceof Error ? e.message : String(e)) + "\n");
+  await auditFailed("POST /audit/event failed", e,
+    "the audit server did not answer within 3 seconds; the tool call ran, but this event was not logged",
+    "check your connection and ASHLR_API_URL; run `ashlr-plugin doctor` if it repeats");
 }
 
 process.exit(0);

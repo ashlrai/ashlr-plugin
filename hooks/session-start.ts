@@ -199,6 +199,11 @@ function ensureDepsInstalled(pluginRoot?: string): void {
   // install runs in the background while session-start returns immediately.
   // This session may have reduced functionality until the install completes;
   // the next session will see deps present and skip this branch entirely.
+  const installFailed = (e: unknown): void =>
+    noteHookError("session-start", "could not start the background dependency install", e, {
+      why: "bun is not on PATH for this session, so the plugin's dependencies are still missing",
+      fix: `cd "${root}" && bun install   (no bun? curl -fsSL https://bun.sh/install | bash)`,
+    });
   try {
     process.stderr.write(
       "[ashlr] first-run: dependencies missing — installing in the background. " +
@@ -214,20 +219,10 @@ function ensureDepsInstalled(pluginRoot?: string): void {
     // unref so the parent (this hook) can exit even if the child is still
     // running. We deliberately do not await or attach 'close' handlers — the
     // hook's job is to kick the install, not wait for it.
-    child.on("error", (e) => {
-      process.stderr.write(
-        "[ashlr-session-start] background bun install failed to spawn: " +
-          (e instanceof Error ? e.message : String(e)) +
-          ` — run manually: cd "${root}" && bun install\n`,
-      );
-    });
+    child.on("error", installFailed);
     child.unref();
   } catch (e) {
-    process.stderr.write(
-      "[ashlr-session-start] background bun install spawn failed: " +
-        (e instanceof Error ? e.message : String(e)) +
-        ` — run manually: cd "${root}" && bun install\n`,
-    );
+    installFailed(e);
   }
 }
 
@@ -884,6 +879,11 @@ async function main(): Promise<void> {
   // resolution, event-loop reference, unhandled await) can never keep the
   // hook alive past 2 seconds. The promise is intentionally not awaited
   // beyond this race so it never delays session-start.
+  const updateCheckFailed = (e: unknown): void =>
+    noteHookError("session-start", "update check failed", e, {
+      why: "the installed version could not be read or compared with the latest release; the session is unaffected",
+      fix: "run /ashlr-update to update now; the check runs again at your next session start",
+    });
   try {
     const pluginJsonPath = new URL("../.claude-plugin/plugin.json", import.meta.url).pathname;
     const pluginJson = JSON.parse(readFileSync(pluginJsonPath, "utf-8")) as { version?: string };
@@ -893,19 +893,9 @@ async function main(): Promise<void> {
     // race only protects against the fire-and-forget reference outliving the
     // hook (e.g. a pending fetch that the AbortController didn't actually
     // abort because the runtime was wedged).
-    void raceWithTimeout(checkForUpdate({ currentVersion }), 2000, undefined).catch((e) => {
-      process.stderr.write(
-        "[ashlr-session-start] update check failed: " +
-          (e instanceof Error ? e.message : String(e)) +
-          "\n",
-      );
-    });
+    void raceWithTimeout(checkForUpdate({ currentVersion }), 2000, undefined).catch(updateCheckFailed);
   } catch (e) {
-    process.stderr.write(
-      "[ashlr-session-start] update check setup failed: " +
-        (e instanceof Error ? e.message : String(e)) +
-        "\n",
-    );
+    updateCheckFailed(e);
   }
 
   // Best-effort cloud genome pull. No-ops silently when: kill switch set,
@@ -913,11 +903,10 @@ async function main(): Promise<void> {
   try {
     await runCloudPull();
   } catch (e) {
-    process.stderr.write(
-      "[ashlr-session-start] cloud genome pull failed: " +
-        (e instanceof Error ? e.message : String(e)) +
-        "\n",
-    );
+    noteHookError("session-start", "cloud genome pull failed", e, {
+      why: "the team genome could not be fetched; your local genome is unchanged",
+      fix: "check your connection and `ashlr-plugin doctor`; the pull retries at your next session start",
+    });
   }
 
   // Q2 cloud delta sync — Pro/Team only. Tier check happens inside the script
@@ -927,11 +916,10 @@ async function main(): Promise<void> {
     const tier = cachedTier(process.env.ASHLR_HOME_OVERRIDE?.trim() || homedir());
     await raceWithTimeout(syncCloudDeltas({ tier }), 2000, undefined);
   } catch (e) {
-    process.stderr.write(
-      "[ashlr-session-start] cloud delta sync failed: " +
-        (e instanceof Error ? e.message : String(e)) +
-        "\n",
-    );
+    noteHookError("session-start", "cloud delta sync failed", e, {
+      why: "cross-machine stats could not be synced; local stats are unaffected",
+      fix: "check your connection and `ashlr-plugin doctor`; the sync retries at your next session start",
+    });
   }
 
   // Pro-gated: pull cross-machine aggregate stats (1h TTL cache). Best-effort

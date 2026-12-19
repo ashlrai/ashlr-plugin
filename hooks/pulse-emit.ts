@@ -166,6 +166,15 @@ function buildPayload(input: HookInput): unknown {
   };
 }
 
+/** Best-effort stderr trace; never surfaces to the agent. Loaded on failure only. */
+async function pulseFailed(what: string, e: unknown, why: string): Promise<void> {
+  const { hookErrorText } = await import("./_hook-errors");
+  process.stderr.write(hookErrorText(`[ashlr-pulse-emit] ${what}`, e, {
+    why,
+    fix: "check that ASHLR_PULSE_OTLP_ENDPOINT points at a running OTLP collector, or unset it to stop emitting spans",
+  }));
+}
+
 async function postOtlp(payload: unknown): Promise<void> {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), TIMEOUT_MS);
@@ -187,7 +196,7 @@ async function postOtlp(payload: unknown): Promise<void> {
   } catch (e) {
     // best-effort — never surface to the agent, but leave a stderr trace so
     // production failures can be grepped.
-    process.stderr.write("[ashlr-pulse-emit] OTLP POST failed: " + (e instanceof Error ? e.message : String(e)) + "\n");
+    await pulseFailed("OTLP POST failed", e, "nothing accepted the span at ASHLR_PULSE_OTLP_ENDPOINT in time; the tool call was not affected");
   } finally {
     clearTimeout(t);
   }
@@ -206,7 +215,7 @@ try {
   if (raw) input = JSON.parse(raw) as HookInput;
 } catch (e) {
   // best-effort — leave a stderr trace.
-  process.stderr.write("[ashlr-pulse-emit] stdin parse failed: " + (e instanceof Error ? e.message : String(e)) + "\n");
+  await pulseFailed("stdin parse failed", e, "the host sent a hook payload that is not JSON, so the span carries no tool details");
 }
 
 try {
@@ -214,6 +223,6 @@ try {
   await postOtlp(payload);
 } catch (e) {
   // never block, but leave a stderr trace.
-  process.stderr.write("[ashlr-pulse-emit] payload build/post failed: " + (e instanceof Error ? e.message : String(e)) + "\n");
+  await pulseFailed("payload build/post failed", e, "the span could not be built from this hook payload; the tool call was not affected");
 }
 process.exit(0);
