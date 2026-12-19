@@ -20,11 +20,24 @@
  *   ASHLR_API_URL=https://staging.ashlr.ai bun run scripts/cloud-smoke-test.ts
  */
 
+import { exitWithError, systemFailureParts } from "./lib/cli-errors.ts";
+
 export interface CheckResult {
   name: string;
   status: "pass" | "fail" | "skip";
   ms: number;
   detail?: string;
+}
+
+/** One-line reason for a failed check: the cause plus the fix, never a raw `TypeError: fetch failed`. */
+export function failDetail(err: unknown, apiUrl: string): string {
+  const parts = systemFailureParts(err);
+  if (parts) return `${parts.what}: ${parts.why}; fix: ${parts.fix}`;
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/fetch failed|Unable to connect|ConnectionRefused/i.test(msg)) {
+    return `could not reach ${apiUrl}; fix: check your network and ASHLR_API_URL, then rerun this`;
+  }
+  return `${msg}; fix: run \`ashlr-plugin doctor\`, then rerun this`;
 }
 
 export interface SmokeConfig {
@@ -58,38 +71,22 @@ export async function checkHealth(cfg: SmokeConfig): Promise<CheckResult> {
   const name = "healthz+readyz";
   const f = cfg.fetchImpl ?? fetch;
 
-  const { ms } = await timed(async () => {
-    for (const path of ["/healthz", "/readyz"]) {
-      const res = await f(`${cfg.apiUrl}${path}`, { signal: AbortSignal.timeout(5000) });
-      if (!res.ok) throw new Error(`${path} returned ${res.status}`);
-      // Liveness/readiness contract is HTTP 200, not a specific body shape.
-      // The healthz endpoint returns { status, version, uptimeSeconds }; the
-      // readyz endpoint returns { db, checks: {...} }. Accept anything that
-      // parses as JSON.
-      await res.json();
-    }
-  }).catch((err: unknown) => {
-    return { ms: 0, error: String(err) };
-  });
-
-  // Re-run cleanly to capture ms properly
-  let ms2 = 0;
-  let detail: string | undefined;
+  let ms = 0;
   try {
     const t = await timed(async () => {
       for (const path of ["/healthz", "/readyz"]) {
         const res = await f(`${cfg.apiUrl}${path}`, { signal: AbortSignal.timeout(5000) });
         if (!res.ok) throw new Error(`${path} returned ${res.status}`);
+        // Liveness/readiness contract is HTTP 200, not a specific body shape;
+        // accept anything that parses as JSON.
         await res.json();
       }
     });
-    ms2 = t.ms;
+    ms = t.ms;
   } catch (err: unknown) {
-    detail = String(err);
-    return { name, status: "fail", ms: ms2, detail };
+    return { name, status: "fail", ms, detail: failDetail(err, cfg.apiUrl) };
   }
-  void ms;
-  return { name, status: "pass", ms: ms2 };
+  return { name, status: "pass", ms };
 }
 
 // ---------------------------------------------------------------------------
@@ -130,7 +127,7 @@ export async function checkTelemetry(cfg: SmokeConfig): Promise<CheckResult> {
     });
     ms = t.ms;
   } catch (err: unknown) {
-    return { name, status: "fail", ms, detail: String(err) };
+    return { name, status: "fail", ms, detail: failDetail(err, cfg.apiUrl) };
   }
   return { name, status: "pass", ms };
 }
@@ -159,7 +156,7 @@ export async function checkUserMe(cfg: SmokeConfig): Promise<CheckResult> {
     });
     ms = t.ms;
   } catch (err: unknown) {
-    return { name, status: "fail", ms, detail: String(err) };
+    return { name, status: "fail", ms, detail: failDetail(err, cfg.apiUrl) };
   }
   return { name, status: "pass", ms };
 }
@@ -208,7 +205,7 @@ export async function checkLlmSummarize(cfg: SmokeConfig): Promise<CheckResult> 
     });
     ms = t.ms;
   } catch (err: unknown) {
-    return { name, status: "fail", ms, detail: String(err) };
+    return { name, status: "fail", ms, detail: failDetail(err, cfg.apiUrl) };
   }
   return { name, status: "pass", ms };
 }
@@ -237,7 +234,7 @@ export async function checkStatsAggregate(cfg: SmokeConfig): Promise<CheckResult
     });
     ms = t.ms;
   } catch (err: unknown) {
-    return { name, status: "fail", ms, detail: String(err) };
+    return { name, status: "fail", ms, detail: failDetail(err, cfg.apiUrl) };
   }
   return { name, status: "pass", ms };
 }
@@ -304,7 +301,7 @@ if (import.meta.main) {
   const proToken = process.env["ASHLR_PRO_TOKEN"];
 
   const cfg: SmokeConfig = { apiUrl, proToken };
-  const results = await runAll(cfg);
+  const results = await runAll(cfg).catch(exitWithError("ashlr cloud-smoke-test", 1));
 
   process.stdout.write(formatResults(results));
 

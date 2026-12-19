@@ -30,6 +30,7 @@ import { fileURLToPath } from "url";
 import { spawnSync } from "child_process";
 
 import { runBenchmark } from "./run-benchmark";
+import { exitWithError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Debug logging — gated behind ASHLR_DEBUG (matches servers/_stats-sqlite.ts).
@@ -283,10 +284,6 @@ if (import.meta.main) {
   try {
     await runRefsBenchmark({ pluginRoot, out: args.out, dryRun: args.dryRun });
   } catch (err) {
-    console.error(
-      "[benchmark-refs] ERROR:",
-      err instanceof Error ? err.message : String(err),
-    );
-    process.exit(1);
+    exitWithError("ashlr benchmark-refs", 1)(err);
   }
 }

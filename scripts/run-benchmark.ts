@@ -18,6 +18,7 @@ import { describePhantomExec, detectPhantomExec, providerKeyUsable } from "../se
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "fs";
 import { dirname, resolve, relative } from "path";
 import { spawnSync } from "child_process";
+import { exitWithError } from "./lib/cli-errors.ts";
 import { resolveRg, rgTextArgs, truncateRgText } from "../servers/_rg-text";
 
 import {
@@ -754,7 +755,6 @@ if (import.meta.main) {
   try {
     await runBenchmark(args);
   } catch (err) {
-    console.error("[run-benchmark] ERROR:", err instanceof Error ? err.message : String(err));
-    process.exit(1);
+    exitWithError("ashlr run-benchmark", 1)(err);
   }
 }

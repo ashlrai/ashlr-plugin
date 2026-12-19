@@ -23,7 +23,7 @@
 
 import { spawn } from "bun";
 import { ollamaBaseUrl } from "../servers/_base-urls.ts";
-import { exitWithError } from "./lib/cli-errors.ts";
+import { debugEnabled, exitWithError, formatError, systemFailureParts } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Colored output (zero deps, respects NO_COLOR / FORCE_COLOR / !isTTY)
@@ -224,7 +224,9 @@ async function pullModel(model: string): Promise<boolean> {
     await proc.exited;
     return proc.exitCode === 0;
   } catch (err) {
-    printFail(`failed to start ollama pull: ${err instanceof Error ? err.message : String(err)}`);
+    const parts = systemFailureParts(err);
+    printFail(parts ? `could not run ollama pull: ${parts.why}` : `could not run ollama pull: ${err instanceof Error ? err.message : String(err)}`);
+    printFix(parts?.fix ?? "run `ollama --version`; if it fails, reinstall Ollama from https://ollama.com/download");
     return false;
   }
 }
@@ -284,6 +286,20 @@ async function smokeTest(
   } finally {
     clearTimeout(t);
   }
+}
+
+/** The command that fixes a failed smoke test, chosen from why it failed. */
+export function smokeFailureFix(model: string, error: string | undefined): string {
+  const err = error ?? "";
+  const small = RECOMMENDED_MODELS[0].name;
+  if (/HTTP 404/.test(err)) return `ollama pull ${model}  # the daemon has no model named ${model}; pull it, then re-run /ashlr-ollama-setup`;
+  if (/Unable to connect|ConnectionRefused|ECONNREFUSED|fetch failed/i.test(err)) {
+    return `ollama serve  # the daemon stopped answering; start it, then re-run /ashlr-ollama-setup`;
+  }
+  if (/timed out|abort/i.test(err) || isSlowModel(model)) {
+    return `ollama pull ${small}  # ${model} is too slow for summaries; a small model answers in seconds`;
+  }
+  return `ollama run ${model}  # try interactively to see the error`;
 }
 
 // ---------------------------------------------------------------------------
@@ -457,11 +473,7 @@ export async function run(args: CliArgs): Promise<number> {
   const smoke = await smokeTest(modelForSmokeTest);
   if (!smoke.ok) {
     printFail(`smoke test failed: ${smoke.error ?? "unknown error"} (${smoke.durationMs} ms)`);
-    if (isSlowModel(modelForSmokeTest)) {
-      printFix(`ollama pull ${RECOMMENDED_MODELS[0].name}  # ${modelForSmokeTest} is too large for fast summaries`);
-    } else {
-      printFix(`ollama run ${modelForSmokeTest}  # try interactively to see the error`);
-    }
+    printFix(smokeFailureFix(modelForSmokeTest, smoke.error));
     return 1;
   }
   const secs = (smoke.durationMs / 1000).toFixed(1);
@@ -489,7 +501,7 @@ async function main(): Promise<number> {
   try {
     return await run(args);
   } catch (err) {
-    printFail(`internal error: ${err instanceof Error ? err.message : String(err)}`);
+    process.stderr.write(formatError(err, debugEnabled(), "ashlr ollama-setup"));
     return 2;
   }
 }
