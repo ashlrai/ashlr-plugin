@@ -511,7 +511,15 @@ describe("PROMPTS.read — load-bearing marker contract", () => {
   });
 
   test("requests preservation of NOTE markers with line numbers", () => {
+    const clause = prompt.match(
+      /Preserve VERBATIM with line numbers:\s*(?:[^;]*;\s*)*every ([A-Z-]+(?:\|[A-Z-]+)*) marker;/,
+    );
+    expect(clause).not.toBeNull();
+    const markers = clause![1].split("|");
+
     expect(prompt).toContain("NOTE");
+    expect(markers).toContain("NOTE");
+    expect(markers.filter((marker) => marker === "NOTE")).toHaveLength(1);
     expect(prompt).toMatch(noteContract);
 
     // A mention outside the preservation clause must not satisfy the contract.
