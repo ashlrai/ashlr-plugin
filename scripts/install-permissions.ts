@@ -17,7 +17,7 @@ import { homedir } from "os";
 import { dirname, join } from "path";
 import { randomBytes } from "crypto";
 import { fileURLToPath } from "url";
-import { exitWithError } from "./lib/cli-errors.ts";
+import { exitWithError, guardFlags } from "./lib/cli-errors.ts";
 import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
 import { resolvePluginRoot } from "./lib/plugin-root.ts";
 
@@ -238,6 +238,7 @@ function formatResult(r: PermissionsResult): string {
 
 async function main(): Promise<number> {
   const args = process.argv.slice(2);
+  guardFlags("ashlr install-permissions", "install-permissions", args, { flags: ["--dry-run", "--remove", "--json", "-h", "--help"], valued: { "--settings": "string" } });
   const dryRun = args.includes("--dry-run");
   const remove = args.includes("--remove");
 

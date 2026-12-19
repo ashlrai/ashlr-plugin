@@ -1,4 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PROMPTS } from "../servers/_summarize";
 
 // Avoid the facade mock installed by other test files.
@@ -22,6 +25,11 @@ test("read summary retains a whitespace-surrounded HACK line verbatim", async ()
     return Response.json({ choices: [{ message: { content: ["Summary.", ...retained, "End."].join("\n") } }] });
   }) as typeof fetch);
 
+  // A summary persisted by an earlier run under the same HOME would be
+  // returned before the provider stub sees the prompt.
+  const originalHome = process.env.HOME;
+  const testHome = mkdtempSync(join(tmpdir(), "ashlr-hack-whitespace-"));
+  process.env.HOME = testHome;
   try {
     const result = await summarizeIfLarge(source, {
       toolName: "ashlr__read",
@@ -36,6 +44,9 @@ test("read summary retains a whitespace-surrounded HACK line verbatim", async ()
     expect(result.wasCached).toBe(false);
     expect(result.text).toStartWith(`Summary.\n2: ${markedLine}\nEnd.\n[ashlr summary ·`);
   } finally {
+    if (originalHome === undefined) delete process.env.HOME;
+    else process.env.HOME = originalHome;
+    rmSync(testHome, { recursive: true, force: true });
     provider.mockRestore();
   }
 });

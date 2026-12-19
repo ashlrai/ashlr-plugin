@@ -35,7 +35,7 @@ import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 import { home as defaultHome } from "./_home.ts";
 
-import { loadManifest, sectionPath } from "@ashlr/core-efficiency";
+import { loadManifest, sectionPath } from "@ashlr/core-efficiency/genome";
 import type { ContextDb } from "./_embedding-cache";
 import { embed, upsertCorpus } from "./_embedding-model";
 import { manifestMtime } from "./_genome-cache";

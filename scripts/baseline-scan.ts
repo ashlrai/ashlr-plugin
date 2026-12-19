@@ -25,6 +25,7 @@
  */
 
 import { sha256Hex } from "../servers/_hash.ts";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { spawnSync } from "child_process";
 import {
   existsSync,
@@ -267,7 +268,7 @@ function detectEntryPoints(dir: string, files: Set<string>): string[] {
   const pkgPath = join(dir, "package.json");
   if (existsSync(pkgPath)) {
     try {
-      const pkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
+      const pkg = (readJsonFile<any>(pkgPath) ?? {});
       if (typeof pkg.main === "string") {
         found.push(`${pkg.main} (package.json main)`);
       }
@@ -432,7 +433,7 @@ export function detectTests(
   const pkgPath = join(dir, "package.json");
   if (existsSync(pkgPath)) {
     try {
-      const pkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
+      const pkg = (readJsonFile<any>(pkgPath) ?? {});
       const all = {
         ...(pkg.dependencies ?? {}),
         ...(pkg.devDependencies ?? {}),
@@ -485,7 +486,7 @@ function detectRuntime(
   let pkgType: string | undefined;
   if (existsSync(pkgPath)) {
     try {
-      const pkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
+      const pkg = (readJsonFile<any>(pkgPath) ?? {});
       pkgType = pkg.type;
       if (pkgType) notes.push(`package.json type=${pkgType}`);
     } catch {
@@ -542,7 +543,53 @@ export function parseStatusHeader(header: string): {
   return { branch, upstream, ahead: count("ahead"), behind: count("behind") };
 }
 
-export function detectGit(dir: string): GitInfo {
+/**
+ * The commit id HEAD points at, read from the `.git` files without starting
+ * git. Handles a plain checkout and a linked worktree (`.git` file, `commondir`),
+ * loose and packed refs. Returns null for anything else (a subdirectory of the
+ * repo, a malformed HEAD), and the caller then asks git.
+ */
+export function readHeadSha(dir: string): string | null {
+  const isSha = (t: string) => /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(t);
+  const read = (p: string): string | null => {
+    try {
+      return readFileSync(p, "utf-8").trim();
+    } catch {
+      return null;
+    }
+  };
+  let gitDir = join(dir, ".git");
+  const pointer = read(gitDir);
+  if (pointer !== null) {
+    // A linked worktree: `.git` is a file naming its private git dir.
+    if (!pointer.startsWith("gitdir: ")) return null;
+    gitDir = resolve(dir, pointer.slice("gitdir: ".length));
+  }
+  const head = read(join(gitDir, "HEAD"));
+  if (head === null) return null;
+  if (isSha(head)) return head;
+  if (!head.startsWith("ref: ")) return null;
+  const ref = head.slice("ref: ".length);
+  if (!ref.startsWith("refs/") || ref.split("/").includes("..")) return null;
+  const common = read(join(gitDir, "commondir"));
+  const commonDir = common ? resolve(gitDir, common) : gitDir;
+  for (const base of new Set([gitDir, commonDir])) {
+    const loose = read(join(base, ref));
+    if (loose !== null) return isSha(loose) ? loose : null;
+  }
+  const packed = read(join(commonDir, "packed-refs"));
+  for (const line of packed?.split("\n") ?? []) {
+    if (line.endsWith(` ${ref}`) && isSha(line.slice(0, line.indexOf(" ")))) return line.slice(0, line.indexOf(" "));
+  }
+  return null;
+}
+
+/**
+ * `known` is the git info of an earlier scan. When HEAD still starts with its
+ * `lastSha`, the commit (and so its subject) is the same one, and the second
+ * git process (`git log -1`, about 10 ms) is skipped.
+ */
+export function detectGit(dir: string, known?: GitInfo): GitInfo {
   const status = spawnSync("git", ["status", "--porcelain=v1", "-b"], {
     cwd: dir,
     encoding: "utf-8",
@@ -553,16 +600,22 @@ export function detectGit(dir: string): GitInfo {
   const lines = status.stdout.split("\n");
   const uncommitted = lines.slice(1).filter((l) => l.trim().length > 0).length;
   const { branch, upstream, ahead, behind } = parseStatusHeader(lines[0] ?? "");
-  const last = spawnSync("git", ["log", "-1", "--pretty=%h%x00%s"], {
-    cwd: dir,
-    encoding: "utf-8",
-  });
   let lastSha: string | undefined;
   let lastSubject: string | undefined;
-  if (last.status === 0) {
-    const [sha, subj] = last.stdout.trim().split("\0");
-    lastSha = sha;
-    lastSubject = subj;
+  const head = known?.lastSha && known.lastSubject !== undefined ? readHeadSha(dir) : null;
+  if (head && known?.lastSha && head.startsWith(known.lastSha)) {
+    lastSha = known.lastSha;
+    lastSubject = known.lastSubject;
+  } else {
+    const last = spawnSync("git", ["log", "-1", "--pretty=%h%x00%s"], {
+      cwd: dir,
+      encoding: "utf-8",
+    });
+    if (last.status === 0) {
+      const [sha, subj] = last.stdout.trim().split("\0");
+      lastSha = sha;
+      lastSubject = subj;
+    }
   }
   return {
     isRepo: true,
@@ -679,7 +732,7 @@ export function scan(opts: ScanOpts = {}): Baseline {
           ...c.baseline,
           // Branch, dirty count and last commit move without touching any
           // probed path, so a day-old cache must not report them.
-          git: detectGit(dir),
+          git: detectGit(dir, c.baseline.git),
           genome: detectGenome(dir),
           cache: { cached: true, ageMs: c.ageMs },
         };

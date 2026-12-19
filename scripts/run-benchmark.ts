@@ -18,7 +18,7 @@ import { describePhantomExec, detectPhantomExec, providerKeyUsable } from "../se
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "fs";
 import { dirname, resolve, relative } from "path";
 import { spawnSync } from "child_process";
-import { exitWithError } from "./lib/cli-errors.ts";
+import { exitWithError, missingFlagValue, unknownFlag } from "./lib/cli-errors.ts";
 import { resolveRg, rgTextArgs, truncateRgText } from "../servers/_rg-text";
 
 import {
@@ -37,6 +37,7 @@ interface Args {
   dryRun: boolean;
   validateTokenizer: boolean;
   compare: boolean;
+  help: boolean;
 }
 
 export const DEFAULT_BENCHMARK_OUT = "docs/benchmarks-self.json";
@@ -48,16 +49,34 @@ export function parseArgs(argv: string[], cwd = process.cwd()): Args {
     dryRun: false,
     validateTokenizer: false,
     compare: false,
+    help: false,
   };
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--repo" && argv[i + 1]) args.repo = resolve(cwd, argv[++i]!);
-    else if (argv[i] === "--out" && argv[i + 1]) args.out = resolve(cwd, argv[++i]!);
-    else if (argv[i] === "--dry-run") args.dryRun = true;
-    else if (argv[i] === "--validate-tokenizer") args.validateTokenizer = true;
-    else if (argv[i] === "--compare") args.compare = true;
+    const a = argv[i]!;
+    if (a === "--repo" || a === "--out") {
+      const value = argv[++i];
+      if (!value || value.startsWith("--")) throw missingFlagValue("run-benchmark", a);
+      if (a === "--repo") args.repo = resolve(cwd, value);
+      else args.out = resolve(cwd, value);
+    } else if (a === "--dry-run") args.dryRun = true;
+    else if (a === "--validate-tokenizer") args.validateTokenizer = true;
+    else if (a === "--compare") args.compare = true;
+    else if (a === "--help" || a === "-h") args.help = true;
+    // A full run writes the output file, so an unrecognized flag (a typo of
+    // --dry-run, or --help on an older copy) must stop here, not run it.
+    else throw unknownFlag("run-benchmark", a);
   }
   return args;
 }
+
+export const RUN_BENCHMARK_USAGE = `usage: bun run scripts/run-benchmark.ts [--repo <path>] [--out <file>] [--dry-run] [--compare] [--validate-tokenizer]
+  measure ashlr__read, ashlr__grep and ashlr__edit savings on one checkout.
+  --repo                repository to measure (default: current directory)
+  --out                 result file (default: ${DEFAULT_BENCHMARK_OUT})
+  --dry-run             print results without writing the result file
+  --compare             print a native-vs-ashlr token table for the read samples
+  --validate-tokenizer  check the token estimate on a 5% sample with the Anthropic API (needs ANTHROPIC_API_KEY)
+`;
 
 // ---------------------------------------------------------------------------
 // Seeded PRNG (mulberry32) — deterministic from repo commit SHA
@@ -751,7 +770,17 @@ export async function runBenchmark(opts: {
 }
 
 if (import.meta.main) {
-  const args = parseArgs(process.argv.slice(2));
+  const args = ((): Args => {
+    try {
+      return parseArgs(process.argv.slice(2));
+    } catch (err) {
+      return exitWithError("ashlr run-benchmark", 2)(err);
+    }
+  })();
+  if (args.help) {
+    process.stdout.write(RUN_BENCHMARK_USAGE);
+    process.exit(0);
+  }
   try {
     await runBenchmark(args);
   } catch (err) {

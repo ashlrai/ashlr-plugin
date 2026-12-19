@@ -8,7 +8,7 @@ import { spawnSync } from "child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { dirname, join } from "path";
-import { detectGit, extOf, findLargestSourceFiles, parseStatusHeader } from "../scripts/baseline-scan";
+import { detectGit, extOf, findLargestSourceFiles, parseStatusHeader, readHeadSha } from "../scripts/baseline-scan";
 
 let dir: string;
 beforeEach(() => {
@@ -145,5 +145,59 @@ describe("detectGit", () => {
       lastSubject: "second",
     });
     expect(info.lastSha).toMatch(/^[0-9a-f]{7,}$/);
+  });
+});
+
+describe("readHeadSha and the known-commit shortcut", () => {
+  const git = (cwd: string, args: string[]) => spawnSync("git", args, { cwd, encoding: "utf-8" });
+  const head = (cwd: string) => git(cwd, ["rev-parse", "HEAD"]).stdout.trim();
+
+  function repo(): string {
+    const work = join(dir, "work");
+    mkdirSync(work);
+    git(work, ["init", "-q", "-b", "main"]);
+    for (const kv of [["user.email", "t@t.t"], ["user.name", "t"], ["commit.gpgsign", "false"]]) {
+      git(work, ["config", kv[0]!, kv[1]!]);
+    }
+    writeFileSync(join(work, "a.txt"), "1");
+    git(work, ["add", "."]);
+    git(work, ["commit", "-q", "-m", "first"]);
+    return work;
+  }
+
+  test("matches git for a loose ref, a packed ref, a detached HEAD and a linked worktree", () => {
+    const work = repo();
+    expect(readHeadSha(work)).toBe(head(work));
+    git(work, ["pack-refs", "--all"]);
+    expect(readHeadSha(work)).toBe(head(work));
+    const linked = join(dir, "linked");
+    git(work, ["worktree", "add", "-q", "-b", "side", linked]);
+    expect(readHeadSha(linked)).toBe(head(linked));
+    git(linked, ["checkout", "-q", "--detach"]);
+    expect(readHeadSha(linked)).toBe(head(linked));
+  });
+
+  test("returns null where it cannot be sure", () => {
+    expect(readHeadSha(dir)).toBeNull();
+    const work = repo();
+    mkdirSync(join(work, "sub"));
+    expect(readHeadSha(join(work, "sub"))).toBeNull();
+    writeFileSync(join(work, ".git", "HEAD"), "ref: refs/../../etc/passwd\n");
+    expect(readHeadSha(work)).toBeNull();
+  });
+
+  test("reuses a known subject only while HEAD is the commit it describes", () => {
+    const work = repo();
+    const fresh = detectGit(work);
+    expect(fresh.lastSubject).toBe("first");
+    // A matching sha keeps the known subject, so no `git log` ran.
+    expect(detectGit(work, { ...fresh, lastSubject: "from cache" }).lastSubject).toBe("from cache");
+    // A new commit moves HEAD off the known sha, so git is asked again.
+    writeFileSync(join(work, "b.txt"), "2");
+    git(work, ["add", "."]);
+    git(work, ["commit", "-q", "-m", "second"]);
+    const after = detectGit(work, fresh);
+    expect(after.lastSubject).toBe("second");
+    expect(after.lastSha).not.toBe(fresh.lastSha);
   });
 });

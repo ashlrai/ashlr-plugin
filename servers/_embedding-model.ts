@@ -76,8 +76,25 @@ let _corpus: Corpus | null = null;
 let _pendingDocs = 0;
 const _pendingDf: Map<string, number> = new Map();
 
+/** Identity of the corpus file as this process last read or wrote it. */
+type CorpusFileId = { path: string; ino: number; mtimeMs: number; size: number };
+let _corpusFileId: CorpusFileId | null = null;
+
+function corpusFileId(): CorpusFileId | null {
+  try {
+    const path = corpusPath();
+    const st = statSync(path);
+    return { path, ino: st.ino, mtimeMs: st.mtimeMs, size: st.size };
+  } catch {
+    return null; // missing: always re-read, which is free
+  }
+}
+
 function loadCorpus(): Corpus {
   if (_corpus) return _corpus;
+  // Stat first: a writer landing between the two leaves an older identity,
+  // which the next flush treats as changed and re-reads.
+  _corpusFileId = corpusFileId();
   _corpus = readCorpusFromDisk();
   return _corpus;
 }
@@ -131,17 +148,32 @@ function releaseCorpusLock(): void {
  * merges against the current on-disk version. Cross-process races are
  * bounded to single-delta loss worst-case (not full history), because each
  * writer reads fresh and applies only its own pending delta.
+ *
+ * The corpus holds every token ever indexed (megabytes on a long-lived
+ * install), so the re-read is skipped when the file is the one this process
+ * last read or wrote: memory then already equals disk plus the pending delta.
  */
 async function flushPendingDeltasToDisk(): Promise<void> {
+  if (_flushTimer) { clearTimeout(_flushTimer); _flushTimer = null; }
   if (_pendingDocs === 0 && _pendingDf.size === 0) return;
   if (!(await tryAcquireCorpusLock())) return;
   try {
-    const onDisk = readCorpusFromDisk();
-    onDisk.docCount += _pendingDocs;
-    for (const [t, d] of _pendingDf) onDisk.df[t] = (onDisk.df[t] ?? 0) + d;
-    atomicWriteCorpus(onDisk);
+    const now = corpusFileId();
+    const untouched = _corpus !== null && now !== null && _corpusFileId !== null &&
+      now.path === _corpusFileId.path && now.ino === _corpusFileId.ino &&
+      now.mtimeMs === _corpusFileId.mtimeMs && now.size === _corpusFileId.size;
+    let merged: Corpus;
+    if (untouched) {
+      merged = _corpus!;
+    } else {
+      merged = readCorpusFromDisk();
+      merged.docCount += _pendingDocs;
+      for (const [t, d] of _pendingDf) merged.df[t] = (merged.df[t] ?? 0) + d;
+    }
+    atomicWriteCorpus(merged);
+    _corpusFileId = corpusFileId();
     // In-memory copy reflects our best-known truth
-    _corpus = onDisk;
+    _corpus = merged;
     _pendingDocs = 0;
     _pendingDf.clear();
   } catch {
@@ -152,9 +184,36 @@ async function flushPendingDeltasToDisk(): Promise<void> {
 }
 
 /**
+ * One rewrite per burst: a grep indexes its result, its warm-tier files and
+ * new genome sections in separate upsertCorpus calls, and parallel tool calls
+ * multiply that. Each flush rewrites the whole corpus file.
+ */
+const FLUSH_DEBOUNCE_MS = 1_000;
+let _flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleFlush(): void {
+  if (_flushTimer) return;
+  _flushTimer = setTimeout(() => {
+    flushPendingDeltasToDisk().catch(() => { /* best-effort */ });
+  }, FLUSH_DEBOUNCE_MS);
+  // Never hold a hook or CLI process open for the debounce; a process that
+  // runs out of work flushes from beforeExit below instead.
+  _flushTimer.unref?.();
+}
+
+let _flushedBeforeExit = false;
+process.on("beforeExit", () => {
+  // Once only: a flush that cannot write leaves the delta pending, and
+  // beforeExit fires again whenever the loop drains.
+  if (_flushedBeforeExit || (_pendingDocs === 0 && _pendingDf.size === 0)) return;
+  _flushedBeforeExit = true;
+  flushPendingDeltasToDisk().catch(() => { /* best-effort */ });
+});
+
+/**
  * Explicit, awaitable flush. Short-lived processes (e.g. embed-file-worker)
  * should await this before exit to avoid silently dropping their pending
- * IDF deltas when the setImmediate callback gets pre-empted by process.exit.
+ * IDF deltas when process.exit pre-empts the debounced flush.
  */
 export async function flushCorpusNow(): Promise<void> {
   await flushPendingDeltasToDisk();
@@ -165,8 +224,8 @@ export async function flushCorpusNow(): Promise<void> {
  * Call this when indexing new content so IDF weights improve over time.
  * Fire-and-forget safe (synchronous, but cheap).
  *
- * Concurrency: in-memory updates are immediate; disk persistence is deferred
- * via setImmediate and uses a delta pattern + advisory lock so concurrent
+ * Concurrency: in-memory updates are immediate; disk persistence is debounced
+ * (FLUSH_DEBOUNCE_MS) and uses a delta pattern + advisory lock so concurrent
  * processes don't silently drop each other's history.
  */
 export function upsertCorpus(text: string): void {
@@ -180,9 +239,7 @@ export function upsertCorpus(text: string): void {
     _pendingDf.set(t, (_pendingDf.get(t) ?? 0) + 1);
   }
   _corpus = c;
-  setImmediate(() => {
-    flushPendingDeltasToDisk().catch(() => { /* best-effort */ });
-  });
+  scheduleFlush();
 }
 
 // ---------------------------------------------------------------------------

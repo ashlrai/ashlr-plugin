@@ -37,7 +37,7 @@
  * message, file paths, optional 2-3 sentence summary. No diff content.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, unlinkSync } from "fs";
+import { existsSync, mkdirSync, writeFileSync, readdirSync, statSync, unlinkSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
 import { sha256Hex } from "../servers/_hash";
@@ -176,9 +176,7 @@ export function findGenomeIdForCwd(home: string, cwd: string): string | null {
     const remote = readOriginUrl(cwd);
     if (remote === null) return null;
     const marker = join(cloudGenomeDir(home, canonicalizeRepoUrl(remote)), CLOUD_GENOME_MARKER);
-    if (!existsSync(marker)) return null;
-    const parsed = JSON.parse(readFileSync(marker, "utf-8")) as { genomeId?: string };
-    return parsed.genomeId ?? null;
+    return readJsonFile<{ genomeId?: string }>(marker)?.genomeId ?? null;
   } catch {
     return null;
   }

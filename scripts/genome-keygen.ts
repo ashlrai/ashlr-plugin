@@ -31,7 +31,7 @@ import {
   type StoredKeypair,
 } from "../servers/_genome-crypto-v2";
 import { bearerJson as api } from "./lib/bearer-json.ts";
-import { accountLookupFailed, apiCallFailed, exitWithError, formatCliError, notSignedIn, type CliErrorParts } from "./lib/cli-errors.ts";
+import { accountLookupFailed, apiCallFailed, exitWithError, formatCliError, guardFlags, notSignedIn, type CliErrorParts } from "./lib/cli-errors.ts";
 import { readProTokenFile } from "../servers/_pro.ts";
 
 const NAME = "ashlr genome-keygen";
@@ -144,6 +144,7 @@ export async function run(argv: string[]): Promise<number> {
 }
 
 if (import.meta.main) {
+  guardFlags(NAME, "genome-keygen", process.argv.slice(2), { flags: ["--force", "--dry-run", "--json", "-h", "--help"], valued: { "--endpoint": "string" } });
   run(process.argv.slice(2))
     .then((code) => process.exit(code))
     .catch(exitWithError(NAME, 1));

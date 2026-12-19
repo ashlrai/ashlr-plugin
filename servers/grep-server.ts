@@ -8,10 +8,7 @@
 import { runWithTimeout } from "./_run-with-timeout";
 import { randomInt } from "crypto";
 import { readdirSync, statSync } from "fs";
-import {
-  formatGenomeForPrompt,
-  genomeExists,
-} from "@ashlr/core-efficiency";
+import { formatGenomeForPrompt, genomeExists } from "@ashlr/core-efficiency/genome";
 import { retrieveCached } from "./_genome-cache";
 import { retrieveCommitSections, formatCommitsForPrompt } from "./_genome-commits";
 import { loadSectionFreshnessMap, decorateGenomeOutputWithFreshness } from "./_genome-freshness";

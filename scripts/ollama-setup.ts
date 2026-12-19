@@ -23,7 +23,7 @@
 
 import { spawn } from "bun";
 import { ollamaBaseUrl } from "../servers/_base-urls.ts";
-import { debugEnabled, exitWithError, formatError, systemFailureParts } from "./lib/cli-errors.ts";
+import { debugEnabled, exitWithError, guardFlags, formatError, systemFailureParts } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Colored output (zero deps, respects NO_COLOR / FORCE_COLOR / !isTTY)
@@ -507,6 +507,7 @@ async function main(): Promise<number> {
 }
 
 if (import.meta.main) {
+  guardFlags("ashlr ollama-setup", "ollama-setup", process.argv.slice(2), { flags: ["--yes", "-y", "--help", "-h", "--json"] });
   main()
     .then((code) => process.exit(code))
     .catch(exitWithError("ashlr ollama-setup", 2));

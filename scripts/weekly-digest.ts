@@ -33,7 +33,7 @@ import { costFor } from "../servers/_pricing.ts";
 import { hasProTokenFile } from "../servers/_pro.ts";
 import { formatTokens } from "../servers/_text-helpers.ts";
 import { ashlrDir } from "../servers/_ashlr-config.ts";
-import { debugEnabled, formatError } from "./lib/cli-errors.ts";
+import { debugEnabled, formatError, guardFlags } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -353,6 +353,7 @@ export function getDigestForResume(
 // ---------------------------------------------------------------------------
 
 if (import.meta.main) {
+  guardFlags("ashlr weekly-digest", "weekly-digest", process.argv.slice(2), { flags: ["--force"] });
   try {
     const digest = buildWeeklyDigest({ force: process.argv.includes("--force") });
     if (digest.markdown) {

@@ -30,7 +30,7 @@
  *                                    additionalContext?: string } }
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 
 import {
@@ -92,12 +92,8 @@ interface DedupeStats {
 function accumulateBytesSaved(bytes: number, homeDir: string): void {
   try {
     const p = dedupStatsPath(homeDir);
-    let stats: DedupeStats = { bytesSaved: 0, dedupeCount: 0 };
-    try {
-      if (existsSync(p)) stats = JSON.parse(readFileSync(p, "utf-8")) as DedupeStats;
-    } catch {
-      // Corrupt stats file: start over.
-    }
+    // Missing or corrupt stats file: start over.
+    const stats = readJsonFile<DedupeStats>(p) ?? { bytesSaved: 0, dedupeCount: 0 };
     stats.bytesSaved += bytes;
     stats.dedupeCount += 1;
     mkdirSync(dirname(p), { recursive: true });
