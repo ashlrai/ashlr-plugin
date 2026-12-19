@@ -126,9 +126,14 @@ describe("scripts/context-status.ts", () => {
     const home = tmpHome();
     mkdirSync(join(home, ".ashlr"));
     const writer = new Database(join(home, ".ashlr", "context.db"), { create: true });
+    let readers: Promise<RunOut[]> | undefined;
     try {
-      writer.exec(`PRAGMA journal_mode = ${journalMode}; BEGIN IMMEDIATE`);
-      const readers = Promise.all(Array.from({ length: 4 }, () => runStatus({ HOME: home })));
+      // The file is empty, so this transaction creates page 1 and its COMMIT
+      // needs an EXCLUSIVE lock. In DELETE mode any opener holding a SHARED
+      // lock at that instant makes a COMMIT with no busy handler fail at once
+      // with "database is locked". Wait like the cache's own connections do.
+      writer.exec(`PRAGMA busy_timeout = 1000; PRAGMA journal_mode = ${journalMode}; BEGIN IMMEDIATE`);
+      readers = Promise.all(Array.from({ length: 4 }, () => runStatus({ HOME: home })));
       // Give the openers time to contend on the missing schema.
       await Bun.sleep(200);
       writer.exec("COMMIT");
@@ -138,7 +143,11 @@ describe("scripts/context-status.ts", () => {
       }
       expect(writer.query("SELECT version FROM schema_version").all()).toEqual([{ version: SCHEMA_VERSION }]);
     } finally {
+      // Release the lock first so the openers can finish, then wait for them
+      // to exit: deleting HOME while they still hold the database open fails
+      // on Windows (EBUSY) and hides the error that ended the test early.
       writer.close();
+      await readers?.catch(() => undefined);
       await removeTempDir(home);
     }
   });
