@@ -319,7 +319,7 @@ function renderProjects(agg: Aggregated): string {
   return lines.join("\n");
 }
 
-function renderWindow(agg: Aggregated, windowHours: number, now: number): string {
+function renderWindow(agg: Aggregated, windowHours: number): string {
   const lines: string[] = [];
   lines.push("");
   lines.push(section(`LAST ${windowHours}H vs LIFETIME`));
@@ -464,7 +464,7 @@ export function buildReport(opts: BuildReportOpts = {}): string {
     renderHeader(agg),
     renderTopTools(agg),
     renderProjects(agg),
-    renderWindow(agg, windowHours, now),
+    renderWindow(agg, windowHours),
     renderFallbackRates(agg),
     renderSessionEnds(agg),
     "",
