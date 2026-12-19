@@ -127,8 +127,8 @@ describe("onboarding banner state machine", () => {
 });
 
 describe("buildResponse", () => {
-  test("emits SessionStart additionalContext with the baseline block", () => {
-    const { output, notice } = buildResponse({
+  test("emits SessionStart additionalContext with the baseline block", async () => {
+    const { output, notice } = await buildResponse({
       home: tmp,
       today: "2026-12-16",
       scanFn: (() => ({})) as never,
@@ -139,8 +139,8 @@ describe("buildResponse", () => {
     expect(notice).toContain("active");
   });
 
-  test("a throwing scanner degrades to an 'unavailable' marker instead of failing", () => {
-    const { output } = buildResponse({
+  test("a throwing scanner degrades to an 'unavailable' marker instead of failing", async () => {
+    const { output } = await buildResponse({
       home: tmp,
       today: "2026-12-16",
       scanFn: (() => {
@@ -150,7 +150,7 @@ describe("buildResponse", () => {
     expect(output.hookSpecificOutput.additionalContext).toContain("unavailable");
   });
 
-  test("a returning, fully onboarded user gets the bare baseline and no repeat notice", () => {
+  test("a returning, fully onboarded user gets the bare baseline and no repeat notice", async () => {
     writeStamp(tmp);
     markOnboardingCompleted(tmp);
     const opts = {
@@ -159,8 +159,8 @@ describe("buildResponse", () => {
       scanFn: (() => ({})) as never,
       formatFn: (() => "BASELINE") as never,
     };
-    buildResponse(opts);
-    const second = buildResponse(opts);
+    await buildResponse(opts);
+    const second = await buildResponse(opts);
     expect(second.output.hookSpecificOutput.additionalContext).toBe("BASELINE");
     expect(second.notice).toBeNull();
   });

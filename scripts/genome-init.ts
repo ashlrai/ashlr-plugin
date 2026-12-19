@@ -791,7 +791,7 @@ export async function runInit(args: CliArgs): Promise<InitResult> {
     // (core-efficiency already creates vision/architecture.md; we layer a
     // concrete, scanned version under knowledge/ per the plugin's spec).
     try {
-      const baseline = scan({ dir: cwd, noCache: true });
+      const baseline = await scan({ dir: cwd, noCache: true });
       await writeSection(
         cwd,
         "knowledge/architecture.md",

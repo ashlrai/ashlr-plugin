@@ -26,6 +26,7 @@
 
 import { sha256Hex } from "../servers/_hash.ts";
 import { readJsonFile } from "../servers/_json-file.ts";
+import { runGit } from "../servers/_git.ts";
 import { spawnSync } from "child_process";
 import {
   existsSync,
@@ -35,6 +36,7 @@ import {
   statSync,
   writeFileSync,
 } from "fs";
+import { readFile, stat } from "fs/promises";
 import { homedir } from "os";
 import { dirname, join, relative, resolve } from "path";
 import { debugEnabled, formatError } from "./lib/cli-errors.ts";
@@ -148,6 +150,25 @@ function gitListFiles(dir: string): string[] | null {
   return text.split("\0").filter((s) => s.length > 0);
 }
 
+const GIT_MAX_BUFFER = 64 * 1024 * 1024;
+// gitListFiles' listing, for the async path in scan().
+const LS_FILES_ARGS = ["ls-files", "--cached", "--others", "--exclude-standard", "-z"];
+
+function parseLsFiles(out: string | null): string[] | null {
+  if (out === null) return null;
+  return out.split("\0").filter((s) => s.length > 0);
+}
+
+/**
+ * git without blocking (servers/_git.ts, over runWithTimeout, which also
+ * survives Bun's lost-exit flake), so scan() can keep ls-files, status and log
+ * in flight at once. Resolves to stdout, or null when git fails.
+ */
+async function gitOut(dir: string, args: string[]): Promise<string | null> {
+  const r = await runGit(dir, args, { maxBytes: GIT_MAX_BUFFER });
+  return r.ok ? r.stdout : null;
+}
+
 function walkReaddir(root: string, cap: number): {
   files: string[];
   truncated: boolean;
@@ -191,11 +212,18 @@ function toPosix(p: string): string {
   return p.includes("\\") ? p.replace(/\\/g, "/") : p;
 }
 
-export function listFiles(
-  dir: string,
-  cap: number = FILE_CAP,
-): { files: string[]; truncated: boolean; viaGit: boolean } {
-  const listed = gitListFiles(dir);
+type Listing = { files: string[]; truncated: boolean; viaGit: boolean };
+
+export function listFiles(dir: string, cap: number = FILE_CAP): Listing {
+  return shapeListing(dir, cap, gitListFiles(dir));
+}
+
+/** listFiles() for scan(): the same listing, without blocking on git. */
+async function listFilesAsync(dir: string, cap: number): Promise<Listing> {
+  return shapeListing(dir, cap, parseLsFiles(await gitOut(dir, LS_FILES_ARGS)));
+}
+
+function shapeListing(dir: string, cap: number, listed: string[] | null): Listing {
   if (listed) {
     // git ls-files always emits forward slashes, but normalize defensively.
     const files = listed.map(toPosix);
@@ -360,46 +388,57 @@ function countLines(buf: Buffer): number {
   return n;
 }
 
-export function findLargestSourceFiles(
+/** Files read at once by findLargestSourceFiles; enough to overlap the I/O, few enough to stay far below fd limits. */
+const READ_CONCURRENCY = 16;
+
+export async function findLargestSourceFiles(
   dir: string,
   files: string[],
   topN: number = 3,
-): LargestFile[] {
+): Promise<LargestFile[]> {
   if (topN <= 0) return [];
+  const candidates = files.filter((rel) => SOURCE_EXTS.has(extOf(rel)) && !rel.includes("node_modules/"));
+  // Stats and reads go through the async fs pool: a cold scan of a ~1,500-file
+  // repo stats every source file and reads most of them, and one blocking call
+  // at a time left all but one I/O thread idle.
+  const sizes = await Promise.all(candidates.map((rel) => stat(join(dir, rel)).then((s) => s.size, () => -1)));
   const sized: Array<{ rel: string; size: number; order: number }> = [];
-  for (const rel of files) {
-    if (!SOURCE_EXTS.has(extOf(rel))) continue;
-    if (rel.includes("node_modules/")) continue;
-    const s = safeStat(join(dir, rel));
-    if (!s) continue;
-    // Skip files > 2MB — almost certainly generated/minified
-    if (s.size > 2 * 1024 * 1024) continue;
-    sized.push({ rel, size: s.size, order: sized.length });
-  }
+  candidates.forEach((rel, i) => {
+    const size = sizes[i]!;
+    // Skip unreadable files and files > 2MB (almost certainly generated/minified).
+    if (size >= 0 && size <= 2 * 1024 * 1024) sized.push({ rel, size, order: sized.length });
+  });
   // A file cannot have more lines than bytes. Reading the biggest files first
   // lets us stop as soon as the next file is smaller (in bytes) than the topN-th
   // line count found so far: nothing left can place, not even by tying. This
   // returns exactly what reading every file would, without reading most of them.
+  // Reads run READ_CONCURRENCY at a time; the cut-off only rises as results
+  // land, and `order` breaks ties, so completion order cannot change the answer.
   sized.sort((a, b) => b.size - a.size);
   const best: Array<LargestFile & { order: number }> = [];
   const ranksAbove = (a: { loc: number; order: number }, b: { loc: number; order: number }) =>
     a.loc !== b.loc ? a.loc > b.loc : a.order < b.order;
-  for (const { rel, size, order } of sized) {
-    if (best.length >= topN && size < best[topN - 1]!.loc) break;
-    let loc: number;
-    try {
-      loc = countLines(readFileSync(join(dir, rel)));
-    } catch {
-      continue;
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < sized.length) {
+      const { rel, size, order } = sized[next++]!;
+      if (best.length >= topN && size < best[topN - 1]!.loc) return;
+      let loc: number;
+      try {
+        loc = countLines(await readFile(join(dir, rel)));
+      } catch {
+        continue;
+      }
+      const entry = { path: rel, loc, order };
+      let at = best.length;
+      while (at > 0 && ranksAbove(entry, best[at - 1]!)) at--;
+      if (at < topN) {
+        best.splice(at, 0, entry);
+        best.length = Math.min(best.length, topN);
+      }
     }
-    const entry = { path: rel, loc, order };
-    let at = best.length;
-    while (at > 0 && ranksAbove(entry, best[at - 1]!)) at--;
-    if (at < topN) {
-      best.splice(at, 0, entry);
-      best.length = Math.min(best.length, topN);
-    }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(READ_CONCURRENCY, sized.length) }, worker));
   return best.map(({ path, loc }) => ({ path, loc }));
 }
 
@@ -589,33 +628,28 @@ export function readHeadSha(dir: string): string | null {
  * `lastSha`, the commit (and so its subject) is the same one, and the second
  * git process (`git log -1`, about 10 ms) is skipped.
  */
-export function detectGit(dir: string, known?: GitInfo): GitInfo {
-  const status = spawnSync("git", ["status", "--porcelain=v1", "-b"], {
-    cwd: dir,
-    encoding: "utf-8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
+export async function detectGit(dir: string, known?: GitInfo): Promise<GitInfo> {
+  const head = known?.lastSha && known.lastSubject !== undefined ? readHeadSha(dir) : null;
+  const reuse = Boolean(head && known?.lastSha && head.startsWith(known.lastSha));
+  // status and log run side by side (about 40 ms each on a busy machine).
+  const [status, last] = await Promise.all([
+    gitOut(dir, ["status", "--porcelain=v1", "-b"]),
+    reuse ? null : gitOut(dir, ["log", "-1", "--pretty=%h%x00%s"]),
+  ]);
   // Not a repo, or a bare repo with no work tree: status refuses to run.
-  if (status.status !== 0) return { isRepo: false };
-  const lines = status.stdout.split("\n");
+  if (status === null) return { isRepo: false };
+  const lines = status.split("\n");
   const uncommitted = lines.slice(1).filter((l) => l.trim().length > 0).length;
   const { branch, upstream, ahead, behind } = parseStatusHeader(lines[0] ?? "");
   let lastSha: string | undefined;
   let lastSubject: string | undefined;
-  const head = known?.lastSha && known.lastSubject !== undefined ? readHeadSha(dir) : null;
-  if (head && known?.lastSha && head.startsWith(known.lastSha)) {
-    lastSha = known.lastSha;
-    lastSubject = known.lastSubject;
-  } else {
-    const last = spawnSync("git", ["log", "-1", "--pretty=%h%x00%s"], {
-      cwd: dir,
-      encoding: "utf-8",
-    });
-    if (last.status === 0) {
-      const [sha, subj] = last.stdout.trim().split("\0");
-      lastSha = sha;
-      lastSubject = subj;
-    }
+  if (reuse) {
+    lastSha = known!.lastSha;
+    lastSubject = known!.lastSubject;
+  } else if (last !== null) {
+    const [sha, subj] = last.trim().split("\0");
+    lastSha = sha;
+    lastSubject = subj;
   }
   return {
     isRepo: true,
@@ -713,7 +747,7 @@ export interface ScanOpts {
   cap?: number;
 }
 
-export function scan(opts: ScanOpts = {}): Baseline {
+export async function scan(opts: ScanOpts = {}): Promise<Baseline> {
   const start = Date.now();
   const dir = resolve(opts.dir ?? process.cwd());
   const home = opts.home ?? homedir();
@@ -732,7 +766,7 @@ export function scan(opts: ScanOpts = {}): Baseline {
           ...c.baseline,
           // Branch, dirty count and last commit move without touching any
           // probed path, so a day-old cache must not report them.
-          git: detectGit(dir, c.baseline.git),
+          git: await detectGit(dir, c.baseline.git),
           genome: detectGenome(dir),
           cache: { cached: true, ageMs: c.ageMs },
         };
@@ -740,15 +774,18 @@ export function scan(opts: ScanOpts = {}): Baseline {
     }
   }
 
-  const { files, truncated, viaGit } = listFiles(dir, cap);
+  // git status/log do not need the file list, so they start first and run
+  // while ls-files and the largest-file reads are in flight.
+  const gitPending = detectGit(dir);
+  const { files, truncated, viaGit } = await listFilesAsync(dir, cap);
+  const largestPending = findLargestSourceFiles(dir, files, 3);
   const ext = tallyExtensions(files, 6);
   const filesSet = new Set(files);
   const entryPoints = detectEntryPoints(dir, filesSet);
-  const largestFiles = findLargestSourceFiles(dir, files, 3);
   const tests = detectTests(files, dir);
   const genome = detectGenome(dir);
-  const git = detectGit(dir);
   const runtime = detectRuntime(dir);
+  const [largestFiles, git] = await Promise.all([largestPending, gitPending]);
   if (viaGit) runtime.notes.push("walk: git ls-files");
   else runtime.notes.push("walk: readdir");
 
@@ -903,7 +940,7 @@ async function main(): Promise<void> {
   const { dir, json, noCache } = parseArgs(process.argv.slice(2));
   let baseline: Baseline;
   try {
-    baseline = scan({ dir, noCache });
+    baseline = await scan({ dir, noCache });
   } catch (err) {
     if (json) {
       process.stdout.write(
