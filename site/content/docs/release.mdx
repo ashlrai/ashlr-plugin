@@ -1,14 +1,14 @@
 ---
 title: "Latest release"
-description: "Latest released version 1.38.21, dated 2026-12-19."
+description: "Latest released version 1.38.22, dated 2026-12-19."
 ---
 
 {/* Generated from package.json and the latest dated CHANGELOG.md section, excluding Unreleased. */}
 
-Current package version: **1.38.21**.
+Current package version: **1.38.22**.
 
-## Released 1.38.21 (2026-12-19)
+## Released 1.38.22 (2026-12-19)
 
 ### Fixed
 
-- Release-only: the release workflow now runs its pre-publish tests on the same Bun (1.4.4) that `ci.yml` qualifies with, instead of the newest Bun. On `latest` it ran Bun 1.5.0 and refused v1.38.20, which had passed the full qualification. A test keeps the two pins equal ([#1763](https://github.com/ashlrai/ashlr-plugin/pull/1763)). v1.38.20 was tagged but never published, so this release carries its changes, v1.38.19's and v1.38.18's (below).
+- Test-only: fixed the race in the `context-status` concurrent-first-open test. Its lock-holding connection committed with no busy handler, so in DELETE mode an opener's momentary shared lock could fail the COMMIT with "database is locked". The test then deleted its temp home while the openers were still running, which hid that error on Windows. The connection now waits like the cache's own connections do, and cleanup waits for the openers ([#1765](https://github.com/ashlrai/ashlr-plugin/pull/1765)). v1.38.21 was tagged but failed qualification on macOS and was never published, so this release carries its changes and those of v1.38.20, v1.38.19 and v1.38.18 (below).
