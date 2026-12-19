@@ -18,11 +18,12 @@
 
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import { join, resolve } from "path";
 
 import { openContextDb, SCHEMA_VERSION } from "../servers/_embedding-cache";
+import { removeTempDir } from "./_remove-temp-dir";
 
 const SCRIPT = resolve(import.meta.dir, "..", "scripts", "context-status.ts");
 
@@ -62,7 +63,7 @@ describe("scripts/context-status.ts", () => {
       expect(r.stdout).toBe("ashlr context-db: disabled (ASHLR_CONTEXT_DB_DISABLE=1)\n");
       expect(existsSync(join(home, ".ashlr", "context.db"))).toBe(false);
     } finally {
-      rmSync(home, { recursive: true, force: true });
+      await removeTempDir(home);
     }
   });
 
@@ -80,7 +81,7 @@ describe("scripts/context-status.ts", () => {
       // The db must be the redirected one, not the real ~/.ashlr/context.db.
       expect(existsSync(join(home, ".ashlr", "context.db"))).toBe(true);
     } finally {
-      rmSync(home, { recursive: true, force: true });
+      await removeTempDir(home);
     }
   });
 
@@ -104,7 +105,7 @@ describe("scripts/context-status.ts", () => {
       expect(recovered.stdout).toContain("hit rate:    100.0%");
     } finally {
       writer.close();
-      rmSync(home, { recursive: true, force: true });
+      await removeTempDir(home);
     }
   });
 
@@ -117,7 +118,7 @@ describe("scripts/context-status.ts", () => {
       expect(failed.stderr).toMatch(/fix: .*path/i);
       expect(failed.stderr).not.toMatch(/corrupt|delete|\brm "/i);
     } finally {
-      rmSync(home, { recursive: true, force: true });
+      await removeTempDir(home);
     }
   });
 
@@ -138,7 +139,7 @@ describe("scripts/context-status.ts", () => {
       expect(writer.query("SELECT version FROM schema_version").all()).toEqual([{ version: SCHEMA_VERSION }]);
     } finally {
       writer.close();
-      rmSync(home, { recursive: true, force: true });
+      await removeTempDir(home);
     }
   });
 
@@ -153,7 +154,7 @@ describe("scripts/context-status.ts", () => {
       expect(status.stdout).toContain("hit rate:    0.0%");
     } finally {
       writer.close();
-      rmSync(home, { recursive: true, force: true });
+      await removeTempDir(home);
     }
   });
 
@@ -180,7 +181,7 @@ describe("scripts/context-status.ts", () => {
       expect(raw.query("SELECT version FROM schema_version").all()).toEqual([{ version: SCHEMA_VERSION }]);
     } finally {
       raw.close();
-      rmSync(home, { recursive: true, force: true });
+      await removeTempDir(home);
     }
   });
 
@@ -217,7 +218,7 @@ describe("scripts/context-status.ts", () => {
       // 2 hits / 3 retrievals.
       expect(r.stdout).toContain("  hit rate:    66.7%  (last 1000 retrievals)\n");
     } finally {
-      rmSync(home, { recursive: true, force: true });
+      await removeTempDir(home);
     }
   });
 
@@ -233,7 +234,7 @@ describe("scripts/context-status.ts", () => {
         "  embedder:    bm25 (dim=256) + remote: http://localhost:11434/api/embeddings\n",
       );
     } finally {
-      rmSync(home, { recursive: true, force: true });
+      await removeTempDir(home);
     }
   });
 
@@ -252,7 +253,7 @@ describe("scripts/context-status.ts", () => {
       expect(r.stdout).not.toContain("sess_9f8e7d6c5b4a");
       expect(r.stdout).not.toContain("/phantom/");
     } finally {
-      rmSync(home, { recursive: true, force: true });
+      await removeTempDir(home);
     }
   });
 
@@ -267,7 +268,7 @@ describe("scripts/context-status.ts", () => {
       expect(r.code).toBe(0);
       expect(r.stdout).toContain("+ remote (openai format): (invalid URL)");
     } finally {
-      rmSync(home, { recursive: true, force: true });
+      await removeTempDir(home);
     }
   });
 });
