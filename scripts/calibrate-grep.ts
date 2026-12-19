@@ -28,6 +28,7 @@ import { dirname, join, resolve } from "path";
 import { type CalibrationFile, type CalibrationSample } from "./read-calibration";
 import { ashlrDir } from "../servers/_ashlr-config.ts";
 import { resolveRg } from "../servers/_rg-text";
+import { exitWithError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -447,5 +448,5 @@ export { percentile, mean, renderReport, syntheticWorkload, syntheticSampleNoGen
 
 if (import.meta.main) {
   const args = parseArgs(process.argv.slice(2));
-  await runCalibration({ workloadPath: args.workloadPath, outPath: args.outPath });
+  await runCalibration({ workloadPath: args.workloadPath, outPath: args.outPath }).catch(exitWithError("ashlr calibrate-grep", 1));
 }

@@ -139,6 +139,11 @@ const SYSTEM_ERROR_FIXES: Record<string, CliErrorParts> = {
     why: "the operating system's global open-file table is full",
     fix: "close other busy programs, then retry",
   },
+  EADDRINUSE: {
+    what: "the port is already in use",
+    why: "another program (often an earlier copy of this one) is listening on it",
+    fix: "find it with: lsof -i :<port>  then stop it, or pick a different port, and retry",
+  },
   ECONNREFUSED: {
     what: "the connection was refused",
     why: "nothing is listening at that address and port",

@@ -31,7 +31,7 @@ test("version:check reports registry drift and version:bump repairs every packag
   try {
     for (const file of [
       "package.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json",
-      ".claude-plugin/marketplace.json", "scripts/bump-version.ts", "scripts/check-version-sync.ts",
+      ".claude-plugin/marketplace.json", "scripts/bump-version.ts", "scripts/check-version-sync.ts", "scripts/lib/cli-errors.ts",
     ]) {
       mkdirSync(dirname(join(root, file)), { recursive: true });
       copyFileSync(new URL(`../${file}`, import.meta.url), join(root, file));
