@@ -18,13 +18,9 @@ import { readFile } from "fs/promises";
 import { join, relative, resolve } from "path";
 import { runWithTimeout } from "./_run-with-timeout";
 
-import {
-  formatGenomeForPrompt,
-  genomeExists,
-  type Message,
-  retrieveSectionsV2,
-  snipCompact,
-} from "@ashlr/core-efficiency";
+import { snipCompact } from "@ashlr/core-efficiency/compression";
+import { formatGenomeForPrompt, genomeExists, retrieveSectionsV2 } from "@ashlr/core-efficiency/genome";
+import type { Message } from "@ashlr/core-efficiency";
 
 import { scan, formatBaseline, listFiles } from "../scripts/baseline-scan";
 import { readFileSync } from "fs";

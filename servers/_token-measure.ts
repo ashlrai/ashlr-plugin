@@ -15,7 +15,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "fs";
 import { join } from "path";
 import { anthropicBaseUrl } from "./_base-urls.ts";
-import { estimateTokensFromString } from "@ashlr/core-efficiency";
+import { estimateTokensFromString } from "@ashlr/core-efficiency/tokens";
 import { safeKeyedFetch } from "./_gateway-target.ts";
 import { home as homeDir } from "./_home.ts";
 import { sha256Hex } from "./_hash";

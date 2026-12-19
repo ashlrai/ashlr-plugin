@@ -3,7 +3,7 @@
  * shared by edit-server.ts and efficiency-files.ts.
  */
 
-import { estimateTokensFromString } from "@ashlr/core-efficiency";
+import { estimateTokensFromString } from "@ashlr/core-efficiency/tokens";
 
 /** Edits shorter than this collapse to the header: the detail lines cost more
  * tokens than the edit itself and the caller already knows what it sent. */
