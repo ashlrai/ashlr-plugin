@@ -11,7 +11,7 @@
  * Savings are persisted to the shared ~/.ashlr/stats.json.
  */
 
-import { closeSync, existsSync, openSync, readSync, statSync } from "fs";
+import { closeSync, existsSync, fstatSync, openSync, readSync } from "fs";
 import { join, isAbsolute } from "path";
 import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_summarize";
 import { recordSaving } from "./_stats";
@@ -27,7 +27,17 @@ import { CliError, exitWithError, formatError } from "../scripts/lib/cli-errors"
 function readLastLines(absPath: string, nLines: number): string[] {
   const fd = openSync(absPath, "r");
   try {
-    const size = statSync(absPath).size;
+    const stat = fstatSync(fd);
+    // A folder where a log was expected: on macOS and Linux the first read
+    // fails with EISDIR, but Windows opens a folder and reports size 0, so it
+    // read as an empty log. Raise the same EISDIR read failure everywhere.
+    if (stat.isDirectory()) {
+      throw Object.assign(new Error("EISDIR: illegal operation on a directory, read"), {
+        code: "EISDIR",
+        syscall: "read",
+      });
+    }
+    const size = stat.size;
     const chunk = 64 * 1024;
     let offset = size;
     let buf = Buffer.alloc(0);
