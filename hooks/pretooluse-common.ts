@@ -995,7 +995,9 @@ export function installHookTimeout(hookName: string, timeoutMs?: number): void {
   const timer = setTimeout(() => {
     try {
       process.stderr.write(
-        `[ashlr ${hookName}] hook timeout — exceeded ${ms}ms, forcing exit 0\n`,
+        `[ashlr ${hookName}] hook timeout — exceeded ${ms}ms, forcing exit 0\n` +
+          "  why: the hook was cut off so it could not stall your tool call; the call itself ran normally\n" +
+          "  fix: run /ashlr-hook-timings to see which hook is slow; on a slow disk, raise ASHLR_HOOK_TIMEOUT_MS (milliseconds)\n",
       );
       recordHookTiming({
         hook: hookName,

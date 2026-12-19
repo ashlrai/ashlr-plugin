@@ -63,10 +63,29 @@ export function safeParse<T>(
   }
 }
 
-export function noteHookError(hook: string, context: string, error: unknown): void {
+/** Overrides for the default why/fix lines of a hook error. */
+export interface HookHint {
+  why?: string;
+  fix?: string;
+}
+
+const DEFAULT_WHY = "a background ashlr hook hit an error; your session and tool call were not blocked";
+const DEFAULT_FIX = "run /ashlr-doctor (or `ashlr-plugin doctor`); past hook errors are kept in ~/.ashlr/hook-errors.jsonl";
+
+/**
+ * What a hook prints on failure: what happened, why, and the command to fix
+ * it. One line of the error only; the stack trace needs ASHLR_DEBUG=1.
+ */
+export function hookErrorText(label: string, error: unknown, hint: HookHint = {}): string {
+  const msg = error instanceof Error ? error.message : String(error);
+  const stack = process.env.ASHLR_DEBUG === "1" && error instanceof Error && error.stack ? `${error.stack}\n` : "";
+  return `${label}: ${msg.split("\n")[0]}\n  why: ${hint.why ?? DEFAULT_WHY}\n  fix: ${hint.fix ?? DEFAULT_FIX}\n${stack}`;
+}
+
+export function noteHookError(hook: string, context: string, error: unknown, hint?: HookHint): void {
   const msg = error instanceof Error ? error.message : String(error);
   try {
-    process.stderr.write(`[ashlr ${hook}] ${context}: ${msg}\n`);
+    process.stderr.write(hookErrorText(`[ashlr ${hook}] ${context}`, error, hint));
   } catch {
     /* stderr may be closed in some hook harnesses — swallow */
   }

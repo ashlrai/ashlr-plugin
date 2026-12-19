@@ -202,6 +202,8 @@ describe("hooks/audit-upload.ts", () => {
         );
         expect(r.code).toBe(0);
         expect(r.stderr).toContain("[ashlr-audit-upload] stdin parse failed:");
+        expect(r.stderr).toContain("\n  why: the host sent a hook payload that is not JSON");
+        expect(r.stderr).toContain("\n  fix: run /ashlr-doctor");
         expect(cap.pending()).toBe(0);
       });
     } finally {
@@ -247,6 +249,9 @@ describe("hooks/audit-upload.ts", () => {
       );
       expect(r.code).toBe(0);
       expect(r.stderr).toContain("[ashlr-audit-upload] POST /audit/event failed:");
+      expect(r.stderr).toContain("\n  why: the audit server did not answer");
+      expect(r.stderr).toContain("\n  fix: check your connection and ASHLR_API_URL");
+      expect(r.stderr).not.toMatch(/\n\s+at .+:\d+:\d+/);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
