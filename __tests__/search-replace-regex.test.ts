@@ -375,6 +375,8 @@
  *   - a replacement can place captured text between surrounding literal
  *     text at every match, via dry run, the pure applyRegex path and
  *     the tool handler
+ *   - a capture-based replacement can remove one matched substring while
+ *     preserving the rest of each match and unrelated surrounding text
  *   - whole-match replacement wraps multiple TODO markers on one line
  *   - whole-match replacement wraps TODO markers on separate lines
  *   - whole-match replacement wraps TODO markers on nonadjacent lines
@@ -600,6 +602,37 @@ describe("ashlr__search_replace_regex · apply", () => {
     expect(result.originalBytes).toBe(Buffer.byteLength(original, "utf-8"));
     expect(result.newBytes).toBe(Buffer.byteLength(expected, "utf-8"));
     expect(await readFile(file)).toEqual(Buffer.from(expected, "utf-8"));
+  });
+
+  test("replaces a regex match at the very start of the file and preserves the remaining bytes", async () => {
+    const file = join(tmpProj, "regex-start.txt");
+    // The regex match begins at offset 0 without relying on a ^ anchor.
+    // Everything after the matched digits — including CRLF, Unicode text,
+    // a later near-miss with nondigits, and a prefixed longer token — must
+    // survive byte-for-byte.
+    const original = "item=42: keep café\r\nitem=pending stays\nlog item=007extra\n";
+    const expected = "ticket-42: keep café\r\nitem=pending stays\nlog item=007extra\n";
+    await writeFile(file, original);
+
+    const args = {
+      pattern: "item=([0-9]+)",
+      replacement: "ticket-$1",
+      roots: [file],
+      maxMatchesPerFile: 1,
+    };
+    const dryRun = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(dryRun.text).toContain("1 file, 1 replacement");
+    expect(await readFile(file)).toEqual(Buffer.from(original, "utf-8"));
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 1 replacement");
+    expect(result.originalBytes).toBe(Buffer.byteLength(original, "utf-8"));
+    expect(result.newBytes).toBe(Buffer.byteLength(expected, "utf-8"));
+    expect(await readFile(file)).toEqual(Buffer.from(expected, "utf-8"));
+
+    const after = await readFile(file, "utf-8");
+    expect(after.startsWith("ticket-42: keep café\r\n")).toBe(true);
+    expect(after.slice("ticket-42".length)).toBe(expected.slice("ticket-42".length));
   });
 
   test("replaces a literal match at the very end and preserves all preceding text", async () => {
@@ -6805,20 +6838,42 @@ describe("ashlr__search_replace_regex · capture groups", () => {
     expect(await readFile(b, "utf-8")).toBe("<3|gamma> <|delta>\n");
   });
 
+  test("numbered references expand optional captures independently for each match", async () => {
+    const file = join(tmpProj, "optional-captures.txt");
+    const original = "café: [alpha:12] [beta]\r\nkeep [gamma:]\n[delta:345] [epsilon]";
+    const expected = "café: <12:alpha:12> <:beta:>\r\nkeep [gamma:]\n<345:delta:345> <:epsilon:>";
+    const args = {
+      pattern: "\\[([a-z]+)(?::(\\d+))?\\]",
+      replacement: "<$2:$1:$2>",
+      roots: [file],
+    };
+    await writeFile(file, original);
+
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 4 replacements");
+    expect(preview.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 4 replacements");
+    expect(result.originalBytes).toBe(Buffer.byteLength(original));
+    expect(result.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
   test("$1 and $2 in replacement resolve correctly", async () => {
     const src = join(tmpProj, "src");
     await mkdir(src, { recursive: true });
     const p = join(src, "x.ts");
     await writeFile(p, "const age_of_user = 30;\nconst name_of_thing = 'y';\n");
 
-    await ashlrSearchReplaceRegex({
+    const result = await ashlrSearchReplaceRegex({
       pattern: "(\\w+)_of_(\\w+)",
       replacement: "$2$1",
     });
 
-    const after = await readFile(p, "utf-8");
-    expect(after).toContain("const userage");
-    expect(after).toContain("const thingname");
+    expect(result.text).toContain("1 file, 2 replacements");
+    expect(await readFile(p, "utf-8")).toBe("const userage = 30;\nconst thingname = 'y';\n");
   });
 
   test("$& (whole match) works", async () => {
@@ -7817,6 +7872,33 @@ describe("ashlr__search_replace_regex · invalid regex refusal", () => {
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(/invalid regex/i);
     expect(await readFile(file)).toEqual(original);
+  });
+
+  test("rejects an unterminated non-capturing group and leaves the target unchanged", async () => {
+    const file = join(tmpProj, "unterminated-noncapturing-group.txt");
+    const original = Buffer.from("(?:foo café\r\nfoo(?:bar)\n", "utf-8");
+    await writeFile(file, original);
+    const oldTime = new Date("2020-01-01T00:00:00Z");
+    await utimes(file, oldTime, oldTime);
+    const { mtimeMs } = await stat(file);
+
+    const args = { pattern: "(?:foo", replacement: "changed", roots: [file] };
+    const plan = await planSearchReplaceRegex(args);
+    expect(plan.ok).toBe(false);
+    if (!plan.ok) expect(plan.reason).toMatch(/invalid regex/i);
+    await expect(ashlrSearchReplaceRegex(args)).rejects.toThrow(/invalid regex/i);
+    expect(await readFile(file)).toEqual(original);
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    for (const dryRun of [false, true]) {
+      const result = await tool!.handler({ ...args, dryRun }, { env: {} });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toMatch(/invalid regex/i);
+      expect(result.content[0]?.text).toContain("nothing was changed");
+      expect(await readFile(file)).toEqual(original);
+      expect((await stat(file)).mtimeMs).toBe(mtimeMs);
+    }
   });
 
   test("rejects an unknown Unicode property even when another alternative matches", async () => {
@@ -9451,6 +9533,36 @@ describe("Unicode property escapes and named captures", () => {
 });
 
 describe("capture-group replacement", () => {
+  test("writes a literal $10.00 even when capture group 10 exists", async () => {
+    const file = join(tmpProj, "fixed-price.txt");
+    const original = "café: abcdefghi7\r\nkeep $10.00\nabcdefghi125";
+    const expected = "café: $10.00\r\nkeep $10.00\n$10.00";
+    const pattern = "(a)(b)(c)(d)(e)(f)(g)(h)(i)([0-9]+)";
+    // $$ emits a literal dollar, even immediately before a valid two-digit capture reference.
+    const replacement = "$$10.00";
+    const args = { pattern, replacement, roots: [file] };
+    await writeFile(file, original);
+
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 2 replacements");
+    expect(preview.originalBytes).toBe(Buffer.byteLength(original));
+    expect(preview.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+
+    expect(applyRegex(original, new RegExp(pattern, "g"), replacement, 100)).toEqual({
+      updated: expected,
+      count: 2,
+      capped: false,
+    });
+
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    const result = await tool!.handler(args, { env: {} });
+    expect(result.isError).not.toBe(true);
+    expect(result.content[0]?.text).toContain("1 file written, 2 total replacements");
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
   test("expands two-digit capture references in replacement order for every match", async () => {
     const file = join(tmpProj, "capture-fields.txt");
     const original = "café: [a,b,c,d,e,f,g,h,i,j]\r\nkeep [short,row]\n[alpha,beta,gamma,delta,epsilon,zeta,eta,theta,iota,kappa]";
@@ -9499,5 +9611,52 @@ describe("capture-group replacement", () => {
     expect(result.originalBytes).toBe(Buffer.byteLength(original));
     expect(result.newBytes).toBe(Buffer.byteLength(expected));
     expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
+  test("capture replacement can remove a matched substring while preserving surrounding text", async () => {
+    const file = join(tmpProj, "capture-remove-substring.txt");
+    const original =
+      "keep [drop:alpha] suffix café\r\n" +
+      "[drop:beta] start\n" +
+      "middle [drop:gamma]\n" +
+      "[drop:delta][drop:epsilon] pair\n" +
+      "leave [drop : spaced] and [DROP:zeta] alone\n";
+    const expected =
+      "keep alpha suffix café\r\n" +
+      "beta start\n" +
+      "middle gamma\n" +
+      "deltaepsilon pair\n" +
+      "leave [drop : spaced] and [DROP:zeta] alone\n";
+    const args = {
+      pattern: "\\[drop:([a-z]+)\\]",
+      replacement: "$1",
+      roots: [file],
+    };
+    await writeFile(file, original);
+
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 5 replacements");
+    expect(preview.originalBytes).toBe(Buffer.byteLength(original));
+    expect(preview.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+
+    expect(applyRegex(original, /\[drop:([a-z]+)\]/g, "$1", 100)).toEqual({
+      updated: expected,
+      count: 5,
+      capped: false,
+    });
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 5 replacements");
+    expect(result.originalBytes).toBe(Buffer.byteLength(original));
+    expect(result.newBytes).toBe(Buffer.byteLength(expected));
+
+    const after = await readFile(file, "utf-8");
+    expect(after).toBe(expected);
+    expect(after).toContain("keep alpha suffix café\r\n");
+    expect(after).toContain("beta start\n");
+    expect(after).toContain("middle gamma\n");
+    expect(after).toContain("deltaepsilon pair\n");
+    expect(after).toContain("leave [drop : spaced] and [DROP:zeta] alone\n");
   });
 });

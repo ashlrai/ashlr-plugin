@@ -141,7 +141,7 @@ test("registered handler is in the catalog and rejects arguments and paths", asy
   for (const args of [null, [], "x", { root: "/" }, { hours: 6 }, { since: "x" }]) {
     const failed = await tool.handler(args as Record<string, unknown>, { env: {} });
     expect(failed.isError).toBe(true);
-    expect(JSON.parse(failed.content[0]!.text)).toEqual({ error: "invalid fleet resources arguments" });
+    expect(failed.content[0]!.text).toStartWith("ashlr__fleet_resources: invalid fleet resources arguments");
   }
 });
 

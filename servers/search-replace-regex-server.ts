@@ -39,7 +39,8 @@
  * the blast radius.
  */
 
-import { readFile, rename, writeFile } from "fs/promises";
+import { readFile, writeFile } from "fs/promises";
+import { writeFileAtomic } from "./_json-file";
 import { realpathSync, statSync } from "fs";
 import { runWithTimeout } from "./_run-with-timeout";
 import { extname, normalize as pathNormalize, relative, resolve as pathResolve, sep } from "path";
@@ -65,7 +66,7 @@ export interface SearchReplaceRegexArgs {
   roots?: string[];
 }
 
-export interface FilePlan {
+interface FilePlan {
   /** Absolute path of the file. */
   path: string;
   /** Number of matches that will be replaced in this file. */
@@ -452,20 +453,6 @@ export function applyRegex(
 }
 
 // ---------------------------------------------------------------------------
-// Atomic per-file write
-// ---------------------------------------------------------------------------
-
-/**
- * Write `content` to `path` atomically (temp file in same directory, then
- * rename). Keeps reads consistent even if the process dies mid-write.
- */
-async function atomicWrite(path: string, content: string): Promise<void> {
-  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tmp, content, "utf-8");
-  await rename(tmp, path);
-}
-
-// ---------------------------------------------------------------------------
 // Core planner
 // ---------------------------------------------------------------------------
 
@@ -676,7 +663,7 @@ export async function applySearchReplaceRegexPlan(
     if (count === 0) continue;
 
     try {
-      await atomicWrite(fp.path, updated);
+      await writeFileAtomic(fp.path, updated);
       writtenPreImages.push({ path: fp.path, original: source });
       totalReplacements += count;
       totalOriginalBytes += Buffer.byteLength(source, "utf-8");

@@ -2,7 +2,7 @@
 import { join } from "node:path";
 import { defaultFleetRoot } from "../scripts/lib/fleet-common";
 import { checkFleetSchema, fleetSource, readBoundedText, readRunsText, runsRootFor, stripFleetEnvelope, type FleetDeps } from "./_fleet-source";
-import { registerTool } from "./_tool-base";
+import { refusalResult, registerTool } from "./_tool-base";
 
 const FILES = ["targets.json", "holds.json", "jobs.jsonl", "leader-events.jsonl"] as const;
 
@@ -70,7 +70,11 @@ registerTool({
     "Read fleet targets, holds, last 20 jobs and leader event; ~/.ashlr-runs fallback splits queue/run/ jobs into live, ghost and held (phdrip markers). Read-only; reports unavailable sources; no secrets.",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   handler: async (args) => {
-    if (Object.keys(args).length) return { isError: true, content: [{ type: "text", text: "fleet_state accepts no arguments" }] };
+    if (Object.keys(args).length) return refusalResult("ashlr__fleet_state", {
+      what: "fleet_state accepts no arguments",
+      why: "it reads the whole fleet state under ~/.ashlr/fleet (with a ~/.ashlr-runs fallback); there is nothing to narrow",
+      fix: "call ashlr__fleet_state with {}",
+    });
     return { content: [{ type: "text", text: JSON.stringify(fleetState()) }] };
   },
 });

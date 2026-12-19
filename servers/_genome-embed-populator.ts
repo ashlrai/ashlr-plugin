@@ -31,15 +31,16 @@
  *   - AST chunking of markdown genome sections — chunks are a code concern.
  */
 
-import { existsSync, readFileSync, mkdirSync, renameSync, writeFileSync } from "fs";
-import { dirname, join } from "path";
+import { existsSync, readFileSync } from "fs";
+import { join } from "path";
 import { home as defaultHome } from "./_home.ts";
 
-import { loadManifest, sectionPath } from "@ashlr/core-efficiency";
+import { loadManifest, sectionPath } from "@ashlr/core-efficiency/genome";
 import type { ContextDb } from "./_embedding-cache";
 import { embed, upsertCorpus } from "./_embedding-model";
 import { manifestMtime } from "./_genome-cache";
 import { sha256Hex } from "./_hash";
+import { writeJsonFileAtomic } from "./_json-file";
 
 // ---------------------------------------------------------------------------
 // Watermark I/O
@@ -75,12 +76,7 @@ function readWatermark(home?: string): WatermarkFile {
 }
 
 function writeWatermark(wm: WatermarkFile, home?: string): void {
-  const path = watermarkPath(home);
-  const dir = dirname(path);
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(wm), "utf-8");
-  renameSync(tmp, path);
+  writeJsonFileAtomic(watermarkPath(home), wm);
 }
 
 

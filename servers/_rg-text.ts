@@ -16,6 +16,7 @@
 
 import { accessSync, statSync } from "fs";
 import { CliError } from "../scripts/lib/cli-errors";
+import { runWithTimeout } from "./_run-with-timeout";
 
 /**
  * Fixed locations tried when Bun's PATH lookup finds nothing: Homebrew
@@ -49,6 +50,42 @@ export function resolveRg(): string {
     }
   }
   return "rg";
+}
+
+/**
+ * Estimate total matches by shelling out to `rg -c` (count-only, small
+ * output). Returns null when rg is unavailable or the call fails — callers
+ * should treat null as "unknown" rather than zero.
+ *
+ * This is the *confidence signal* for genome-routed greps: it lets the
+ * caller tell the model "genome returned N sections, rg sees ~M total
+ * matches" so an incomplete summary doesn't pass silently. Cost is tiny
+ * (single-integer-per-file output) and timeout is short.
+ */
+export async function estimateMatchCount(pattern: string, cwd: string): Promise<number | null> {
+  try {
+    // `--` stops rg flag parsing so a caller-supplied pattern starting with
+    // `-` cannot smuggle in flags like --invert-match or -uuu.
+    const res = await runWithTimeout({
+      command: resolveRg(),
+      args: ["-c", "--", pattern, cwd],
+      timeoutMs: 3_000,
+    });
+    if (res.exitCode !== 0 && res.exitCode !== 1) return null; // 1 == no matches
+    const out = res.stdout ?? "";
+    if (!out.trim()) return 0;
+    // `rg -c` output is `path:count` per line.
+    let total = 0;
+    for (const line of out.split("\n")) {
+      const idx = line.lastIndexOf(":");
+      if (idx < 0) continue;
+      const n = parseInt(line.slice(idx + 1), 10);
+      if (Number.isFinite(n)) total += n;
+    }
+    return total;
+  } catch {
+    return null;
+  }
 }
 
 /** ripgrep arguments for compact `path:line:text` output. */

@@ -48,7 +48,7 @@ interface Comparison {
 
 // Ordered ascending by unitCost. The selector picks the largest item that
 // yields quantity >= 1 and rounds cleanly, then multiplies.
-export const COMPARISONS: readonly Comparison[] = [
+const COMPARISONS: readonly Comparison[] = [
   { minDollars: 0,   plural: "pencils",                    singular: "pencil",                    unitCost: 1    },
   { minDollars: 0,   plural: "song downloads",             singular: "song download",              unitCost: 1.29 },
   { minDollars: 0,   plural: "minutes of GitHub Actions",  singular: "minute of GitHub Actions",  unitCost: 0.008 },
@@ -174,7 +174,7 @@ export function weekDayKeys(weekKey: string): string[] {
 // Paths
 // ---------------------------------------------------------------------------
 
-export function digestStatePath(home: string = homedir()): string {
+function digestStatePath(home: string = homedir()): string {
   return join(ashlrDir(home), "weekly-digest.json");
 }
 

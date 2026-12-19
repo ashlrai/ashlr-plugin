@@ -189,6 +189,11 @@ function refuseInvalid(what) {
   process.stderr.write(`[ashlr:hook-bootstrap] refusing to run: invalid ${what}\n  why: the hook path or arguments are outside this plugin or malformed\n  fix: run \`ashlr-plugin doctor\` to rewrite the hook config\n`);
 }
 
+/** Group mode drops one bad entry and still runs the rest. */
+function skippedInvalid(what) {
+  process.stderr.write(`[ashlr:hook-bootstrap] ${what}\n  why: that entry in the host hook config is malformed or points outside this plugin; the other hooks still ran\n  fix: run \`ashlr-plugin doctor\` to rewrite the hook config\n`);
+}
+
 if (groupMode) {
   await runGroup(process.argv.slice(3));
 } else {
@@ -322,17 +327,17 @@ async function runGroup(args) {
   const selected = [];
   for (const entry of parseGroup(args)) {
     if (!validMatcher(entry.matcher)) {
-      process.stderr.write(`[ashlr:hook-bootstrap] skipping hook with invalid --match pattern\n`);
+      skippedInvalid("skipping hook with invalid --match pattern");
       continue;
     }
     if (entry.ifEnv !== null && !validEnvGate(entry.ifEnv)) {
-      process.stderr.write(`[ashlr:hook-bootstrap] skipping hook with invalid --if-env name\n`);
+      skippedInvalid("skipping hook with invalid --if-env name");
       continue;
     }
     if (!matches(entry.matcher, toolName) || !envGateOpen(entry.ifEnv)) continue;
     const file = validHookFile(entry.path);
     if (!file) {
-      process.stderr.write(`[ashlr:hook-bootstrap] skipping invalid hook path ${JSON.stringify(entry.path)}\n`);
+      skippedInvalid(`skipping invalid hook path ${JSON.stringify(entry.path)}`);
       continue;
     }
     selected.push({ file, inline: entry.inline });

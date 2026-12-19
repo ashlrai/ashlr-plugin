@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
 import { PROMPTS, summarizeIfLarge } from "../../servers/_summarize";
 
 const marker = "  // THREAD-UNSAFE: mutates the shared ring buffer without coordination.";
@@ -10,6 +11,14 @@ const source = [
   "  return sharedRingBuffer.length;",
   "}",
 ].join("\n");
+
+// The parent gives this process a temporary working directory and HOME.
+// Equal-length files exercise content-based cache isolation even when the
+// surrounding code and byte count are identical.
+const ordinarySource = source.replace(marker, "  // Append the frame to the buffer.".padEnd(marker.length));
+assert.equal(Buffer.byteLength(ordinarySource), Buffer.byteLength(source));
+writeFileSync("marked.ts", source, { flag: "wx" });
+writeFileSync("ordinary.ts", ordinarySource, { flag: "wx" });
 
 const preservationClause =
   /Preserve VERBATIM with line numbers:\s*(?:[^;]*;\s*)?every (?:[A-Z-]+\|)*THREAD-UNSAFE(?:\|[A-Z-]+)* marker;/;
@@ -39,7 +48,9 @@ const options = {
   thresholdBytes: 1,
   endpointOverride: endpoint,
 };
-const fresh = await summarizeIfLarge(source, options);
+const summarizeFile = (path: string) => summarizeIfLarge(readFileSync(path, "utf-8"), options);
+
+const fresh = await summarizeFile("marked.ts");
 assert.deepEqual(requests, [{
   url: `${endpoint}/chat/completions`,
   messages: [
@@ -57,7 +68,25 @@ assert.deepEqual(fresh.text.split("\n").slice(0, 3), [
 ]);
 assert.match(fresh.text, /THREAD-UNSAFE:/);
 
-const cached = await summarizeIfLarge(source, options);
+const ordinary = await summarizeFile("ordinary.ts");
+assert.equal(ordinary.wasCached, false);
+assert.equal(ordinary.summarized, true);
+assert.equal(ordinary.fellBack, false);
+assert.deepEqual(requests[1], {
+  url: `${endpoint}/chat/completions`,
+  messages: [
+    { role: "system", content: PROMPTS.read },
+    { role: "user", content: ordinarySource },
+  ],
+});
+assert.ok(ordinary.text.startsWith("Enqueues a frame into the shared buffer.\n[ashlr summary ·"));
+assert.doesNotMatch(ordinary.text, /THREAD-UNSAFE/);
+
+const cached = await summarizeFile("marked.ts");
 assert.deepEqual(cached, { ...fresh, wasCached: true });
-assert.equal(requests.length, 1);
 assert.match(cached.text, /THREAD-UNSAFE:/);
+
+const ordinaryCached = await summarizeFile("ordinary.ts");
+assert.deepEqual(ordinaryCached, { ...ordinary, wasCached: true });
+assert.doesNotMatch(ordinaryCached.text, /THREAD-UNSAFE/);
+assert.equal(requests.length, 2);

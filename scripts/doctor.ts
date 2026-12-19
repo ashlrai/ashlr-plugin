@@ -18,6 +18,7 @@ import { runWithTimeout } from "../servers/_run-with-timeout.ts";
 import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
 import { existsSync, statSync } from "fs";
 import { readFile } from "fs/promises";
+import { readJsonFile as readJson } from "../servers/_json-file.ts";
 import { devNull, homedir } from "os";
 import { basename, dirname, join } from "path";
 import { fileURLToPath } from "url";
@@ -57,7 +58,7 @@ export interface Report {
  * failures > 0 is fail, else warnings > 0 is warn. `checks` flatten the
  * section lines (`id` is the section and label in kebab case).
  */
-export function withDoctorEnvelope(report: Report) {
+function withDoctorEnvelope(report: Report) {
   const kebab = (s: string) =>
     s
       .toLowerCase()
@@ -288,14 +289,6 @@ export function checkProjectHint(home: string): ProjectHintResult {
 }
 
 // ---------- helpers ----------
-
-async function readJson<T = any>(p: string): Promise<T | null> {
-  try {
-    return JSON.parse(await readFile(p, "utf8"));
-  } catch {
-    return null;
-  }
-}
 
 function versionCompare(a: string, b: string): number {
   const pa = a.split(".").map((n) => parseInt(n, 10) || 0);

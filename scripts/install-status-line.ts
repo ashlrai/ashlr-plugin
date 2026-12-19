@@ -20,10 +20,10 @@
 
 import { existsSync, readFileSync, writeFileSync, copyFileSync, mkdirSync } from "fs";
 import { homedir } from "os";
-import { dirname, join, resolve } from "path";
+import { dirname, resolve } from "path";
 import { c, sym, box, isColorEnabled, prefix } from "./ui.ts";
 import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
-import { CliError, exitWithError } from "./lib/cli-errors.ts";
+import { CliError, exitWithError, guardFlags } from "./lib/cli-errors.ts";
 
 interface StatusLineCmd {
   type: "command";
@@ -144,6 +144,7 @@ const USAGE = `usage: bun run scripts/install-status-line.ts
 `;
 
 if (import.meta.main) {
+  guardFlags("ashlr install-status-line", "install-status-line", process.argv.slice(2), { flags: ["--json", "-h", "--help"] });
   // --help must not touch the user's settings file.
   if (process.argv.slice(2).some((a) => a === "--help" || a === "-h")) {
     process.stdout.write(USAGE);

@@ -599,7 +599,10 @@ describe("bounded hook timing ledger", () => {
 
     // 800ms locally (bun spawn + 100ms hook timeout); scaled on CI runners.
     expect(elapsed).toBeLessThan(timingBudgetMs(800));
-    expect(await stderr).toContain("hook timeout");
+    const text = await stderr;
+    expect(text).toContain("hook timeout");
+    expect(text).toContain("\n  why: the hook was cut off so it could not stall your tool call");
+    expect(text).toContain("\n  fix: run /ashlr-hook-timings");
   }, timingBudgetMs(3_000));
 
   test("failure observers expose only static phase and errno and cannot break fail-open writes", async () => {

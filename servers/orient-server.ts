@@ -18,13 +18,9 @@ import { readFile } from "fs/promises";
 import { join, relative, resolve } from "path";
 import { runWithTimeout } from "./_run-with-timeout";
 
-import {
-  formatGenomeForPrompt,
-  genomeExists,
-  type Message,
-  retrieveSectionsV2,
-  snipCompact,
-} from "@ashlr/core-efficiency";
+import { snipCompact } from "@ashlr/core-efficiency/compression";
+import { formatGenomeForPrompt, genomeExists, retrieveSectionsV2 } from "@ashlr/core-efficiency/genome";
+import type { Message } from "@ashlr/core-efficiency";
 
 import { scan, formatBaseline, listFiles } from "../scripts/baseline-scan";
 import { readFileSync } from "fs";
@@ -47,7 +43,7 @@ const MAX_PROMPT_BYTES = 30 * 1024;
 const LLM_TIMEOUT_MS = 5_000;
 const PER_FILE_CAP = 4_000; // char cap per snipped file before assembly
 
-export const ORIENT_SYSTEM_PROMPT =
+const ORIENT_SYSTEM_PROMPT =
   "You are orienting an agent who will code in this repo. Given the query " +
   "and these pre-gathered files, produce a ≤600-char synthesis: what the " +
   "answer is, which files are most relevant (file:line refs), and a " +

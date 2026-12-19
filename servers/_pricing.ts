@@ -65,7 +65,7 @@ const FAMILY_LATEST: Record<string, string> = {
  * a trailing "-YYYYMMDD" snapshot date, then turn a trailing "-4-6" version
  * into "-4.6". Unrecognized names come back otherwise unchanged.
  */
-export function normalizeModelName(name: string): string {
+function normalizeModelName(name: string): string {
   return name
     .trim()
     .toLowerCase()

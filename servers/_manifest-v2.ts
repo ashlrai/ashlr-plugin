@@ -34,7 +34,7 @@ import {
 // Types
 // ---------------------------------------------------------------------------
 
-export type SourceTrust = "static" | "commit" | "pr" | "issue" | "test" | "synthesis";
+type SourceTrust = "static" | "commit" | "pr" | "issue" | "test" | "synthesis";
 
 /** v2 SectionMeta — adds freshness metadata. All new fields are optional. */
 export interface SectionMetaV2 extends SectionMetaV1 {
@@ -192,7 +192,7 @@ export function commitsDir(cwd: string): string {
   return join(cwd, ".ashlrcode", "genome", COMMITS_SUBDIR);
 }
 
-export function commitSectionPath(cwd: string, sha: string): string {
+export function commitSectionPath(sha: string): string {
   // Relative path INSIDE the genome dir (matches SectionMetaV2.path convention).
   return `${COMMITS_SUBDIR}/${sha}.json`;
 }
@@ -215,7 +215,7 @@ export async function writeCommitSectionFile(
     await mkdir(dir, { recursive: true });
   }
   await writeFile(abs, JSON.stringify(payload, null, 2), "utf-8");
-  return commitSectionPath(cwd, payload.sha);
+  return commitSectionPath(payload.sha);
 }
 
 export async function readCommitSectionFile(
@@ -237,13 +237,13 @@ export async function readCommitSectionFile(
 // ---------------------------------------------------------------------------
 
 /** Subdirectory under .ashlrcode/genome/ where discovery sections live. */
-export const DISCOVERIES_SUBDIR = "discoveries";
+const DISCOVERIES_SUBDIR = "discoveries";
 
 /** Hard cap on discovery sections kept on disk. Older ones are pruned. */
 export const DISCOVERY_RETENTION_LIMIT = 30;
 
 /** Evidence anchor for a discovery — points back at concrete code or files. */
-export interface DiscoveryEvidence {
+interface DiscoveryEvidence {
   path: string;
   lineRange?: [number, number];
 }
@@ -273,7 +273,7 @@ export interface DiscoverySection {
   confidence: number;
 }
 
-export function discoveriesDir(cwd: string): string {
+function discoveriesDir(cwd: string): string {
   return join(cwd, ".ashlrcode", "genome", DISCOVERIES_SUBDIR);
 }
 

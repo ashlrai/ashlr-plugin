@@ -29,7 +29,7 @@ import { ashlrDir } from "./_ashlr-config.ts";
 // Public types
 // ---------------------------------------------------------------------------
 
-export interface GenomeSearchResult {
+interface GenomeSearchResult {
   /** The section header (e.g. "## Architecture decisions") */
   section: string;
   /** Absolute path to the .md file */

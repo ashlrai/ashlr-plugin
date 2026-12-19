@@ -26,6 +26,7 @@ import { execFileSync } from "child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join, relative, resolve } from "path";
 import { escapeRegExp } from "../servers/_text-helpers.ts";
+import { exitWithError, guardFlags } from "./lib/cli-errors.ts";
 
 export const HOOK_MARKER_BEGIN = "# >>> ashlr genome-commit-watcher >>>";
 export const HOOK_MARKER_END = "# <<< ashlr genome-commit-watcher <<<";
@@ -35,7 +36,7 @@ export interface InstallerArgs {
   force: boolean;
 }
 
-export function parseInstallerArgs(argv: string[]): InstallerArgs {
+function parseInstallerArgs(argv: string[]): InstallerArgs {
   let cwd = process.cwd();
   let force = false;
   for (let i = 0; i < argv.length; i++) {
@@ -189,5 +190,12 @@ export function main(argv: string[] = process.argv.slice(2)): number {
 }
 
 if ((import.meta as { main?: boolean }).main) {
-  process.exit(main());
+  guardFlags("ashlr install-genome-hooks", "install-genome-hooks", process.argv.slice(2), { flags: ["--force"], valued: { "--cwd": "string" } });
+  try {
+    process.exit(main());
+  } catch (error) {
+    // installPostCommitHook can throw fs errors (unwritable hooks dir) or a
+    // failed `git` spawn — formatError turns those into what/why/fix.
+    exitWithError("ashlr install-genome-hooks", 1)(error);
+  }
 }

@@ -23,6 +23,7 @@ import { appendFile, readFile } from "fs/promises";
 import { join } from "path";
 
 import { noteHookError } from "./_hook-errors";
+import { readStdinWithin } from "./_hook-stdin";
 import { currentSessionId, readCurrentSession } from "../servers/_stats";
 import { home as homeDir } from "../servers/_home.ts";
 
@@ -78,19 +79,8 @@ async function main(): Promise<void> {
     let payload: StopPayload = {};
     // Drain stdin defensively. Codex includes session_id in this payload.
     try {
-      if (!process.stdin.isTTY) {
-        const chunks: Buffer[] = [];
-        await Promise.race([
-          (async () => {
-            for await (const chunk of process.stdin as AsyncIterable<Buffer>) {
-              chunks.push(chunk);
-            }
-          })(),
-          new Promise((r) => setTimeout(r, 50)),
-        ]);
-        const raw = Buffer.concat(chunks).toString("utf-8").trim();
-        if (raw) payload = JSON.parse(raw) as StopPayload;
-      }
+      const raw = await readStdinWithin(50);
+      if (raw) payload = JSON.parse(raw) as StopPayload;
     } catch { /* ignore */ }
 
     const sessionId = typeof payload.session_id === "string" && payload.session_id

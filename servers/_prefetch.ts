@@ -28,10 +28,8 @@
 import { readFile, stat } from "fs/promises";
 import { existsSync, statSync } from "fs";
 import { dirname, isAbsolute, resolve, sep } from "path";
-import {
-  type Message,
-  snipCompact,
-} from "@ashlr/core-efficiency";
+import { snipCompact } from "@ashlr/core-efficiency/compression";
+import type { Message } from "@ashlr/core-efficiency";
 import { getCached, setCached } from "./_read-cache";
 import { clampToCwd } from "./_cwd-clamp";
 import { logEvent } from "./_events";

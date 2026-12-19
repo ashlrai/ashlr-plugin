@@ -31,7 +31,7 @@ import { join } from "path";
 import { debugEnabled, formatError, statsSkipMessage } from "./lib/cli-errors.ts";
 import { userHome } from "./lib/user-home.ts";
 
-import { ashlrDir as ashlrDirFor, proTokenPath, readAshlrConfig } from "../servers/_ashlr-config.ts";
+import { ashlrDir as ashlrDirFor, readAshlrConfig } from "../servers/_ashlr-config.ts";
 import { sha256Hex } from "../servers/_hash.ts";
 import { readStats } from "../servers/_stats.ts";
 import { resolveProToken } from "../servers/_pro.ts";
@@ -53,7 +53,7 @@ export function cursorPath(): string {
  * Returns true ("public"), false ("off"), or undefined (unset → server keeps
  * the user's current setting). Default is therefore OFF.
  */
-export function readLeaderboardOptIn(): boolean | undefined {
+function readLeaderboardOptIn(): boolean | undefined {
   const { leaderboard } = readAshlrConfig(userHome());
   if (leaderboard === "public") return true;
   if (leaderboard === "off") return false;

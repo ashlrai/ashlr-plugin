@@ -20,10 +20,10 @@
 
 type Env = Record<string, string | undefined>;
 
-export const GATEWAY_STRICT_ENV = "ASHLR_GATEWAY_STRICT";
-export const GATEWAY_HOSTS_ENV = "ASHLR_GATEWAY_HOSTS";
+const GATEWAY_STRICT_ENV = "ASHLR_GATEWAY_STRICT";
+const GATEWAY_HOSTS_ENV = "ASHLR_GATEWAY_HOSTS";
 
-export const BUILTIN_PROVIDER_HOSTS: readonly string[] = [
+const BUILTIN_PROVIDER_HOSTS: readonly string[] = [
   "api.anthropic.com:443",
   "api.openai.com:443",
   "api.ashlr.ai:443",

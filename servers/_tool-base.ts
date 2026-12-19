@@ -20,7 +20,7 @@ import { createRequire } from "node:module";
 import type { ContextDb } from "./_embedding-cache";
 import { detectMcpHost, type McpHost } from "./_mcp-host";
 import { isPathRefusal } from "./_cwd-clamp";
-import { CliError, dirnameOf, formatCliError, isSpawnFailure, suggestCommand, systemFailureParts } from "../scripts/lib/cli-errors";
+import { CliError, dirnameOf, formatCliError, isSpawnFailure, suggestCommand, systemFailureParts, type CliErrorParts } from "../scripts/lib/cli-errors";
 
 const require = createRequire(import.meta.url);
 
@@ -240,6 +240,15 @@ export function refusalError(r: ToolRefusal): Error {
   return r.fix ? new CliError({ what: r.reason, why: r.why, fix: r.fix }) : new Error(r.reason);
 }
 
+/**
+ * An `isError` result carrying the shared `<tool>: what / why / fix` refusal
+ * text — the same shape a thrown CliError renders as, for handlers that
+ * answer bad arguments or unavailable backing data without throwing.
+ */
+export function refusalResult(tool: string, parts: CliErrorParts): ToolResult {
+  return { isError: true, content: [{ type: "text", text: formatCliError(parts, tool).trimEnd() }] };
+}
+
 /** Tools that exist but register only behind an opt-in flag. */
 const GATED_TOOLS: Record<string, { env: string; why: string }> = {
   ashlr__pipe: { env: "ASHLR_PIPE_ENABLE=1", why: "it runs model-written JavaScript on this machine" },
@@ -376,6 +385,43 @@ export function describeToolFailure(toolName: string, err: unknown): { text: str
   };
 }
 
+const JSON_TYPE = (v: unknown): string => (Array.isArray(v) ? "array" : v === null ? "null" : typeof v);
+
+/**
+ * The first argument whose JSON type contradicts the tool's inputSchema, as a
+ * what/why/fix refusal. callTool consults it only after a call has already
+ * failed without a fix line: a handler that tolerates a loose value keeps
+ * working, and one that trips over it (`ref.trim is not a function`) names
+ * the argument instead of reporting an ashlr bug. `failure` is the first line
+ * of what the handler said.
+ */
+export function wrongTypeArgument(tool: ToolHandler, args: Record<string, unknown>, failure: string): CliErrorParts | undefined {
+  const props = (tool.inputSchema as { properties?: Record<string, { type?: unknown; items?: { type?: unknown } }> } | undefined)?.properties ?? {};
+  for (const [key, value] of Object.entries(args)) {
+    const spec = props[key];
+    if (value == null || typeof spec?.type !== "string") continue;
+    const got = JSON_TYPE(value);
+    const want = spec.type === "integer" ? "number" : spec.type;
+    const itemType = typeof spec.items?.type === "string" ? spec.items.type : undefined;
+    const items = Array.isArray(value) ? value : [value];
+    const badItem = want === "array" && got === "array" && itemType === "string" ? items.find((item) => typeof item !== "string") : undefined;
+    if (got === want && badItem === undefined) continue;
+    const scalar = (v: unknown) => (v !== null && typeof v === "object" ? "..." : String(v));
+    // The corrected argument, when the value converts without guessing.
+    const example = want === "string" ? JSON.stringify(scalar(value))
+      : want === "array" ? JSON.stringify(itemType === "string" ? items.map(scalar) : items)
+      : want === "number" ? "10" : want === "boolean" ? "true" : "{}";
+    return {
+      what: got === want
+        ? `'${key}' must be an array of strings (got an item of type ${JSON_TYPE(badItem)})`
+        : `'${key}' must be ${want === "array" || want === "object" ? "an" : "a"} ${want}${itemType && want === "array" ? ` of ${itemType}s` : ""} (got ${got})`,
+      why: `the ${tool.name} schema declares it that way, and the call failed on the value it was given: ${failure}`,
+      fix: `call ${tool.name} again with "${key}": ${example}`,
+    };
+  }
+  return undefined;
+}
+
 /** Protocol revisions this server answers `initialize` with, newest first. */
 const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05", "2024-10-07"];
 
@@ -433,6 +479,13 @@ async function callTool(params: unknown): Promise<unknown> {
     const first = (result as { content?: Array<{ text?: unknown }> })?.content?.[0];
     if (first && isPathRefusal(first.text)) (result as { isError?: boolean }).isError = true;
 
+    // A handler that caught its own failure but offered no fix: if an argument
+    // has the wrong JSON type, say so instead of relaying `x is not iterable`.
+    if ((result as { isError?: boolean })?.isError && typeof first?.text === "string" && !first.text.includes("\n  fix: ")) {
+      const typed = wrongTypeArgument(tool, args, first.text.split("\n")[0]!);
+      if (typed) return refusalResult(tool.name, typed);
+    }
+
     return result;
   } catch (err) {
     // Per-handler crash isolation: one handler's throw must not take the
@@ -445,6 +498,12 @@ async function callTool(params: unknown): Promise<unknown> {
     if (failure.expected) {
       await deps.logEvent("tool_error", { tool: tool.name, reason: msg }).catch(() => undefined);
       return { content: [{ type: "text" as const, text: failure.text }], isError: true };
+    }
+    // A wrong-typed argument is the caller's mistake, not a crash to dump.
+    const typed = wrongTypeArgument(tool, args, msg.split("\n")[0]!);
+    if (typed) {
+      await deps.logEvent("tool_error", { tool: tool.name, reason: msg }).catch(() => undefined);
+      return refusalResult(tool.name, typed);
     }
     const stack = err instanceof Error ? err.stack : undefined;
     await deps.logEvent("tool_crashed", {

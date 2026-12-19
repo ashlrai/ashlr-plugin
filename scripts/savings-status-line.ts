@@ -291,7 +291,7 @@ const TIPS: readonly string[] = [
  *  - Clamped to [1, 120] to avoid absurdly wide rendering.
  *  - Falls back to 80 when unset/invalid.
  */
-export function resolveBudget(env: NodeJS.ProcessEnv = process.env): number {
+function resolveBudget(env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.COLUMNS;
   const parsed = raw ? parseInt(raw, 10) : NaN;
   if (!Number.isFinite(parsed) || parsed <= 0) return 80;

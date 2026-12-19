@@ -2,7 +2,7 @@ import { checkHardLimits } from "../hooks/phantom-policy.ts";
 import { isPlainObject } from "../servers/_json-file.ts";
 import type { Host, On, Step, StepResult, ProcessHost, Spawn } from "./host.ts";
 
-export const MIN_CLAUDE_VERSION = "2.1.309";
+const MIN_CLAUDE_VERSION = "2.1.309";
 const MAX_OUTPUT = 64 * 1024;
 const TIMEOUT = 2000;
 export const UNAVAILABLE = `Phantom bridge unavailable. Requires Claude Code ${MIN_CLAUDE_VERSION}+, a pinned Locus binding, and compatible local Phantom/Locus commands.`;

@@ -40,7 +40,7 @@ export function preflightMode(
 	return "off";
 }
 
-export const defaultPreflightRunner: PreflightRunner = () => {
+const defaultPreflightRunner: PreflightRunner = () => {
 	try {
 		const r = spawnSync("phantom", ["agent", "doctor", "--json", "--strict"], {
 			encoding: "utf8",

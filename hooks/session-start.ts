@@ -22,7 +22,6 @@
  *     (an empty additionalContext) rather than hang the session.
  */
 
-import { readJsonFile } from "../servers/_json-file.ts";
 import { ashlrDir, claudeSettingsPath } from "../servers/_ashlr-config.ts";
 import { keychainLoad, migrateEnvFileToken } from "../servers/_pro-token-keychain.ts";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "fs";
@@ -37,6 +36,7 @@ import { initSessionBucket } from "../servers/_stats";
 import { cwdLooksLikePluginRoot } from "../servers/_cwd-clamp";
 import { readAshlrConfig, writeAshlrConfig } from "../servers/_ashlr-config.ts";
 import { noteHookError } from "./_hook-errors";
+import { raceWithTimeout, readStdinWithin } from "./_hook-stdin";
 import {
   isFirstRun,
   writeStamp,
@@ -115,7 +115,7 @@ export function buildActivationNotice(
   );
 }
 
-export const SCAN_BUDGET_MS = 2000;
+const SCAN_BUDGET_MS = 2000;
 
 const SEMVER_DIR_RE = /^[0-9]+\.[0-9]+\.[0-9]+$/;
 
@@ -190,7 +190,7 @@ export function cleanupStalePluginVersions(
  *
  * Runs in the background so the SessionStart hook never blocks the agent.
  */
-export function ensureDepsInstalled(pluginRoot?: string): void {
+function ensureDepsInstalled(pluginRoot?: string): void {
   const root = pluginRoot ?? (process.env.CLAUDE_PLUGIN_ROOT || pluginRootFrom(import.meta.url));
   // Cheap check (existsSync is sub-ms): if deps are present, no-op.
   if (existsSync(join(root, "node_modules", "@modelcontextprotocol", "sdk"))) return;
@@ -200,6 +200,11 @@ export function ensureDepsInstalled(pluginRoot?: string): void {
   // install runs in the background while session-start returns immediately.
   // This session may have reduced functionality until the install completes;
   // the next session will see deps present and skip this branch entirely.
+  const installFailed = (e: unknown): void =>
+    noteHookError("session-start", "could not start the background dependency install", e, {
+      why: "bun is not on PATH for this session, so the plugin's dependencies are still missing",
+      fix: `cd "${root}" && bun install   (no bun? curl -fsSL https://bun.sh/install | bash)`,
+    });
   try {
     process.stderr.write(
       "[ashlr] first-run: dependencies missing — installing in the background. " +
@@ -215,20 +220,10 @@ export function ensureDepsInstalled(pluginRoot?: string): void {
     // unref so the parent (this hook) can exit even if the child is still
     // running. We deliberately do not await or attach 'close' handlers — the
     // hook's job is to kick the install, not wait for it.
-    child.on("error", (e) => {
-      process.stderr.write(
-        "[ashlr-session-start] background bun install failed to spawn: " +
-          (e instanceof Error ? e.message : String(e)) +
-          ` — run manually: cd "${root}" && bun install\n`,
-      );
-    });
+    child.on("error", installFailed);
     child.unref();
   } catch (e) {
-    process.stderr.write(
-      "[ashlr-session-start] background bun install spawn failed: " +
-        (e instanceof Error ? e.message : String(e)) +
-        ` — run manually: cd "${root}" && bun install\n`,
-    );
+    installFailed(e);
   }
 }
 
@@ -738,25 +733,6 @@ function loadProTokenFromKeychain(): void {
   }
 }
 
-/**
- * Race `work` against a `ms` ceiling and clear the timer once either side
- * settles. A bare `setTimeout` in a Promise.race keeps the hook process alive
- * until it fires, which held every SessionStart open for the full 2s.
- */
-async function raceWithTimeout<T, F>(work: Promise<T>, ms: number, fallback: F): Promise<T | F> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      work,
-      new Promise<F>((resolve) => {
-        timer = setTimeout(() => resolve(fallback), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 async function main(): Promise<void> {
   // Source ~/.ashlr/env so ASHLR_PRO_TOKEN from the upgrade flow is available
   // without requiring a shell restart.
@@ -796,22 +772,7 @@ async function main(): Promise<void> {
   }
 
   // Drain stdin (Claude Code passes hook input as JSON) but we don't need it.
-  try {
-    // Best-effort, non-blocking-ish: only attempt if stdin is a pipe.
-    if (!process.stdin.isTTY) {
-      // Read but don't wait forever
-      await Promise.race([
-        (async () => {
-          for await (const _ of process.stdin as AsyncIterable<unknown>) {
-            // discard
-          }
-        })(),
-        new Promise((r) => setTimeout(r, 50)),
-      ]);
-    }
-  } catch {
-    /* ignore */
-  }
+  await readStdinWithin(50);
 
   let result: BuildResult;
   try {
@@ -885,6 +846,11 @@ async function main(): Promise<void> {
   // resolution, event-loop reference, unhandled await) can never keep the
   // hook alive past 2 seconds. The promise is intentionally not awaited
   // beyond this race so it never delays session-start.
+  const updateCheckFailed = (e: unknown): void =>
+    noteHookError("session-start", "update check failed", e, {
+      why: "the installed version could not be read or compared with the latest release; the session is unaffected",
+      fix: "run /ashlr-update to update now; the check runs again at your next session start",
+    });
   try {
     const pluginJsonPath = new URL("../.claude-plugin/plugin.json", import.meta.url).pathname;
     const pluginJson = JSON.parse(readFileSync(pluginJsonPath, "utf-8")) as { version?: string };
@@ -894,19 +860,9 @@ async function main(): Promise<void> {
     // race only protects against the fire-and-forget reference outliving the
     // hook (e.g. a pending fetch that the AbortController didn't actually
     // abort because the runtime was wedged).
-    void raceWithTimeout(checkForUpdate({ currentVersion }), 2000, undefined).catch((e) => {
-      process.stderr.write(
-        "[ashlr-session-start] update check failed: " +
-          (e instanceof Error ? e.message : String(e)) +
-          "\n",
-      );
-    });
+    void raceWithTimeout(checkForUpdate({ currentVersion }), 2000, undefined).catch(updateCheckFailed);
   } catch (e) {
-    process.stderr.write(
-      "[ashlr-session-start] update check setup failed: " +
-        (e instanceof Error ? e.message : String(e)) +
-        "\n",
-    );
+    updateCheckFailed(e);
   }
 
   // Best-effort cloud genome pull. No-ops silently when: kill switch set,
@@ -914,11 +870,10 @@ async function main(): Promise<void> {
   try {
     await runCloudPull();
   } catch (e) {
-    process.stderr.write(
-      "[ashlr-session-start] cloud genome pull failed: " +
-        (e instanceof Error ? e.message : String(e)) +
-        "\n",
-    );
+    noteHookError("session-start", "cloud genome pull failed", e, {
+      why: "the team genome could not be fetched; your local genome is unchanged",
+      fix: "check your connection and `ashlr-plugin doctor`; the pull retries at your next session start",
+    });
   }
 
   // Q2 cloud delta sync — Pro/Team only. Tier check happens inside the script
@@ -928,11 +883,10 @@ async function main(): Promise<void> {
     const tier = cachedTier(process.env.ASHLR_HOME_OVERRIDE?.trim() || homedir());
     await raceWithTimeout(syncCloudDeltas({ tier }), 2000, undefined);
   } catch (e) {
-    process.stderr.write(
-      "[ashlr-session-start] cloud delta sync failed: " +
-        (e instanceof Error ? e.message : String(e)) +
-        "\n",
-    );
+    noteHookError("session-start", "cloud delta sync failed", e, {
+      why: "cross-machine stats could not be synced; local stats are unaffected",
+      fix: "check your connection and `ashlr-plugin doctor`; the sync retries at your next session start",
+    });
   }
 
   // Pro-gated: pull cross-machine aggregate stats (1h TTL cache). Best-effort

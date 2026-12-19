@@ -37,7 +37,7 @@ const BUSY_TIMEOUT_MS = 1000;
 // Types
 // ---------------------------------------------------------------------------
 
-export interface UpsertEmbeddingParams {
+interface UpsertEmbeddingParams {
   projectHash: string;
   sectionPath: string;
   sectionText: string;
@@ -46,7 +46,7 @@ export interface UpsertEmbeddingParams {
   source: "genome" | "code" | "doc";
 }
 
-export interface SimilarResult {
+interface SimilarResult {
   sectionPath: string;
   sectionText: string;
   similarity: number;
@@ -54,13 +54,13 @@ export interface SimilarResult {
   source: string;
 }
 
-export interface SearchSimilarParams {
+interface SearchSimilarParams {
   projectHash?: string; // omit for cross-project search
   embedding: Float32Array;
   limit?: number;
 }
 
-export interface RecordRetrievalParams {
+interface RecordRetrievalParams {
   sessionId?: string;
   projectHash?: string;
   pattern?: string;
@@ -68,7 +68,7 @@ export interface RecordRetrievalParams {
   tokensSaved?: number;
 }
 
-export interface DbStats {
+interface DbStats {
   totalEmbeddings: number;
   projects: number;
   dbBytes: number;

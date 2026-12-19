@@ -31,12 +31,12 @@ export interface Spawn {
   prompt: string; description: string; subagentType: string; parentModel: string;
   model?: string; fork: boolean;
 }
-export interface RenderEvent {
+interface RenderEvent {
   component: string; requestId?: string;
   viewport?: { isFullscreen?: boolean };
   props: { bodyColumns?: number; scroll?: { bodyRows?: number } };
 }
-export interface CommandEvent { command: string; args: string; origin: { kind: string } }
+interface CommandEvent { command: string; args: string; origin: { kind: string } }
 type Next<E, R> = (event: E) => R;
 type Handler<E, R> = ($: Host, e: E, next: Next<E, R>) => R;
 type Registration<E, R> = { catch(handler: Handler<E, R>): void };

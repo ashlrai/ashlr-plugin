@@ -13,14 +13,10 @@
  *     completes before process.exit().
  */
 
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-} from "fs";
+import { mkdirSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { home as homeDir } from "../servers/_home.ts";
+import { readJsonFile } from "../servers/_json-file.ts";
 
 export const THROTTLE_MS = 60_000; // 1 nudge per minute
 export const REPEAT_WINDOW_MS = 10 * 60_000; // 10-minute repeat-offender window
@@ -44,11 +40,8 @@ function throttlePath(home: string = homeDir()): string {
 
 function readState(home?: string): ThrottleState {
   try {
-    const p = throttlePath(home);
-    if (!existsSync(p)) {
-      return { lastNudgeAt: 0, lastEscalationAt: 0, recentCalls: {} };
-    }
-    const raw = JSON.parse(readFileSync(p, "utf-8")) as Partial<ThrottleState>;
+    const raw = readJsonFile<Partial<ThrottleState>>(throttlePath(home));
+    if (!raw) return { lastNudgeAt: 0, lastEscalationAt: 0, recentCalls: {} };
     return {
       lastNudgeAt: typeof raw.lastNudgeAt === "number" ? raw.lastNudgeAt : 0,
       lastEscalationAt: typeof raw.lastEscalationAt === "number" ? raw.lastEscalationAt : 0,

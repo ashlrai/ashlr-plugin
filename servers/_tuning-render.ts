@@ -13,7 +13,7 @@ import { isoWeek, readRepoMissFile, trackingDisabledReason } from "./_miss-track
 import { readRepoSavings } from "./_repo-savings";
 
 export const BYTES_PER_TOKEN = 4;
-export const WEEKS_SHOWN = 4;
+const WEEKS_SHOWN = 4;
 
 export function renderTuningSection(
   homeDir: string,

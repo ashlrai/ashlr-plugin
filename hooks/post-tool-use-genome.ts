@@ -11,6 +11,10 @@
  * `bun run genome-auto-propose.ts` and waited for it, which added one more
  * Bun start on every PostToolUse call.
  *
+ * `decide(payload)` does the work and records the timing row. hooks.json runs
+ * it `--inline`, sharing one bun process with the other PostToolUse hooks;
+ * started as a script (Codex hooks, tests) it reads stdin itself.
+ *
  * Honors:
  *   ASHLR_GENOME_AUTO=0          — env-var kill switch
  *   ~/.ashlr/config.json         — { "genomeAuto": false } disables
@@ -18,42 +22,38 @@
 
 import { flushHookTimings, readStdin, recordHookTiming } from "./pretooluse-common";
 
-const hookStartedAt = Date.now();
-let observedTool: string | undefined;
-let outcome: "ok" | "error" = "ok";
-
-async function exit(code: number): Promise<never> {
+/** Propose from `payload` (null: nothing usable arrived). Never throws, never answers the host. */
+export async function decide(payload: unknown): Promise<undefined> {
+  const startedAt = Date.now();
+  const p = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : null;
+  let outcome: "ok" | "error" = "ok";
+  if (p && process.env.ASHLR_GENOME_AUTO !== "0") {
+    try {
+      const { runPropose } = await import("../scripts/genome-auto-propose");
+      // Quiet: the spawned child this replaced ran with stderr ignored.
+      runPropose(p, { quiet: true });
+    } catch {
+      outcome = "error";
+    }
+  }
   recordHookTiming({
     hook: "post-tool-use-genome",
-    tool: observedTool,
-    durationMs: Date.now() - hookStartedAt,
+    tool: (p?.tool_name as string | undefined) || undefined,
+    durationMs: Date.now() - startedAt,
     outcome,
   });
-  await flushHookTimings();
-  process.exit(code);
 }
 
-if (process.env.ASHLR_GENOME_AUTO === "0") await exit(0);
-
-let payload: Record<string, unknown> | null = null;
-try {
-  const raw = await readStdin();
-  if (raw) {
-    payload = JSON.parse(raw) as Record<string, unknown>;
-    observedTool = (payload.tool_name as string | undefined) || undefined;
-  }
-} catch {
-  /* bad input: nothing to propose */
-}
-
-if (payload) {
+if (import.meta.main) {
+  let payload: unknown = null;
   try {
-    const { runPropose } = await import("../scripts/genome-auto-propose");
-    // Quiet: the spawned child this replaced ran with stderr ignored.
-    runPropose(payload, { quiet: true });
+    // The kill switch never needed the payload: skip the read.
+    const raw = process.env.ASHLR_GENOME_AUTO === "0" ? "" : await readStdin();
+    if (raw) payload = JSON.parse(raw);
   } catch {
-    outcome = "error";
+    /* bad input: nothing to propose */
   }
+  await decide(payload);
+  await flushHookTimings();
+  process.exit(0);
 }
-
-await exit(0);

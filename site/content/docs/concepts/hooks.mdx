@@ -27,7 +27,7 @@ One entry runs `hook-bootstrap.mjs --group`, which starts the hooks below in par
 
 ### PreToolUse
 
-One `--group` entry (no matcher) starts these hooks in parallel and merges their output. Each hook keeps its own `--match` tool filter, so it only runs for the tools named below. Three are opt-in and are skipped without starting a process unless their variable is set: the budget guard (`ASHLR_SESSION_BUDGET_USD` or `ASHLR_SESSION_BUDGET_TOKENS`), `policy-enforce.ts` (`ASHLR_PRO_TOKEN`), and the eco router (`ASHLR_ECO`).
+One `--group` entry (no matcher) starts these hooks in parallel and merges their output. Each hook keeps its own `--match` tool filter, so it only runs for the tools named below. `commit-attribution.ts` and `pretooluse-bash.ts` share one process, so a Bash call starts one `bun` here (two with `ASHLR_PRO_TOKEN` set). Three are opt-in and are skipped without starting a process unless their variable is set: the budget guard (`ASHLR_SESSION_BUDGET_USD` or `ASHLR_SESSION_BUDGET_TOKENS`), `policy-enforce.ts` (`ASHLR_PRO_TOKEN`), and the eco router (`ASHLR_ECO`).
 
 | Matcher | Hook | What it does |
 |---|---|---|
@@ -49,7 +49,7 @@ The redirect hooks deny the native call and name the ashlr tool to use when `ASH
 
 ### PostToolUse
 
-One `--group` entry starts these hooks in parallel. Each keeps its own tool filter, covering native tools, the matching ashlr tools, or both.
+One `--group` entry starts these hooks in parallel. Each keeps its own tool filter, covering native tools, the matching ashlr tools, or both. The always-on hooks share one process, so a native Read, Grep, Edit, Write or Bash call starts one `bun` here. `post-tool-use-embedding.ts` and the two opt-in hooks (`audit-upload.ts`, `pulse-emit.ts`) get their own.
 
 | Hook | What it does |
 |---|---|

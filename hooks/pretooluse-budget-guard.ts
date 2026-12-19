@@ -29,6 +29,7 @@ import { join } from "path";
 import { installHookTimeout, readStdin } from "./pretooluse-common";
 import { noteHookError } from "./_hook-errors";
 import { homeWithOverride } from "../servers/_home.ts";
+import { sessionLogPath } from "../scripts/lib/session-log.ts";
 
 if (import.meta.main) installHookTimeout("pretooluse-budget-guard");
 
@@ -74,10 +75,6 @@ function passThrough(context?: string): HookOutput {
       ...(context ? { additionalContext: context } : {}),
     },
   };
-}
-
-function sessionLogPath(homeDir: string): string {
-  return join(homeDir, ".ashlr", "session-log.jsonl");
 }
 
 /** Derive current session ID using the same strategy as session-log-append.ts */
@@ -128,13 +125,17 @@ export function readSessionBytes(homeDir: string, sessionId: string): number {
     }
     if (malformed > 0) {
       process.stderr.write(
-        `[ashlr budget-guard] skipped ${malformed} malformed line${malformed === 1 ? "" : "s"} in session-log.jsonl — budget estimate may be low\n`,
+        `[ashlr budget-guard] skipped ${malformed} malformed line${malformed === 1 ? "" : "s"} in session-log.jsonl\n` +
+          "  why: those lines are not JSON (usually a write cut short), so this session's budget estimate may be low\n" +
+          "  fix: nothing needed, new calls are still counted; if the count keeps growing, run /ashlr-doctor\n",
       );
     }
     return total;
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    process.stderr.write(`[ashlr budget-guard] session-log read failed: ${msg}\n`);
+    noteHookError("pretooluse-budget-guard", "session-log read failed", e, {
+      why: "~/.ashlr/session-log.jsonl could not be read, so the budget guard counted this session as 0 tokens",
+      fix: "check the file's permissions (ls -l ~/.ashlr/session-log.jsonl), or run /ashlr-doctor",
+    });
     return 0;
   }
 }

@@ -51,7 +51,7 @@ export interface CrossFileRenameOptions {
   maxFiles?: number;
 }
 
-export interface CrossFileFileEdit {
+interface CrossFileFileEdit {
   path: string;
   edits: RangeEdit[];
   source: string;

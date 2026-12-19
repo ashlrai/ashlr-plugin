@@ -6,7 +6,7 @@ export const JOURNAL_MAX_BYTES = FLEET_MAX_BYTES;
 /** Only terminal statuses release a request; anything else still awaits review. */
 export const TERMINAL_STATUSES = new Set(["applied", "rejected", "withdrawn", "superseded"]);
 
-export interface JournalEntry {
+interface JournalEntry {
   /** Parsed object record. */
   record: Record<string, unknown>;
   /** 1-based physical line number in the journal. */

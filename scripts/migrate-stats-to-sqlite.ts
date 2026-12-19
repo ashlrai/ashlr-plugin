@@ -80,7 +80,11 @@ if (import.meta.main) {
           `[ashlr] stats migrated to SQLite (${r.sessions} session(s), ${r.lifetimeCalls} lifetime calls)\n`,
         );
       } else if (r.reason !== "db-already-exists" && r.reason !== "no-legacy-json") {
-        process.stderr.write(`[ashlr] stats migration: ${r.reason ?? "no-op"}\n`);
+        process.stderr.write(
+          `[ashlr] stats migration did not finish (${r.reason ?? "unknown"})\n` +
+            `  why: ~/.ashlr/stats.json could not be read or copied into the SQLite ledger; the JSON file is untouched\n` +
+            `  fix: check ~/.ashlr is writable (ls -ld ~/.ashlr) and run \`ashlr-plugin doctor\`; the migration retries at the next session start\n`,
+        );
       }
       process.exit(0);
     })

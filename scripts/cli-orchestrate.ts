@@ -114,11 +114,11 @@ export function resolveTier(
 
 export type Choice = "y" | "n" | "e";
 
-export interface PromptOptions {
+interface PromptOptions {
   readLine: () => Promise<string>;
 }
 
-export async function readConfirmation(opts: PromptOptions): Promise<Choice> {
+async function readConfirmation(opts: PromptOptions): Promise<Choice> {
   const raw = (await opts.readLine()).trim().toLowerCase();
   if (raw.startsWith("y")) return "y";
   if (raw.startsWith("e")) return "e";
@@ -146,7 +146,7 @@ function defaultStdinReadLine(): Promise<string> {
 // Edit-path YAML scratch file
 // ---------------------------------------------------------------------------
 
-export function writeEditScratch(
+function writeEditScratch(
   graph: TaskGraph,
   home: string = homedir(),
   now: () => Date = () => new Date(),

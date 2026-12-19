@@ -12,6 +12,7 @@
  */
 
 import { existsSync, readFileSync, readdirSync } from "fs";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { join } from "path";
 import { isTelemetryEnabled, readTelemetryBuffer } from "../servers/_telemetry";
 import { home as homeDir } from "../servers/_home.ts";
@@ -30,16 +31,9 @@ function detectLlmProvider(): string {
   if (process.env.ANTHROPIC_API_KEY) {
     return "anthropic (ANTHROPIC_API_KEY set)";
   }
-  try {
-    const credPath = join(HOME, ".claude", "credentials.json");
-    if (existsSync(credPath)) {
-      const creds = JSON.parse(readFileSync(credPath, "utf-8")) as Record<string, unknown>;
-      if (creds.anthropicApiKey || creds.ANTHROPIC_API_KEY) {
-        return "anthropic (credentials.json)";
-      }
-    }
-  } catch {
-    // ignore
+  const creds = readJsonFile<Record<string, unknown>>(join(HOME, ".claude", "credentials.json"));
+  if (creds?.anthropicApiKey || creds?.ANTHROPIC_API_KEY) {
+    return "anthropic (credentials.json)";
   }
 
   // ONNX: check for onnxruntime-node availability

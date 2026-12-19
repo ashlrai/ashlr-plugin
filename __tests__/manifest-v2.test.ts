@@ -25,7 +25,7 @@ function manifest(): GenomeManifestV2 {
 const sectionCases = [
   {
     name: "commit", relative: "commits/abc.json",
-    path: commitSectionPath, absPath: commitSectionAbsPath, read: readCommitSectionFile,
+    path: (_cwd: string, sha: string) => commitSectionPath(sha), absPath: commitSectionAbsPath, read: readCommitSectionFile,
     write: (root: string) => writeCommitSectionFile(root, {
       sha: "abc", message: "Fix parser", author: "fixture", date: "2026-01-01",
       filesChanged: ["parser.ts"], summary: "Handle incomplete input",

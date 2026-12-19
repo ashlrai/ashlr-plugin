@@ -260,6 +260,59 @@ describe("ashlr__pipe · handler error isolation", () => {
       await stop();
     }
   }, timingBudgetMs(10_000));
+
+  test("ctx.grep returns the existing empty-result contract when the pattern has no matches in a nonempty directory", async () => {
+    const project = await mkdtemp(join(home, "grep-no-match-project-"));
+    const firstFile = join(project, "first.txt");
+    const secondFile = join(project, "second.txt");
+    const unrelatedLines = [
+      "needle first line",
+      "TODO unrelated marker",
+      "alpha second line",
+      "needle third line",
+    ];
+    await writeFile(firstFile, `${unrelatedLines[0]}\n${unrelatedLines[1]}\n`);
+    await writeFile(secondFile, `${unrelatedLines[2]}\n${unrelatedLines[3]}\n`);
+    const { initialize, request, stop } = startPipeRouter(home, project);
+
+    try {
+      await initialize();
+
+      const grepArgs = { pattern: "absent-needle", cwd: ".", bypassSummary: true };
+      const direct = await request(19, "tools/call", {
+        name: "ashlr__grep",
+        arguments: grepArgs,
+      });
+      expect(direct.error).toBeUndefined();
+      expect(direct.result.isError).not.toBe(true);
+      const directText = direct.result.content[0].text;
+      expect(directText).toBe("[no matches]");
+
+      const response = await request(20, "tools/call", {
+        name: "ashlr__pipe",
+        arguments: {
+          expr:
+            `const out = await ctx.grep(${JSON.stringify(grepArgs)});` +
+            `return { out, matchLines: out.split("\\n").filter((line) => /^.+:\\d+:/.test(line)) };`,
+        },
+      });
+      expect(response.error).toBeUndefined();
+      expect(response.result.isError).not.toBe(true);
+      expect(response.result.content).toHaveLength(1);
+      expect(response.result.content[0].type).toBe("text");
+
+      const value = JSON.parse(response.result.content[0].text) as {
+        out: string;
+        matchLines: string[];
+      };
+      expect(value).toEqual({ out: directText, matchLines: [] });
+      for (const fragment of ["first.txt", "second.txt", ...unrelatedLines]) {
+        expect(value.out).not.toContain(fragment);
+      }
+    } finally {
+      await stop();
+    }
+  }, timingBudgetMs(10_000));
 });
 
 // ---------------------------------------------------------------------------

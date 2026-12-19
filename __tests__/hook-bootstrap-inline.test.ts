@@ -118,8 +118,8 @@ describe("scripts/hook-bootstrap.mjs --group --inline", () => {
     };
     const commands = Object.values(cfg.hooks).flatMap((groups) => groups.flatMap((g) => g.hooks.map((h) => h.command)));
     const files = commands.flatMap((c) => [...c.matchAll(/--inline "\$\{CLAUDE_PLUGIN_ROOT\}\/hooks\/([\w-]+\.ts)"/g)].map((m) => m[1]!));
-    // Six SessionStart skill hooks and five PostToolUse nudges.
-    expect(files.length).toBe(11);
+    // Six SessionStart skill hooks, eight PostToolUse hooks and two PreToolUse(Bash) hooks.
+    expect(files.length).toBe(16);
     // `--inline` must sit directly before its hook file, never before another flag.
     expect(commands.join(" ").match(/--inline(?! "\$\{CLAUDE_PLUGIN_ROOT\}\/hooks\/)/g)).toBeNull();
     for (const file of files) {

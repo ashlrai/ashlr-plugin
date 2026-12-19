@@ -30,7 +30,7 @@
  *                                    additionalContext?: string } }
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 
 import {
@@ -45,6 +45,7 @@ import {
 import { observeToolCall } from "../servers/_miss-tracker";
 import { runPostToolUseHook } from "./pretooluse-common";
 import { homeWithOverride } from "../servers/_home.ts";
+import { readJsonFile } from "../servers/_json-file.ts";
 // logMultiTurnStaleEvent removed in v1.30 (1.5) — multi_turn_stale_estimate was never populated.
 
 // ---------------------------------------------------------------------------
@@ -83,7 +84,7 @@ export function dedupStatsPath(homeDir: string): string {
   return join(homeDir, ".ashlr", "dedupe-stats.json");
 }
 
-export interface DedupeStats {
+interface DedupeStats {
   bytesSaved: number;
   dedupeCount: number;
 }
@@ -91,12 +92,8 @@ export interface DedupeStats {
 function accumulateBytesSaved(bytes: number, homeDir: string): void {
   try {
     const p = dedupStatsPath(homeDir);
-    let stats: DedupeStats = { bytesSaved: 0, dedupeCount: 0 };
-    try {
-      if (existsSync(p)) stats = JSON.parse(readFileSync(p, "utf-8")) as DedupeStats;
-    } catch {
-      // Corrupt stats file: start over.
-    }
+    // Missing or corrupt stats file: start over.
+    const stats = readJsonFile<DedupeStats>(p) ?? { bytesSaved: 0, dedupeCount: 0 };
     stats.bytesSaved += bytes;
     stats.dedupeCount += 1;
     mkdirSync(dirname(p), { recursive: true });
@@ -182,10 +179,8 @@ interface StaleNudgeState {
 
 function hasNudgeFiredThisSession(sessionId: string, homeDir: string): boolean {
   try {
-    const p = staleNudgePath(homeDir);
-    if (!existsSync(p)) return false;
-    const raw = JSON.parse(readFileSync(p, "utf-8")) as Partial<StaleNudgeState>;
-    return raw.sessionId === sessionId;
+    const raw = readJsonFile<Partial<StaleNudgeState>>(staleNudgePath(homeDir));
+    return raw?.sessionId === sessionId;
   } catch {
     return false;
   }

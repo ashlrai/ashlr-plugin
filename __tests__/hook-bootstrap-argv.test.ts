@@ -48,6 +48,7 @@ function expectRefusal(path: string, cwd = plugin, group = false) {
   expect(result.status).toBe(0);
   expect(result.stdout).toBe("");
   expect(result.stderr).toContain(group ? "skipping invalid hook path" : "refusing to run");
+  expect(result.stderr).toContain("\n  fix: run `ashlr-plugin doctor`");
   expect(existsSync(record)).toBe(false);
 }
 

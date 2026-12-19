@@ -18,7 +18,7 @@ type Env = Record<string, string | undefined>;
 /** Keys the plugin's scripts may send to a provider. */
 export const PROVIDER_KEY_VARS = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"] as const;
 /** Base URL variables `phantom exec` may set for those providers. */
-export const PROVIDER_BASE_URL_VARS = ["ANTHROPIC_BASE_URL", "OPENAI_BASE_URL"] as const;
+const PROVIDER_BASE_URL_VARS = ["ANTHROPIC_BASE_URL", "OPENAI_BASE_URL"] as const;
 
 export type KeyKind = "unset" | "placeholder" | "ref" | "plain";
 

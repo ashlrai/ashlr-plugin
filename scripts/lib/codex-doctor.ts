@@ -6,7 +6,7 @@
 import { accessSync, constants, existsSync, readFileSync } from "fs";
 import { delimiter, join } from "path";
 
-export interface JsonFile<T> {
+interface JsonFile<T> {
   /** The file is on disk, whether or not it parses. */
   exists: boolean;
   /** Parsed contents; null when the file is missing or does not parse. */
@@ -66,7 +66,7 @@ export interface CodexDoctorReport {
 }
 
 /** True when `command` resolves to an executable on the given PATH. */
-export function commandOnPath(command: string, pathEnv: string | undefined): boolean {
+function commandOnPath(command: string, pathEnv: string | undefined): boolean {
   const exts = process.platform === "win32" ? (process.env.PATHEXT ?? ".EXE;.CMD;.BAT;.COM").split(";") : [""];
   for (const dir of (pathEnv ?? "").split(delimiter).filter(Boolean)) {
     for (const ext of exts) {

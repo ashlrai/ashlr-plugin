@@ -19,7 +19,7 @@ import { lstatSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { scanRunsJobs, type GhostDeps } from "../scripts/fleet-ghosts";
 
-export const RUN_DIR = join("queue", "run");
+const RUN_DIR = join("queue", "run");
 /** Stable error key for the run dir; RUN_DIR itself is platform-joined. */
 const RUN_KEY = "queue/run";
 const HELD = ".phdrip";

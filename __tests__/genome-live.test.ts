@@ -8,7 +8,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 
 import { initGenome, writeSection } from "@ashlr/core-efficiency/genome";
-import { refreshGenomeAfterEdit } from "../servers/_genome-live";
+import { findGenomeRoot, refreshGenomeAfterEdit } from "../servers/_genome-live";
 import { _clearCache, _cacheSize, retrieveCached } from "../servers/_genome-cache";
 
 // ---------------------------------------------------------------------------
@@ -403,5 +403,36 @@ describe("concurrency — file-level mutex", () => {
     expect(manifest).not.toBeNull();
     // updatedAt must be a valid ISO string.
     expect(new Date(manifest!.updatedAt).getTime()).toBeGreaterThan(0);
+  });
+});
+
+describe("findGenomeRoot", () => {
+  test("returns the start dir when it holds the genome", async () => {
+    const dir = await makeProject(tmpBase);
+    await initProject(dir);
+    expect(findGenomeRoot(dir)).toBe(dir);
+  });
+
+  test("walks up from a nested directory", async () => {
+    const dir = await makeProject(tmpBase);
+    await initProject(dir);
+    const nested = join(dir, "src", "deep", "er");
+    await mkdir(nested, { recursive: true });
+    expect(findGenomeRoot(nested)).toBe(dir);
+  });
+
+  test("gives up after 8 parents", async () => {
+    const dir = await makeProject(tmpBase);
+    await initProject(dir);
+    const eight = join(dir, "1", "2", "3", "4", "5", "6", "7", "8");
+    const nine = join(eight, "9");
+    await mkdir(nine, { recursive: true });
+    expect(findGenomeRoot(eight)).toBe(dir);
+    expect(findGenomeRoot(nine)).toBeNull();
+  });
+
+  test("returns null when no ancestor has a genome", async () => {
+    const dir = await makeProject(tmpBase);
+    expect(findGenomeRoot(dir)).toBeNull();
   });
 });

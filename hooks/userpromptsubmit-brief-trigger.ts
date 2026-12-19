@@ -31,10 +31,10 @@
  *   - Writes only when the toggle actually changes state.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import { join } from "path";
+import { mkdirSync, writeFileSync } from "fs";
 import { readStdin } from "./pretooluse-common";
 import { home } from "../servers/_home.ts";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { ashlrDir, briefConfigPath } from "../servers/_ashlr-config.ts";
 import { noteHookError } from "./_hook-errors";
 
@@ -73,13 +73,7 @@ const OFF_PATTERNS: RegExp[] = [
 ];
 
 function readConfig(homeDir: string): BriefConfig {
-  const path = briefConfigPath(homeDir);
-  if (!existsSync(path)) return {};
-  try {
-    return JSON.parse(readFileSync(path, "utf-8")) as BriefConfig;
-  } catch {
-    return {};
-  }
+  return readJsonFile<BriefConfig>(briefConfigPath(homeDir)) ?? {};
 }
 
 function writeConfig(homeDir: string, cfg: BriefConfig): void {

@@ -2,7 +2,7 @@
 import { constants, lstatSync, openSync, fstatSync, readSync, closeSync } from "node:fs";
 import { join, resolve, parse, relative, sep } from "node:path";
 import { defaultAshlrRoot } from "../scripts/lib/fleet-common";
-import { registerTool } from "./_tool-base";
+import { refusalResult, registerTool } from "./_tool-base";
 
 const FILES = ["dispatch-events.log", "metrics/jobs.jsonl"] as const;
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -92,6 +92,16 @@ registerTool({
     try {
       if (Object.keys(args).some(k => !["cursor", "limit"].includes(k)) || (args.cursor !== undefined && typeof args.cursor !== "string") || (args.limit !== undefined && typeof args.limit !== "number")) throw new Error("invalid arguments");
       return { content: [{ type: "text", text: JSON.stringify(fleetEvents(args)) }] };
-    } catch { return { isError: true, content: [{ type: "text", text: "Expected an optional fleet events cursor and integer limit from 1 to 200" }] }; }
+    } catch (error) {
+      // positions() throws "invalid cursor"; the limit check and the argument
+      // guard above throw the rest. A stale cursor is reported per-source in
+      // the result's `errors`, never thrown.
+      return refusalResult("ashlr__fleet_events", {
+        what: error instanceof Error && error.message === "invalid cursor"
+          ? "invalid fleet events cursor" : "invalid fleet events arguments",
+        why: "fleet_events takes only \"cursor\" (the exact value the previous response returned) and \"limit\" (an integer from 1 to 200)",
+        fix: "call ashlr__fleet_events {} for a fresh first page, then pass its returned \"cursor\" back for the next",
+      });
+    }
   },
 });

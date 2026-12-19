@@ -23,7 +23,7 @@
 
 import { spawn } from "bun";
 import { ollamaBaseUrl } from "../servers/_base-urls.ts";
-import { exitWithError } from "./lib/cli-errors.ts";
+import { debugEnabled, exitWithError, guardFlags, formatError, systemFailureParts } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Colored output (zero deps, respects NO_COLOR / FORCE_COLOR / !isTTY)
@@ -84,7 +84,7 @@ function printFix(cmd: string): void {
 const TAGS_TIMEOUT_MS = 3000;
 const SMOKE_TIMEOUT_MS = 30000;
 
-export interface RecommendedModel {
+interface RecommendedModel {
   name: string;
   sizeGB: number;
   note: string;
@@ -102,7 +102,7 @@ export const RECOMMENDED_MODELS: RecommendedModel[] = [
 ];
 
 /** Roughly parse Ollama's "llama3.2:3b" style tag into a parameter count in B. */
-export function estimateParamsB(modelName: string): number | null {
+function estimateParamsB(modelName: string): number | null {
   // e.g. "llama3.2:3b", "gemma4:26b", "qwen2.5:3b-instruct", "phi3.5:3.8b"
   const m = modelName.match(/:([0-9]+(?:\.[0-9]+)?)b/i);
   if (!m) return null;
@@ -111,7 +111,7 @@ export function estimateParamsB(modelName: string): number | null {
 }
 
 /** True if the model is ≥20B parameters and so likely too slow for summarization. */
-export function isSlowModel(modelName: string): boolean {
+function isSlowModel(modelName: string): boolean {
   const p = estimateParamsB(modelName);
   return p !== null && p >= 20;
 }
@@ -165,7 +165,7 @@ function startInstructions(): string[] {
 // ---------------------------------------------------------------------------
 
 /** True if `ollama` is on PATH. */
-export async function hasOllamaOnPath(): Promise<boolean> {
+async function hasOllamaOnPath(): Promise<boolean> {
   try {
     const proc = spawn({
       cmd: ["which", "ollama"],
@@ -180,7 +180,7 @@ export async function hasOllamaOnPath(): Promise<boolean> {
   }
 }
 
-export interface OllamaModelInfo {
+interface OllamaModelInfo {
   name: string;
   sizeBytes?: number;
 }
@@ -224,12 +224,14 @@ async function pullModel(model: string): Promise<boolean> {
     await proc.exited;
     return proc.exitCode === 0;
   } catch (err) {
-    printFail(`failed to start ollama pull: ${err instanceof Error ? err.message : String(err)}`);
+    const parts = systemFailureParts(err);
+    printFail(parts ? `could not run ollama pull: ${parts.why}` : `could not run ollama pull: ${err instanceof Error ? err.message : String(err)}`);
+    printFix(parts?.fix ?? "run `ollama --version`; if it fails, reinstall Ollama from https://ollama.com/download");
     return false;
   }
 }
 
-export interface SmokeTestResult {
+interface SmokeTestResult {
   ok: boolean;
   durationMs: number;
   error?: string;
@@ -240,7 +242,7 @@ export interface SmokeTestResult {
  * Send a 1-sentence prompt to the model and verify it responds in <30s.
  * Uses /api/chat with stream:false for simplicity.
  */
-export async function smokeTest(
+async function smokeTest(
   model: string,
   baseUrl = ollamaBaseUrl(),
   timeoutMs = SMOKE_TIMEOUT_MS,
@@ -286,12 +288,26 @@ export async function smokeTest(
   }
 }
 
+/** The command that fixes a failed smoke test, chosen from why it failed. */
+export function smokeFailureFix(model: string, error: string | undefined): string {
+  const err = error ?? "";
+  const small = RECOMMENDED_MODELS[0].name;
+  if (/HTTP 404/.test(err)) return `ollama pull ${model}  # the daemon has no model named ${model}; pull it, then re-run /ashlr-ollama-setup`;
+  if (/Unable to connect|ConnectionRefused|ECONNREFUSED|fetch failed/i.test(err)) {
+    return `ollama serve  # the daemon stopped answering; start it, then re-run /ashlr-ollama-setup`;
+  }
+  if (/timed out|abort/i.test(err) || isSlowModel(model)) {
+    return `ollama pull ${small}  # ${model} is too slow for summaries; a small model answers in seconds`;
+  }
+  return `ollama run ${model}  # try interactively to see the error`;
+}
+
 // ---------------------------------------------------------------------------
 // Policy helpers
 // ---------------------------------------------------------------------------
 
 /** Pick the first recommended model that's available locally, or null. */
-export function pickRecommendedAvailable(
+function pickRecommendedAvailable(
   installed: OllamaModelInfo[],
   recs: RecommendedModel[] = RECOMMENDED_MODELS,
 ): string | null {
@@ -303,7 +319,7 @@ export function pickRecommendedAvailable(
 }
 
 /** True if every installed model has ≥20B params. */
-export function hasOnlySlowModels(installed: OllamaModelInfo[]): boolean {
+function hasOnlySlowModels(installed: OllamaModelInfo[]): boolean {
   if (installed.length === 0) return false;
   return installed.every((m) => isSlowModel(m.name));
 }
@@ -457,11 +473,7 @@ export async function run(args: CliArgs): Promise<number> {
   const smoke = await smokeTest(modelForSmokeTest);
   if (!smoke.ok) {
     printFail(`smoke test failed: ${smoke.error ?? "unknown error"} (${smoke.durationMs} ms)`);
-    if (isSlowModel(modelForSmokeTest)) {
-      printFix(`ollama pull ${RECOMMENDED_MODELS[0].name}  # ${modelForSmokeTest} is too large for fast summaries`);
-    } else {
-      printFix(`ollama run ${modelForSmokeTest}  # try interactively to see the error`);
-    }
+    printFix(smokeFailureFix(modelForSmokeTest, smoke.error));
     return 1;
   }
   const secs = (smoke.durationMs / 1000).toFixed(1);
@@ -489,12 +501,13 @@ async function main(): Promise<number> {
   try {
     return await run(args);
   } catch (err) {
-    printFail(`internal error: ${err instanceof Error ? err.message : String(err)}`);
+    process.stderr.write(formatError(err, debugEnabled(), "ashlr ollama-setup"));
     return 2;
   }
 }
 
 if (import.meta.main) {
+  guardFlags("ashlr ollama-setup", "ollama-setup", process.argv.slice(2), { flags: ["--yes", "-y", "--help", "-h", "--json"] });
   main()
     .then((code) => process.exit(code))
     .catch(exitWithError("ashlr ollama-setup", 2));

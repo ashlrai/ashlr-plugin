@@ -53,10 +53,10 @@ const EVICTION_FACTOR = 1.1;
 // ---------------------------------------------------------------------------
 
 /** Size bucket for pre-tool-use block events. Never raw bytes. */
-export type SizeRange = "small" | "medium" | "large";
+type SizeRange = "small" | "medium" | "large";
 
 /** Canonical telemetry event kinds. */
-export type TelemetryEventKind =
+type TelemetryEventKind =
   | "tool_call"
   | "pretooluse_block"
   | "pretooluse_passthrough"
@@ -70,7 +70,7 @@ export type TelemetryEventKind =
   | "pre_compaction_nudge_emitted";
 
 /** tool_call payload — what the maintainer needs to tune heuristics. */
-export interface ToolCallPayload {
+interface ToolCallPayload {
   tool: string;
   /** The MCP tool name (e.g. "ashlr__grep"). Added in v1.30 (1.1). */
   tool_name?: string;
@@ -82,20 +82,20 @@ export interface ToolCallPayload {
 }
 
 /** pretooluse_block payload. */
-export interface PreToolUseBlockPayload {
+interface PreToolUseBlockPayload {
   tool: string;
   blockedTo: string;
   sizeRange: SizeRange;
 }
 
 /** pretooluse_passthrough payload. */
-export interface PreToolUsePassthroughPayload {
+interface PreToolUsePassthroughPayload {
   tool: string;
   reason: "below-threshold" | "out-of-cwd" | "plugin-tree" | "micro-edit" | "bypass";
 }
 
 /** version / session-header payload. Sent once per session. */
-export interface VersionPayload {
+interface VersionPayload {
   pluginVersion: string;
   bunVersion: string;
   platform: string;
@@ -137,7 +137,7 @@ export interface GenomeCompressionRatioPayload {
  * wizard_step payload — emitted by Track 3 (Wizard Repair) for each wizard step.
  * Schema added here so Track 3 emit sites just work. Added in v1.30 (Track 3 coord).
  */
-export interface WizardStepPayload {
+interface WizardStepPayload {
   step_name: string;
   outcome: "completed" | "skipped" | "error";
 }

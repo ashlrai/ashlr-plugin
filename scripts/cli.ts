@@ -9,7 +9,7 @@ import { homedir } from "os";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { jsonText } from "./lib/json-output.ts";
-import { debugEnabled, formatCliError, formatError, REINSTALL_FIX, suggestCommand } from "./lib/cli-errors.ts";
+import { checkFlags, debugEnabled, formatCliError, type FlagSpec, formatError, REINSTALL_FIX, suggestCommand } from "./lib/cli-errors.ts";
 import { home as homeDir } from "../servers/_home.ts";
 
 const SUBCOMMANDS = [
@@ -348,8 +348,21 @@ async function runGenomeRefresh(flags: JsonFlagMap): Promise<void> {
 // Entry
 // ---------------------------------------------------------------------------
 
+/** Options each read-only subcommand accepts (values are checked where each runs); others keep their own parsing. */
+const SUBCOMMAND_FLAGS: Record<string, FlagSpec> = {
+  stats: { flags: ["--json", "--session", "--since", "--tool"] },
+  tools: { flags: ["--json"] },
+  manifest: { flags: ["--json"] },
+  doctor: { flags: ["--json", "--root"] },
+};
+
 async function main(): Promise<void> {
   const { subcommand, flags } = parseArgs(process.argv.slice(2));
+
+  // A typo like `stats --json --sesion x` used to print the whole ledger.
+  const spec = SUBCOMMAND_FLAGS[subcommand];
+  const bad = spec && checkFlags("cli", process.argv.slice(3), spec);
+  if (bad) fail(bad.parts);
 
   switch (subcommand) {
     case "stats":
