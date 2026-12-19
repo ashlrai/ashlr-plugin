@@ -65,9 +65,36 @@ describe("bootstrap errors are actionable", () => {
     expect(errs.join("")).toContain("fix: cd into your repo");
   });
 
+  test("setup without bun says what, why and the install command", async () => {
+    const home = mkdtempSync(join(tmpdir(), "ashlr-boot-err-"));
+    const proc = Bun.spawn([Bun.which("node") ?? "node", join(ROOT, "scripts/setup.mjs")], {
+      cwd: ROOT, stdin: "ignore", stdout: "pipe", stderr: "pipe",
+      env: { PATH: "/nonexistent", HOME: home, USERPROFILE: home },
+    });
+    const [stderr, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
+    const r = { stderr, code };
+    expect(r.code).toBe(1);
+    expect(r.stderr).toStartWith("setup: bun was not found\n  why: ");
+    expect(r.stderr).toMatch(/\n {2}fix: .*bun\.sh\/install.*node scripts\/setup\.mjs/);
+    expect(r.stderr).not.toMatch(STACK_FRAME);
+  });
+
+  test("os-gate names the failed jobs and how to re-run them", () => {
+    const home = mkdtempSync(join(tmpdir(), "ashlr-boot-err-"));
+    const r = Bun.spawnSync(["node", join(ROOT, "scripts/os-gate.mjs")], {
+      env: { PATH: process.env.PATH ?? "", HOME: home, NEEDS: JSON.stringify({ smoke: { result: "failure" }, fast: { result: "success" } }) },
+    });
+    const stderr = r.stderr.toString();
+    expect(r.exitCode).toBe(1);
+    expect(stderr).toStartWith("OS gate failed: smoke=failure\n");
+    expect(stderr).toContain("\n  why: ");
+    expect(stderr).toContain("\n  fix: ");
+    expect(stderr).toContain("gh run rerun --failed");
+  });
+
   test("background scripts carry a fix line on failure paths", () => {
     const expectations: Record<string, string> = {
-      "scripts/setup.mjs": "fix: open a new terminal and run: node scripts/setup.mjs",
+      "scripts/setup.mjs": "open a new terminal and run: node scripts/setup.mjs",
       "scripts/stats-cloud-sync.ts": "fix: check your network and token",
       "scripts/stats-cloud-pull.ts": "fix: check your network and token",
       "scripts/genome-cloud-pull.ts": "fix: your local genome is unchanged",

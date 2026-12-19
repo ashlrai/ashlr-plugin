@@ -18,9 +18,18 @@ import { hasBun, prependBunToPath, resolveBunExecutable } from "./bun-resolve.mj
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const os = platform();
 
-if (os !== "darwin" && os !== "win32" && os !== "linux") {
-  process.stderr.write(`scripts/setup.mjs supports macOS, Windows, and Linux. This machine reports ${os}.\n`);
+/** Same shape as scripts/lib/cli-errors.ts, which node cannot import. */
+function fail({ what, why, fix }) {
+  process.stderr.write(`setup: ${what}\n  why: ${why}\n  fix: ${fix}\n`);
   process.exit(1);
+}
+
+if (os !== "darwin" && os !== "win32" && os !== "linux") {
+  fail({
+    what: `this operating system (${os}) is not supported`,
+    why: "setup runs on macOS, Windows, and Linux only",
+    fix: "run it on one of those, or in the repo's Dev Container (.devcontainer/devcontainer.json)",
+  });
 }
 
 prependBunToPath();
@@ -28,14 +37,20 @@ if (!hasBun()) {
   const hint = os === "win32"
     ? "Install it: irm bun.sh/install.ps1 | iex"
     : "Install it: curl -fsSL https://bun.sh/install | bash";
-  process.stderr.write(`setup: bun was not found\n  why: it is not on PATH or in ~/.bun/bin\n  fix: ${hint.replace("Install it: ", "")}, then run: node scripts/setup.mjs\n`);
-  process.exit(1);
+  fail({
+    what: "bun was not found",
+    why: "it is not on PATH or in ~/.bun/bin",
+    fix: `${hint.replace("Install it: ", "")}, then run: node scripts/setup.mjs`,
+  });
 }
 
 const bun = resolveBunExecutable();
 if (!bun) {
-  process.stderr.write("setup: bun was found but its path could not be resolved\n  why: PATH changed under this shell, usually during a Bun install\n  fix: open a new terminal and run: node scripts/setup.mjs\n");
-  process.exit(1);
+  fail({
+    what: "bun was found but its path could not be resolved",
+    why: "PATH changed under this shell, usually during a Bun install",
+    fix: "open a new terminal and run: node scripts/setup.mjs",
+  });
 }
 
 function run(args) {
@@ -46,8 +61,11 @@ function run(args) {
     shell: false,
   });
   if (result.error) {
-    process.stderr.write(`setup: bun could not be started: ${result.error.message}\n  fix: run \`bun --version\`; if it fails, reinstall bun, then run: node scripts/setup.mjs\n`);
-    process.exit(1);
+    fail({
+      what: "bun could not be started",
+      why: result.error.message,
+      fix: "run `bun --version`; if it fails, reinstall bun, then run: node scripts/setup.mjs",
+    });
   }
   if (result.status !== 0) process.exit(result.status ?? 1);
 }

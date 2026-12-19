@@ -6,7 +6,7 @@ for (const [job, info] of Object.entries(needs)) {
   if (result !== "success" && result !== "skipped") bad.push(`${job}=${result}`);
 }
 if (bad.length) {
-  console.error(bad.join(", "));
+  console.error(`OS gate failed: ${bad.join(", ")}\n  why: a job this platform gate needs did not succeed or skip\n  fix: open the failed job in the run, fix it, then re-run failed jobs (gh run rerun --failed)`);
   process.exit(1);
 }
 console.log(`OS gate passed ${Object.entries(needs).map(([job, info]) => `${job}=${info.result}`).join(" ")}`);
