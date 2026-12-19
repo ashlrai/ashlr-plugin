@@ -78,6 +78,17 @@ describe("documentation links resolve", () => {
     expect(links(prose(read("docs/README.md")))).toContain("../SUPPORT.md");
   });
 
+  test("the support link sits in hand-written text that fresh:sync keeps", () => {
+    // fresh:sync rewrites everything between fresh:begin and fresh:end, so a
+    // link there would be lost on the next sync.
+    const handWritten = read("docs/README.md").replace(/<!-- fresh:begin [a-z-]+ -->\r?\n[\s\S]*?<!-- fresh:end -->/g, "");
+    const row = prose(handWritten)
+      .split(/\r?\n/)
+      .find((line) => links(line).includes("../SUPPORT.md"));
+    expect(row, "docs/README.md links ../SUPPORT.md outside generated blocks").toBeDefined();
+    for (const use of ["question", "bug", "security"]) expect(row?.toLowerCase()).toContain(use);
+  });
+
   for (const doc of DOCS) {
     test(`${doc}: relative file links and same-page anchors exist`, () => {
       const source = prose(read(doc));
