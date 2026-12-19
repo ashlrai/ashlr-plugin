@@ -1,49 +1,49 @@
 {
   "version": 2,
-  "measuredAt": "2026-12-17T16:22:23.346Z",
+  "measuredAt": "2026-12-19T15:24:35.806Z",
   "repo": {
     "url": "https://github.com/ashlrai/ashlr-plugin",
-    "commit": "15b1cb5e61a16c0cba8733a4930b19c9ed1fd406",
-    "files": 1915,
-    "loc": 353756
+    "commit": "1d254dce201a6e120619b5ca565fa24404ee1635",
+    "files": 1965,
+    "loc": 360185
   },
   "samples": {
     "ashlr__read": [
       {
-        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/servers/_lazy-tools.ts",
+        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/site/components/hero.tsx",
         "bucket": "2-5KB",
-        "rawBytes": 3445,
-        "rawTokens": 860,
-        "ashlrBytes": 1625,
-        "ashlrTokens": 406,
-        "ratio": 0.4720930232558139
-      },
-      {
-        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/__tests__/benchmark-patterns.test.ts",
-        "bucket": "2-5KB",
-        "rawBytes": 2071,
-        "rawTokens": 518,
+        "rawBytes": 4983,
+        "rawTokens": 1246,
         "ashlrBytes": 1623,
         "ashlrTokens": 406,
-        "ratio": 0.7837837837837838
+        "ratio": 0.3258426966292135
       },
       {
-        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/agents/ashlr-code.md",
+        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/bench/refs/python-lib/pandas/core/array_algos/putmask.py",
         "bucket": "2-5KB",
-        "rawBytes": 3207,
-        "rawTokens": 798,
-        "ashlrBytes": 1631,
+        "rawBytes": 4606,
+        "rawTokens": 1152,
+        "ashlrBytes": 1623,
         "ashlrTokens": 406,
-        "ratio": 0.5087719298245614
+        "ratio": 0.3524305555555556
       },
       {
-        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/__tests__/search-replace-regex-no-match.test.ts",
+        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/site/content/docs/getting-started/index.mdx",
         "bucket": "2-5KB",
-        "rawBytes": 3309,
-        "rawTokens": 827,
-        "ashlrBytes": 1624,
+        "rawBytes": 4387,
+        "rawTokens": 1097,
+        "ashlrBytes": 1623,
         "ashlrTokens": 406,
-        "ratio": 0.4909310761789601
+        "ratio": 0.3701002734731085
+      },
+      {
+        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/servers/_mcp-host.ts",
+        "bucket": "2-5KB",
+        "rawBytes": 3169,
+        "rawTokens": 787,
+        "ashlrBytes": 1627,
+        "ashlrTokens": 406,
+        "ratio": 0.5158831003811944
       },
       {
         "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/server/docs/telemetry-deployment.md",
@@ -55,94 +55,85 @@
         "ratio": 0.2198159177043855
       },
       {
-        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/scripts/fleet-dirty-triage.ts",
+        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/__tests__/root-test-completion.test.ts",
         "bucket": "5-15KB",
-        "rawBytes": 11976,
-        "rawTokens": 2994,
+        "rawBytes": 9856,
+        "rawTokens": 2464,
         "ashlrBytes": 1623,
         "ashlrTokens": 406,
-        "ratio": 0.13560454241816966
+        "ratio": 0.16477272727272727
       },
       {
-        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/server/tests/telemetry-track1.test.ts",
+        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/hooks/hooks.json",
         "bucket": "5-15KB",
-        "rawBytes": 11103,
-        "rawTokens": 2766,
-        "ashlrBytes": 1637,
-        "ashlrTokens": 406,
-        "ratio": 0.1467823571945047
-      },
-      {
-        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/servers/_ast-refactor/file-local-rename.ts",
-        "bucket": "5-15KB",
-        "rawBytes": 5372,
-        "rawTokens": 1339,
-        "ashlrBytes": 1633,
-        "ashlrTokens": 406,
-        "ratio": 0.3032113517550411
-      },
-      {
-        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/__tests__/github-server.test.ts",
-        "bucket": "15-50KB",
-        "rawBytes": 35263,
-        "rawTokens": 8803,
-        "ashlrBytes": 1625,
-        "ashlrTokens": 406,
-        "ratio": 0.046120640690673634
-      },
-      {
-        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/__tests__/dashboard-render.test.ts",
-        "bucket": "15-50KB",
-        "rawBytes": 33426,
-        "rawTokens": 8327,
-        "ashlrBytes": 1625,
-        "ashlrTokens": 406,
-        "ratio": 0.048757055362075176
-      },
-      {
-        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/scripts/genome-init.ts",
-        "bucket": "15-50KB",
-        "rawBytes": 35699,
-        "rawTokens": 8906,
-        "ashlrBytes": 1629,
-        "ashlrTokens": 406,
-        "ratio": 0.0455872445542331
-      },
-      {
-        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/scripts/cli.ts",
-        "bucket": "15-50KB",
-        "rawBytes": 17966,
-        "rawTokens": 4492,
+        "rawBytes": 7264,
+        "rawTokens": 1816,
         "ashlrBytes": 1623,
         "ashlrTokens": 406,
-        "ratio": 0.09038290293855744
+        "ratio": 0.22356828193832598
       },
       {
-        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/scripts/onboarding-wizard.ts",
-        "bucket": "50+KB",
-        "rawBytes": 57841,
-        "rawTokens": 14354,
-        "ashlrBytes": 1625,
+        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/__tests__/sonar-promise-q10.test.ts",
+        "bucket": "5-15KB",
+        "rawBytes": 7323,
+        "rawTokens": 1831,
+        "ashlrBytes": 1623,
         "ashlrTokens": 406,
-        "ratio": 0.028284798662393758
+        "ratio": 0.2217367558711087
       },
       {
-        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/CHANGELOG.md",
-        "bucket": "50+KB",
-        "rawBytes": 271066,
-        "rawTokens": 67315,
-        "ashlrBytes": 1632,
+        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/bench/refs/python-lib/pandas/core/arrays/numpy_.py",
+        "bucket": "15-50KB",
+        "rawBytes": 22139,
+        "rawTokens": 5535,
+        "ashlrBytes": 1623,
         "ashlrTokens": 406,
-        "ratio": 0.006031345168238877
+        "ratio": 0.07335140018066848
       },
       {
-        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/site/app/admin/wad-d/page.tsx",
-        "bucket": "50+KB",
-        "rawBytes": 62608,
-        "rawTokens": 15633,
+        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/servers/_bash-summarizers-registry.ts",
+        "bucket": "15-50KB",
+        "rawBytes": 41944,
+        "rawTokens": 10450,
         "ashlrBytes": 1629,
         "ashlrTokens": 406,
-        "ratio": 0.025970703000063967
+        "ratio": 0.038851674641148325
+      },
+      {
+        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/__tests__/script-errors-upgrade-status.test.ts",
+        "bucket": "15-50KB",
+        "rawBytes": 16082,
+        "rawTokens": 4019,
+        "ashlrBytes": 1625,
+        "ashlrTokens": 406,
+        "ratio": 0.10102015426723066
+      },
+      {
+        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/__tests__/bash-summarizers.test.ts",
+        "bucket": "15-50KB",
+        "rawBytes": 23124,
+        "rawTokens": 5774,
+        "ashlrBytes": 1625,
+        "ashlrTokens": 406,
+        "ratio": 0.07031520609629373
+      },
+      {
+        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/bench/refs/node-sdk/src/generate-text/stream-text.ts",
+        "bucket": "50+KB",
+        "rawBytes": 88929,
+        "rawTokens": 22233,
+        "ashlrBytes": 1623,
+        "ashlrTokens": 406,
+        "ratio": 0.018261143345477442
+      },
+      {
+        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/docs/index.html",
+        "bucket": "50+KB",
+        "rawBytes": 79982,
+        "rawTokens": 19952,
+        "ashlrBytes": 1628,
+        "ashlrTokens": 406,
+        "ratio": 0.020348837209302327
       },
       {
         "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/__tests__/savings-status-line.test.ts",
@@ -152,52 +143,61 @@
         "ashlrBytes": 1623,
         "ashlrTokens": 406,
         "ratio": 0.030334728033472803
+      },
+      {
+        "path": "/home/runner/work/ashlr-plugin/ashlr-plugin/scripts/onboarding-wizard.ts",
+        "bucket": "50+KB",
+        "rawBytes": 57766,
+        "rawTokens": 14335,
+        "ashlrBytes": 1625,
+        "ashlrTokens": 406,
+        "ratio": 0.028322288106034182
       }
     ],
     "ashlr__grep": [
       {
         "pattern": "function ",
-        "rawBytes": 674402,
-        "rawTokens": 168515,
-        "ashlrBytes": 3558,
-        "ashlrTokens": 886,
-        "ratio": 0.0052576921935732724,
+        "rawBytes": 687714,
+        "rawTokens": 171843,
+        "ashlrBytes": 3642,
+        "ashlrTokens": 910,
+        "ratio": 0.005295531386207177,
         "method": "rg-truncated"
       },
       {
         "pattern": "import ",
-        "rawBytes": 964383,
-        "rawTokens": 241078,
-        "ashlrBytes": 3326,
-        "ashlrTokens": 828,
-        "ratio": 0.0034345730427496495,
+        "rawBytes": 1017046,
+        "rawTokens": 254244,
+        "ashlrBytes": 3616,
+        "ashlrTokens": 904,
+        "ratio": 0.003555639464451472,
         "method": "rg-truncated"
       },
       {
         "pattern": "TODO",
-        "rawBytes": 143519,
-        "rawTokens": 35770,
-        "ashlrBytes": 3593,
-        "ashlrTokens": 897,
-        "ratio": 0.025076880067095332,
+        "rawBytes": 147616,
+        "rawTokens": 36794,
+        "ashlrBytes": 3442,
+        "ashlrTokens": 859,
+        "ratio": 0.02334619774963309,
         "method": "rg-truncated"
       },
       {
         "pattern": "class ",
-        "rawBytes": 43482,
-        "rawTokens": 10855,
-        "ashlrBytes": 3565,
-        "ashlrTokens": 890,
-        "ratio": 0.08198986642100414,
+        "rawBytes": 44251,
+        "rawTokens": 11047,
+        "ashlrBytes": 3721,
+        "ashlrTokens": 930,
+        "ratio": 0.08418575178781569,
         "method": "rg-truncated"
       },
       {
         "pattern": "interface ",
-        "rawBytes": 126972,
-        "rawTokens": 31739,
-        "ashlrBytes": 3630,
-        "ashlrTokens": 908,
-        "ratio": 0.02860833674658937,
+        "rawBytes": 128130,
+        "rawTokens": 32028,
+        "ashlrBytes": 3671,
+        "ashlrTokens": 918,
+        "ratio": 0.028662420382165606,
         "method": "rg-truncated"
       }
     ],
@@ -236,21 +236,21 @@
   },
   "aggregate": {
     "ashlr__read": {
-      "mean": 0.21140396253280805,
-      "p50": 0.13560454241816966,
-      "p90": 0.5087719298245614,
+      "mean": 0.17343473379407798,
+      "p50": 0.16477272727272727,
+      "p90": 0.3701002734731085,
       "confidenceInterval": {
-        "lo": 0.10463166416305085,
-        "hi": 0.3286120424958608
+        "lo": 0.10276833331628804,
+        "hi": 0.24932687415500304
       }
     },
     "ashlr__grep": {
-      "mean": 0.028873469694202354,
-      "p50": 0.025076880067095332,
-      "p90": 0.08198986642100414,
+      "mean": 0.029009108154054608,
+      "p50": 0.02334619774963309,
+      "p90": 0.08418575178781569,
       "confidenceInterval": {
-        "lo": 0.008833949613682317,
-        "hi": 0.055602501810470294
+        "lo": 0.008209707890190078,
+        "hi": 0.05623979689985746
       }
     },
     "ashlr__edit": {
@@ -263,7 +263,7 @@
       }
     },
     "overall": {
-      "mean": 0.1939505718805055
+      "mean": 0.16866601073382134
     }
   },
   "methodology": "Measurement methodology (version 2):\n\n**ashlr__read**: For each sampled source file, we measure raw file bytes and\ntoken count (chars/4 heuristic). We then apply the same snipCompact\ntransformation used at runtime — wrapping the content in a tool_result message\nand calling snipCompact() — and measure the resulting byte/token count. The\nratio is ashlrTokens / rawTokens. Files below 2 KB are excluded because\nsnipCompact only fires on tool results > 2 000 chars; savings are zero by\ndesign for small files.\n\nFiles are selected deterministically: the repo HEAD commit SHA is folded into a\n32-bit seed (mulberry32 PRNG), then up to 4 files are sampled from each of four\nsize buckets (2–5 KB, 5–15 KB, 15–50 KB, 50+ KB). Re-running on the same\ncommit always picks the same files.\n\n**ashlr__grep**: Five common patterns (function, import, TODO, class, interface)\nare run via plain `rg -n` (path:line:text, the shape a native grep returns)\nagainst the repo root; that output is the raw size. The ashlr__grep fallback\npath (no genome) caps lines at 300 columns and, above 4 000 chars, keeps whole\nlines from the head and tail. The ratio is ashlr/raw.\n\nNote: when a .ashlrcode/genome/ index is present, real-world grep savings are\nsubstantially higher. This benchmark measures only the conservative\nno-genome baseline.\n\n**ashlr__edit**: Three synthetic edits (small ~15 chars, medium ~300 chars,\nlarge ~3 000 chars) compare the naive \"ship before+after as text\" approach\nagainst ashlr__edit's diff-summary format (one header line + removed/added\nfirst-lines). The ratio is summary tokens / naive tokens.\n\n**Aggregation**: per-tool mean/p50/p90 are computed over each tool's ratio\nvalues (lower ratio = more savings). The `overall.mean` is pooled across\nevery individual sample regardless of tool — so tools with more samples (read\nhas 15, grep has 5, edit has 3) weight the overall figure proportionally.\nThat makes the headline number reflect the workload mix, not a uniform\nper-tool average. The unweighted mean of per-tool means is intentionally NOT\npublished because it gives equal weight to a 3-sample tool and a 15-sample\ntool, which over-weights the synthetic edit overhead.\n\nToken counts use the chars/4 heuristic, the same estimator the plugin uses at\nruntime for savings accounting."
