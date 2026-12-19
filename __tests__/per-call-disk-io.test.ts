@@ -53,7 +53,23 @@ const total = () => Object.values(readRepoSavings().weeks).reduce((a, b) => a + 
 
 describe("recordSaving: per-repo savings ride the debounce", () => {
   test("five calls write nothing per call, then one total", async () => {
-    const r = await child(`${STATS}
+    // Hold the 250 ms debounce timers (DEBOUNCE_MS in servers/_stats.ts): five
+    // calls (locks, fsync, the first streak bump) can outlast 250 ms on a slow
+    // Windows runner, and the timer then writes mid-loop. What this pins is
+    // that the calls themselves write nothing; _drainWrites flushes either way.
+    const r = await child(`
+      const held = new Set();
+      const realSetTimeout = globalThis.setTimeout, realClearTimeout = globalThis.clearTimeout;
+      globalThis.setTimeout = (fn, ms, ...rest) => {
+        if (ms !== 250) return realSetTimeout(fn, ms, ...rest);
+        const handle = { unref: () => handle, ref: () => handle, hasRef: () => false };
+        held.add(handle);
+        return handle;
+      };
+      globalThis.clearTimeout = (handle) => (held.delete(handle) ? undefined : realClearTimeout(handle));
+      const { recordSaving, _drainWrites } = await import(${mod("../servers/_stats.ts")});
+      const { readRepoSavings } = await import(${mod("../servers/_repo-savings.ts")});
+      const total = () => Object.values(readRepoSavings().weeks).reduce((a, b) => a + b, 0);
       for (let i = 0; i < 5; i++) await recordSaving(4000, 0, "ashlr__read");
       const beforeDrain = total();
       await _drainWrites();
