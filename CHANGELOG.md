@@ -1,12 +1,19 @@
 # Changelog
 
 <!-- fresh:begin release-summary -->
-Latest documented release: [1.38.18] (2026-12-19). Package version: 1.38.18.
+Latest documented release: [1.38.19] (2026-12-19). Package version: 1.38.19.
 <!-- fresh:end -->
 
 All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+## [1.38.19] - 2026-12-19
+
+### Fixed
+
+- On Windows, `ashlr__logs` reports a folder whose name matches the log path as unreadable, with the fix, as it does on macOS and Linux, instead of showing it as an empty log. The Windows full suite also passes again: `benchmark-refs.ts` `--out` is compared resolved, and the per-call disk test holds the stats debounce timer instead of racing it ([#1759](https://github.com/ashlrai/ashlr-plugin/pull/1759)).
+- Test-only: the root suite's entrypoint harness supplies `guardFlags`, and the Windows per-call disk test points `USERPROFILE` at its temp home, so the full cross-platform qualification passes again ([#1758](https://github.com/ashlrai/ashlr-plugin/pull/1758)). v1.38.18 was tagged but failed that qualification and was never published, so this release carries its changes (below).
 
 ## [1.38.18] - 2026-12-19
 
