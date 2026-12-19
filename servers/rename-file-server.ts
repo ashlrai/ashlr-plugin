@@ -644,11 +644,15 @@ async function applyRenameFilePlan(
  * our extractor never emits overlapping ranges, but a future extension
  * might, and silently miscounting bytes would corrupt the file.
  */
-function applyEditsToSource(source: string, edits: ImporterEdit[]): string {
+export function applyEditsToSource(source: string, edits: ImporterEdit[]): string {
   const sorted = [...edits].sort((a, b) => b.start - a.start);
   for (let i = 0; i < sorted.length - 1; i++) {
     if (sorted[i]!.start < sorted[i + 1]!.end) {
-      throw new Error("rename-file: overlapping edits detected");
+      throw new CliError({
+        what: "two import rewrites overlap in one file",
+        why: "applying both would corrupt the text, so nothing was written",
+        fix: "rename one import at a time (call ashlr__rename_file once per file), and report the file if it keeps happening",
+      });
     }
   }
   let out = source;

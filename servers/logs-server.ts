@@ -17,7 +17,7 @@ import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_s
 import { recordSaving } from "./_stats";
 import { logEvent } from "./_events";
 import { runStandalone } from "./_tool-base";
-import { CliError, exitWithError } from "../scripts/lib/cli-errors";
+import { CliError, exitWithError, formatError } from "../scripts/lib/cli-errors";
 
 // ---------------------------------------------------------------------------
 // Last-N-lines reader. Seeks from end of file and reads 64KB chunks backward
@@ -192,7 +192,8 @@ export async function ashlrLogs(args: LogsArgs): Promise<string> {
     try {
       lines = readLastLines(p, nLines);
     } catch (err) {
-      blocks.push(`logs \u00b7 ${p} \u00b7 read error: ${(err as Error).message}`);
+      // Name the file and the fix; the other matched files still print.
+      blocks.push(`logs \u00b7 ${p} \u00b7 could not be read\n${formatError(err, false, "ashlr__logs").trimEnd()}`);
       continue;
     }
     const rawBytesForFile = lines.reduce((s, l) => s + l.length + 1, 0);

@@ -854,10 +854,10 @@ async function main(): Promise<void> {
   } catch (err) {
     if (json) {
       process.stdout.write(
-        JSON.stringify({ error: String(err), fileCount: 0 }) + "\n",
+        JSON.stringify({ error: formatError(err, false, "ashlr baseline").trimEnd(), fileCount: 0 }) + "\n",
       );
     } else {
-      process.stdout.write(`[ashlr baseline · error: ${String(err)}]\n`);
+      process.stdout.write(`[ashlr baseline · ${formatError(err, debugEnabled(), "ashlr baseline").trimEnd()}]\n`);
     }
     return;
   }
