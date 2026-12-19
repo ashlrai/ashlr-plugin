@@ -16,7 +16,7 @@
 import { readFile, rename, writeFile } from "fs/promises";
 import { atomicTempPath, removeTempFile, writeFileAtomic } from "./_json-file";
 import { recordSaving } from "./_stats";
-import { refreshGenomeAfterEdit } from "./_genome-live";
+import { refreshGenomeAfterEdit } from "./_genome-refresh";
 import { clampToCwd } from "./_cwd-clamp";
 import { findFuzzyMatch } from "./_edit-match";
 import { validateEdit } from "./_edit-validate";

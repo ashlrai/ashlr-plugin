@@ -4,7 +4,7 @@ import { statSync } from "fs";
 import { compactReadContent, isCodeFile, numberCodeLines } from "./_efficiency-shared";
 import { summarizeEdit } from "./_edit-summary";
 import { fuzzyTopLines } from "./_edit-match";
-import { refreshGenomeAfterEdit } from "./_genome-live";
+import { refreshGenomeAfterEdit } from "./_genome-refresh";
 import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_summarize";
 import { logEvent } from "./_events";
 import { recordSaving } from "./_stats";

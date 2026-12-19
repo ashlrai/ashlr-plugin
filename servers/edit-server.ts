@@ -10,7 +10,7 @@
 
 import { readFile, writeFile } from "fs/promises";
 import { summarizeEdit } from "./_edit-summary";
-import { refreshGenomeAfterEdit } from "./_genome-live";
+import { refreshGenomeAfterEdit } from "./_genome-refresh";
 import { recordSaving } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
 import { invalidateCached } from "./_read-cache";
