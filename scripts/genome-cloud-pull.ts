@@ -63,6 +63,29 @@ export function canonicalizeRepoUrl(raw: string): string {
   return url;
 }
 
+/**
+ * The trimmed `origin` remote URL of the repo at `cwd`, or null when git
+ * exits non-zero or prints nothing. `spawn` is injectable for tests; a throw
+ * from it propagates so each caller keeps its own fail-open handling.
+ */
+export function readOriginUrl(cwd: string, spawn: typeof spawnSync = spawnSync): string | null {
+  const res = spawn("git", ["remote", "get-url", "origin"], {
+    cwd,
+    timeout: 2000,
+    encoding: "utf-8",
+  });
+  if (res.status !== 0 || !res.stdout) return null;
+  return (res.stdout as string).trim();
+}
+
+/** Marker file a completed cloud pull writes inside the genome dir; it names the genome id. */
+export const CLOUD_GENOME_MARKER = ".ashlr-cloud-genome";
+
+/** `~/.ashlr/genomes/<hash>` for a canonical repo URL: where cloud pull writes and sync looks. */
+export function cloudGenomeDir(home: string, canonUrl: string): string {
+  return join(home, ".ashlr", "genomes", projectHash(canonUrl));
+}
+
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
@@ -211,23 +234,16 @@ export async function runCloudPull(opts?: {
     if (!token) return;
 
     // Get git remote
-    let rawRemote: string;
+    let rawRemote: string | null;
     try {
-      const res = doSpawn("git", ["remote", "get-url", "origin"], {
-        cwd,
-        timeout: 2000,
-        encoding: "utf-8",
-      });
-      if (res.status !== 0 || !res.stdout) return;
-      rawRemote = (res.stdout as string).trim();
+      rawRemote = readOriginUrl(cwd, doSpawn);
     } catch {
       return; // not a git repo → silent exit
     }
     if (!rawRemote) return;
 
     const canonUrl = canonicalizeRepoUrl(rawRemote);
-    const hash = projectHash(canonUrl);
-    const genomeDir = join(home, ".ashlr", "genomes", hash);
+    const genomeDir = cloudGenomeDir(home, canonUrl);
 
     // Find genome by repo URL
     let findRes: Response;
@@ -331,7 +347,7 @@ export async function runCloudPull(opts?: {
       pulledAt: new Date().toISOString(),
       serverSeq,
     };
-    writeFileSync(join(genomeDir, ".ashlr-cloud-genome"), JSON.stringify(marker, null, 2), "utf-8");
+    writeFileSync(join(genomeDir, CLOUD_GENOME_MARKER), JSON.stringify(marker, null, 2), "utf-8");
 
     // Emit event
     emitEvent({

@@ -4,6 +4,9 @@
  *   - scripts/hook-bootstrap.mjs   (hook trampoline; never installs)
  *   - scripts/doctor.ts            (status reporting)
  *
+ * scripts/locus-resolve.ts reuses `findExecutable` and `userHome` for the
+ * `locus` CLI, so there is one execvp-style PATH search in the repo's launchers.
+ *
  * Rationale: all three need the same "is bun reachable, and if not is it
  * already on disk under ~/.bun/bin" logic. Keeping that in one place means
  * the hook trampoline and doctor agree with bootstrap about what counts as
@@ -17,7 +20,8 @@ import { delimiter, join, resolve } from "node:path";
 
 const IS_WINDOWS = platform() === "win32";
 
-function userHome() {
+/** `$HOME`, then `%USERPROFILE%`, then `os.homedir()`. Re-read on every call. */
+export function userHome() {
   return process.env.HOME || process.env.USERPROFILE || homedir();
 }
 
@@ -67,6 +71,7 @@ export function bunBinaryOnDisk() {
 // shims. Those need a shell, so this search skips them and uses bun.exe.
 const BUN_EXE_NAMES = IS_WINDOWS ? ["bun.exe", "bun.com"] : ["bun"];
 
+/** True for a regular file this process may execute (any regular file on Windows). */
 function isExecutableFile(path) {
   try {
     if (!statSync(path).isFile()) return false;
@@ -89,10 +94,21 @@ function isExecutableFile(path) {
  * whether ~/.bun/bin needs to be installed to or prepended).
  */
 export function resolveBunExecutable({ includeUserBin = true } = {}) {
+  return findExecutable(includeUserBin ? [BUN_BIN_DIR] : [], BUN_EXE_NAMES);
+}
+
+/**
+ * First executable `<dir>/<name>` across the PATH directories in order, then
+ * each `fallbackDirs` entry not already on PATH. `names` are tried in order
+ * inside each directory. Returns the absolute path, or null.
+ */
+export function findExecutable(fallbackDirs, names) {
   const dirs = (process.env.PATH || "").split(delimiter).filter(Boolean);
-  if (includeUserBin && !dirs.includes(BUN_BIN_DIR)) dirs.push(BUN_BIN_DIR);
+  for (const dir of fallbackDirs) {
+    if (!dirs.includes(dir)) dirs.push(dir);
+  }
   for (const dir of dirs) {
-    for (const name of BUN_EXE_NAMES) {
+    for (const name of names) {
       const candidate = resolve(dir, name);
       if (isExecutableFile(candidate)) return candidate;
     }
