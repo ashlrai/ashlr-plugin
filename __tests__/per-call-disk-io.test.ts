@@ -33,7 +33,8 @@ afterEach(() => {
 
 /** Run `body` as a module in a child with HOME=home and cwd=repo; returns the JSON it printed last. */
 async function child(body: string, env: Record<string, string> = {}): Promise<unknown> {
-  const childEnv: Record<string, string | undefined> = { ...process.env, HOME: home, ...env };
+  // os.homedir() reads USERPROFILE on Windows, so point it at the temp home too.
+  const childEnv: Record<string, string | undefined> = { ...process.env, HOME: home, USERPROFILE: home, ...env };
   for (const k of ["ASHLR_TUNING", "ASHLR_SESSION_LOG", "ASHLR_HOME_OVERRIDE", "ASHLR_STATS_BACKEND", "CLAUDE_SESSION_ID"]) {
     if (!(k in env)) delete childEnv[k];
   }

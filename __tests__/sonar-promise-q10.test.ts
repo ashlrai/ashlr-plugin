@@ -55,9 +55,12 @@ test.each(entrypoints)("%s exits only after main settles, preserving its code", 
   const result = Promise.withResolvers<number>();
   const exits: number[] = [];
   let calls = 0;
-  const launch = new Function("main", "process", "exitWithError", entrypoint(path));
+  // guardFlags validates argv before main() in some entrypoints; a no-op keeps
+  // the test on the settle-then-exit behaviour it pins.
+  const launch = new Function("main", "process", "exitWithError", "guardFlags", entrypoint(path));
   const exitWithError = () => () => { throw new Error("unexpected rejection"); };
-  expect(launch(() => { calls++; return result.promise; }, { exit: (code: number) => exits.push(code) }, exitWithError))
+  const guardFlags = () => {};
+  expect(launch(() => { calls++; return result.promise; }, { exit: (code: number) => exits.push(code), argv: [] }, exitWithError, guardFlags))
     .toBeUndefined();
   expect(calls).toBe(1);
   expect(exits).toEqual([]);
