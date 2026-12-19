@@ -1,7 +1,7 @@
 import { describe, test, expect } from "bun:test";
 import { spawn, spawnSync } from "child_process";
 import { readFileSync } from "fs";
-import { pidAlive, processGroupAlive } from "../servers/_pid-alive";
+import { pidAlive, processGroupAlive, procHidesPids } from "../servers/_pid-alive";
 
 describe("pidAlive", () => {
   test("own process is alive", () => {
@@ -114,7 +114,9 @@ describe("processGroupAlive", () => {
       // The kernel still reports the group, which is what fooled a
       // kill(-pgid, 0) check into treating the session as running.
       expect(() => process.kill(-pgid, 0)).not.toThrow();
-      expect(processGroupAlive(pgid)).toBe(false);
+      // Under a hidepid /proc mount the scan cannot rule out a hidden live
+      // member, so the group is conservatively kept alive.
+      expect(processGroupAlive(pgid)).toBe(procHidesPids());
     } finally {
       sh.kill("SIGKILL");
     }

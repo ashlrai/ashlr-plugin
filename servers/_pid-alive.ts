@@ -104,7 +104,7 @@ function isLinuxZombie(pid: number): boolean {
  * True when /proc is mounted with hidepid, which hides or locks other users'
  * processes. A scan then cannot rule out a hidden live member of the group.
  */
-function procHidesPids(): boolean {
+export function procHidesPids(): boolean {
   try {
     for (const line of readFileSync("/proc/self/mountinfo", "utf8").split("\n")) {
       const [mount, superblock] = line.split(" - ");
@@ -120,30 +120,43 @@ function procHidesPids(): boolean {
   }
 }
 
+/**
+ * One pass over /proc: the sorted pids of `pgid`'s members if every one has
+ * fully exited, or null if any member may still run or could not be read.
+ */
+function scanZombieOnlyMembers(pgid: number): string[] | null {
+  let entries: string[];
+  try {
+    entries = readdirSync("/proc");
+  } catch {
+    return null;
+  }
+  const members: string[] = [];
+  for (const entry of entries) {
+    if (!/^\d+$/.test(entry)) continue;
+    const stat = readStat(`/proc/${entry}/stat`);
+    if (stat === "gone") continue;
+    // An entry we cannot read may be a live member of this group.
+    if (stat === null) return null;
+    if (stat.pgrp !== pgid) continue;
+    if (!isDeadState(stat.state) || !allTasksDead(entry)) return null;
+    members.push(entry);
+  }
+  return members.sort();
+}
+
 function linuxGroupOnlyZombies(pgid: number): boolean {
   if (process.platform !== "linux") return false;
   // Any doubt keeps the group alive: the kill result already said a member
   // exists, and treating a running group as dead lets ashlr__bash_stop skip
   // SIGKILL and drop the session while the command keeps running.
   if (procHidesPids()) return false;
-  let entries: string[];
-  try {
-    entries = readdirSync("/proc");
-  } catch {
-    return false;
-  }
-  let sawMember = false;
-  for (const entry of entries) {
-    if (!/^\d+$/.test(entry)) continue;
-    const stat = readStat(`/proc/${entry}/stat`);
-    if (stat === "gone") continue;
-    // An entry we cannot read may be a live member of this group.
-    if (stat === null) return false;
-    if (stat.pgrp !== pgid) continue;
-    if (!isDeadState(stat.state) || !allTasksDead(entry)) return false;
-    sawMember = true;
-  }
-  // No member visible (every member exited between the kill and the scan):
-  // only report "only zombies" when we actually saw one.
-  return sawMember;
+  // Listing /proc and reading each entry is not atomic: a member can fork a
+  // child after the listing and exit before it is read. Scan twice and trust
+  // "only zombies" only when both passes saw the same, non-empty set. A
+  // stable zombie-only group passes both; a group that changed is kept.
+  const first = scanZombieOnlyMembers(pgid);
+  if (!first || first.length === 0) return false;
+  const second = scanZombieOnlyMembers(pgid);
+  return second !== null && second.join(",") === first.join(",");
 }
