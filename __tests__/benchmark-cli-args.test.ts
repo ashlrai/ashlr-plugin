@@ -10,7 +10,7 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { BENCHMARK_REFS_USAGE, parseArgs as parseRefsArgs } from "../scripts/benchmark-refs";
 import { RUN_BENCHMARK_USAGE, parseArgs as parseRunArgs } from "../scripts/run-benchmark";
@@ -63,7 +63,9 @@ describe("run-benchmark.ts arguments", () => {
 describe("benchmark-refs.ts arguments", () => {
   test("--help sets help; --out and --dry-run still parse", () => {
     expect(parseRefsArgs(["--help"])).toMatchObject({ help: true, dryRun: false });
-    expect(parseRefsArgs(["--out", "/tmp/x.json", "--dry-run"])).toMatchObject({ out: "/tmp/x.json", dryRun: true });
+    // --out is resolved against the working directory: "/tmp/x.json" on POSIX,
+    // C:\tmp\x.json (on the current drive) on Windows.
+    expect(parseRefsArgs(["--out", "/tmp/x.json", "--dry-run"])).toMatchObject({ out: resolve("/tmp/x.json"), dryRun: true });
   });
 
   test("an unknown flag or --out without a value throws CliError", () => {
