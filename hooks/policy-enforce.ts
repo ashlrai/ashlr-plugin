@@ -141,12 +141,19 @@ const toolInput = (payload["tool_input"] as Record<string, unknown> | undefined)
 // Build match subject strings for each rule kind
 // ---------------------------------------------------------------------------
 
-/** Returns true if the rule matches the current tool call. */
-function ruleMatches(rule: PolicyRule): boolean {
+/**
+ * Returns true if the rule matches the current tool call.
+ *
+ * `dot` lets wildcards match a leading "." in a path segment. Deny rules pass
+ * it: minimatch 11 no longer lets an extglob such as `?(secure)*` match a
+ * dotfile by default (10.x did), and an unmatched deny falls through to allow.
+ * Only deny matching is widened; requireConfirm and allow keep the defaults.
+ */
+function ruleMatches(rule: PolicyRule, dot = false): boolean {
   switch (rule.kind) {
     case "tool":
       // Match against tool name, e.g. "mcp__ashlr-*" or "Bash"
-      return minimatch(toolName, rule.match, { nocase: true });
+      return minimatch(toolName, rule.match, { nocase: true, dot });
 
     case "path": {
       // Extract path arguments from tool input
@@ -155,7 +162,7 @@ function ruleMatches(rule: PolicyRule): boolean {
         toolInput["path"],
         toolInput["file"],
       ].filter((v): v is string => typeof v === "string");
-      return pathArgs.some((p) => minimatch(p, rule.match));
+      return pathArgs.some((p) => minimatch(p, rule.match, { dot }));
     }
 
     case "shell": {
@@ -164,7 +171,7 @@ function ruleMatches(rule: PolicyRule): boolean {
       // Rule like "Bash(rm *)" — extract the inner pattern if present
       const inner = rule.match.match(/^Bash\((.+)\)$/);
       const pattern = inner ? inner[1] : rule.match;
-      return minimatch(cmd, pattern!) || cmd.startsWith(pattern!.replace(/\s*\*$/, "").trimEnd());
+      return minimatch(cmd, pattern!, { dot }) || cmd.startsWith(pattern!.replace(/\s*\*$/, "").trimEnd());
     }
   }
 }
@@ -186,7 +193,7 @@ const { minimatch } = await import("minimatch");
 
 // Deny takes highest precedence
 for (const rule of rules!.deny) {
-  if (ruleMatches(rule)) {
+  if (ruleMatches(rule, true)) {
     const reason = rule.reason ?? `Blocked by policy rule: deny ${rule.kind} "${rule.match}"`;
     process.stderr.write(reason + "\n");
     await exit(2);
