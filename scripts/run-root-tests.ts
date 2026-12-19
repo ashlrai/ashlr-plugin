@@ -27,7 +27,8 @@ args.push("--parallel=4");
 // Stop the suite at the first failure on CI. Local runs still report every
 // failure. No extra timeout: the per-test budget stays timingBudgetMs.
 const onCi = ciRun(process.env);
-if (onCi) args.push("--bail=1");
+// DIAGNOSTIC BRANCH ONLY (never merged): list every Windows failure in one run.
+// if (onCi) args.push("--bail=1");
 const root = fileURLToPath(new URL("..", import.meta.url));
 const exitCode = await withPreparedRootTestDocs(async () => {
   const inventory = discoverRootTests(root);
