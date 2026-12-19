@@ -43,6 +43,7 @@ import { dirname, join } from "path";
 import { sha256Hex } from "../servers/_hash";
 import { readJsonFile } from "../servers/_json-file.ts";
 import { cachedTier, readProTokenFile, type Tier } from "../servers/_pro.ts";
+import { canonicalizeRepoUrl, cloudGenomeDir, CLOUD_GENOME_MARKER, readOriginUrl } from "./genome-cloud-pull.ts";
 import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
@@ -172,24 +173,9 @@ export function writeCursor(cwd: string, c: CloudCursorFile): void {
  */
 export function findGenomeIdForCwd(home: string, cwd: string): string | null {
   try {
-    const { spawnSync } = require("child_process") as typeof import("child_process");
-    const res = spawnSync("git", ["remote", "get-url", "origin"], {
-      cwd,
-      timeout: 2000,
-      encoding: "utf-8",
-    });
-    if (res.status !== 0 || !res.stdout) return null;
-    const remote = (res.stdout as string).trim();
-    // Canonicalize: lowercase, strip .git, ssh→https. Match server-side rules.
-    let url = remote;
-    const ssh = url.match(/^git@([^:]+):(.+)$/);
-    if (ssh) url = `https://${ssh[1]}/${ssh[2]}`;
-    url = url.toLowerCase().replace(/\/+$/, "");
-    if (url.endsWith(".git")) url = url.slice(0, -4);
-    url = url.replace(/\/+$/, "");
-
-    const hash = sha256Hex(url).slice(0, 8);
-    const marker = join(home, ".ashlr", "genomes", hash, ".ashlr-cloud-genome");
+    const remote = readOriginUrl(cwd);
+    if (remote === null) return null;
+    const marker = join(cloudGenomeDir(home, canonicalizeRepoUrl(remote)), CLOUD_GENOME_MARKER);
     if (!existsSync(marker)) return null;
     const parsed = JSON.parse(readFileSync(marker, "utf-8")) as { genomeId?: string };
     return parsed.genomeId ?? null;
@@ -217,14 +203,9 @@ function writeCommitSection(cwd: string, delta: CloudDelta): string {
  */
 function buildGithubUrl(cwd: string, kind: "pull" | "issues", num: number | string): string {
   try {
-    const { spawnSync } = require("child_process") as typeof import("child_process");
-    const res = spawnSync("git", ["remote", "get-url", "origin"], {
-      cwd,
-      timeout: 2000,
-      encoding: "utf-8",
-    });
-    if (res.status !== 0 || !res.stdout) return "";
-    let url = (res.stdout as string).trim();
+    let url = readOriginUrl(cwd);
+    if (url === null) return "";
+    // Keeps the remote's case (unlike canonicalizeRepoUrl): this is a link for humans.
     const ssh = url.match(/^git@([^:]+):(.+)$/);
     if (ssh) url = `https://${ssh[1]}/${ssh[2]}`;
     if (url.endsWith(".git")) url = url.slice(0, -4);
