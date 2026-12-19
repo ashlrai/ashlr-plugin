@@ -41,7 +41,7 @@ describe("Sonar Q13 sort and crash regressions", () => {
     ]) expect(readFileSync(join(root, path), "utf8")).not.toMatch(/\.sort\(\s*\)/);
   });
 
-  test("baseline locations, workspace keys and tree names retain code-unit order", () => {
+  test("baseline locations, workspace keys and tree names retain code-unit order", async () => {
     const dir = temp();
     for (const name of ["zeta", "Zulu", "_local"]) {
       mkdirSync(join(dir, name));
@@ -51,7 +51,7 @@ describe("Sonar Q13 sort and crash regressions", () => {
       .toEqual(["*.test.ts", "__tests__/", "spec/", "test/"]);
     const workspace = renderWorkspaceMd({ rootDir: dir, projects: [], orgs: new Map(["a!", "a", "Z"].map((key) => [key, []])) });
     expect(workspace.match(/^### .+$/gm)).toEqual(["### Z (0 repos)", "### a (0 repos)", "### a! (0 repos)"]);
-    const tree = renderArchitectureMd(scan({ dir, home: temp(), noCache: true }));
+    const tree = renderArchitectureMd(await scan({ dir, home: temp(), noCache: true }));
     expect(tree.match(/^├── .+$/gm)).toEqual(["├── Zulu/", "├── _local/", "├── zeta/", "├── Zulu.ts", "├── _local.ts", "├── zeta.ts"]);
   });
 

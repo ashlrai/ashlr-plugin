@@ -76,8 +76,8 @@ describe("tallyExtensions", () => {
 });
 
 describe("scan: empty dir", () => {
-  test("graceful no-files output", () => {
-    const b = scan({ dir: projectDir, home: homeDir, noCache: true });
+  test("graceful no-files output", async () => {
+    const b = await scan({ dir: projectDir, home: homeDir, noCache: true });
     expect(b.fileCount).toBe(0);
     expect(b.truncated).toBe(false);
     expect(b.entryPoints).toEqual([]);
@@ -91,7 +91,7 @@ describe("scan: empty dir", () => {
 });
 
 describe("scan: synthetic project", () => {
-  test("counts files, detects entry/tests/genome", () => {
+  test("counts files, detects entry/tests/genome", async () => {
     write(
       "package.json",
       JSON.stringify({
@@ -110,7 +110,7 @@ describe("scan: synthetic project", () => {
     write(".ashlrcode/genome/architecture.md", "# arch\n");
     write(".ashlrcode/genome/conventions.md", "# conv\n");
 
-    const b = scan({ dir: projectDir, home: homeDir, noCache: true });
+    const b = await scan({ dir: projectDir, home: homeDir, noCache: true });
     expect(b.fileCount).toBeGreaterThan(0);
     const tsCount = b.extensions.find((e) => e.ext === ".ts")?.count ?? 0;
     expect(tsCount).toBeGreaterThanOrEqual(5);
@@ -152,7 +152,7 @@ describe("detectTests", () => {
 });
 
 describe("scan: git repo", () => {
-  test("branch + uncommitted detection", () => {
+  test("branch + uncommitted detection", async () => {
     // Init git repo
     const git = (args: string[]) =>
       spawnSync("git", args, { cwd: projectDir, encoding: "utf-8" });
@@ -165,7 +165,7 @@ describe("scan: git repo", () => {
     git(["commit", "-q", "-m", "init"]);
     write("b.txt", "uncommitted");
 
-    const b = scan({ dir: projectDir, home: homeDir, noCache: true });
+    const b = await scan({ dir: projectDir, home: homeDir, noCache: true });
     expect(b.git.isRepo).toBe(true);
     expect(b.git.branch).toBe("main");
     expect((b.git.uncommitted ?? 0)).toBeGreaterThanOrEqual(1);
@@ -174,31 +174,31 @@ describe("scan: git repo", () => {
 });
 
 describe("scan: cache", () => {
-  test("second invocation reads cache", () => {
+  test("second invocation reads cache", async () => {
     write("a.ts", "x\n");
-    const first = scan({ dir: projectDir, home: homeDir });
+    const first = await scan({ dir: projectDir, home: homeDir });
     expect(first.cache.cached).toBe(false);
     const cachePath = cachePathFor(projectDir, homeDir);
     expect(existsSync(cachePath)).toBe(true);
-    const second = scan({ dir: projectDir, home: homeDir });
+    const second = await scan({ dir: projectDir, home: homeDir });
     expect(second.cache.cached).toBe(true);
     expect(second.fileCount).toBe(first.fileCount);
   });
 
-  test("cache invalidation when newest mtime moves", () => {
+  test("cache invalidation when newest mtime moves", async () => {
     write("package.json", "{}");
-    const first = scan({ dir: projectDir, home: homeDir });
+    const first = await scan({ dir: projectDir, home: homeDir });
     expect(first.cache.cached).toBe(false);
 
     // Bump package.json mtime well past the cached newestMtime.
     const future = (Date.now() + 60_000) / 1000;
     utimesSync(join(projectDir, "package.json"), future, future);
 
-    const second = scan({ dir: projectDir, home: homeDir });
+    const second = await scan({ dir: projectDir, home: homeDir });
     expect(second.cache.cached).toBe(false);
   });
 
-  test("a repo over 500 files whose package.json is newer than the early files still hits the cache", () => {
+  test("a repo over 500 files whose package.json is newer than the early files still hits the cache", async () => {
     // newestMtime() samples only the first 500 files. The probe also watches
     // package.json, so a package.json touched after that sample used to look
     // "newer than the cache" on every call and force a full re-scan.
@@ -208,40 +208,40 @@ describe("scan: cache", () => {
     write("package.json", "{}");
     const old = (Date.now() - 3_600_000) / 1000;
     for (let i = 0; i < 520; i++) utimesSync(join(projectDir, `aaa/f${String(i).padStart(3, "0")}.ts`), old, old);
-    const first = scan({ dir: projectDir, home: homeDir });
+    const first = await scan({ dir: projectDir, home: homeDir });
     expect(first.cache.cached).toBe(false);
     expect(first.newestMtime).toBeGreaterThan(old * 1000 + 1000);
-    expect(scan({ dir: projectDir, home: homeDir }).cache.cached).toBe(true);
+    expect((await scan({ dir: projectDir, home: homeDir })).cache.cached).toBe(true);
   });
 
-  test("a cache hit reports the live branch and genome, not the cached ones", () => {
+  test("a cache hit reports the live branch and genome, not the cached ones", async () => {
     const git = (...args: string[]) => spawnSync("git", args, { cwd: projectDir, encoding: "utf-8" });
     git("init", "-q", "-b", "before");
     write("a.ts", "x\n");
-    expect(scan({ dir: projectDir, home: homeDir }).git.branch).toBe("before");
+    expect((await scan({ dir: projectDir, home: homeDir })).git.branch).toBe("before");
     git("checkout", "-q", "-b", "after");
     mkdirSync(join(projectDir, ".ashlrcode", "genome"), { recursive: true });
-    const hit = scan({ dir: projectDir, home: homeDir });
+    const hit = await scan({ dir: projectDir, home: homeDir });
     // Creating .ashlrcode/genome moves a probed path, so also pin the git half
     // on its own with a second, genuinely cached call.
-    const again = scan({ dir: projectDir, home: homeDir });
+    const again = await scan({ dir: projectDir, home: homeDir });
     expect(again.cache.cached).toBe(true);
     expect(again.git.branch).toBe("after");
     expect(hit.git.branch).toBe("after");
   });
 
-  test("--no-cache bypasses cache", () => {
+  test("--no-cache bypasses cache", async () => {
     write("a.ts", "x");
-    scan({ dir: projectDir, home: homeDir });
-    const second = scan({ dir: projectDir, home: homeDir, noCache: true });
+    await scan({ dir: projectDir, home: homeDir });
+    const second = await scan({ dir: projectDir, home: homeDir, noCache: true });
     expect(second.cache.cached).toBe(false);
   });
 });
 
 describe("scan: JSON shape", () => {
-  test("baseline serializes to valid JSON with required fields", () => {
+  test("baseline serializes to valid JSON with required fields", async () => {
     write("a.ts", "x\n");
-    const b = scan({ dir: projectDir, home: homeDir, noCache: true });
+    const b = await scan({ dir: projectDir, home: homeDir, noCache: true });
     const json = JSON.stringify(b);
     const parsed = JSON.parse(json);
     for (
@@ -270,13 +270,13 @@ describe("scan: JSON shape", () => {
 });
 
 describe("scan: truncation at FILE_CAP", () => {
-  test("> cap files → truncated: true", () => {
+  test("> cap files → truncated: true", async () => {
     // Use a tiny cap to keep the test fast.
     const cap = 50;
     for (let i = 0; i < cap + 25; i++) {
       write(`gen/f${i}.ts`, "x\n");
     }
-    const b = scan({ dir: projectDir, home: homeDir, noCache: true, cap });
+    const b = await scan({ dir: projectDir, home: homeDir, noCache: true, cap });
     expect(b.truncated).toBe(true);
     expect(b.fileCount).toBe(cap);
   });
@@ -287,11 +287,11 @@ describe("scan: truncation at FILE_CAP", () => {
 });
 
 describe("formatBaseline", () => {
-  test("renders all expected lines", () => {
+  test("renders all expected lines", async () => {
     write("package.json", JSON.stringify({ bin: "src/cli.ts" }));
     write("src/cli.ts", "x\n");
     write("__tests__/a.test.ts", "x\n");
-    const b = scan({ dir: projectDir, home: homeDir, noCache: true });
+    const b = await scan({ dir: projectDir, home: homeDir, noCache: true });
     const out = formatBaseline(b);
     expect(out).toContain("[ashlr baseline");
     expect(out).toContain("project:");

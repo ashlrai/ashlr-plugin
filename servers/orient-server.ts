@@ -271,7 +271,7 @@ export async function orient(args: OrientArgs): Promise<OrientResult> {
   // 1. Tree scan (reuse baseline-scan).
   let baselineText = "";
   try {
-    baselineText = formatBaseline(scan({ dir }));
+    baselineText = formatBaseline(await scan({ dir }));
   } catch {
     baselineText = `[baseline scan failed for ${dir}]`;
   }

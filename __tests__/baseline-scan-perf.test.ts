@@ -39,7 +39,7 @@ function bruteForce(files: string[], topN: number) {
 }
 
 describe("findLargestSourceFiles", () => {
-  test("matches reading every file, including line-count ties and long single lines", () => {
+  test("matches reading every file, including line-count ties and long single lines", async () => {
     const files: string[] = [];
     const make = (rel: string, lines: number, width: number) => {
       put(rel, `${"x".repeat(width)}\n`.repeat(lines));
@@ -55,11 +55,11 @@ describe("findLargestSourceFiles", () => {
     put("one-long-line.ts", "y".repeat(10_000));
     files.push("one-long-line.ts");
     for (const topN of [1, 2, 3, 5, 20]) {
-      expect(findLargestSourceFiles(dir, files, topN)).toEqual(bruteForce(files, topN));
+      expect(await findLargestSourceFiles(dir, files, topN)).toEqual(bruteForce(files, topN));
     }
   });
 
-  test("stops reading early yet keeps every tie and the topN=0 edge", () => {
+  test("stops reading early yet keeps every tie and the topN=0 edge", async () => {
     const files: string[] = [];
     const make = (rel: string, lines: number, width: number) => {
       put(rel, `${"x".repeat(width)}\n`.repeat(lines));
@@ -74,16 +74,33 @@ describe("findLargestSourceFiles", () => {
     make("big3.ts", 40, 1);
     make("dense.ts", 80, 1); // 160 bytes
     for (const topN of [0, 1, 2, 3, 4, 5, 100]) {
-      expect(findLargestSourceFiles(dir, files, topN)).toEqual(bruteForce(files, topN));
+      expect(await findLargestSourceFiles(dir, files, topN)).toEqual(bruteForce(files, topN));
     }
-    expect(findLargestSourceFiles(dir, files, 0)).toEqual([]);
+    expect(await findLargestSourceFiles(dir, files, 0)).toEqual([]);
   });
 
-  test("skips missing, oversized and node_modules files", () => {
+  test("concurrent reads give the same answer as reading every file in order", async () => {
+    // Far more candidates than READ_CONCURRENCY, with sizes and line counts
+    // that do not track each other, so reads finish out of order and the
+    // cut-off moves while other reads are still in flight.
+    const files: string[] = [];
+    let seed = 7;
+    const rand = (n: number) => (seed = (seed * 1103515245 + 12345) % 2 ** 31) % n;
+    for (let i = 0; i < 200; i++) {
+      const rel = `f${i}.${i % 3 === 0 ? "py" : "ts"}`;
+      put(rel, `${"x".repeat(1 + rand(40))}\n`.repeat(rand(60)));
+      files.push(rel);
+    }
+    for (const topN of [1, 3, 10, 250]) {
+      expect(await findLargestSourceFiles(dir, files, topN)).toEqual(bruteForce(files, topN));
+    }
+  });
+
+  test("skips missing, oversized and node_modules files", async () => {
     put("node_modules/p/big.ts", "x\n".repeat(100));
     put("ok.ts", "x\n".repeat(4));
     put("huge.ts", "x".repeat(2 * 1024 * 1024 + 1));
-    expect(findLargestSourceFiles(dir, ["node_modules/p/big.ts", "ok.ts", "huge.ts", "gone.ts"], 3)).toEqual([
+    expect(await findLargestSourceFiles(dir, ["node_modules/p/big.ts", "ok.ts", "huge.ts", "gone.ts"], 3)).toEqual([
       { path: "ok.ts", loc: 4 },
     ]);
   });
@@ -111,11 +128,19 @@ describe("parseStatusHeader", () => {
 describe("detectGit", () => {
   const git = (cwd: string, args: string[]) => spawnSync("git", args, { cwd, encoding: "utf-8" });
 
-  test("is not a repo outside git", () => {
-    expect(detectGit(dir)).toEqual({ isRepo: false });
+  test("is not a repo outside git", async () => {
+    expect(await detectGit(dir)).toEqual({ isRepo: false });
   });
 
-  test("reports upstream, ahead/behind and uncommitted files from one status run", () => {
+  test("a repo with no commits yet still reports its branch (git log fails alongside status)", async () => {
+    git(dir, ["init", "-q", "-b", "fresh"]);
+    writeFileSync(join(dir, "a.txt"), "1");
+    const info = await detectGit(dir);
+    expect(info).toMatchObject({ isRepo: true, branch: "fresh", uncommitted: 1 });
+    expect(info.lastSha).toBeUndefined();
+  });
+
+  test("reports upstream, ahead/behind and uncommitted files from one status run", async () => {
     const remote = join(dir, "remote.git");
     const work = join(dir, "work");
     mkdirSync(work);
@@ -134,7 +159,7 @@ describe("detectGit", () => {
     git(work, ["commit", "-q", "-m", "second"]);
     writeFileSync(join(work, "c.txt"), "untracked");
 
-    const info = detectGit(work);
+    const info = await detectGit(work);
     expect(info).toMatchObject({
       isRepo: true,
       branch: "main",
@@ -186,17 +211,17 @@ describe("readHeadSha and the known-commit shortcut", () => {
     expect(readHeadSha(work)).toBeNull();
   });
 
-  test("reuses a known subject only while HEAD is the commit it describes", () => {
+  test("reuses a known subject only while HEAD is the commit it describes", async () => {
     const work = repo();
-    const fresh = detectGit(work);
+    const fresh = await detectGit(work);
     expect(fresh.lastSubject).toBe("first");
     // A matching sha keeps the known subject, so no `git log` ran.
-    expect(detectGit(work, { ...fresh, lastSubject: "from cache" }).lastSubject).toBe("from cache");
+    expect((await detectGit(work, { ...fresh, lastSubject: "from cache" })).lastSubject).toBe("from cache");
     // A new commit moves HEAD off the known sha, so git is asked again.
     writeFileSync(join(work, "b.txt"), "2");
     git(work, ["add", "."]);
     git(work, ["commit", "-q", "-m", "second"]);
-    const after = detectGit(work, fresh);
+    const after = await detectGit(work, fresh);
     expect(after.lastSubject).toBe("second");
     expect(after.lastSha).not.toBe(fresh.lastSha);
   });

@@ -65,8 +65,8 @@ function build(opts: Partial<NonNullable<Parameters<typeof buildResponse>[0]>> =
 }
 
 describe("buildResponse", () => {
-  test("first session: SessionStart body with baseline then the /ashlr-start banner", () => {
-    const { output } = build();
+  test("first session: SessionStart body with baseline then the /ashlr-start banner", async () => {
+    const { output } = await build();
     expect(output.hookSpecificOutput.hookEventName).toBe("SessionStart");
     const ctx = output.hookSpecificOutput.additionalContext ?? "";
     expect(ctx.startsWith(BASELINE)).toBe(true);
@@ -75,26 +75,36 @@ describe("buildResponse", () => {
     expect(existsSync(stampPath(home))).toBe(true);
   });
 
-  test("after onboarding: additionalContext is exactly the baseline block", () => {
+  test("after onboarding: additionalContext is exactly the baseline block", async () => {
     completeOnboarding(home);
-    expect(build().output.hookSpecificOutput.additionalContext).toBe(BASELINE);
+    expect((await build()).output.hookSpecificOutput.additionalContext).toBe(BASELINE);
   });
 
-  test("a throwing scanner degrades to an 'unavailable' marker instead of failing", () => {
+  test("a throwing scanner degrades to an 'unavailable' marker instead of failing", async () => {
     completeOnboarding(home);
     const scanFn = (() => {
       throw new Error("disk on fire");
     }) as unknown as typeof fakeScan;
-    expect(build({ scanFn }).output.hookSpecificOutput.additionalContext).toBe("[ashlr baseline · unavailable]");
+    expect((await build({ scanFn })).output.hookSpecificOutput.additionalContext).toBe("[ashlr baseline · unavailable]");
   });
 
-  test("activation notice: once per day, again the next day", () => {
+  test("an async scanner is awaited, and its rejection also degrades to 'unavailable'", async () => {
     completeOnboarding(home);
-    const first = build().notice;
+    const later = (async () => ({})) as unknown as typeof fakeScan;
+    expect((await build({ scanFn: later })).output.hookSpecificOutput.additionalContext).toBe(BASELINE);
+    const rejects = (async () => {
+      throw new Error("git vanished");
+    }) as unknown as typeof fakeScan;
+    expect((await build({ scanFn: rejects })).output.hookSpecificOutput.additionalContext).toBe("[ashlr baseline · unavailable]");
+  });
+
+  test("activation notice: once per day, again the next day", async () => {
+    completeOnboarding(home);
+    const first = (await build()).notice;
     expect(first).toBe(buildActivationNotice());
     expect(readFileSync(announceStampPath(home), "utf-8")).toBe(TODAY);
-    expect(build().notice).toBeNull();
-    expect(build({ today: "2026-12-17" }).notice).toBe(first);
+    expect((await build()).notice).toBeNull();
+    expect((await build({ today: "2026-12-17" })).notice).toBe(first);
   });
 });
 

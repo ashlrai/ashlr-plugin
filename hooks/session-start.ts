@@ -30,7 +30,7 @@ import { basename, dirname, join } from "path";
 import { spawn } from "child_process";
 import { randomBytes } from "crypto";
 
-import { formatBaseline, scan } from "../scripts/baseline-scan";
+import { formatBaseline, scan, type Baseline, type ScanOpts } from "../scripts/baseline-scan";
 import { greet as sessionGreet } from "../scripts/session-greet";
 import { initSessionBucket } from "../servers/_stats";
 import { cwdLooksLikePluginRoot } from "../servers/_cwd-clamp";
@@ -479,9 +479,8 @@ export interface BuildOpts {
   dir?: string;
   home?: string;
   today?: string;
-  budgetMs?: number;
   /** Override the scanner — used in tests. */
-  scanFn?: typeof scan;
+  scanFn?: (opts: ScanOpts) => Baseline | Promise<Baseline>;
   formatFn?: typeof formatBaseline;
 }
 
@@ -645,7 +644,7 @@ export function buildOnboardingBanner(home: string = homedir()): string | null {
   );
 }
 
-export function buildResponse(opts: BuildOpts = {}): BuildResult {
+export async function buildResponse(opts: BuildOpts = {}): Promise<BuildResult> {
   const home = opts.home ?? homedir();
   const today = opts.today ?? new Date().toISOString().slice(0, 10);
   const doScan = opts.scanFn ?? scan;
@@ -653,7 +652,7 @@ export function buildResponse(opts: BuildOpts = {}): BuildResult {
 
   let baselineBlock = "";
   try {
-    const b = doScan({ dir: opts.dir });
+    const b = await doScan({ dir: opts.dir });
     baselineBlock = doFormat(b);
   } catch {
     baselineBlock = "[ashlr baseline · unavailable]";
@@ -776,7 +775,9 @@ async function main(): Promise<void> {
 
   let result: BuildResult;
   try {
-    result = await raceWithTimeout(Promise.resolve(buildResponse()), SCAN_BUDGET_MS, {
+    // scan() is async, so this budget can now cut a slow cold scan short
+    // (while it was synchronous the timer could never fire before it ended).
+    result = await raceWithTimeout(buildResponse(), SCAN_BUDGET_MS, {
       output: {
         hookSpecificOutput: {
           hookEventName: "SessionStart",
