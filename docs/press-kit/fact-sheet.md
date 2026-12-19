@@ -7,8 +7,8 @@ Quick-reference for journalists and analysts.
 | Field | Value |
 |---|---|
 | **Product name** | ashlr-plugin |
-| **Current version** | 1.38.13 |
-| **Release date** | December 14, 2026 |
+| **Current version** | 1.38.17 |
+| **Release date** | December 17, 2026 |
 | **Repository** | github.com/ashlrai/ashlr-plugin |
 | **License** | MIT |
 | **Website** | plugin.ashlr.ai |
@@ -21,7 +21,7 @@ Quick-reference for journalists and analysts.
 
 | Field | Value |
 |---|---|
-| **MCP tools** | 54 |
+| **MCP tools** | 53 |
 | **Skills / slash commands** | 39 Claude Code slash commands + Codex workflow skills |
 | **Codebase (plugin repo)** | 1,294 files, 277,392 LOC in the latest self-repo benchmark artifact |
 | **Runtime** | Bun >= 1.3 |
