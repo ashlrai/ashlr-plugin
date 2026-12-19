@@ -16,7 +16,7 @@ import {
   type HookTimingReadQuality,
   type HookTimingRecord,
 } from "./hook-timing-reader.ts";
-import { debugEnabled, formatError } from "./lib/cli-errors.ts";
+import { debugEnabled, formatError, guardFlags } from "./lib/cli-errors.ts";
 
 export { readHookTimingsDetailed } from "./hook-timing-reader.ts";
 export type { HookTimingRecord } from "./hook-timing-reader.ts";
@@ -541,6 +541,7 @@ export function getDoctorHookHealth(opts: DoctorHookHealthOpts = {}): {
 if (import.meta.main) {
   let hours = 24;
   const argv = process.argv.slice(2);
+  guardFlags("ashlr hook-timings", "hook-timings-report", argv, { flags: ["--compare", "--flags-only", "--json"], valued: { "--hours": "posint" } });
   const hi = argv.indexOf("--hours");
   if (hi !== -1 && argv[hi + 1]) {
     const parsed = parseInt(argv[hi + 1]!, 10);

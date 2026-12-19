@@ -43,7 +43,7 @@ import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
 import { proTokenPath as proTokenPathFor } from "../servers/_ashlr-config.ts";
 import { home } from "../servers/_home.ts";
 import { bearerJson as api } from "./lib/bearer-json.ts";
-import { accountLookupFailed, apiCallFailed, exitWithError, formatCliError, notSignedIn, type CliErrorParts } from "./lib/cli-errors.ts";
+import { accountLookupFailed, apiCallFailed, exitWithError, formatCliError, guardFlags, notSignedIn, type CliErrorParts } from "./lib/cli-errors.ts";
 
 const NAME = "ashlr genome-team-init";
 
@@ -323,6 +323,7 @@ async function wrapAllFlow(
 export const __internals = { readRepoUrl, cloudIdPath };
 
 if (import.meta.main) {
+  guardFlags(NAME, "genome-team-init", process.argv.slice(2), { flags: ["--force", "--wrap-all", "--json", "-h", "--help"], valued: { "--endpoint": "string", "--cwd": "string" } });
   run(process.argv.slice(2))
     .then((code) => process.exit(code))
     .catch(exitWithError(NAME, 3));
