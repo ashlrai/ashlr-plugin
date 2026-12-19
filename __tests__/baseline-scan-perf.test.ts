@@ -59,6 +59,26 @@ describe("findLargestSourceFiles", () => {
     }
   });
 
+  test("stops reading early yet keeps every tie and the topN=0 edge", () => {
+    const files: string[] = [];
+    const make = (rel: string, lines: number, width: number) => {
+      put(rel, `${"x".repeat(width)}\n`.repeat(lines));
+      files.push(rel);
+    };
+    // Many small files after a few big ones: the size cutoff must fire, and a
+    // file whose byte size equals the cutoff (so it can still tie) must be read.
+    make("z-late.ts", 40, 1); // 80 bytes, 40 lines
+    for (let i = 0; i < 30; i++) make(`small${i}.ts`, 3, 1);
+    make("big1.ts", 40, 1); // ties z-late.ts but comes after it in file order
+    make("big2.ts", 60, 2);
+    make("big3.ts", 40, 1);
+    make("dense.ts", 80, 1); // 160 bytes
+    for (const topN of [0, 1, 2, 3, 4, 5, 100]) {
+      expect(findLargestSourceFiles(dir, files, topN)).toEqual(bruteForce(files, topN));
+    }
+    expect(findLargestSourceFiles(dir, files, 0)).toEqual([]);
+  });
+
   test("skips missing, oversized and node_modules files", () => {
     put("node_modules/p/big.ts", "x\n".repeat(100));
     put("ok.ts", "x\n".repeat(4));
