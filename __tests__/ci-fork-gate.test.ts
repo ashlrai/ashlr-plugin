@@ -47,23 +47,26 @@ describe("CI Gate on fork pull requests", () => {
     // named here. Both halves must stay pinned to a full commit SHA with its
     // release tag, and to the same release as every other actions/cache step in
     // ci.yml, so a grouped upgrade moves them together.
-    const pin = (path: string) =>
-      [...fast.matchAll(new RegExp(`^ {8}uses: actions/cache/${path}@([a-f0-9]{40}) # (v\\d+\\.\\d+\\.\\d+)[ \\t]*$`, "gm"))].map(
-        (match) => `${match[1]} # ${match[2]}`,
-      );
-    const restore = pin("restore");
-    const save = pin("save");
-    expect(restore).toHaveLength(1);
-    expect(save).toHaveLength(1);
-    expect(save[0]).toBe(restore[0]);
-    // No other cache reference in the job, pinned or not, can slip past.
-    const references = fast.match(/^\s+uses: actions\/cache\b[^\r\n]*$/gm) ?? [];
-    expect(references).toHaveLength(2);
-    const whole = [...ci.matchAll(/^\s+uses: actions\/cache@([a-f0-9]{40}) # (v\d+\.\d+\.\d+)[ \t]*$/gm)].map(
-      (match) => `${match[1]} # ${match[2]}`,
-    );
-    expect(whole.length).toBeGreaterThan(0);
-    expect(new Set([...whole, restore[0]])).toEqual(new Set([restore[0]]));
+    // Every cache step, named or a bare `- uses:` entry, is checked.
+    const uses = /^[ \t]+(?:- )?uses:[ \t]*(actions\/cache(?:\/[a-z]+)?)@([^\s#]+)(?:[ \t]+#[ \t]*([^\r\n]*?))?[ \t]*$/gm;
+    const pinned = (text: string) =>
+      [...text.matchAll(uses)].map((match) => ({
+        action: match[1],
+        pin: /^[a-f0-9]{40}$/.test(match[2]) && /^v\d+\.\d+\.\d+$/.test(match[3] ?? "") ? `${match[2]} # ${match[3]}` : null,
+        line: match[0].trim(),
+      }));
+    const steps = pinned(fast);
+    // Only the restore and save pair touch the cache in this job.
+    expect(steps.map((step) => step.action)).toEqual(["actions/cache/restore", "actions/cache/save"]);
+    expect(fast.match(/actions\/cache\b/g) ?? []).toHaveLength(2);
+    const [restore, save] = steps;
+    expect(restore.pin, restore.line).not.toBeNull();
+    expect(save.pin, save.line).toBe(restore.pin);
+    // Every cache step in ci.yml stays on that one release.
+    const all = pinned(ci);
+    expect(all.length).toBeGreaterThan(2);
+    expect(ci.match(/actions\/cache\b/g) ?? []).toHaveLength(all.length);
+    for (const step of all) expect(step.pin, step.line).toBe(restore.pin);
     expect(fast).not.toContain("uses: actions/cache@");
     expect(fast).toContain("github.event.pull_request.head.repo.fork == false");
     expect(fast).toContain("persist-credentials: false");
