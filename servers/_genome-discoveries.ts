@@ -95,14 +95,17 @@ export async function retrieveDiscoverySections(
       } catch {
         continue;
       }
+      // Section files are synced in from teammates: a payload without an id
+      // or summary is skipped, not allowed to blank every other result.
+      if (typeof payload?.id !== "string" || typeof payload.summary !== "string") continue;
       out.push({
         id: payload.id,
         shortId: payload.id.slice(0, 7),
-        synthesizedAt: payload.synthesizedAt,
+        synthesizedAt: typeof payload.synthesizedAt === "string" ? payload.synthesizedAt : "",
         summary: payload.summary,
-        evidence: payload.evidence,
-        sourceCommits: payload.sourceCommits,
-        confidence: payload.confidence,
+        evidence: Array.isArray(payload.evidence) ? payload.evidence : [],
+        sourceCommits: Array.isArray(payload.sourceCommits) ? payload.sourceCommits : [],
+        confidence: typeof payload.confidence === "number" ? payload.confidence : 0,
         score,
       });
     }
