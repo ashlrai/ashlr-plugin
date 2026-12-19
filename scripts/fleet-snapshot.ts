@@ -85,5 +85,5 @@ if (import.meta.main) {
   void fleetCli(() => {
     if (args.length && (args.length !== 2 || args[0] !== "--since")) throw new Error();
     return fleetSnapshot(args[1]);
-  }, "fleet-snapshot: invalid cursor or arguments; usage: bun scripts/fleet-snapshot.ts [--since CURSOR]");
+  }, "fleet-snapshot: invalid cursor or arguments\n  why: the only flag is --since, and its cursor must be one a previous snapshot printed (cursors expire)\n  fix: bun scripts/fleet-snapshot.ts   (a full snapshot; pass its cursor to --since next time)");
 }
