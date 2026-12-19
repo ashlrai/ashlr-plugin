@@ -23,7 +23,6 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
-  readFileSync,
   writeFileSync,
 } from "fs";
 import { homedir } from "os";
@@ -161,16 +160,8 @@ function findGenomeDir(start: string): string | null {
 }
 
 function currentGeneration(genomeDir: string): number {
-  const manifestFile = join(genomeDir, "manifest.json");
-  if (!existsSync(manifestFile)) return 1;
-  try {
-    const raw = JSON.parse(readFileSync(manifestFile, "utf-8")) as {
-      generation?: { number?: number };
-    };
-    return raw.generation?.number ?? 1;
-  } catch {
-    return 1;
-  }
+  const raw = readJsonFile<{ generation?: { number?: number } }>(join(genomeDir, "manifest.json"));
+  return raw?.generation?.number ?? 1;
 }
 
 /**
@@ -186,15 +177,10 @@ function currentGeneration(genomeDir: string): number {
  */
 export function buildManifestVocabulary(genomeDir: string): Set<string> {
   const manifestFile = join(genomeDir, "manifest.json");
-  if (!existsSync(manifestFile)) return new Set();
-  let manifest: {
+  const manifest = readJsonFile<{
     sections?: Array<{ title?: string; tags?: string[]; summary?: string }>;
-  };
-  try {
-    manifest = JSON.parse(readFileSync(manifestFile, "utf-8"));
-  } catch {
-    return new Set();
-  }
+  }>(manifestFile);
+  if (!manifest) return new Set();
   const sections = Array.isArray(manifest.sections) ? manifest.sections : [];
   if (sections.length < MANIFEST_GATE_MIN_SECTIONS) return new Set();
 

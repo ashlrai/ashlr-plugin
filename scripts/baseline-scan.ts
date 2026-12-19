@@ -25,6 +25,7 @@
  */
 
 import { sha256Hex } from "../servers/_hash.ts";
+import { readJsonFile } from "../servers/_json-file.ts";
 import { spawnSync } from "child_process";
 import {
   existsSync,
@@ -267,7 +268,7 @@ function detectEntryPoints(dir: string, files: Set<string>): string[] {
   const pkgPath = join(dir, "package.json");
   if (existsSync(pkgPath)) {
     try {
-      const pkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
+      const pkg = (readJsonFile<any>(pkgPath) ?? {});
       if (typeof pkg.main === "string") {
         found.push(`${pkg.main} (package.json main)`);
       }
@@ -432,7 +433,7 @@ export function detectTests(
   const pkgPath = join(dir, "package.json");
   if (existsSync(pkgPath)) {
     try {
-      const pkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
+      const pkg = (readJsonFile<any>(pkgPath) ?? {});
       const all = {
         ...(pkg.dependencies ?? {}),
         ...(pkg.devDependencies ?? {}),
@@ -485,7 +486,7 @@ function detectRuntime(
   let pkgType: string | undefined;
   if (existsSync(pkgPath)) {
     try {
-      const pkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
+      const pkg = (readJsonFile<any>(pkgPath) ?? {});
       pkgType = pkg.type;
       if (pkgType) notes.push(`package.json type=${pkgType}`);
     } catch {
