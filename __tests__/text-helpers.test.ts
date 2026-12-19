@@ -132,4 +132,34 @@ describe("formatTokens", () => {
     expect(formatTokens(2_500_000, { fine: true })).toBe("2.50M");
     expect(formatTokens(1_250_000_000, { fine: true })).toBe("1.25B");
   });
+
+  test("sub-K boundary truncates instead of rounding up to 1000", () => {
+    expect(formatTokens(999)).toBe("999");
+    expect(formatTokens(999, { fine: true })).toBe("999");
+    expect(formatTokens(999.9)).toBe("999");
+    expect(formatTokens(999.9, { fine: true })).toBe("999");
+    expect(formatTokens(1_000)).toBe("1.0K");
+    expect(formatTokens(1_000, { fine: true })).toBe("1.0K");
+  });
+
+  test("K to M boundary promotes values that round to 1000.0K", () => {
+    expect(formatTokens(999_949)).toBe("999.9K");
+    expect(formatTokens(999_949, { fine: true })).toBe("999.9K");
+    expect(formatTokens(999_950)).toBe("1.0M");
+    expect(formatTokens(999_950, { fine: true })).toBe("1.00M");
+    expect(formatTokens(999_999)).toBe("1.0M");
+    expect(formatTokens(999_999, { fine: true })).toBe("1.00M");
+    expect(formatTokens(1_000_000)).toBe("1.0M");
+    expect(formatTokens(1_000_000, { fine: true })).toBe("1.00M");
+  });
+
+  test("M to B boundary promotes in fine mode and stays M in default mode", () => {
+    expect(formatTokens(999_994_999, { fine: true })).toBe("999.99M");
+    expect(formatTokens(999_995_000, { fine: true })).toBe("1.00B");
+    expect(formatTokens(999_999_999, { fine: true })).toBe("1.00B");
+    expect(formatTokens(1_000_000_000, { fine: true })).toBe("1.00B");
+    expect(formatTokens(999_949_999)).toBe("999.9M");
+    expect(formatTokens(999_995_000)).toBe("1000.0M");
+    expect(formatTokens(999_999_999)).toBe("1000.0M");
+  });
 });
