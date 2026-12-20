@@ -1,16 +1,18 @@
 # Changelog
 
 <!-- fresh:begin release-summary -->
-Latest documented release: [1.38.22] (2026-12-19). Package version: 1.38.22.
+Latest documented release: [1.38.23] (2026-12-20). Package version: 1.38.23.
 <!-- fresh:end -->
 
 All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.38.23] - 2026-12-20
+
 ### Fixed
 
-- Security: team-policy deny rules match hidden files again. The minimatch 11 upgrade in v1.38.22 ([#1706](https://github.com/ashlrai/ashlr-plugin/pull/1706)) stopped extglob patterns such as `/etc/?(secure)*` from matching a leading dot by default, so a deny rule that blocked `/etc/.env` under minimatch 10 let Edit, Write and MultiEdit calls through. Deny rules now match with `dot: true`; requireConfirm and allow rules keep the default matching. A regression test covers the three tools.
+- Security: team-policy deny rules match hidden files again. The minimatch 11 upgrade in v1.38.22 ([#1706](https://github.com/ashlrai/ashlr-plugin/pull/1706)) stopped extglob patterns such as `/etc/?(secure)*` from matching a leading dot by default, so a deny rule that blocked `/etc/.env` under minimatch 10 let Edit, Write and MultiEdit calls through. Deny rules now match with `dot: true`; requireConfirm and allow rules keep the default matching. A regression test covers the three tools ([#1767](https://github.com/ashlrai/ashlr-plugin/pull/1767)).
 
 ## [1.38.22] - 2026-12-19
 
