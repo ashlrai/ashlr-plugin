@@ -13,6 +13,7 @@ import { dirname, join, resolve } from "path";
 import { sha8 } from "./_history-tracker";
 import { isoWeek, MAX_WEEKS, safeCount, trackingEnabled, writeStateJson } from "./_miss-tracker";
 import { homeWithOverride } from "./_home.ts";
+import { sleepSync } from "./_sleep-sync";
 import { isPlainObject, readJsonFile } from "./_json-file";
 
 const WEEK_RE = /^\d{4}-W\d{2}$/;
@@ -72,10 +73,6 @@ export function recordRepoSaving(
 export const LOCK_TIMEOUT_MS = 250;
 export const LOCK_STALE_MS = 5_000;
 
-function sleepMs(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
 const regularLock = (stat: BigIntStats) => stat.isFile() && stat.nlink === 1n && stat.ino > 0n;
 const sameLock = (a: BigIntStats, b: BigIntStats) => regularLock(a) && regularLock(b) && a.dev === b.dev && a.ino === b.ino;
 /** @internal A refreshed same-inode lock is not the captured stale lease. */
@@ -129,7 +126,7 @@ export function withLock(lockPath: string, fn: () => void): void {
     // acquisition still uses the documented best-effort atomic write below.
     const remaining = deadline - performance.now();
     if (remaining <= 0) break;
-    sleepMs(Math.min(5, remaining));
+    sleepSync(Math.min(5, remaining));
   }
   try {
     fn();

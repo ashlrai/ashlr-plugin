@@ -21,6 +21,7 @@ import { readFile, writeFile, mkdir } from "fs/promises";
 import { join, dirname } from "path";
 import { ashlrDir as ashlrDirFor, proTokenPath as proTokenPathFor } from "./_ashlr-config.ts";
 import { home as homeDir } from "./_home.ts";
+import { readJsonFile } from "./_json-file";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -131,11 +132,11 @@ export type Tier = "free" | "pro" | "team";
  */
 export function cachedTier(homeOverride?: string, now: number = Date.now()): Tier {
   try {
-    const c = JSON.parse(readFileSync(proTokenCachePath(homeOverride), "utf-8")) as {
+    const c = readJsonFile<{
       valid?: unknown;
       validatedAt?: unknown;
       plan?: unknown;
-    } | null;
+    } | null>(proTokenCachePath(homeOverride));
     if (!c || c.valid !== true || !c.validatedAt) return "free";
     const age = now - new Date(c.validatedAt as string).getTime();
     if (!Number.isFinite(age) || age >= OFFLINE_GRACE_MS) return "free";
