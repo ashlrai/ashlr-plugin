@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { CliError, REINSTALL_FIX } from "./cli-errors.ts";
 
 export interface ManifestEntry { name: string; description: string; path: string }
 export interface PluginManifest {
@@ -27,7 +28,11 @@ export function readManifestEntries(root: string, directory: "commands" | "skill
       try { meta = frontmatter ? parseYaml(frontmatter) as { name?: unknown; description?: unknown } : null; } catch { /* reject below */ }
       const expected = directory === "commands" ? file.slice(0, -3) : file;
       if (meta?.name !== expected || typeof meta.description !== "string" || !meta.description.trim()) {
-        throw new Error(`Invalid instruction metadata: ${path}`);
+        throw new CliError({
+          what: `Invalid instruction metadata: ${path}`,
+          why: "the front matter must have a `name` matching the file and a non-empty `description`",
+          fix: `open ${path} and fix its front matter, or reinstall the plugin: ${REINSTALL_FIX}`,
+        });
       }
       return { name: expected, description: meta.description.trim(), path };
     });
@@ -37,7 +42,11 @@ export function readManifestEntries(root: string, directory: "commands" | "skill
 export function buildPluginManifest(root: string): PluginManifest {
   const { name, version } = JSON.parse(readFileSync(join(root, ".claude-plugin/plugin.json"), "utf8"));
   if (typeof name !== "string" || !name.trim() || typeof version !== "string" || !version.trim()) {
-    throw new Error("Invalid plugin name or version");
+    throw new CliError({
+      what: "Invalid plugin name or version",
+      why: ".claude-plugin/plugin.json needs non-empty string `name` and `version` fields",
+      fix: `restore the file or reinstall the plugin: ${REINSTALL_FIX}`,
+    });
   }
   return { schemaVersion: 1, name, version,
     commands: readManifestEntries(root, "commands"), skills: readManifestEntries(root, "skills") };

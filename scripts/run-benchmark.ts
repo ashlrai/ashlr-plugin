@@ -18,7 +18,7 @@ import { describePhantomExec, detectPhantomExec, providerKeyUsable } from "../se
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "fs";
 import { dirname, resolve, relative } from "path";
 import { spawnSync } from "child_process";
-import { exitWithError, missingFlagValue, unknownFlag } from "./lib/cli-errors.ts";
+import { CliError, exitWithError, missingFlagValue, unknownFlag } from "./lib/cli-errors.ts";
 import { resolveRg, rgTextArgs, truncateRgText } from "../servers/_rg-text";
 
 import {
@@ -248,9 +248,12 @@ function enumerateFiles(repoPath: string): FileSample[] {
     timeout: 30_000,
   });
   if (lsFiles.status !== 0) {
-    throw new Error(
-      `git ls-files failed in ${repoPath}: ${lsFiles.stderr ?? "unknown error"}`,
-    );
+    const detail = (lsFiles.stderr ?? "").trim().split("\n")[0];
+    throw new CliError({
+      what: `git ls-files failed in ${repoPath}${detail ? `: ${detail}` : ""}`,
+      why: "the benchmark samples files from git's index, so the repo must be a git checkout with git installed",
+      fix: `git -C "${repoPath}" status   (if it is not a repo: git -C "${repoPath}" init, or pass a different --repo)`,
+    });
   }
   const files = (lsFiles.stdout ?? "")
     .split("\n")
@@ -610,7 +613,11 @@ export async function runBenchmark(opts: {
   const { repo, out, dryRun, validateTokenizer = false, compare = false } = opts;
 
   if (!existsSync(repo)) {
-    throw new Error(`Repo path does not exist: ${repo}`);
+    throw new CliError({
+      what: `Repo path does not exist: ${repo}`,
+      why: "--repo points at a folder that is not there (relative paths resolve from the current directory)",
+      fix: `check it with: ls -ld "${repo}"  then rerun with --repo <existing-folder>`,
+    });
   }
 
   console.log(`[run-benchmark] repo: ${repo}`);
