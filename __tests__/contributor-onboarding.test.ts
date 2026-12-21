@@ -11,9 +11,9 @@ describe("community front door", () => {
   test("the Discord placeholder is the public invite", () => {
     const readme = read("README.md");
     expect(readme).not.toContain("TODO(discord)");
-    expect(readme).toContain("https://discord.gg/jBQrSU6XeD");
-    expect(readme).toContain("The Dev Shack");
-    expect(read("CONTRIBUTING.md")).toContain("https://discord.gg/jBQrSU6XeD");
+    expect(readme).toContain("https://discord.gg/rtBcPuDJxG");
+    expect(readme).toContain("Ashlr Engineering Lab");
+    expect(read("CONTRIBUTING.md")).toContain("https://discord.gg/rtBcPuDJxG");
   });
 
   test("the code of conduct is Contributor Covenant 2.1 and names a real contact", () => {
