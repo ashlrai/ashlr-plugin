@@ -116,10 +116,6 @@ interface PostToolUsePayload {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function isAutoEnabled(): boolean {
-  return genomeAutoEnabled(homedir());
-}
-
 function isInterestingTool(name: string | undefined): boolean {
   if (!name) return false;
   if (TRIVIAL.has(name)) return false;
@@ -351,7 +347,7 @@ export function shouldPropose(payload: PostToolUsePayload): {
   reason: string;
   text: string;
 } {
-  if (!isAutoEnabled()) return { ok: false, reason: "auto-disabled", text: "" };
+  if (!genomeAutoEnabled(homedir())) return { ok: false, reason: "auto-disabled", text: "" };
   if (!isInterestingTool(payload.tool_name)) {
     return { ok: false, reason: "tool-not-whitelisted", text: "" };
   }

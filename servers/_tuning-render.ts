@@ -11,6 +11,7 @@
 
 import { isoWeek, readRepoMissFile, trackingDisabledReason } from "./_miss-tracker";
 import { readRepoSavings } from "./_repo-savings";
+import { fmtInt } from "./_text-helpers";
 
 export const BYTES_PER_TOKEN = 4;
 const WEEKS_SHOWN = 4;
@@ -27,7 +28,6 @@ export function renderTuningSection(
   const keys: string[] = [];
   for (let i = WEEKS_SHOWN - 1; i >= 0; i--) keys.push(isoWeek(now - i * 7 * 86400000));
   if (!keys.some((k) => weeks[k] || saved[k])) return null;
-  const fmt = (n: number) => n.toLocaleString("en-US");
   const row = (a: string, b: string, c: string, d: string, e: string) =>
     `  ${a.padEnd(9)}${b.padStart(12)}${c.padStart(16)}${d.padStart(16)}   ${e}`;
   const lines = ["self-tuning (this repo, UTC weeks)", row("week", "saved tok", "re-read (est.)", "net tok (est.)", "miss rate")];
@@ -37,8 +37,8 @@ export function renderTuningSection(
     const cost = Math.round(w.refetchBytes / BYTES_PER_TOKEN);
     const rate = w.compressed > 0 ? `${((w.misses / w.compressed) * 100).toFixed(1)}% (${w.misses}/${w.compressed})` : "n/a";
     // No recorded savings means net is unknown, not negative.
-    const net = s === 0 && cost > 0 ? "n/a" : fmt(s - cost);
-    lines.push(row(k, fmt(s), fmt(cost), net, rate));
+    const net = s === 0 && cost > 0 ? "n/a" : fmtInt(s - cost);
+    lines.push(row(k, fmtInt(s), fmtInt(cost), net, rate));
   }
   lines.push("  net = this repo's tokens saved minus native re-reads after compact output (bytes/4 estimate); n/a = re-reads with no recorded savings");
   return lines.join("\n");

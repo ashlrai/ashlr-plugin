@@ -130,14 +130,6 @@ export function parseArgs(argv: string[]): { dir?: string } {
 }
 
 // ---------------------------------------------------------------------------
-// Auto-disable check
-// ---------------------------------------------------------------------------
-
-function isAutoEnabled(): boolean {
-  return genomeAutoEnabled(homedir());
-}
-
-// ---------------------------------------------------------------------------
 // Proposal queue IO
 // ---------------------------------------------------------------------------
 
@@ -495,7 +487,7 @@ export async function runConsolidate(dir: string): Promise<ConsolidateResult> {
 }
 
 async function main(): Promise<void> {
-  if (!isAutoEnabled()) {
+  if (!genomeAutoEnabled(homedir())) {
     process.exit(0);
   }
   const { dir } = parseArgs(process.argv.slice(2));

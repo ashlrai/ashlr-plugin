@@ -97,6 +97,11 @@ export function visibleWidth(s: string): number {
   return Array.from(stripAnsi(s)).length;
 }
 
+/** Integer with en-US thousands separators: 1234567 → "1,234,567". */
+export function fmtInt(n: number): string {
+  return n.toLocaleString("en-US");
+}
+
 /**
  * Compact token count for status lines, banners and digests:
  * 999 → "999", 1234 → "1.2K", 1_234_567 → "1.2M".
