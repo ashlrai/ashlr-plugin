@@ -9,7 +9,8 @@
  * with no token savings opportunity on the read side.
  */
 
-import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
+import { registerTool, toErrorResult, type ToolCallContext, type ToolResult } from "./_tool-base";
+import { CliError } from "../scripts/lib/cli-errors";
 import { recordSavingAccurate } from "./_accounting";
 
 // ---------------------------------------------------------------------------
@@ -345,6 +346,13 @@ registerTool({
     required: ["taskId"],
   },
   handler: async (args: Record<string, unknown>, _ctx: ToolCallContext): Promise<ToolResult> => {
+    if (typeof args?.taskId !== "string" || !args.taskId.trim()) {
+      return toErrorResult("ashlr__task_get error", new CliError({
+        what: "'taskId' is required",
+        why: "ashlr__task_get looks up one task by id and none was given",
+        fix: 'pass the id from the task list, for example ashlr__task_get {"taskId": "3"}; list ids with ashlr__task_list',
+      }));
+    }
     const text = await ashlrTaskGet(args as unknown as TaskGetArgs);
     return { content: [{ type: "text", text }] };
   },

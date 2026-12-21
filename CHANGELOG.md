@@ -10,6 +10,7 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ### Fixed
 
+- Tool errors say what happened, why and the command to run: `ashlr__test` no longer reports "All tests passed" when the runner crashed, timed out or ran nothing; `ashlr__read` refuses binary files instead of returning raw bytes; `ashlr__orient`, `ashlr__ask` and `ashlr__task_get` refuse a missing query, question or taskId; a missing `url` is no longer labeled a network failure; the `ashlr__orient` fallback names the fix (`/ashlr-ollama-setup`).
 - `formatTokens` (`servers/_text-helpers.ts`) promotes a count to the next unit at the rounding boundary, so a value that rounds to 1,000 in its unit no longer prints as `1000.0K` or `1000.00M` ([#1676](https://github.com/ashlrai/ashlr-plugin/pull/1676)).
 
 ### Security

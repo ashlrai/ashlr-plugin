@@ -240,6 +240,39 @@ export function spawnFailure(cmd: readonly string[], cwd: string, detail: string
   );
 }
 
+/**
+ * The command ran but no parser found a single pass, fail or skip. That is
+ * never "All tests passed": the run timed out, the runner crashed or was
+ * misconfigured, or a filter matched nothing.
+ */
+export function noResultsMessage(cmd: readonly string[], cwd: string, exitCode: number | null, raw: string, durationMs = 0): string {
+  const ran = cmd.join(" ");
+  const head = `[ashlr__test] 0 pass · 0 fail · 0 skip · in ${formatDuration(durationMs)}`;
+  const tail = raw.trim().split("\n").slice(-12).join("\n").slice(-1500);
+  const output = tail ? `\n--- last output ---\n${tail}` : "";
+  if (exitCode === null) {
+    return (
+      `${head} — no results: \`${ran}\` was stopped before it finished\n` +
+      `  why: it ran past the 120s limit (or was killed by a signal), so nothing was counted\n` +
+      `  fix: run a narrower set, for example ashlr__test {"files": ["path/to/one.test.ts"]}, or start a long run with {"watch": true}` +
+      output
+    );
+  }
+  if (exitCode !== 0) {
+    return (
+      `${head} — no results: \`${ran}\` exited ${exitCode} without reporting any tests\n` +
+      `  why: the runner failed before running tests (a name filter that matched nothing, a config or import error, a missing dependency, or the wrong runner for this project)\n` +
+      `  fix: read the output below; if the runner is wrong, name it with ashlr__test {"runner": "vitest"} (bun, vitest, jest, pytest, go) or pass {"command": "npm test"}; to see the full output run \`${ran}\` in ${cwd} with ashlr__bash` +
+      output
+    );
+  }
+  return (
+    `${head} — no results: \`${ran}\` exited 0 but ran no tests, so nothing was verified\n` +
+    `  why: there are no test files, or a name filter matched nothing\n` +
+    `  fix: check the files and filter, for example ashlr__test {"files": ["path/to/one.test.ts"]}; if this project uses another runner pass {"runner": "pytest"} or {"command": "npm test"}`
+  );
+}
+
 export async function ashlrTest(input: TestOptions): Promise<string> {
   const clamp = clampToCwd(input.cwd, "ashlr__test");
   if (!clamp.ok) return clamp.message;
@@ -265,10 +298,12 @@ export async function ashlrTest(input: TestOptions): Promise<string> {
 
   let stdoutText: string;
   let stderrText: string;
+  let exitCode: number | null;
   try {
     const res = await runTestProcess(cmd[0], cmd.slice(1), cwd, 120_000);
     stdoutText = res.stdout;
     stderrText = res.stderr;
+    exitCode = res.exitCode;
     if (res.spawnError) return spawnFailure(cmd, cwd, res.spawnError);
     // With a Windows command interpreter, cmd.exe starts even when the runner
     // does not exist and exits 9009 ("'x' is not recognized as an internal or
@@ -303,6 +338,10 @@ export async function ashlrTest(input: TestOptions): Promise<string> {
   if (result.pass + result.fail + result.skip === 0) {
     const generic = parseGenericTap(raw);
     if (generic.pass + generic.fail + generic.skip > 0) result = generic;
+  }
+
+  if (result.pass + result.fail + result.skip === 0) {
+    return noResultsMessage(cmd, cwd, exitCode, raw, result.durationMs);
   }
 
   const bypassSummary = input.bypassSummary ?? false;

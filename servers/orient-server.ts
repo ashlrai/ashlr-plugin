@@ -339,7 +339,9 @@ export async function orient(args: OrientArgs): Promise<OrientResult> {
         : "Refine your query with more specific terms.";
     synthesis =
       `[ashlr__orient · LLM unreachable, fallback summary]\n` +
-      `Top files: ${top}. Based on keywords: ${keywords.join(", ") || "(none)"}. ${nextHint}`;
+      `Top files: ${top}. Based on keywords: ${keywords.join(", ") || "(none)"}. ${nextHint}\n` +
+      `why: no local LLM answered, so this is a keyword match, not a synthesis\n` +
+      `fix: run /ashlr-ollama-setup (or ashlr-plugin doctor) to enable local summaries`;
   }
 
   const body =

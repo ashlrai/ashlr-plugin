@@ -49,7 +49,10 @@ describe("ashlr__ask handler", () => {
 
   test("a non-string question does not crash the handler", async () => {
     const r = await getTool("ashlr__ask")!.handler({ question: 42 as unknown as string, cwd: dir }, ctx);
-    expect(r.content[0]!.text).toContain("[ashlr__ask] routed to");
+    // It is refused with what/why/fix instead of being routed as an empty query.
+    expect(r.isError).toBe(true);
+    expect(r.content[0]!.text).toStartWith("ashlr__ask: 'question' is required");
+    expect(r.content[0]!.text).toContain("\n  fix: pass a question");
   });
 });
 
