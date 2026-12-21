@@ -29,6 +29,7 @@ import { existsSync } from "fs";
 import { dirname, join, resolve } from "path";
 import { assertGenomeId } from "./_genome-id.ts";
 import { home as homeDir } from "./_home.ts";
+import { CliError } from "../scripts/lib/cli-errors.ts";
 
 // Emit a per-file warning on Windows since POSIX chmod has no effect on NTFS.
 // Note: Node/Bun's `writeFile(..., { mode: 0o600 })` silently ignores `mode`
@@ -196,9 +197,11 @@ export async function loadKey(genomeId: string): Promise<Buffer | null> {
   if (!existsSync(p)) return null;
   const raw = await readFile(p);
   if (raw.length !== KEY_BYTES) {
-    throw new Error(
-      `[ashlr-genome-crypto] Key file at ${p} has wrong length (${raw.length} bytes, expected ${KEY_BYTES})`,
-    );
+    throw new CliError({
+      what: `[ashlr-genome-crypto] Key file at ${p} has wrong length (${raw.length} bytes, expected ${KEY_BYTES})`,
+      why: "the team genome key is truncated or overwritten, so it cannot decrypt anything",
+      fix: `move it aside (mv "${p}" "${p}.bad"), then run /ashlr-genome-keygen --force and ask an admin to run /ashlr-genome-rewrap`,
+    });
   }
   return Buffer.from(raw);
 }
