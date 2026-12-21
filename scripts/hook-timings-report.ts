@@ -17,6 +17,7 @@ import {
   type HookTimingRecord,
 } from "./hook-timing-reader.ts";
 import { debugEnabled, formatError, guardFlags } from "./lib/cli-errors.ts";
+import { fmtInt } from "../servers/_text-helpers.ts";
 
 export { readHookTimingsDetailed } from "./hook-timing-reader.ts";
 export type { HookTimingRecord } from "./hook-timing-reader.ts";
@@ -209,10 +210,6 @@ function fmtPct(pct: number, hasOutcome: boolean): string {
   return `${pct.toFixed(1)}%`;
 }
 
-function fmtNum(n: number): string {
-  return n.toLocaleString("en-US");
-}
-
 function medianOverAll(aggregates: HookAggregate[]): number {
   if (aggregates.length === 0) return 0;
   const total = aggregates.reduce((s, a) => s + a.calls, 0);
@@ -261,7 +258,7 @@ export function renderReport(
   }
 
   const med = medianOverAll(aggregates);
-  const header = `ashlr hook timings · last ${windowHours}h · ${fmtNum(totalRecords)} records · median ${fmtMs(med)}`;
+  const header = `ashlr hook timings · last ${windowHours}h · ${fmtInt(totalRecords)} records · median ${fmtMs(med)}`;
 
   // Build trend lookup by hook name
   const trendMap = new Map<string, HookTrend>();
@@ -301,7 +298,7 @@ export function renderReport(
     }
     return (
       hookCol +
-      fmtNum(a.calls).padStart(7) +
+      fmtInt(a.calls).padStart(7) +
       fmtMs(a.p50).padStart(7) +
       fmtMs(a.p95).padStart(7) +
       trendIndicator +
@@ -342,11 +339,11 @@ export function renderCompact(opts: {
   const byP95 = [...aggregates].sort((a, b) => b.p95 - a.p95).slice(0, topN);
 
   const lines: string[] = [];
-  lines.push(`Hook performance (last ${windowHours}h): ${fmtNum(totalCalls)} calls · median ${fmtMs(med)}`);
+  lines.push(`Hook performance (last ${windowHours}h): ${fmtInt(totalCalls)} calls · median ${fmtMs(med)}`);
   lines.push(`Top ${Math.min(topN, byP95.length)} slowest by p95:`);
   for (const a of byP95) {
     const hookCol = a.hook.length > 24 ? a.hook.slice(0, 23) + "…" : a.hook.padEnd(24);
-    lines.push(`  ${hookCol}  p95 ${fmtMs(a.p95).padStart(6)}  (${fmtNum(a.calls)} calls)`);
+    lines.push(`  ${hookCol}  p95 ${fmtMs(a.p95).padStart(6)}  (${fmtInt(a.calls)} calls)`);
   }
   return lines.join("\n");
 }

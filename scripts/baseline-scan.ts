@@ -27,6 +27,7 @@
 import { sha256Hex } from "../servers/_hash.ts";
 import { readJsonFile } from "../servers/_json-file.ts";
 import { runGit } from "../servers/_git.ts";
+import { fmtInt } from "../servers/_text-helpers.ts";
 import { spawnSync } from "child_process";
 import {
   existsSync,
@@ -829,10 +830,6 @@ function quickNewestMtimeProbe(
 
 // ---------- formatting ----------
 
-function fmtNum(n: number): string {
-  return n.toLocaleString("en-US");
-}
-
 export function formatBaseline(b: Baseline): string {
   const ts = b.generatedAt.replace("T", " ").replace(/\.\d+Z$/, "");
   const dur = (b.durationMs / 1000).toFixed(3);
@@ -843,13 +840,13 @@ export function formatBaseline(b: Baseline): string {
   lines.push(`[ashlr baseline · ${ts} · ${dur}s${cacheTag}]`);
 
   // project line
-  const extPart = b.topExtensions.map((e) => `${e.ext} ${fmtNum(e.count)}`).join(
+  const extPart = b.topExtensions.map((e) => `${e.ext} ${fmtInt(e.count)}`).join(
     " · ",
   );
-  const otherPart = b.otherCount > 0 ? ` · other ${fmtNum(b.otherCount)}` : "";
-  const truncTag = b.truncated ? ` (truncated at ${fmtNum(b.fileCount)})` : "";
+  const otherPart = b.otherCount > 0 ? ` · other ${fmtInt(b.otherCount)}` : "";
+  const truncTag = b.truncated ? ` (truncated at ${fmtInt(b.fileCount)})` : "";
   lines.push(
-    `project: ${fmtNum(b.fileCount)} files${truncTag}${
+    `project: ${fmtInt(b.fileCount)} files${truncTag}${
       extPart ? " · " + extPart : ""
     }${otherPart}`,
   );
@@ -867,7 +864,7 @@ export function formatBaseline(b: Baseline): string {
     const where = b.tests.locations.length > 0
       ? ` under ${b.tests.locations.join(", ")}`
       : "";
-    lines.push(`tests:   ${fmtNum(b.tests.count)} files${where}${fw}`);
+    lines.push(`tests:   ${fmtInt(b.tests.count)} files${where}${fw}`);
   } else {
     lines.push(`tests:   none detected`);
   }
@@ -875,7 +872,7 @@ export function formatBaseline(b: Baseline): string {
   // largest
   if (b.largestFiles.length > 0) {
     const lf = b.largestFiles
-      .map((f) => `${f.path} ${fmtNum(f.loc)}`)
+      .map((f) => `${f.path} ${fmtInt(f.loc)}`)
       .join(" · ");
     lines.push(`largest: ${lf}`);
   }
