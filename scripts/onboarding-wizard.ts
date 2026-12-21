@@ -23,7 +23,7 @@ import { readFile, unlink } from "fs/promises";
 import { homedir } from "os";
 import { dirname, join } from "path";
 import { createInterface } from "readline";
-import { debugEnabled, formatError } from "./lib/cli-errors.ts";
+import { debugEnabled, formatError, guardFlags } from "./lib/cli-errors.ts";
 import { resolvePluginRoot } from "./lib/plugin-root.ts";
 import { ashlrDir, ashlrConfigPath, readAshlrConfig, claudeSettingsPath } from "../servers/_ashlr-config.ts";
 
@@ -1624,6 +1624,7 @@ async function handleReset(home: string): Promise<void> {
 
 async function main(): Promise<number> {
   const args = process.argv.slice(2);
+  guardFlags("ashlr start", "onboarding-wizard", args, { flags: ["--no-interactive", "--reset", "--json"] });
   const noInteractive = args.includes("--no-interactive");
   const reset = args.includes("--reset");
   const home = homedir();

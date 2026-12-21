@@ -930,6 +930,9 @@ export function parseSelftestArgs(argv: string[]): RunOpts & { help: boolean } {
         a === "--only" ? "ashlr-plugin selftest --only doctor" : "ashlr-plugin selftest --timeout-ms 30000",
       );
     } else if (a === "--help" || a === "-h") opts.help = true;
+    else if (a.startsWith("-") && a !== "--debug") {
+      needs(`unknown option ${a}`, "selftest does not accept it, so it stopped before running any probe", "ashlr-plugin selftest --help");
+    }
   }
   if (opts.timeoutMs !== undefined && !(Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0)) {
     needs(

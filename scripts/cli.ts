@@ -354,6 +354,13 @@ const SUBCOMMAND_FLAGS: Record<string, FlagSpec> = {
   tools: { flags: ["--json"] },
   manifest: { flags: ["--json"] },
   doctor: { flags: ["--json", "--root"] },
+  "codex-start": { flags: ["--json"] },
+  "codex-resume": { flags: ["--json"] },
+  "codex-end": { flags: ["--json"] },
+  "codex-doctor": { flags: ["--json"] },
+  "codex-install": { flags: ["--json", "--dry-run"] },
+  // --debounce and its value are checked where it runs (0 is allowed, unlike a posint).
+  "genome-refresh": { flags: ["--json", "--full", "--dry-run", "--quiet", "--debounce"] },
 };
 
 async function main(): Promise<void> {
@@ -361,7 +368,9 @@ async function main(): Promise<void> {
 
   // A typo like `stats --json --sesion x` used to print the whole ledger.
   const spec = SUBCOMMAND_FLAGS[subcommand];
-  const bad = spec && checkFlags("cli", process.argv.slice(3), spec);
+  // The value after --debounce is validated by runGenomeRefresh, so "-5" is not read as an option here.
+  const tail = process.argv.slice(3).filter((a, i, all) => all[i - 1] !== "--debounce");
+  const bad = spec && checkFlags("cli", tail, spec);
   if (bad) fail(bad.parts);
 
   switch (subcommand) {

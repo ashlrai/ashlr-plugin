@@ -24,7 +24,7 @@ import { mkdir, writeFile } from "fs/promises";
 import { existsSync, statSync } from "fs";
 import { join } from "path";
 import { home } from "../servers/_home.ts";
-import { CliError, exitWithError, REINSTALL_FIX } from "./lib/cli-errors.ts";
+import { CliError, exitWithError, guardFlags, REINSTALL_FIX } from "./lib/cli-errors.ts";
 
 const MODEL_DIR = join(home(), ".ashlr", "models", "distilbart");
 
@@ -171,6 +171,7 @@ export function downloadFailureError(failures: readonly DownloadFailure[], total
 }
 
 if (import.meta.main) {
+  guardFlags("ashlr install-onnx-model", "install-onnx-model", process.argv.slice(2), {});
   // Network and disk errors print one actionable message; the stack only under --debug.
   main().catch(exitWithError("ashlr install-onnx-model", 1));
 }

@@ -19,7 +19,9 @@
 import { openContextDb } from "../servers/_embedding-cache";
 import { EMBED_DIM, embedFormat } from "../servers/_embedding-model";
 import { safeTargetLabel } from "../servers/_gateway-target.ts";
-import { debugEnabled, formatError } from "./lib/cli-errors.ts";
+import { debugEnabled, formatError, guardFlags } from "./lib/cli-errors.ts";
+
+guardFlags("ashlr context-status", "context-status", process.argv.slice(2), { flags: ["--json"] });
 
 if (process.env.ASHLR_CONTEXT_DB_DISABLE === "1") {
   console.log("ashlr context-db: disabled (ASHLR_CONTEXT_DB_DISABLE=1)");

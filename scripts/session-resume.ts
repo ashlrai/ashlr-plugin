@@ -25,7 +25,7 @@ import { execFileSync } from "child_process";
 import { costFor } from "../servers/_pricing.ts";
 import { formatTokens } from "../servers/_text-helpers.ts";
 import { getDigestForResume } from "./weekly-digest.ts";
-import { debugEnabled, formatError } from "./lib/cli-errors.ts";
+import { debugEnabled, formatError, guardFlags } from "./lib/cli-errors.ts";
 import {
   parseSessionLogRecords,
   readSessionLogLines,
@@ -558,6 +558,7 @@ export const __internals = { getGitBranchCommitRange, isSafeBranchArg };
 // ---------------------------------------------------------------------------
 
 if (import.meta.main) {
+  guardFlags("ashlr resume", "session-resume", process.argv.slice(2), { flags: ["--json"] });
   try {
     const branch = process.argv[2]; // optional branch arg
     process.stdout.write(buildResume({ branch }) + "\n");
