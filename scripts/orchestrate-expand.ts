@@ -446,10 +446,12 @@ interface CliArgs {
   tier?: "pro" | "team";
   maxNodes?: number;
   yaml: boolean;
+  /** Flags given with a value that cannot be used; reported instead of silently dropped. */
+  invalid: { flag: string; value: string | undefined; want: string }[];
 }
 
 function parseArgs(argv: string[]): CliArgs {
-  const out: CliArgs = { yaml: false };
+  const out: CliArgs = { yaml: false, invalid: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     switch (a) {
@@ -462,11 +464,16 @@ function parseArgs(argv: string[]): CliArgs {
       case "--tier": {
         const v = argv[++i];
         if (v === "pro" || v === "team") out.tier = v;
+        else out.invalid.push({ flag: "--tier", value: v, want: "pro or team" });
         break;
       }
-      case "--max-nodes":
-        out.maxNodes = Number(argv[++i]);
+      case "--max-nodes": {
+        const v = argv[++i];
+        const n = Number(v);
+        if (v !== undefined && v.trim() !== "" && Number.isFinite(n)) out.maxNodes = n;
+        else out.invalid.push({ flag: "--max-nodes", value: v, want: "a number" });
         break;
+      }
       case "--yaml":
         out.yaml = true;
         break;
@@ -502,6 +509,15 @@ const isDirectRun =
 
 if (isDirectRun) {
   const args = parseArgs(process.argv.slice(2));
+  if (args.invalid.length > 0) {
+    const bad = args.invalid[0]!;
+    process.stderr.write(formatCliError({
+      what: `cannot use ${bad.flag} ${bad.value === undefined ? "(no value given)" : JSON.stringify(bad.value)}`,
+      why: `${bad.flag} must be ${bad.want}`,
+      fix: "bun scripts/orchestrate-expand.ts --help",
+    }, "orchestrate-expand"));
+    process.exit(2);
+  }
   if (!args.goal || !args.scope || !args.tier) {
     const missing = (["goal", "scope", "tier"] as const).filter((k) => !args[k]).map((k) => `--${k}`);
     process.stderr.write(formatCliError({
@@ -516,9 +532,7 @@ if (isDirectRun) {
     scope: args.scope,
     tier: args.tier,
   };
-  if (args.maxNodes !== undefined && Number.isFinite(args.maxNodes)) {
-    opts.maxNodes = args.maxNodes;
-  }
+  if (args.maxNodes !== undefined) opts.maxNodes = args.maxNodes;
   expandToTaskGraph(opts).then(
     (g) => {
       process.stdout.write(args.yaml ? toYaml(g) : JSON.stringify(g, null, 2) + "\n");

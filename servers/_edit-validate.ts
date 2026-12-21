@@ -180,16 +180,20 @@ async function validateAst(
   };
 }
 
+type ErrNode = { type: string; isMissing?: boolean; startPosition: { row: number }; children: unknown[] };
+
 /**
- * Walk the tree to find the first ERROR or MISSING node.
+ * Walk the tree to find the first ERROR or MISSING node. A MISSING node keeps
+ * the type of the token the parser inserted (e.g. "identifier"), so it is
+ * recognised by `isMissing`, not by its type.
  * Returns 0-based line number, or -1 if not found.
  */
-function findFirstErrorLine(node: { type: string; startPosition: { row: number }; children: unknown[] }): number {
-  if (node.type === "ERROR" || node.type === "MISSING") {
+function findFirstErrorLine(node: ErrNode): number {
+  if (node.type === "ERROR" || node.isMissing === true) {
     return node.startPosition.row;
   }
   for (const child of node.children) {
-    const result = findFirstErrorLine(child as { type: string; startPosition: { row: number }; children: unknown[] });
+    const result = findFirstErrorLine(child as ErrNode);
     if (result >= 0) return result;
   }
   return -1;
