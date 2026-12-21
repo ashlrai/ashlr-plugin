@@ -25,17 +25,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 
 import { debugEnabled, formatError, statsSkipMessage } from "./lib/cli-errors.ts";
-import { userHome } from "./lib/user-home.ts";
-import { ashlrDir as ashlrDirFor } from "../servers/_ashlr-config.ts";
+import { userAshlrDir as ashlrDir, userHome } from "./lib/user-home.ts";
 import { resolveProToken } from "../servers/_pro.ts";
 
 // ---------------------------------------------------------------------------
 // Paths + types
 // ---------------------------------------------------------------------------
-
-function ashlrDir(): string {
-  return ashlrDirFor(userHome());
-}
 
 export function cachePath(): string {
   return join(ashlrDir(), "stats-aggregate-cache.json");

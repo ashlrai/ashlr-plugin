@@ -1,4 +1,5 @@
 import { homedir, platform } from "node:os";
+import { ashlrDir } from "../../servers/_ashlr-config.ts";
 import { CliError } from "./cli-errors.ts";
 
 /**
@@ -19,4 +20,9 @@ export function userHome(env: NodeJS.ProcessEnv = process.env, osPlatform = plat
     });
   }
   return home;
+}
+
+/** `~/.ashlr` for the resolved user home. */
+export function userAshlrDir(): string {
+  return ashlrDir(userHome());
 }

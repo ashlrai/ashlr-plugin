@@ -148,6 +148,10 @@ export function formatCliError({ what, why, fix }: CliErrorParts, name = "ashlr-
   return `${name}: ${what}\n` + (why ? `  why: ${why}\n` : "") + `  fix: ${fix}\n`;
 }
 
+/** One line to stdout / stderr. */
+export function out(line: string): void { process.stdout.write(line + "\n"); }
+export function err(line: string): void { process.stderr.write(line + "\n"); }
+
 export function debugEnabled(argv: readonly string[] = process.argv, env = process.env): boolean {
   return argv.includes("--debug") || env.ASHLR_DEBUG === "1";
 }

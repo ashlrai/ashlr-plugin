@@ -29,9 +29,9 @@ import { hostname } from "os";
 import { join } from "path";
 
 import { debugEnabled, formatError, guardFlags, statsSkipMessage } from "./lib/cli-errors.ts";
-import { userHome } from "./lib/user-home.ts";
+import { userAshlrDir as ashlrDir, userHome } from "./lib/user-home.ts";
 
-import { ashlrDir as ashlrDirFor, readAshlrConfig } from "../servers/_ashlr-config.ts";
+import { readAshlrConfig } from "../servers/_ashlr-config.ts";
 import { sha256Hex } from "../servers/_hash.ts";
 import { readStats } from "../servers/_stats.ts";
 import { resolveProToken } from "../servers/_pro.ts";
@@ -39,10 +39,6 @@ import { resolveProToken } from "../servers/_pro.ts";
 // ---------------------------------------------------------------------------
 // Paths
 // ---------------------------------------------------------------------------
-
-function ashlrDir(): string {
-  return ashlrDirFor(userHome());
-}
 
 export function cursorPath(): string {
   return join(ashlrDir(), "stats-sync-cursor.json");
