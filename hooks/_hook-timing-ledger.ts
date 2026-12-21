@@ -19,7 +19,9 @@ import {
   writeFileSync,
 } from "fs";
 import { basename, dirname, join } from "path";
+import { readJsonFile } from "../servers/_json-file";
 import { pidAlive } from "../servers/_pid-alive";
+import { sleepSync } from "../servers/_sleep-sync";
 
 export const HOOK_TIMING_FILE_MAX_BYTES = 16 * 1024 * 1024;
 export const HOOK_TIMING_BATCH_MAX_BYTES = 256 * 1024;
@@ -43,11 +45,6 @@ interface DropMetadata {
 }
 
 export type HookTimingWriteResult = "written" | "contended" | "failed";
-
-function sleepSync(ms: number): void {
-  const signal = new Int32Array(new SharedArrayBuffer(4));
-  Atomics.wait(signal, 0, 0, ms);
-}
 
 function hardenDirectory(path: string): void {
   mkdirSync(path, { recursive: true, mode: 0o700 });
@@ -978,14 +975,10 @@ function endsWithNewline(path: string, size: number): boolean {
 }
 
 function readDroppedThrough(metaPath: string): string | null {
-  try {
-    const value = JSON.parse(readFileSync(metaPath, "utf8"));
-    return value?.schemaVersion === 1 && typeof value?.droppedThrough === "string"
-      ? value.droppedThrough
-      : null;
-  } catch {
-    return null;
-  }
+  const value = readJsonFile<{ schemaVersion?: unknown; droppedThrough?: unknown } | null>(metaPath);
+  return value?.schemaVersion === 1 && typeof value?.droppedThrough === "string"
+    ? value.droppedThrough
+    : null;
 }
 
 function writeDropMetadata(metaPath: string, droppedThrough: string | null): void {
