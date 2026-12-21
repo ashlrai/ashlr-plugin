@@ -32,6 +32,7 @@
 
 import { spawnSync } from "child_process";
 import { sha256Hex } from "../servers/_hash";
+import { payloadBytes } from "../servers/_text-helpers";
 
 const ENDPOINT = process.env.ASHLR_PULSE_OTLP_ENDPOINT;
 if (!ENDPOINT) process.exit(0);
@@ -39,12 +40,6 @@ if (!ENDPOINT) process.exit(0);
 const TIMEOUT_MS = Number(process.env.ASHLR_PULSE_TIMEOUT_MS ?? "1500");
 const USER = process.env.ASHLR_PULSE_USER ?? process.env.USER ?? "dev-local";
 const PAT = process.env.ASHLR_PULSE_PAT;
-
-function size(v: unknown): number {
-  if (v == null) return 0;
-  if (typeof v === "string") return Buffer.byteLength(v, "utf-8");
-  try { return Buffer.byteLength(JSON.stringify(v), "utf-8"); } catch { return 0; }
-}
 
 // git probes are best-effort; keep the budget generous enough that a burst of
 // parallel hook children (issue #138) doesn't silently drop repo/branch, but
@@ -117,8 +112,8 @@ interface HookInput {
 
 function buildPayload(input: HookInput): unknown {
   const tool = typeof input.tool_name === "string" ? input.tool_name : "unknown";
-  const inBytes = size(input.tool_input);
-  const outBytes = size(input.tool_result ?? input.tool_response);
+  const inBytes = payloadBytes(input.tool_input);
+  const outBytes = payloadBytes(input.tool_result ?? input.tool_response);
   const cwd = process.cwd();
   const projectHash = sha256Hex(cwd);
   const { repo, branch } = gitInfo(cwd);

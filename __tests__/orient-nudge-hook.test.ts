@@ -12,10 +12,10 @@ import {
   decide,
   loadState,
   NUDGE_MESSAGE,
-  passThrough,
   statePath,
   WINDOW_MS,
 } from "../hooks/orient-nudge-hook";
+import { postToolUsePassThrough as passThrough } from "../hooks/pretooluse-common";
 
 let home: string;
 const PID = 424242;

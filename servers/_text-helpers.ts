@@ -66,6 +66,22 @@ export function truncateToUnits(text: string, maxUnits: number): string {
   return cut;
 }
 
+/**
+ * UTF-8 byte size of a hook payload field: strings as-is, anything else as
+ * its JSON. `null`/`undefined` and unserializable values (cycles, BigInt)
+ * count as 0. Shared by the session-log and pulse hooks so both report the
+ * same `input_size`/`output_size` for one tool call.
+ */
+export function payloadBytes(v: unknown): number {
+  if (v == null) return 0;
+  if (typeof v === "string") return Buffer.byteLength(v, "utf-8");
+  try {
+    return Buffer.byteLength(JSON.stringify(v), "utf-8");
+  } catch {
+    return 0;
+  }
+}
+
 /** Escape a string for literal use inside a RegExp. */
 export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

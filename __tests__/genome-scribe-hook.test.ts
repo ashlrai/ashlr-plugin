@@ -13,8 +13,8 @@ import { join } from "path";
 import {
   decide,
   isEditTool,
-  passThrough,
 } from "../hooks/genome-scribe-hook";
+import { postToolUsePassThrough as passThrough } from "../hooks/pretooluse-common";
 
 let home: string;
 let cwd: string;

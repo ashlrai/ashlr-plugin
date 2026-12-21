@@ -43,7 +43,7 @@ import {
   STALE_BYTES_NUDGE_THRESHOLD,
 } from "../servers/_history-tracker";
 import { observeToolCall } from "../servers/_miss-tracker";
-import { runPostToolUseHook } from "./pretooluse-common";
+import { type PostToolUseOutput, postToolUsePassThrough, runPostToolUseHook } from "./pretooluse-common";
 import { homeWithOverride } from "../servers/_home.ts";
 import { readJsonFile } from "../servers/_json-file.ts";
 // logMultiTurnStaleEvent removed in v1.30 (1.5) — multi_turn_stale_estimate was never populated.
@@ -209,21 +209,6 @@ function extractContent(payload: Record<string, unknown>): string {
 }
 
 // ---------------------------------------------------------------------------
-// Hook output type
-// ---------------------------------------------------------------------------
-
-interface HookOutput {
-  hookSpecificOutput: {
-    hookEventName: "PostToolUse";
-    additionalContext?: string;
-  };
-}
-
-function passThrough(): HookOutput {
-  return { hookSpecificOutput: { hookEventName: "PostToolUse" } };
-}
-
-// ---------------------------------------------------------------------------
 // Main decision function (exported for tests)
 // ---------------------------------------------------------------------------
 
@@ -236,12 +221,12 @@ export interface ProcessOpts {
 export function decide(
   payload: Record<string, unknown>,
   opts: ProcessOpts = {},
-): HookOutput {
-  if (process.env.ASHLR_SESSION_LOG === "0") return passThrough();
+): PostToolUseOutput {
+  if (process.env.ASHLR_SESSION_LOG === "0") return postToolUsePassThrough();
 
   const toolName = payload?.tool_name;
   if (typeof toolName !== "string" || !TRACKED_TOOLS.has(toolName)) {
-    return passThrough();
+    return postToolUsePassThrough();
   }
 
   const homeDir =
@@ -275,7 +260,7 @@ export function decide(
   notes.push(...nudges(history, sessionId, homeDir, now));
   return notes.length > 0
     ? { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: notes.join("\n\n") } }
-    : passThrough();
+    : postToolUsePassThrough();
 }
 
 /** The once-per-session pre-compaction nudge, else the stale-bytes nudge. */

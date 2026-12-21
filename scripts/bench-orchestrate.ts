@@ -318,11 +318,6 @@ async function runAll(iterations: number): Promise<BenchReport> {
 // Reporters
 // ---------------------------------------------------------------------------
 
-function pad(s: string, w: number): string {
-  if (s.length >= w) return s;
-  return s + " ".repeat(w - s.length);
-}
-
 function formatTable(report: BenchReport): string {
   const lines: string[] = [];
   lines.push(
@@ -330,11 +325,11 @@ function formatTable(report: BenchReport): string {
   );
   lines.push("");
   lines.push(
-    pad("shape", 12) +
-      pad("nodes", 7) +
-      pad("wallclock_median", 18) +
-      pad("wallclock_p95", 15) +
-      pad("per_node_ms_median", 20) +
+    "shape".padEnd(12) +
+      "nodes".padEnd(7) +
+      "wallclock_median".padEnd(18) +
+      "wallclock_p95".padEnd(15) +
+      "per_node_ms_median".padEnd(20) +
       "notes",
   );
   for (const r of report.shapes) {
@@ -344,11 +339,11 @@ function formatTable(report: BenchReport): string {
       note = `${prefix}parallel: ${r.parallel_speedup_pct.toFixed(1)}x speedup vs chain-3`;
     }
     lines.push(
-      pad(r.shape, 12) +
-        pad(String(r.nodes), 7) +
-        pad(`${r.wallclock_median_ms.toFixed(0)}ms`, 18) +
-        pad(`${r.wallclock_p95_ms.toFixed(0)}ms`, 15) +
-        pad(r.per_node_ms_median.toFixed(1), 20) +
+      r.shape.padEnd(12) +
+        String(r.nodes).padEnd(7) +
+        `${r.wallclock_median_ms.toFixed(0)}ms`.padEnd(18) +
+        `${r.wallclock_p95_ms.toFixed(0)}ms`.padEnd(15) +
+        r.per_node_ms_median.toFixed(1).padEnd(20) +
         note,
     );
   }

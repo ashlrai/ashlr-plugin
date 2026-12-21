@@ -28,7 +28,7 @@
 import { appendFileSync, mkdirSync } from "fs";
 import { dirname, join } from "path";
 
-import { installHookTimeout, readStdin } from "./pretooluse-common";
+import { buildPassThrough, installHookTimeout, readStdin } from "./pretooluse-common";
 import { noteHookError } from "./_hook-errors";
 import { homeWithOverride } from "../servers/_home.ts";
 
@@ -61,10 +61,6 @@ const TARGET_SUBAGENT = "ashlr:ashlr:explore";
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function passThrough(): HookOutput {
-  return { hookSpecificOutput: { hookEventName: "PreToolUse" } };
-}
 
 function emitRedirectEvent(): void {
   try {
@@ -127,7 +123,7 @@ export function route(payload: Payload, opts: RouteOpts = {}): RouteResult {
 
 export function buildOutput(payload: Payload, result: RouteResult): HookOutput {
   if (result.action !== "inject") {
-    return passThrough();
+    return buildPassThrough();
   }
 
   const overrideInput: Record<string, unknown> = {
@@ -155,7 +151,7 @@ async function main(): Promise<void> {
     const raw = await readStdin();
     if (raw.trim()) payload = JSON.parse(raw) as Payload;
   } catch {
-    process.stdout.write(JSON.stringify(passThrough()));
+    process.stdout.write(JSON.stringify(buildPassThrough()));
     process.exit(0);
   }
 
@@ -166,7 +162,7 @@ async function main(): Promise<void> {
     }
     process.stdout.write(JSON.stringify(buildOutput(payload, result)));
   } catch {
-    process.stdout.write(JSON.stringify(passThrough()));
+    process.stdout.write(JSON.stringify(buildPassThrough()));
   }
 
   process.exit(0);
@@ -180,7 +176,7 @@ if (import.meta.main) {
     // records the error instead of blocking the tool or dumping a stack.
     noteHookError("pretooluse-eco-router", "main", e);
     try {
-      process.stdout.write(JSON.stringify(passThrough()));
+      process.stdout.write(JSON.stringify(buildPassThrough()));
     } catch {
       /* stdout may already be closed */
     }

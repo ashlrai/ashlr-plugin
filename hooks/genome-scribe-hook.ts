@@ -23,7 +23,7 @@ import { readJsonFile } from "../servers/_json-file.ts";
 import { homedir } from "os";
 import { join } from "path";
 import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
-import { editSucceeded, runPostToolUseHook } from "./pretooluse-common";
+import { editSucceeded, type PostToolUseOutput, postToolUsePassThrough, runPostToolUseHook } from "./pretooluse-common";
 
 export const EDIT_TOOL_NAMES = new Set<string>([
   "Edit",
@@ -47,17 +47,6 @@ interface PostToolUsePayload {
   tool_name?: string;
   tool_input?: Record<string, unknown>;
   tool_response?: Record<string, unknown>;
-}
-
-interface HookOutput {
-  hookSpecificOutput: {
-    hookEventName: "PostToolUse";
-    additionalContext?: string;
-  };
-}
-
-export function passThrough(): HookOutput {
-  return { hookSpecificOutput: { hookEventName: "PostToolUse" } };
 }
 
 // ---------------------------------------------------------------------------
@@ -126,23 +115,23 @@ export interface DecideOpts {
 export function decide(
   payload: PostToolUsePayload,
   opts: DecideOpts = {},
-): HookOutput {
+): PostToolUseOutput {
   try {
-    if (!isEditTool(payload?.tool_name)) return passThrough();
-    if (!editSucceeded(payload.tool_response)) return passThrough();
+    if (!isEditTool(payload?.tool_name)) return postToolUsePassThrough();
+    if (!editSucceeded(payload.tool_response)) return postToolUsePassThrough();
 
     const home = opts.home ?? homedir();
-    if (!isAutoNudgeEnabled(home)) return passThrough();
+    if (!isAutoNudgeEnabled(home)) return postToolUsePassThrough();
 
     const cwd = opts.cwd ?? process.cwd();
-    if (!genomePresent(cwd)) return passThrough();
+    if (!genomePresent(cwd)) return postToolUsePassThrough();
 
     const filePath = extractFilePath(payload.tool_input);
     const loc = estimateChangedLoc(payload.tool_input);
     const architectural = filePath ? ARCHITECTURAL_PATH_RE.test(filePath) : false;
     const substantial = loc > SUBSTANTIAL_LOC_THRESHOLD;
 
-    if (!substantial && !architectural) return passThrough();
+    if (!substantial && !architectural) return postToolUsePassThrough();
 
     const reason = architectural
       ? `architectural path (${filePath ?? "unknown"})`
@@ -160,7 +149,7 @@ export function decide(
       },
     };
   } catch {
-    return passThrough();
+    return postToolUsePassThrough();
   }
 }
 

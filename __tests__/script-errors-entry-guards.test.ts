@@ -213,7 +213,7 @@ describe("hook entry guards", () => {
       const src = readFileSync(join(ROOT, file), "utf8");
       const entry = src.slice(src.indexOf("import.meta.main"));
       expect(entry).toContain("noteHookError(");
-      expect(entry).toMatch(/hookEventName: ".*"|passThrough\(\)/);
+      expect(entry).toMatch(/hookEventName: ".*"|[pP]assThrough\(\)/);
       expect(entry).toContain(hookEvent);
     });
   }

@@ -18,6 +18,7 @@
 import { mkdirSync, statSync, renameSync, appendFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
+import { payloadBytes } from "../servers/_text-helpers";
 import { readStdin } from "./pretooluse-common";
 
 const LOG_DIR = join(
@@ -33,16 +34,6 @@ function agentName(): string {
   const host = process.env.ASHLR_MCP_HOST?.trim();
   if (host) return host;
   return "claude-code";
-}
-
-function sizeOf(v: unknown): number {
-  if (v == null) return 0;
-  if (typeof v === "string") return Buffer.byteLength(v, "utf-8");
-  try {
-    return Buffer.byteLength(JSON.stringify(v), "utf-8");
-  } catch {
-    return 0;
-  }
 }
 
 /** Append one record for `payload`. Never throws, never answers the host. */
@@ -93,8 +84,8 @@ export function decide(payload: unknown): undefined {
     tool: typeof p.tool_name === "string" ? p.tool_name : "unknown",
     cwd: process.cwd(),
     session,
-    input_size: sizeOf(p.tool_input),
-    output_size: sizeOf(p.tool_result ?? p.tool_response),
+    input_size: payloadBytes(p.tool_input),
+    output_size: payloadBytes(p.tool_result ?? p.tool_response),
   };
 
   try {

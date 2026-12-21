@@ -79,11 +79,6 @@ async function runGitDiff(
 // numstat + hunk parsing
 // ---------------------------------------------------------------------------
 
-function padCol(s: string, w: number): string {
-  if (s.length >= w) return s;
-  return s + " ".repeat(w - s.length);
-}
-
 function renderStat(files: FileStat[], header: string): string {
   const totalAdd = files.reduce((s, f) => s + f.added, 0);
   const totalDel = files.reduce((s, f) => s + f.deleted, 0);
@@ -93,7 +88,7 @@ function renderStat(files: FileStat[], header: string): string {
   if (files.length === 0) return lines[0]! + "\n  (no changes)";
   const pathW = Math.min(60, Math.max(...files.map((f) => f.path.length)));
   for (const f of files) {
-    lines.push(`  ${padCol(f.path, pathW)}  +${f.added} -${f.deleted}`);
+    lines.push(`  ${f.path.padEnd(pathW)}  +${f.added} -${f.deleted}`);
   }
   return lines.join("\n");
 }

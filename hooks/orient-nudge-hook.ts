@@ -46,7 +46,7 @@ import { dirname, join } from "path";
 
 import { noteHookError } from "./_hook-errors";
 import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
-import { runPostToolUseHook } from "./pretooluse-common";
+import { type PostToolUseOutput, postToolUsePassThrough, runPostToolUseHook } from "./pretooluse-common";
 
 const READ_TOOL_NAMES = new Set([
   "Read",
@@ -93,17 +93,6 @@ export interface OrientState {
   pid: number;
   events: OrientEvent[];
   lastNudgeAt?: number;
-}
-
-interface HookOutput {
-  hookSpecificOutput: {
-    hookEventName: "PostToolUse";
-    additionalContext?: string;
-  };
-}
-
-export function passThrough(): HookOutput {
-  return { hookSpecificOutput: { hookEventName: "PostToolUse" } };
 }
 
 export function statePath(home: string = homedir()): string {
@@ -166,15 +155,15 @@ export interface DecideOpts {
 export function decide(
   payload: PostToolUsePayload,
   opts: DecideOpts = {},
-): HookOutput {
+): PostToolUseOutput {
   const name = payload?.tool_name;
-  if (!name) return passThrough();
+  if (!name) return postToolUsePassThrough();
 
   const home = opts.home ?? homedir();
   const pid = opts.pid ?? process.pid;
   const now = opts.now ?? Date.now();
 
-  if (isOptedOut(home)) return passThrough();
+  if (isOptedOut(home)) return postToolUsePassThrough();
 
   const path = statePath(home);
   const state = loadState(path, pid);
@@ -182,11 +171,11 @@ export function decide(
   // Edit/Write tools end the orientation phase — clear events.
   if (EDIT_TOOL_NAMES.has(name)) {
     saveState(path, { pid, events: [], lastNudgeAt: state.lastNudgeAt });
-    return passThrough();
+    return postToolUsePassThrough();
   }
 
   // Not a tool we care about.
-  if (!READ_TOOL_NAMES.has(name)) return passThrough();
+  if (!READ_TOOL_NAMES.has(name)) return postToolUsePassThrough();
 
   // Prune stale events and record this one.
   const fresh = state.events.filter((e) => now - e.at <= WINDOW_MS);
@@ -207,7 +196,7 @@ export function decide(
   }
 
   saveState(path, { pid, events: fresh, lastNudgeAt: state.lastNudgeAt });
-  return passThrough();
+  return postToolUsePassThrough();
 }
 
 if (import.meta.main) {
