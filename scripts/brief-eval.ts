@@ -27,7 +27,7 @@
  */
 
 import { writeFileSync } from "fs";
-import { exitWithError, formatCliError } from "./lib/cli-errors.ts";
+import { exitWithError, formatCliError, guardFlags } from "./lib/cli-errors.ts";
 
 interface EvalCase {
   id: string;
@@ -197,6 +197,7 @@ function flagValue(args: string[], name: string): string | undefined {
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
+  guardFlags("ashlr brief-eval", "brief-eval", args, { flags: ["--live", "--json"], valued: { "--level": "string", "--out": "string" } });
   // indexOf()+1 style lookups previously read args[0] whenever the flag was
   // absent, so `--json` was parsed as the level and `--out` wrote a file
   // literally named after the first argument.

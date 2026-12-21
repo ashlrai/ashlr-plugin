@@ -13,7 +13,7 @@
 import { basename } from "path";
 import { homedir } from "os";
 import { formatTokens } from "../servers/_text-helpers.ts";
-import { debugEnabled, formatError } from "./lib/cli-errors.ts";
+import { debugEnabled, formatError, guardFlags } from "./lib/cli-errors.ts";
 import {
   parseSessionLogRecords,
   readSessionLogLines,
@@ -480,6 +480,7 @@ export function buildReport(opts: BuildReportOpts = {}): string {
 // ---------------------------------------------------------------------------
 
 if (import.meta.main) {
+  guardFlags("ashlr session-log-report", "session-log-report", process.argv.slice(2), { flags: ["--json"] });
   try {
     process.stdout.write(buildReport() + "\n");
   } catch (err) {

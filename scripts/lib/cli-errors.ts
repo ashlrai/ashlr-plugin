@@ -73,7 +73,8 @@ export interface FlagSpec {
 /**
  * The first bad option in `argv`, or undefined. Scripts that used to ignore a
  * typo (`--dryrun`, a missing `--settings` value) acted on defaults, and some
- * of them write config files. Positional arguments are left to the script.
+ * of them write config files. Positional arguments are left to the script, and
+ * `--debug` (stack traces, see debugEnabled) is accepted everywhere.
  */
 export function checkFlags(script: string, argv: readonly string[], spec: FlagSpec): CliError | undefined {
   const bool = spec.flags ?? [];
@@ -83,7 +84,7 @@ export function checkFlags(script: string, argv: readonly string[], spec: FlagSp
     const a = argv[i]!;
     const type = Object.hasOwn(valued, a) ? valued[a]! : undefined;
     if (type === undefined) {
-      if (!a.startsWith("-") || a === "-" || bool.includes(a)) continue;
+      if (!a.startsWith("-") || a === "-" || a === "--debug" || bool.includes(a)) continue;
       return new CliError({
         what: `unknown option ${a}`,
         why: "this command does not accept it, so it stopped before changing anything",

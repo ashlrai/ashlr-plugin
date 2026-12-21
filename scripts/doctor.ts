@@ -28,7 +28,7 @@ import { isModelPresent, modelDir, modelSizeBytes } from "../servers/_llm-provid
 import { selectProvider } from "../servers/_llm-providers/index.ts";
 import { proTokenCachePath, proTokenPath, isProAssumeEnabled } from "../servers/_pro.ts";
 import { getDoctorHookHealth } from "./hook-timings-report.ts";
-import { debugEnabled, formatCliError, formatError, pluginRootNotFound } from "./lib/cli-errors.ts";
+import { debugEnabled, formatCliError, formatError, guardFlags, pluginRootNotFound } from "./lib/cli-errors.ts";
 import { resolvePluginRoot } from "./lib/plugin-root.ts";
 
 /** `info` is shown with its fix hint but never counted as a warning or failure. */
@@ -1084,6 +1084,7 @@ export function formatReport(report: Report): string {
 // ---------- main ----------
 
 async function main(): Promise<number> {
+  guardFlags("ashlr doctor", "doctor", process.argv.slice(2), { flags: ["--json"] });
   const here = dirname(fileURLToPath(import.meta.url));
   const root = resolvePluginRoot(here);
   if (!root) {
