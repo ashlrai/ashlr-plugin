@@ -17,7 +17,7 @@
 
 import { spawnSync } from "child_process";
 import { join } from "path";
-import { formatCliError } from "./lib/cli-errors.ts";
+import { formatCliError, guardFlags } from "./lib/cli-errors.ts";
 
 interface Args {
   rotateDek: boolean;
@@ -76,6 +76,12 @@ export function buildDelegatedArgs(args: Args): string[] {
 }
 
 if (import.meta.main) {
+  // A trailing `--endpoint` or `--cwd` used to parse as "not given", so a
+  // `--rotate-dek` rewrap meant for staging ran against the default endpoint.
+  guardFlags("ashlr genome-rewrap", "genome-rewrap", process.argv.slice(2), {
+    flags: ["--rotate-dek", "--json", "-h", "--help"],
+    valued: { "--endpoint": "string", "--cwd": "string" },
+  });
   const args = parseArgs(process.argv.slice(2));
   if (args.help) { printHelp(); process.exit(0); }
 
