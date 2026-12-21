@@ -319,14 +319,27 @@ function decisionBadge(decision?: string, reviews?: Review[]): string {
   if (decision === "APPROVED") return "APPROVED";
   if (decision === "CHANGES_REQUESTED") return "CHANGES_REQUESTED";
   if (decision === "REVIEW_REQUIRED") return "REVIEW_REQUIRED";
-  // Fall back to review shape: if at least one COMMENTED and no approval/changes,
-  // call it "COMMENTED". Otherwise "no-decision".
-  const states = (reviews ?? []).map((r) => r.state).filter(Boolean);
-  if (states.includes("CHANGES_REQUESTED")) return "CHANGES_REQUESTED";
-  if (states.includes("APPROVED")) return "APPROVED";
-  if (states.includes("COMMENTED")) return "COMMENTED";
+  // No decision (repos without required reviews): derive it the way GitHub
+  // does. `reviews` is chronological, and only each reviewer's latest
+  // APPROVED / CHANGES_REQUESTED / DISMISSED review counts: a later comment
+  // does not clear requested changes, a later approval or dismissal does.
+  const latest = new Map<string, string>();
+  let commented = false;
+  for (const r of reviews ?? []) {
+    if (r.state === "COMMENTED") commented = true;
+    else if (r.state === "APPROVED" || r.state === "CHANGES_REQUESTED" || r.state === "DISMISSED") {
+      latest.set(r.author?.login ?? "?", r.state);
+    }
+  }
+  const finals = [...latest.values()];
+  if (finals.includes("CHANGES_REQUESTED")) return "CHANGES_REQUESTED";
+  if (finals.includes("APPROVED")) return "APPROVED";
+  if (commented) return "COMMENTED";
   return "REVIEW_REQUIRED";
 }
+
+/** Check-run conclusions and status-context states that mean the check failed. */
+const FAILED_CHECK = new Set(["FAILURE", "TIMED_OUT", "ACTION_REQUIRED", "CANCELLED", "ERROR", "STARTUP_FAILURE"]);
 
 function summarizeChecks(rollup?: CheckRun[]): string {
   if (!rollup || rollup.length === 0) return "checks: (none)";
@@ -337,7 +350,7 @@ function summarizeChecks(rollup?: CheckRun[]): string {
   for (const c of rollup) {
     const conc = (c.conclusion || c.state || "").toUpperCase();
     if (conc === "SUCCESS" || conc === "NEUTRAL" || conc === "SKIPPED") pass++;
-    else if (conc === "FAILURE" || conc === "TIMED_OUT" || conc === "ACTION_REQUIRED" || conc === "CANCELLED" || conc === "ERROR") {
+    else if (FAILED_CHECK.has(conc)) {
       fail++;
       if (c.name) failures.push(c.name);
     } else {
@@ -512,10 +525,21 @@ function validateRepo(repo: string): string {
   return repo;
 }
 
+/**
+ * `value` as a positive integer, or undefined. Accepts numbers and numeric
+ * strings ("142", which some hosts send); never booleans, where Number(true)
+ * would quietly mean #1.
+ */
+function positiveInt(value: unknown): number | undefined {
+  if (typeof value !== "number" && (typeof value !== "string" || value.trim() === "")) return undefined;
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+}
+
 /** A PR or issue number: a positive integer, or an error that says how to find one. */
 function requireNumber(kind: "pr" | "issue", field: string, value: unknown): number {
-  const n = Number(value);
-  if (Number.isInteger(n) && n > 0) return n;
+  const n = positiveInt(value);
+  if (n !== undefined) return n;
   throw new CliError({
     what: `\`${field}\` must be a positive integer (got ${JSON.stringify(value)})`,
     why: `it is the ${kind === "pr" ? "PR" : "issue"} number from the GitHub URL`,
@@ -596,6 +620,11 @@ function requireString(field: string, value: unknown): string {
   return value;
 }
 
+/** An optional text argument: the string, or undefined when missing or blank. */
+function optionalString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() !== "" ? value : undefined;
+}
+
 /** Resolve `pr: number | "current"` to a concrete PR number using gh. */
 async function resolvePrNumber(input: number | string, repo: string): Promise<number> {
   if (input === "current") {
@@ -609,7 +638,8 @@ async function resolvePrNumber(input: number | string, repo: string): Promise<nu
       fix: `pass the PR number (list them with: gh pr list --repo ${repo}), or open one with: gh pr create`,
     });
   }
-  if (typeof input === "number" && Number.isInteger(input) && input > 0) return input;
+  const n = positiveInt(input);
+  if (n !== undefined) return n;
   throw new CliError({
     what: `\`pr\` must be a positive integer or "current" (got ${JSON.stringify(input)})`,
     why: "it names the PR to act on",
@@ -695,12 +725,11 @@ export async function ashlrPrApprove(input: {
     });
   }
 
+  const body = optionalString(input.body);
   const args = ["pr", "review", String(prNum), "--approve", "--repo", repo];
-  if (typeof input.body === "string" && input.body.trim() !== "") {
-    args.push("--body", input.body);
-  }
+  if (body) args.push("--body", body);
   const out = await runGh(args);
-  const compact = `approved PR #${prNum} (${repo})${input.body ? ' · "' + cap(flat(input.body), 80) + '"' : ""}`;
+  const compact = `approved PR #${prNum} (${repo})${body ? ' · "' + cap(flat(body), 80) + '"' : ""}`;
   await recordSaving(out.length || compact.length, compact.length, "ashlr__pr_approve");
   return compact;
 }
@@ -755,23 +784,23 @@ export async function ashlrIssueClose(input: {
   const n = requireNumber("issue", "issue", input.issue);
   const repo = validateRepo(input.repo ?? await detectRepo());
 
+  const comment = optionalString(input.comment);
+  const reason = optionalString(input.reason);
   const args = ["issue", "close", String(n), "--repo", repo];
-  if (typeof input.comment === "string" && input.comment.trim() !== "") {
-    args.push("--comment", input.comment);
-  }
-  if (typeof input.reason === "string" && input.reason.trim() !== "") {
-    if (!["completed", "not_planned"].includes(input.reason)) {
+  if (comment) args.push("--comment", comment);
+  if (reason) {
+    if (!["completed", "not_planned"].includes(reason)) {
       throw new CliError({
-        what: `invalid reason '${input.reason}'`,
+        what: `invalid reason '${reason}'`,
         why: "GitHub closes an issue as completed or not_planned",
         fix: 'pass reason: "completed" or "not_planned", or omit it',
       });
     }
-    args.push("--reason", input.reason);
+    args.push("--reason", reason);
   }
 
   const out = await runGh(args);
-  const compact = `closed issue #${n} (${repo})${input.reason ? " · " + input.reason : ""}${input.comment ? ' · "' + cap(flat(input.comment), 80) + '"' : ""}`;
+  const compact = `closed issue #${n} (${repo})${reason ? " · " + reason : ""}${comment ? ' · "' + cap(flat(comment), 80) + '"' : ""}`;
   await recordSaving(out.length || compact.length, compact.length, "ashlr__issue_close");
   return compact;
 }

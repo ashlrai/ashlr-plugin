@@ -5,7 +5,7 @@ description: Token-efficient project structure view in a single call. Uses git l
 
 **Server:** `ashlr-tree` — `servers/tree-server.ts`
 
-Returns a Unicode box-drawing tree of the project structure in a single call. Inside a git repo, uses `git ls-files` so `.gitignore` is honored for free. Outside git, uses a readdir walk with a hardcoded exclusion set (`node_modules`, `.git`, `dist`, `.cache`, etc.).
+Returns a Unicode box-drawing tree of the project structure in a single call. Inside a git repo, uses `git ls-files` so `.gitignore` is honored for free. Outside git, uses a readdir walk with a hardcoded exclusion set (`node_modules`, `.git`, `dist`, `.cache`, etc.). An explicit `exclude` list applies in both cases. `pattern` is matched against each file's path relative to `path` (so `^src/` lists only files under `src/`), and folders with no matching file are left out.
 
 ## Input schema
 

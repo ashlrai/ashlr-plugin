@@ -8,7 +8,7 @@
 
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { existsSync, readdirSync, statSync, lstatSync, readFileSync } from "fs";
-import { dirname, join, sep, basename } from "path";
+import { dirname, join, relative, sep, basename } from "path";
 import { runWithTimeout } from "./_run-with-timeout";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
@@ -111,6 +111,7 @@ function countLoc(
 interface BuildContext {
   root: string;
   excludes: Set<string>;
+  /** Tested against the file's path relative to `root`, with `/` separators. */
   pattern?: RegExp;
   maxDepth: number;
   loc: boolean;
@@ -149,7 +150,7 @@ function walkFs(ctx: BuildContext, abs: string, depth: number): Node | null {
       return null;
     }
     ctx.scanned.count++;
-    if (ctx.pattern && !ctx.pattern.test(abs)) return null;
+    if (ctx.pattern && !ctx.pattern.test(relative(ctx.root, abs).split(sep).join("/"))) return null;
     const node: Node = { name, abs, isDir: false, size: st.size };
     if (ctx.loc) node.loc = countLoc(abs, st.size, ctx);
     return node;
@@ -172,6 +173,8 @@ function walkFs(ctx: BuildContext, abs: string, depth: number): Node | null {
     const childAbs = join(abs, entry);
     const child = walkFs(ctx, childAbs, depth + 1);
     if (!child) continue;
+    // With a pattern, a folder holding no matching file is noise.
+    if (ctx.pattern && child.isDir && !child.fileCount) continue;
     children.push(child);
     aggSize += child.size;
     fileCount += child.isDir ? (child.fileCount ?? 0) : 1;
@@ -207,6 +210,7 @@ function buildFromGitFiles(root: string, files: string[], ctx: BuildContext): No
     }
     const parts = rel.split("/");
     if (parts.length - 1 > ctx.maxDepth) continue;
+    if (parts.some((p) => ctx.excludes.has(p))) continue;
 
     const abs = join(root, rel);
     let st;
@@ -225,7 +229,7 @@ function buildFromGitFiles(root: string, files: string[], ctx: BuildContext): No
       }
     }
     if (!st.isFile()) continue;
-    if (ctx.pattern && !ctx.pattern.test(abs)) continue;
+    if (ctx.pattern && !ctx.pattern.test(rel)) continue;
 
     ctx.scanned.count++;
     const parentRel = parts.slice(0, -1).join("/");
@@ -288,28 +292,14 @@ function renderTree(root: Node, rctx: RenderContext): string {
       return;
     }
     const kids = node.children ?? [];
-    let shown: Node[];
+    // A wide folder that will not fit the remaining budget shows its first
+    // five and last two entries around a "[... N more ...]" marker.
+    let shown = kids;
     let elided = 0;
     if (kids.length > DIR_TRUNC_THRESHOLD && kids.length > rctx.budget.left) {
-      const first = kids.slice(0, 5);
-      const last = kids.slice(-2);
-      elided = kids.length - first.length - last.length;
-      shown = [...first, ...last];
-    } else if (kids.length > DIR_TRUNC_THRESHOLD) {
-      if (rctx.budget.left >= kids.length) {
-        shown = kids;
-      } else {
-        const first = kids.slice(0, 5);
-        const last = kids.slice(-2);
-        elided = kids.length - first.length - last.length;
-        shown = [...first, ...last];
-      }
-    } else {
-      shown = kids;
+      shown = [...kids.slice(0, 5), ...kids.slice(-2)];
+      elided = kids.length - shown.length;
     }
-
-    const lastShownIdx = shown.length - 1 + (elided > 0 ? 1 : 0);
-    const total = shown.length + (elided > 0 ? 1 : 0);
 
     for (let i = 0; i < shown.length; i++) {
       if (rctx.budget.left <= 0) {
@@ -317,7 +307,7 @@ function renderTree(root: Node, rctx: RenderContext): string {
         return;
       }
       const child = shown[i]!;
-      const isLast = i === total - 1;
+      const isLast = i === shown.length - 1;
       const connector = isLast ? "\u2514\u2500\u2500 " : "\u251c\u2500\u2500 ";
       const namePart = child.isDir ? `${child.name}/` : child.name;
       lines.push(`${prefix}${connector}${namePart}${formatMeta(child, rctx)}`);
@@ -331,8 +321,6 @@ function renderTree(root: Node, rctx: RenderContext): string {
         lines.push(`${prefix}${connector2}[... ${elided} more ...]`);
       }
     }
-
-    void lastShownIdx;
   };
 
   walk(root, "");
@@ -393,7 +381,6 @@ export async function ashlrTree(input: TreeOptions): Promise<string> {
   }
 
   const maxDepth = typeof input.depth === "number" ? input.depth : 4;
-  const excludes = new Set(input.exclude ?? DEFAULT_EXCLUDES);
   const sizes = input.sizes ?? true;
   const loc = input.loc ?? false;
   const maxEntries = typeof input.maxEntries === "number" ? input.maxEntries : 500;
@@ -410,6 +397,10 @@ export async function ashlrTree(input: TreeOptions): Promise<string> {
     }
   }
 
+  // In a git repo .gitignore already decides what is listed, so the default
+  // excludes apply only to plain folders; an explicit `exclude` applies to both.
+  const gitFiles = await listGitFiles(rootAbs);
+  const excludes = new Set(input.exclude ?? (gitFiles ? [] : DEFAULT_EXCLUDES));
   const ctx: BuildContext = {
     root: rootAbs,
     excludes,
@@ -423,13 +414,7 @@ export async function ashlrTree(input: TreeOptions): Promise<string> {
     timedOut: false,
   };
 
-  let rootNode: Node | null = null;
-  const gitFiles = await listGitFiles(rootAbs);
-  if (gitFiles) {
-    rootNode = buildFromGitFiles(rootAbs, gitFiles, ctx);
-  } else {
-    rootNode = walkFs(ctx, rootAbs, 0);
-  }
+  const rootNode = gitFiles ? buildFromGitFiles(rootAbs, gitFiles, ctx) : walkFs(ctx, rootAbs, 0);
 
   if (!rootNode) {
     return `[ashlr__tree] failed to scan ${rootAbs}`;
@@ -459,7 +444,7 @@ export async function ashlrTree(input: TreeOptions): Promise<string> {
     flags.push(`loc skipped: ${ctx.locSkippedLarge} file(s) over ${formatSize(LOC_FILE_BYTES_CAP)}`);
   }
 
-  const out = [body, "", summary, ...flags].filter(Boolean).join("\n");
+  const out = [body, summary, ...flags].join("\n");
 
   const baseline = baselineBytes(rootNode);
   await recordSavingCore(baseline, out.length, "ashlr__tree");
