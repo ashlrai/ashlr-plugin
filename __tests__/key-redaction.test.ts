@@ -25,7 +25,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { _hooks } from "../scripts/genome-auto-consolidate";
 import { openaiRemoteEmbed } from "../servers/_embedding-model";
-import { keyedFetch, safeKeyedFetch } from "../servers/_gateway-target";
+import { safeKeyedFetch } from "../servers/_gateway-target";
 import { anthropicProvider } from "../servers/_llm-providers/anthropic";
 import {
 	_resetCloudAvailabilityCache,
@@ -320,10 +320,10 @@ const CALLERS: Array<{
 		},
 	},
 	{
-		name: "keyedFetch (strict mode helper)",
+		name: "safeKeyedFetch (strict mode)",
 		path: "/v1/messages",
 		run: async (url) => {
-			const res = await keyedFetch(
+			const res = await safeKeyedFetch(
 				url,
 				{ headers: { Authorization: `Bearer ${KEYS.ASHLR_LLM_KEY}` } },
 				{ ...process.env, ASHLR_GATEWAY_STRICT: "1" },

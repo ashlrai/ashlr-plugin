@@ -1,9 +1,10 @@
 /**
  * Opt-in strict targets for model calls that carry a key.
  *
- * Off by default: with ASHLR_GATEWAY_STRICT unset, keyedFetch() is plain
- * fetch() and nothing changes. With ASHLR_GATEWAY_STRICT=1, a request that
- * carries a key (Authorization or x-api-key) is sent only when its target is:
+ * Off by default: with ASHLR_GATEWAY_STRICT unset, safeKeyedFetch() applies
+ * only the default-path rules of checkBaseTarget(). With
+ * ASHLR_GATEWAY_STRICT=1, a request that carries a key (Authorization or
+ * x-api-key) is sent only when its target is:
  *
  *   - a loopback IP literal, 127.0.0.1 or [::1] (http or https, any port), or
  *   - https to an exact host:port listed in ASHLR_GATEWAY_HOSTS
@@ -105,28 +106,6 @@ export function checkKeyedTarget(url: string, env: Env = process.env): TargetChe
   }
   if (hosts.has(hostPort)) return { ok: true };
   return { ok: false, reason: `${label}: ${hostPort} is not listed in ${GATEWAY_HOSTS_ENV}` };
-}
-
-/**
- * fetch() for a request that carries a key. Unchanged when strict mode is
- * off. In strict mode it refuses a target that fails checkKeyedTarget() and
- * any redirect, throwing GatewayRefusal before or instead of following it.
- */
-export async function keyedFetch(
-  url: string,
-  init: RequestInit = {},
-  env: Env = process.env,
-  fetchImpl: typeof fetch = fetch,
-): Promise<Response> {
-  if (!gatewayStrict(env)) return fetchImpl(url, init);
-  const check = checkKeyedTarget(url, env);
-  if (!check.ok) throw new GatewayRefusal(`[ashlr] gateway strict mode refused ${check.reason}`);
-  const res = await fetchImpl(url, { ...init, redirect: "manual" });
-  if ((res.status >= 300 && res.status < 400) || res.type === "opaqueredirect") {
-    try { await res.body?.cancel(); } catch { /* nothing to drain */ }
-    throw new GatewayRefusal(`[ashlr] gateway strict mode refused a redirect from ${safeTargetLabel(url)}`);
-  }
-  return res;
 }
 
 /**

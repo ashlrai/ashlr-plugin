@@ -13,10 +13,14 @@ import {
 	companionEnv,
 	defaultCompanionRunner,
 	detectCompanions,
-	LEXICON_DOCTOR_FIX_STEP,
-	LOCUS_DOCTOR_FIX_STEP,
-	MDOPENER_DOCTOR_FIX_STEP,
 } from "../servers/_companions.ts";
+
+// Pinned text: the exact next step doctor prints for a degraded companion.
+const fixStep = (command: string) =>
+	`${command} doctor --fix   # preview safe repairs (writes nothing); add --apply to make them`;
+const LOCUS_DOCTOR_FIX_STEP = fixStep("locus");
+const LEXICON_DOCTOR_FIX_STEP = fixStep("lexicon");
+const MDOPENER_DOCTOR_FIX_STEP = fixStep("mdopener-mcp");
 
 const hs = (version: string, caps: string[], health = "ok") =>
 	JSON.stringify({
