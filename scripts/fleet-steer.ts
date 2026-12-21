@@ -13,7 +13,7 @@ import { resolve } from "node:path";
 import { appendFleetRecord } from "../servers/fleet-intent-server-handlers";
 import { fleetState, readFleetJobsText } from "../servers/fleet-state-server-handlers";
 import { readJournal, TERMINAL_STATUSES } from "./fleet-journal";
-import { asRecord as record, defaultFleetRoot, fleetCli, jobLanes, parseFlagPairs, writableJournal } from "./lib/fleet-common.ts";
+import { asRecord as record, defaultFleetRoot, fleetCli, fleetFailure, jobLanes, parseFlagPairs, writableJournal } from "./lib/fleet-common.ts";
 
 const PROPOSALS = "steer-proposals.jsonl";
 const PROTECTED = `Proposals may only append to ${PROPOSALS}; slots.json and fleet state files are protected`;
@@ -100,5 +100,5 @@ export function fleetSteer(argv: string[], now = new Date(), root = defaultFleet
 
 if (import.meta.main) {
   void fleetCli(() => fleetSteer(process.argv.slice(2)),
-    { error: `Steer command failed: check arguments and file paths. Only ${PROPOSALS} is writable.`, usage });
+    failure => ({ error: fleetFailure("Steer command", failure, `Only ${PROPOSALS} is writable`), usage }));
 }
