@@ -86,3 +86,16 @@ export function sessionStartOutput(hookName: string, build: () => string | null)
 export interface SessionStartOutput {
   hookSpecificOutput: { hookEventName: "SessionStart"; additionalContext?: string };
 }
+
+/**
+ * Build the `isEnabled` / `buildAdditionalContext` / `decide` triple shared by
+ * the fixed-ruleset SessionStart skill hooks. `key` is the skill's
+ * `.ashlr/<key>.json` toggle name.
+ */
+export function defineRulesetHook(key: string, ruleset: string) {
+  const isEnabled = (opts?: SkillLookupOpts): boolean => isSkillEnabled(key, opts);
+  const buildAdditionalContext = (): string => ruleset;
+  /** Hook entry: shared by the stdio run and hooks/_inline-group.ts. */
+  const decide = () => sessionStartOutput(`sessionstart-${key}`, () => (isEnabled() ? buildAdditionalContext() : null));
+  return { isEnabled, buildAdditionalContext, decide };
+}

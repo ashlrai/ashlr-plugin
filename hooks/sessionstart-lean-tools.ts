@@ -8,7 +8,7 @@
  * Contract: never throws, always exits 0.
  */
 
-import { isSkillEnabled, sessionStartOutput, type SkillLookupOpts } from "./_skill-config";
+import { defineRulesetHook } from "./_skill-config";
 
 const SKILL_KEY = "lean-tools";
 
@@ -21,17 +21,6 @@ const RULESET = `[ashlr-lean-tools] Highest-impact token-saving habits active.
 6. Shift to concise output when session spend is high (>5,000 tool-output tokens): file:line citations over quoted blocks, skip preamble.
 7. Use ashlr__bash over native Bash for verbose commands (test runners, git log, find).`;
 
-export function isEnabled(opts?: SkillLookupOpts): boolean {
-  return isSkillEnabled(SKILL_KEY, opts);
-}
-
-export function buildAdditionalContext(): string {
-  return RULESET;
-}
-
-/** Hook entry: shared by the stdio run below and hooks/_inline-group.ts. */
-export function decide() {
-  return sessionStartOutput(`sessionstart-${SKILL_KEY}`, () => (isEnabled() ? buildAdditionalContext() : null));
-}
+export const { isEnabled, buildAdditionalContext, decide } = defineRulesetHook(SKILL_KEY, RULESET);
 
 if (import.meta.main) process.stdout.write(JSON.stringify(decide()));

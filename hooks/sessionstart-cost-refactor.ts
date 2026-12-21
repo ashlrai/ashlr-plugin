@@ -8,7 +8,7 @@
  * Contract: never throws, always exits 0.
  */
 
-import { isSkillEnabled, sessionStartOutput, type SkillLookupOpts } from "./_skill-config";
+import { defineRulesetHook } from "./_skill-config";
 
 const SKILL_KEY = "cost-refactor";
 
@@ -20,17 +20,6 @@ const RULESET = `[ashlr-cost-refactor] Token-efficient refactoring discipline ac
 5. Verify with ashlr__bash (typecheck/tests), not Read.
 6. One ashlr__genome_propose at the end summarizing the full refactor.`;
 
-export function isEnabled(opts?: SkillLookupOpts): boolean {
-  return isSkillEnabled(SKILL_KEY, opts);
-}
-
-export function buildAdditionalContext(): string {
-  return RULESET;
-}
-
-/** Hook entry: shared by the stdio run below and hooks/_inline-group.ts. */
-export function decide() {
-  return sessionStartOutput(`sessionstart-${SKILL_KEY}`, () => (isEnabled() ? buildAdditionalContext() : null));
-}
+export const { isEnabled, buildAdditionalContext, decide } = defineRulesetHook(SKILL_KEY, RULESET);
 
 if (import.meta.main) process.stdout.write(JSON.stringify(decide()));

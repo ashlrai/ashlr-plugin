@@ -8,7 +8,7 @@
  * Contract: never throws, always exits 0.
  */
 
-import { isSkillEnabled, sessionStartOutput, type SkillLookupOpts } from "./_skill-config";
+import { defineRulesetHook } from "./_skill-config";
 
 const SKILL_KEY = "genome-author";
 
@@ -18,17 +18,6 @@ Summary format: 2–5 sentences, past tense, ending with affected file paths.
 Do NOT propose for: routine edits, typo fixes, test updates, mid-refactor (wait until stable), or more than once per logical change.
 Use existing manifest section names where possible; introduce new names only for genuinely new architectural concepts.`;
 
-export function isEnabled(opts?: SkillLookupOpts): boolean {
-  return isSkillEnabled(SKILL_KEY, opts);
-}
-
-export function buildAdditionalContext(): string {
-  return RULESET;
-}
-
-/** Hook entry: shared by the stdio run below and hooks/_inline-group.ts. */
-export function decide() {
-  return sessionStartOutput(`sessionstart-${SKILL_KEY}`, () => (isEnabled() ? buildAdditionalContext() : null));
-}
+export const { isEnabled, buildAdditionalContext, decide } = defineRulesetHook(SKILL_KEY, RULESET);
 
 if (import.meta.main) process.stdout.write(JSON.stringify(decide()));

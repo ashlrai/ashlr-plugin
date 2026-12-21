@@ -112,3 +112,17 @@ describe("SessionStart skill hooks: stdout contract", () => {
     expect(out.hookSpecificOutput.additionalContext).toContain("[ashlr-brief: concise]");
   });
 });
+
+describe("defineRulesetHook", () => {
+  test("returns the ruleset and a disabled decide() by default", async () => {
+    const { defineRulesetHook } = await import("../hooks/_skill-config");
+    const home = mkdtempSync(join(tmpdir(), "ruleset-hook-"));
+    const hook = defineRulesetHook("unit-test-skill", "RULES");
+    expect(hook.buildAdditionalContext()).toBe("RULES");
+    expect(hook.isEnabled({ homeDir: home, cwd: home })).toBe(false);
+    mkdirSync(join(home, ".ashlr"), { recursive: true });
+    writeFileSync(join(home, ".ashlr", "unit-test-skill.json"), JSON.stringify({ enabled: true }));
+    expect(hook.isEnabled({ homeDir: home, cwd: home })).toBe(true);
+    rmSync(home, { recursive: true, force: true });
+  });
+});
