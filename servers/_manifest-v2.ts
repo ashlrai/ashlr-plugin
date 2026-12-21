@@ -239,9 +239,6 @@ export async function readCommitSectionFile(
 /** Subdirectory under .ashlrcode/genome/ where discovery sections live. */
 const DISCOVERIES_SUBDIR = "discoveries";
 
-/** Hard cap on discovery sections kept on disk. Older ones are pruned. */
-export const DISCOVERY_RETENTION_LIMIT = 30;
-
 /** Evidence anchor for a discovery — points back at concrete code or files. */
 interface DiscoveryEvidence {
   path: string;
@@ -277,29 +274,8 @@ function discoveriesDir(cwd: string): string {
   return join(cwd, ".ashlrcode", "genome", DISCOVERIES_SUBDIR);
 }
 
-export function discoverySectionPath(_cwd: string, id: string): string {
-  return `${DISCOVERIES_SUBDIR}/${id}.json`;
-}
-
 export function discoverySectionAbsPath(cwd: string, id: string): string {
   return join(discoveriesDir(cwd), `${id}.json`);
-}
-
-/**
- * Write a discovery section JSON file (separate from the manifest update).
- * Returns the relative path stored in the manifest's `sections[].path`.
- */
-export async function writeDiscoverySectionFile(
-  cwd: string,
-  payload: DiscoverySection,
-): Promise<string> {
-  const abs = discoverySectionAbsPath(cwd, payload.id);
-  const dir = dirname(abs);
-  if (!existsSync(dir)) {
-    await mkdir(dir, { recursive: true });
-  }
-  await writeFile(abs, JSON.stringify(payload, null, 2), "utf-8");
-  return discoverySectionPath(cwd, payload.id);
 }
 
 // ---------------------------------------------------------------------------

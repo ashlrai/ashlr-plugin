@@ -2,7 +2,7 @@ import { test, expect } from "bun:test";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { commitSectionPath, discoverySectionPath, parseGenomeSectionKey, COMMIT_RETENTION_LIMIT, DISCOVERY_RETENTION_LIMIT, type GenomeManifestV2 } from "../servers/_manifest-v2";
+import { commitSectionPath, parseGenomeSectionKey, COMMIT_RETENTION_LIMIT, type GenomeManifestV2 } from "../servers/_manifest-v2";
 import { retrieveCommitSections } from "../servers/_genome-commits";
 import { retrieveDiscoverySections } from "../servers/_genome-discoveries";
 import { pruneCommitSections } from "../scripts/genome-commit-watcher";
@@ -21,7 +21,6 @@ test("portable keys and strict legacy parsing", () => {
     }
   }
   expect(commitSectionPath("abc")).toBe("commits/abc.json");
-  expect(discoverySectionPath("", "old-id")).toBe("discoveries/old-id.json");
 });
 
 test("legacy retrieval and pruning reject malformed keys and preserve external bytes", async () => {
@@ -32,7 +31,7 @@ test("legacy retrieval and pruning reject malformed keys and preserve external b
     const external = join(genome, "outside.json");
     writeFileSync(external, "external sentinel bytes");
     const sections: any[] = [];
-    for (const [dir, kind, limit] of [["commits", "commit", COMMIT_RETENTION_LIMIT], ["discoveries", "discovery", DISCOVERY_RETENTION_LIMIT]] as const) {
+    for (const [dir, kind, limit] of [["commits", "commit", COMMIT_RETENTION_LIMIT], ["discoveries", "discovery", 30]] as const) {
       for (let i = 0; i <= limit; i++) {
         const id = `id-${i}`;
         const date = new Date(Date.UTC(2020, 0, i + 1)).toISOString();

@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   commitSectionAbsPath, commitSectionPath, readCommitSectionFile, writeCommitSectionFile,
-  discoverySectionAbsPath, discoverySectionPath, writeDiscoverySectionFile,
   loadManifestV2, saveManifestV2, upgradeManifest, type GenomeManifestV2,
 } from "../servers/_manifest-v2";
 
@@ -31,15 +30,6 @@ const sectionCases = [
       filesChanged: ["parser.ts"], summary: "Handle incomplete input",
     }),
     id: "abc", expected: { sha: "abc", summary: "Handle incomplete input" },
-  },
-  {
-    name: "discovery", relative: "discoveries/abc.json",
-    path: discoverySectionPath, absPath: discoverySectionAbsPath, read: async (root: string, id: string) => { try { return JSON.parse(readFileSync(discoverySectionAbsPath(root, id), "utf8")); } catch { return null; } },
-    write: (root: string) => writeDiscoverySectionFile(root, {
-      id: "abc", summary: "Shared parser", evidence: [{ path: "parser.ts", lineRange: [1, 3] }],
-      sourceCommits: ["def"], synthesizedAt: "2026-01-01", confidence: 0.8,
-    }),
-    id: "abc", expected: { id: "abc", confidence: 0.8 },
   },
 ];
 

@@ -21,7 +21,6 @@ import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_s
 import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
 import { isPlainObject } from "./_json-file";
-import { describeToolFailure, type ToolResult } from "./_tool-base";
 import { CliError, exitWithError } from "../scripts/lib/cli-errors";
 
 type SqlRow = Record<string, unknown>;
@@ -688,17 +687,6 @@ export const SQL_INPUT_SCHEMA: {
     },
   },
 };
-
-export async function callSqlTool(args: unknown): Promise<ToolResult> {
-  try {
-    const text = await ashlrSql(parseSqlArgs(args));
-    return { content: [{ type: "text", text }] };
-  } catch (err) {
-    // Actionable what/why/fix without driver stacks or password leaks.
-    const { text } = describeToolFailure("ashlr__sql", err);
-    return { content: [{ type: "text", text }], isError: true };
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Standalone entry: same registry and dispatch the router uses.

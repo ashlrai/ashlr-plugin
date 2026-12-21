@@ -14,12 +14,11 @@ import { tmpdir } from "os";
 import { join, resolve } from "path";
 import {
   ashlrSql,
-  callSqlTool,
   extractRows,
   parseSqlArgs,
   resolvePostgresFactory,
 } from "../servers/sql-server";
-import { getTool } from "../servers/_tool-base";
+import { describeToolFailure, getTool } from "../servers/_tool-base";
 import "../servers/sql-server-handlers";
 
 /**
@@ -553,19 +552,30 @@ describe("ashlr-sql · boundary validation and typed helpers", () => {
       expect(schemaOut).toContain('odd"tbl');
       expect(schemaOut).toContain("a:ANY, b:ANY");
 
-      const emptyArgsRes = await callSqlTool(undefined);
-      expect(emptyArgsRes.isError).toBe(true);
-      expect(emptyArgsRes.content[0]?.text).toContain("'query' is required");
-
-      const badRes = await callSqlTool({ connection: dbPath, query: 999 });
-      expect(badRes.isError).toBe(true);
-      expect(badRes.content[0]?.text).toStartWith("ashlr__sql:");
-      expect(badRes.content[0]?.text).toContain("'query' must be a string");
-      expect(badRes.content[0]?.text).toContain("\n  fix: ");
-
       const registered = getTool("ashlr__sql");
       expect(registered).toBeDefined();
       if (!registered) throw new Error("expected ashlr__sql registration");
+      // The handler throws on bad arguments; the router renders the throw
+      // with describeToolFailure, so check that rendering here.
+      const failure = async (args: unknown) => {
+        try {
+          await registered.handler(args as Record<string, unknown>, { env: process.env });
+        } catch (err) {
+          return describeToolFailure("ashlr__sql", err);
+        }
+        throw new Error("expected ashlr__sql to reject");
+      };
+
+      const emptyArgs = await failure(undefined);
+      expect(emptyArgs.expected).toBe(true);
+      expect(emptyArgs.text).toContain("'query' is required");
+
+      const bad = await failure({ connection: dbPath, query: 999 });
+      expect(bad.expected).toBe(true);
+      expect(bad.text).toStartWith("ashlr__sql:");
+      expect(bad.text).toContain("'query' must be a string");
+      expect(bad.text).toContain("\n  fix: ");
+
       const handlerRes = await registered.handler(
         { connection: dbPath, query: "SELECT COUNT(*) AS n FROM empty_users", limit: 0 },
         { env: process.env },

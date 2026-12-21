@@ -17,7 +17,8 @@ import { describeToolFailure, getTool } from "../servers/_tool-base";
 import { safeFetch, safeUrlLabel, wrapFetchError } from "../servers/_http-helpers";
 import { doFetch } from "../servers/http-server";
 import { doWebFetch } from "../servers/webfetch-server-handlers";
-import { ashlrSql, callSqlTool, classifySqlError, parseSqlArgs } from "../servers/sql-server";
+import { ashlrSql, classifySqlError, parseSqlArgs } from "../servers/sql-server";
+import "../servers/sql-server-handlers";
 import { ashlrNotebookEdit } from "../servers/notebook-edit-server";
 import "../servers/notebook-edit-server-handlers";
 import "../servers/write-server-handlers";
@@ -197,13 +198,10 @@ describe("ashlr__sql actionable errors", () => {
     expect(nonObj).toContain("arguments must be an object");
     expect(nonObj).not.toContain("ashlr__sql error:");
 
-    const badLimit = await callSqlTool({ limit: "10" });
-    expect(badLimit.isError).toBe(true);
-    assertActionable(badLimit.content[0]!.text, "ashlr__sql", '"limit": 50');
-
-    const missingQuery = await callSqlTool({});
-    expect(missingQuery.isError).toBe(true);
-    assertActionable(missingQuery.content[0]!.text, "ashlr__sql", '{"schema": true}');
+    // The registered handler throws; the router renders it with describeToolFailure.
+    const handler = getTool("ashlr__sql")!.handler;
+    await rejected("ashlr__sql", handler({ limit: "10" }, { env: process.env }), '"limit": 50');
+    await rejected("ashlr__sql", handler({}, { env: process.env }), '{"schema": true}');
   });
 
   test("no connection and unsupported driver explain exact fix without leaking secrets", async () => {
@@ -269,10 +267,9 @@ describe("ashlr__sql actionable errors", () => {
     try {
       const dbPath = join(dir, "app.db");
       new Database(dbPath).close();
-      const res = await callSqlTool({ connection: dbPath, query: "SELECT * FROM ghosts" });
-      expect(res.isError).toBe(true);
-      assertActionable(res.content[0]!.text, "ashlr__sql", '"schema": true');
-      expect(res.content[0]!.text).toContain("no such table: ghosts");
+      const handler = getTool("ashlr__sql")!.handler;
+      const text = await rejected("ashlr__sql", handler({ connection: dbPath, query: "SELECT * FROM ghosts" }, { env: process.env }), '"schema": true');
+      expect(text).toContain("no such table: ghosts");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

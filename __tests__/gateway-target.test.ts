@@ -1,6 +1,6 @@
 /**
  * Opt-in strict targets for keyed model calls (servers/_gateway-target.ts).
- * Off by default: keyedFetch is plain fetch. On (ASHLR_GATEWAY_STRICT=1): a
+ * Off by default. On (ASHLR_GATEWAY_STRICT=1): a
  * key goes only to 127.0.0.1 / [::1], a listed https host:port, or a built-in
  * provider host, and redirects are refused.
  */
@@ -12,8 +12,8 @@ import {
   checkKeyedTarget,
   GatewayRefusal,
   gatewayStrict,
-  keyedFetch,
   parseGatewayHosts,
+  safeKeyedFetch,
   safeTargetLabel,
 } from "../servers/_gateway-target.ts";
 import { callLocalLLM } from "../servers/orient-server.ts";
@@ -94,19 +94,11 @@ describe("checkKeyedTarget", () => {
   });
 });
 
-describe("keyedFetch", () => {
-  test("strict mode off: the call is passed through unchanged", async () => {
-    const calls: Array<[string, RequestInit | undefined]> = [];
-    const fake = (async (u: string, i?: RequestInit) => { calls.push([u, i]); return new Response("ok"); }) as unknown as typeof fetch;
-    const init = { method: "POST", headers: { Authorization: `Bearer ${KEY}` } };
-    await keyedFetch("http://localhost:1234/v1/models", init, {}, fake);
-    expect(calls).toEqual([["http://localhost:1234/v1/models", init]]);
-  });
-
+describe("safeKeyedFetch in strict mode", () => {
   test("strict mode on: a refused target is never contacted and the error names no key", async () => {
     let called = 0;
     const fake = (async () => { called++; return new Response("ok"); }) as unknown as typeof fetch;
-    const err = await keyedFetch("https://evil.example.com/v1/chat/completions", { headers: { Authorization: `Bearer ${KEY}` } }, strict(), fake)
+    const err = await safeKeyedFetch("https://evil.example.com/v1/chat/completions", { headers: { Authorization: `Bearer ${KEY}` } }, strict(), fake)
       .then(() => null, (e: unknown) => e);
     expect(err).toBeInstanceOf(GatewayRefusal);
     expect(String((err as Error).message)).not.toContain(KEY);
@@ -116,7 +108,7 @@ describe("keyedFetch", () => {
   test("strict mode on: an allowed target is fetched with redirects disabled", async () => {
     const seen: Array<RequestInit | undefined> = [];
     const fake = (async (_u: string, i?: RequestInit) => { seen.push(i); return new Response("ok"); }) as unknown as typeof fetch;
-    await keyedFetch("http://127.0.0.1:4000/v1/models", { method: "GET" }, strict(), fake);
+    await safeKeyedFetch("http://127.0.0.1:4000/v1/models", { method: "GET" }, strict(), fake);
     expect(seen[0]?.redirect).toBe("manual");
     expect(seen[0]?.method).toBe("GET");
   });
@@ -156,7 +148,7 @@ describe("redirects never carry the key in strict mode", () => {
   });
 
   test("a 307 from an allowed loopback gateway is refused before the key moves on", async () => {
-    const err = await keyedFetch(
+    const err = await safeKeyedFetch(
       `http://127.0.0.1:${redirectorPort}/v1/messages`,
       { method: "POST", headers: { "x-api-key": KEY }, body: "{}" },
       strict(),

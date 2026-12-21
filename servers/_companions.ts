@@ -75,10 +75,6 @@ const DOCTOR_FIX_COMMANDS: Record<string, string> = {
 const doctorFixStep = (command: string): string =>
 	`${command} doctor --fix   # preview safe repairs (writes nothing); add --apply to make them`;
 
-export const LOCUS_DOCTOR_FIX_STEP = doctorFixStep("locus");
-export const LEXICON_DOCTOR_FIX_STEP = doctorFixStep("lexicon");
-export const MDOPENER_DOCTOR_FIX_STEP = doctorFixStep("mdopener-mcp");
-
 /**
  * Next steps for one companion. Keyed on what the companion itself
  * advertises, never on its version: `<command> doctor --fix` only when the
