@@ -11,6 +11,7 @@
 
 import { registerTool, toErrorResult, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { askHandler } from "./ask-server";
+import { CliError } from "../scripts/lib/cli-errors";
 
 registerTool({
   name: "ashlr__ask",
@@ -33,8 +34,16 @@ registerTool({
   handler: async (args: Record<string, unknown>, _ctx: ToolCallContext): Promise<ToolResult> => {
     const a = (args ?? {}) as { question?: string; cwd?: string };
     try {
+      const question = typeof a.question === "string" ? a.question.trim() : "";
+      if (!question) {
+        throw new CliError({
+          what: "'question' is required",
+          why: "ashlr__ask routes a question to the right search tool, and an empty one has nothing to route",
+          fix: 'pass a question, for example ashlr__ask {"question": "where is the retry logic defined"}',
+        });
+      }
       const text = await askHandler({
-        question: typeof a.question === "string" ? a.question : "",
+        question,
         cwd: typeof a.cwd === "string" ? a.cwd : undefined,
       });
       return { content: [{ type: "text", text }] };

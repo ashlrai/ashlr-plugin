@@ -39,8 +39,20 @@ async function canonicalReadPath(abs: string): Promise<string> {
 async function readText(abs: string, reportedPath: string): Promise<string> {
   const opened = await canonicalReadPath(abs);
   try {
-    return await readFile(opened, "utf-8");
+    const text = await readFile(opened, "utf-8");
+    // A NUL byte never appears in source or prose: this is an image, archive,
+    // database or UTF-16 file, and dumping it would only fill the context
+    // with replacement characters.
+    if (text.includes("\0")) {
+      throw new CliError({
+        what: `${displayPath(reportedPath)} is a binary file, not text`,
+        why: "it contains NUL bytes, so reading it as text would return unreadable characters",
+        fix: `check what it is with: file "${reportedPath}"  then open it with a tool made for it (for a text file in UTF-16, convert it first: iconv -f UTF-16 -t UTF-8 "${reportedPath}")`,
+      });
+    }
+    return text;
   } catch (err) {
+    if (err instanceof CliError) throw err;
     if (CONTROL_IN_PATH.test(reportedPath)) {
       return `ashlr__read: cannot read ${displayPath(reportedPath)}`;
     }

@@ -9,6 +9,7 @@
 
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { orient, type OrientArgs } from "./orient-server";
+import { CliError } from "../scripts/lib/cli-errors";
 
 registerTool({
   name: "ashlr__orient",
@@ -39,8 +40,16 @@ registerTool({
     // Only the documented arguments are read. An extra `endpointOverride` (or
     // any other key) is ignored: the LLM endpoint comes from user config only.
     const a = args as Partial<OrientArgs>;
+    const query = typeof a.query === "string" ? a.query.trim() : "";
+    if (!query) {
+      throw new CliError({
+        what: "'query' is required",
+        why: "ashlr__orient searches the project for the words in your question, and an empty query matches nothing",
+        fix: 'pass a question, for example ashlr__orient {"query": "how does authentication work"}',
+      });
+    }
     const out = await orient({
-      query: typeof a.query === "string" ? a.query : "",
+      query,
       dir: typeof a.dir === "string" ? a.dir : undefined,
       depth: a.depth === "quick" || a.depth === "thorough" ? a.depth : undefined,
     });

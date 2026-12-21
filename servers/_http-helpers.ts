@@ -95,6 +95,8 @@ export function wrapFetchError(
   opts: { timedOut: boolean; timeoutMs: number; tool: "ashlr__http" | "ashlr__webfetch" },
 ): CliError {
   if (err instanceof CliError) {
+    // A missing argument never reached the network, so it is not a "fetch failed".
+    if (err.parts.what === "'url' is required") return err;
     const what = err.parts.what.startsWith("fetch failed:")
       ? err.parts.what
       : `fetch failed: ${err.parts.what}`;
