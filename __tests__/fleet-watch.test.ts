@@ -73,7 +73,7 @@ test.each(["SIGINT", "SIGTERM"] as const)("CLI follow %s preserves read-only sta
     expect(await child.exited).toBe(process.platform === "win32" ? (signal === "SIGINT" ? 130 : 143) : 0);
     reader.releaseLock();
     for (const [path, before] of sources) expect(readFileSync(path)).toEqual(before);
-    expect(await new Response(child.stderr).text()).toContain('"invalid"');
+    expect(await new Response(child.stderr).text()).toContain("dispatch-events.log is invalid\n  why: the file has lines that are not JSON objects");
   } finally { child.kill(); }
 });
 test("follow survives missing sources and reports a failed output stream", async () => {
@@ -90,4 +90,36 @@ test("follow survives missing sources and reports a failed output stream", async
   expect(output.map(s => JSON.parse(s).type)).toEqual(["created"]);
   expect(errors).toHaveLength(1);
   expect(await fleetWatch([], { ...deps(), stdout: async () => { throw new Error("fixture"); } })).toBe(1);
+});
+
+// Each failure says what happened, why, and the command to run, with no JSON dump or stack.
+const expectActionable = (text: string) => {
+  expect(text).toMatch(/^fleet-watch: .+\n(  why: .+\n)  fix: .+\n$/);
+  expect(text).not.toMatch(/\bat .+:\d+|\{"/);
+};
+test("a bad argument names it and shows the exact command", async () => {
+  expect(await fleetWatch(["--wat"], deps())).toBe(1);
+  expect(errors[0]).toContain('cannot use argument "--wat"');
+  expect(errors[0]).toContain("fix: bun scripts/fleet-watch.ts [--since <cursor>] [--follow]");
+  errors = [];
+  expect(await fleetWatch(["--since"], deps())).toBe(1);
+  expect(errors[0]).toContain('"--since" without a cursor');
+  errors.forEach(expectActionable);
+});
+test("an invalid cursor is explained, not reported as a stream failure", async () => {
+  expect(await fleetWatch(["--since", "bad"], deps())).toBe(1);
+  expect(errors[0]).toContain("the --since cursor is not valid");
+  expect(errors[0]).toContain("rerun without --since");
+  expectActionable(errors[0]!);
+});
+test("a stale cursor names the rotated source and the way out", async () => {
+  expect(await fleetWatch(["--since", "v1:99:1"], deps())).toBe(1);
+  expect(errors.join("")).toContain("dispatch-events.log is stale cursor");
+  expect(errors.join("")).toContain("rotated or truncated");
+  errors.forEach(expectActionable);
+});
+test("a failed output stream says the reader closed it", async () => {
+  expect(await fleetWatch([], { ...deps(), stdout: async () => { throw new Error("EPIPE"); } })).toBe(1);
+  expect(errors.at(-1)).toContain("could not write events to the output");
+  expectActionable(errors.at(-1)!);
 });

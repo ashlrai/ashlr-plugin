@@ -114,6 +114,13 @@ export function readFleetBuffer(root: string, name: string, maxBytes = FLEET_MAX
 export const readFleetText = (root: string, name: string, maxBytes = FLEET_MAX_BYTES): string =>
   readFleetBuffer(root, name, maxBytes).toString("utf8");
 
+/** The `error` text for a failed fleet command: the thrown reason (the usage text itself is not a reason), why it stops, and the fix. */
+export function fleetFailure(command: string, failure: unknown, writes: string): string {
+  const reason = failure instanceof Error ? failure.message.split("\n")[0]! : "";
+  const what = reason && !reason.startsWith("Usage:") ? `${command} failed: ${reason}` : `${command} failed: an argument or file path was not accepted`;
+  return `${what}. why: ${writes}, and nothing was written. fix: compare your command with the "usage" line below, correct the argument or path it names, and run it again`;
+}
+
 /** CLI tail shared by the fleet-*.ts entry points: `run` prints its result as
  * one JSON line on stdout; on failure `error` (a string verbatim, a record as
  * JSON, or a formatter over the thrown value) goes to stderr with a nonzero

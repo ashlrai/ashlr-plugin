@@ -293,7 +293,9 @@ if (import.meta.main) {
   void fleetCli(() => {
     if (args.length > 1 || args[0]?.startsWith("-")) throw new Error();
     return fleetBlockers(args[0] ?? defaultRunsRoot());
-  }, "fleet-blockers: usage: bun scripts/fleet-blockers.ts [RUNS_DIR]").then(report => {
+  }, "fleet-blockers: usage: bun scripts/fleet-blockers.ts [RUNS_DIR]\n" +
+    "  why: it takes at most one folder (the runs directory) and no options, and it only reads\n" +
+    "  fix: bun scripts/fleet-blockers.ts   (or pass the folder, for example ./runs)").then(report => {
     if (report && Object.keys(report.errors).length) process.exitCode = 1;
   });
 }

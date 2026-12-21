@@ -15,7 +15,7 @@
  */
 import { join, resolve } from "node:path";
 import { readJournal, TERMINAL_STATUSES, type JournalRead } from "./fleet-journal";
-import { defaultFleetRoot, fleetCli, parseFlagPairs } from "./lib/fleet-common.ts";
+import { defaultFleetRoot, fleetCli, fleetFailure, parseFlagPairs } from "./lib/fleet-common.ts";
 
 const usage = "Usage: fleet-controller [--root DIR]";
 const ACTIONS = "actions.jsonl";
@@ -167,5 +167,5 @@ export function fleetController(argv: string[], now = new Date(), root = default
 
 if (import.meta.main) {
   void fleetCli(() => fleetController(process.argv.slice(2)),
-    { error: "Controller plan failed: check arguments and file paths. No fleet file is ever written.", usage });
+    failure => ({ error: fleetFailure("Controller plan", failure, "No fleet file is ever written"), usage }));
 }

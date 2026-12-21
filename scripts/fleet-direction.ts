@@ -7,7 +7,7 @@
 import { closeSync, fsyncSync, readFileSync, writeSync } from "node:fs";
 import { resolve } from "node:path";
 import { openVerifiedFleetWrite } from "../servers/_fleet-write-custody";
-import { fleetCli, parseFlagPairs, writableJournal } from "./lib/fleet-common.ts";
+import { fleetCli, fleetFailure, parseFlagPairs, writableJournal } from "./lib/fleet-common.ts";
 
 const usage = "Usage: fleet-direction read|propose [--root DIR] [--direction FILE] [--output DIRECTION-PROPOSED.md] [--author NAME --text TEXT]";
 const PROTECTED = "Proposals may only append to DIRECTION-PROPOSED.md; MASON-INBOX.md and VISION.md are protected";
@@ -44,5 +44,5 @@ export function fleetDirection(argv: string[], now = new Date()) {
 
 if (import.meta.main) {
   void fleetCli(() => fleetDirection(process.argv.slice(2)),
-    { error: "Direction command failed: check arguments and file paths. Only DIRECTION-PROPOSED.md is writable.", usage });
+    failure => ({ error: fleetFailure("Direction command", failure, "Only DIRECTION-PROPOSED.md is writable"), usage }));
 }
