@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CliError, REINSTALL_FIX } from "./cli-errors.ts";
+import { CliError, REINSTALL_FIX } from "./cli-errors";
 
 export interface ManifestEntry { name: string; description: string; path: string }
 export interface PluginManifest {
