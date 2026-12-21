@@ -134,7 +134,7 @@ function evalArm(arm: "verbose" | "brief" | "control", level: "lite" | "standard
   const totalInputBytes = CASES.reduce((s, c) => s + Buffer.byteLength(c.prompt, "utf-8"), 0);
   const totalOutputBytes = perCase.reduce((s, p) => s + p.outputBytes, 0);
   const totalText = perCase
-    .map((p, i) => {
+    .map((_p, i) => {
       const c = CASES[i]!;
       if (arm === "verbose") return c.verbose;
       if (arm === "control") return c.control;

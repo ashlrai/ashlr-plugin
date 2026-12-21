@@ -6,7 +6,7 @@ const MAX_REPORT_BYTES = 32 * 1024 * 1024;
 type Element = { name: string; attrs: Record<string, string>; children: Element[] };
 
 function entityText(value: string): string {
-  return value.replace(/&([^;&]*);|&/g, (whole, entity: string | undefined) => {
+  return value.replace(/&([^;&]*);|&/g, (_whole, entity: string | undefined) => {
     const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
     if (entity && Object.hasOwn(named, entity)) return named[entity]!;
     const digits = entity?.match(/^#(x[0-9a-fA-F]+|[0-9]+)$/)?.[1];

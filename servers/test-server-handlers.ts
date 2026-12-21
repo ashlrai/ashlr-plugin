@@ -125,7 +125,6 @@ function formatFailure(f: TestFailure): string {
 
 function formatResult(
   result: TestResult,
-  failuresOnly: boolean,
   bypassSummary: boolean,
 ): string {
   const { pass, fail, skip, durationMs, failures } = result;
@@ -306,10 +305,9 @@ export async function ashlrTest(input: TestOptions): Promise<string> {
     if (generic.pass + generic.fail + generic.skip > 0) result = generic;
   }
 
-  const failuresOnly = input.failuresOnly ?? true;
   const bypassSummary = input.bypassSummary ?? false;
 
-  return formatResult(result, failuresOnly, bypassSummary);
+  return formatResult(result, bypassSummary);
 }
 
 function detectRunnerFromOutput(raw: string, fallback: Exclude<Runner, "auto">): Exclude<Runner, "auto"> {
