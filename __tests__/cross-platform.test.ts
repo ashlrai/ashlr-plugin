@@ -231,7 +231,8 @@ describe("genome-sync path safety", () => {
 // ---------------------------------------------------------------------------
 describe("install script smoke tests", () => {
   const root = join(import.meta.dir, "..");
-  const installSh  = join(root, "docs", "install.sh");
+  // The installer served at https://plugin.ashlr.ai/install.sh. It is the only copy.
+  const installSh  = join(root, "site", "public", "install.sh");
   const installPs1 = join(root, "docs", "install.ps1");
 
   // Expected path fragment that both scripts should target (forward-slash form)
@@ -260,6 +261,21 @@ describe("install script smoke tests", () => {
   it("install.sh targets the marketplace cache path", () => {
     const src = readFileSync(installSh, "utf-8");
     expect(src).toContain(EXPECTED_PATH_FRAGMENT);
+  });
+
+  it("install.sh has one copy, the one the site serves", () => {
+    // docs/install.sh was a second copy that drifted from the served one.
+    expect(existsSync(join(root, "docs", "install.sh"))).toBe(false);
+  });
+
+  it("install.sh prints the Claude Code steps the README documents", () => {
+    const src = readFileSync(installSh, "utf-8");
+    const readme = readFileSync(join(root, "README.md"), "utf-8");
+    const steps = readme.match(/^\/(?:plugin|reload-plugins)\b.*$/gm) ?? [];
+    expect(steps.length).toBeGreaterThanOrEqual(3);
+    for (const step of steps) expect(src).toContain(`echo "  ${step}"`);
+    // The header must not promise a different number of steps than it prints.
+    expect(src).not.toMatch(/exact (?:two|2) slash/);
   });
 
   it("install.ps1 targets the marketplace cache path (forward-slash-safe)", () => {

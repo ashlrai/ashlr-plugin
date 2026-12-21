@@ -202,7 +202,7 @@ describe("locus executable resolution (S4036)", () => {
 });
 
 describe("install.sh hardening (S6506/S6505)", () => {
-  for (const rel of ["site/public/install.sh", "docs/install.sh"]) {
+  for (const rel of ["site/public/install.sh"]) {
     test(`${rel} pins HTTPS on redirects and skips install scripts`, () => {
       const path = join(REPO_ROOT, rel);
       const src = readFileSync(path, "utf8");

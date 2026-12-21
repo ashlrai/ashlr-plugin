@@ -32,7 +32,7 @@ This is standard client-side encryption: it protects data at rest on infrastruct
 
 ## The implementation: AES-256-GCM with per-section nonces
 
-The encryption is in `servers/_genome-crypto.ts` (210 LOC). Every genome section is encrypted independently with a fresh random 96-bit nonce:
+The encryption is in `servers/_genome-crypto.ts`. Every genome section is encrypted independently with a fresh random 96-bit nonce:
 
 ```typescript
 export async function encryptSection(
@@ -107,22 +107,17 @@ Plaintext genomes and encrypted genomes coexist in the same backend. The server 
 
 ## What we tested
 
-The 12 crypto tests in `__tests__/genome-crypto.test.ts` cover:
+The crypto tests in `__tests__/genome-crypto.test.ts` cover:
 
-- Round-trip: encrypt then decrypt returns original plaintext
-- Nonce uniqueness: 1,000 consecutive encryptions produce 1,000 distinct nonces
-- Tamper detection: modifying a single bit in the ciphertext throws on decrypt
+- Round-trip: encrypt then decrypt returns the original plaintext
 - Wrong key: decrypting with a different key throws
-- Empty string: encrypts and decrypts correctly
-- Unicode: multi-byte characters round-trip correctly
-- Key generation: produces 256-bit keys
-- Key serialization: export/import preserves the key
-- Rotation: after rotate, old key fails, new key succeeds
-- Concurrent writes: parallel encrypt calls don't share nonce state
-- Large section: 100KB plaintext round-trips within 50ms on a modern CPU
-- Mode flag: a genome with `encryption_required: false` does not attempt to decrypt
+- Tamper detection: flipping one byte in the ciphertext or in the auth tag throws on decrypt
+- Blob format: serialize then parse is lossless, a too-short blob is rejected, and a version mismatch throws
+- Missing key file: loading a key that does not exist returns null
+- Empty and large plaintexts round-trip
+- Key encoding: a 32-byte key survives base32 encode and decode
 
-The 4 integration tests in `__tests__/integration/genome-encrypted.test.ts` cover the full round-trip through the API layer.
+`__tests__/genome-cloud-roundtrip.test.ts` covers the team flow against a local stub server: a member unwraps the data key and a non-member cannot, an old envelope fails after rotation while the new one works, and the pull client detects encrypted sections.
 
 ---
 

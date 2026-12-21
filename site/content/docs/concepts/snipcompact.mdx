@@ -1,62 +1,53 @@
 ---
 title: snipCompact — head + tail trimming
-description: How ashlr__read preserves recall while cutting tokens by 60–90% on files ≥ 2 KB. The algorithm, threshold, and why it works better than center-truncation.
+description: How ashlr__read shortens a file to its first and last 800 characters, when that happens, and when an AST skeleton or an LLM summary is returned instead.
 ---
 
-`snipCompact` is the core compression algorithm inside `ashlr__read`. It preserves the top and tail of a file, elides the middle with a token-count marker, and returns the result in a single pass — no LLM required.
+`snipCompact` is the head-and-tail step inside `ashlr__read`. It keeps the start and the end of a file, replaces the middle with a one-line marker, and needs no LLM.
 
 ## The algorithm
 
 ```
-┌────────────────────────────────────────────────┐
-│  HEAD  (first N lines — imports, signatures)   │
-│  ...                                           │
-│  [⋯ 312 lines elided · ~4,820 tokens saved ⋯] │
-│  ...                                           │
-│  TAIL  (last M lines — exports, returns)       │
-└────────────────────────────────────────────────┘
+first 800 characters
+
+[... truncated ...]
+
+last 800 characters
 ```
 
-Default budget: `HEAD = 80 lines`, `TAIL = 40 lines`. On code files (`.ts`, `.py`, `.rs`, etc.) line numbers are prepended so the model can cite `file:line` exactly.
+The cut is by character, not by line, so the head can end and the tail can start in the middle of a line. On code files (`.ts`, `.py`, `.rs` and similar) every line is prefixed with its 1-based line number before the cut, so the surviving lines still carry `file:line` positions:
 
-The elision marker is a single line — never a block — so the model always knows the elision happened and how many tokens were saved.
+```
+ 33: 
+ 34: def handle
 
-## Why head + tail
+[... truncated ...]
 
-Most structural information in source files concentrates at two ends:
+ handler_50(request):
+149:     return respond(request, 50)
+```
 
-- **Head:** imports, type declarations, function signatures, docstrings.
-- **Tail:** default exports, `module.exports`, summary comments, closing brackets.
+The marker does not say how much was removed. The confidence footer at the end of the result reports that; see [confidence badges](/docs/concepts/confidence-badges).
 
-The middle — implementation bodies — is what grows unboundedly with file size, and is also what the model least needs to see when orienting or searching for a symbol. If the model needs the middle, it calls `ashlr__grep` with a targeted query first.
+## The 2,000 character threshold
 
-Center truncation (keep the middle) or prefix truncation (keep only the head) both score worse on downstream grep-recall benchmarks. Head + tail is the minimal representation that preserves navigability.
+Content of 2,000 characters or fewer is returned in full, with line numbers on code files. Above that, the result is about 1,600 characters plus the marker, whatever the file size. The saving therefore grows with the file: a 3 KB file loses roughly half, and a 50 KB file loses almost all of its middle.
 
-## The 2 KB threshold
+The middle is not gone. Read it with a line range (`startLine` and `endLine`), search it with `ashlr__grep`, or pass `bypassSummary: true` for the whole file.
 
-`ashlr__read` only activates snipCompact on files **≥ 2 KB** (approximately ≥ 500 tokens at the chars/4 heuristic). Below that, the file is returned verbatim — snipCompact's elision marker itself is ~20 tokens, so compressing a 30-line file would return *more* tokens than the original.
+## When snipCompact is not used
 
-Practical effect: small configs, short utility modules, and stub files are always returned in full. The large-read savings apply to the ≥2 KB slice only. See [savings math](/docs/concepts/savings-math) for the honest breakdown.
+- **AST skeleton.** In the default `auto` mode, a JavaScript or TypeScript file over 6,144 characters returns a signatures-only skeleton instead. If the skeleton cannot be built or is not smaller than the file, the read falls back to snipCompact. `mode: "snip"` skips the skeleton; `mode: "ast"` requests it at any size.
+- **LLM summary.** Above 16,384 bytes the file goes to the configured summarizer instead. If no provider answers, the read falls back to truncation and the confidence footer says `low`. See [environment variables](/docs/concepts/env-vars) for the provider settings.
+- **`bypassSummary: true`** skips all three and returns full file content (with line numbers on code files).
+- **Line ranges** (`startLine`, `endLine`) return the numbered lines as they are.
 
-## LLM summarization (≥ 16 KB)
+## Savings
 
-For files above ~16 KB, `ashlr__read` escalates beyond snipCompact: it calls the configured LLM summarizer (Anthropic Haiku by default; local ONNX/Ollama fallback) and returns a structured prose summary with section headers instead of raw truncated text. The confidence badge in the output (`[ashlr confidence: high/medium/low]`) reflects summarization quality.
-
-Pass `bypassSummary: true` to skip AST skeletons and LLM summarization and return full file content (with line numbers on code files). Pass `mode: "snip"` to select head-and-tail compaction instead of an AST skeleton.
-
-## Savings data
-
-| File size | Typical savings |
-|---|---|
-| &lt; 2 KB | 0% (returned verbatim) |
-| 2–10 KB | 60–75% |
-| 10–50 KB | 75–85% |
-| ≥ 50 KB (LLM summary) | 85–95% |
-
-Per-call savings across TypeScript, Python, and Rust reference repos are about −75% for reads and −27% for greps (not end-to-end). Large-file reads remain the highest-savings case, while small files are returned in full. See [savings math](/docs/concepts/savings-math) for methodology.
+There is no fixed saving per file size. On the 2026-10-17 reference run across TypeScript, Python, and Rust repos, reads were about 75% smaller per call (not end-to-end). See [savings math](/docs/concepts/savings-math) for the methodology.
 
 ## Related
 
 - [`ashlr__read`](/docs/tools/read) — the tool that uses snipCompact
 - [Savings math](/docs/concepts/savings-math) — full accounting model
-- [`/ashlr-benchmark`](/docs/skills/benchmark) — run snipCompact against your own repo
+- [`/ashlr-benchmark`](/docs/skills/benchmark) — measure reads on your own repo
