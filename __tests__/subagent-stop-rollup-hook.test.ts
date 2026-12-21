@@ -147,3 +147,51 @@ describe("subagent-stop-rollup hook · install path with a space, no plugin-root
     expect(logLines()[0]).toMatchObject({ task_id: "task-1", tokens_saved: 1200, calls: 4, top_tool: "ashlr__grep" });
   });
 });
+
+// Perf regression: consolidation was spawned without unref(), so Bun kept the
+// hook alive until the child exited. Every SubagentStop waited out a second
+// bun start plus the whole consolidation, including a 2 s LLM probe when an
+// endpoint hangs. A loopback server that never answers holds that probe open.
+describe("subagent-stop-rollup hook · genome consolidation is detached", () => {
+  test("the hook exits before consolidation finishes, and consolidation still completes", async () => {
+    const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Promise<Response>(() => {}) });
+    const cwd = mkdtempSync(join(tmpdir(), "subagent-stop-genome-"));
+    try {
+      mkdirSync(join(cwd, ".ashlrcode", "genome", "knowledge"), { recursive: true });
+      const queue = join(cwd, ".ashlrcode", "genome", "proposals.jsonl");
+      const proposals = [1, 2, 3]
+        .map((i) => JSON.stringify({ section: "knowledge/notes.md", content: `detach regression proposal ${i}` }))
+        .join("\n");
+      writeFileSync(queue, proposals + "\n");
+      const pending = () => (existsSync(queue) ? readFileSync(queue, "utf-8").split("\n").filter(Boolean).length : 0);
+
+      const env: Record<string, string> = {
+        HOME: home,
+        USERPROFILE: home,
+        PATH: process.env.PATH ?? "",
+        ASHLR_LLM_URL: `http://127.0.0.1:${server.port}/`,
+      };
+      if (process.env.TMPDIR) env.TMPDIR = process.env.TMPDIR;
+      const proc = Bun.spawn({
+        cmd: [process.execPath, HOOK],
+        cwd,
+        env,
+        stdin: new TextEncoder().encode(JSON.stringify({ task_id: "task-detach" })),
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(await proc.exited).toBe(0);
+      // The probe cannot resolve for 2 s, so a hook that waited on the child
+      // would only exit after the queue was drained.
+      expect(pending()).toBe(3);
+
+      const deadline = Date.now() + 15_000;
+      while (pending() > 0 && Date.now() < deadline) await Bun.sleep(100);
+      expect(pending()).toBe(0);
+      expect(readFileSync(join(cwd, ".ashlrcode", "genome", "knowledge", "notes.md"), "utf-8")).toContain("detach regression proposal 1");
+    } finally {
+      server.stop(true);
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  }, 30_000);
+});

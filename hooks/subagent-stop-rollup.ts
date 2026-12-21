@@ -87,6 +87,11 @@ export function subagentStopKey(entry: {
  * JSON, and subagent_stop lines without an identifier.
  */
 function subagentStopLineKey(line: string): string | null {
+  // The log holds tens of thousands of tool-call lines and only a handful of
+  // subagent_stop lines. A line whose raw text lacks the event name cannot
+  // parse to event === "subagent_stop" (every writer uses JSON.stringify,
+  // which never escapes those ASCII letters), so skip its JSON.parse.
+  if (!line.includes("subagent_stop")) return null;
   try {
     const parsed = JSON.parse(line) as {
       event?: unknown;
@@ -105,9 +110,13 @@ function subagentStopLineKey(line: string): string | null {
  * Collapse repeated subagent_stop lines: keep the first line per identity
  * (task_id / agent_id / subagent_session_id), drop later repeats. Every other
  * line — other events, malformed JSON — is preserved verbatim and in order.
+ * `seen` collects every identity found, so a caller can test membership
+ * without a second parse pass over the log.
  */
-export function dedupeSubagentStopLines(lines: string[]): string[] {
-  const seen = new Set<string>();
+export function dedupeSubagentStopLines(
+  lines: string[],
+  seen: Set<string> = new Set<string>(),
+): string[] {
   const kept: string[] = [];
   for (const line of lines) {
     const key = subagentStopLineKey(line);
@@ -145,9 +154,10 @@ export async function appendRollupLine(
       .filter((l) => l.trim().length > 0);
   } catch { /* no log yet */ }
 
-  const deduped = dedupeSubagentStopLines(existing);
+  const seen = new Set<string>();
+  const deduped = dedupeSubagentStopLines(existing, seen);
   const removed = existing.length - deduped.length;
-  const already = key !== null && deduped.some((l) => subagentStopLineKey(l) === key);
+  const already = key !== null && seen.has(key);
 
   if (removed === 0) {
     if (already) return { appended: false, removed: 0 };
@@ -237,11 +247,18 @@ async function main(): Promise<void> {
         // install paths with spaces and on Windows (same bug as above).
         const consolidateTs = join(import.meta.dir, "..", "scripts", "genome-auto-consolidate.ts");
         if (existsSync(consolidateTs)) {
-          Bun.spawn(["bun", "run", consolidateTs, "--dir", process.cwd()], {
+          // Detached for real: a Bun child keeps the parent alive until it
+          // exits unless unref'd, so this hook used to wait out a second bun
+          // start plus the whole consolidation (and any LLM synthesis) on
+          // every subagent stop. stderr is ignored rather than piped: nobody
+          // reads it, and a pipe whose reader has exited would hand the
+          // child EPIPE mid-run. The script logs to genome-consolidation.log.
+          const child = Bun.spawn(["bun", "run", consolidateTs, "--dir", process.cwd()], {
             stdin: "ignore",
             stdout: "ignore",
-            stderr: "pipe",
+            stderr: "ignore",
           });
+          child.unref();
         }
       } catch { /* best-effort */ }
     }

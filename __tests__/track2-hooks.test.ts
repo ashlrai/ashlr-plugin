@@ -8,7 +8,7 @@
  *       injects when enabled, silent when disabled
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { spawn } from "bun";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "fs";
 import { tmpdir } from "os";
@@ -109,6 +109,28 @@ describe("subagent-stop-rollup: dedupeSubagentStopLines", () => {
   test("subagent_stop lines without any identifier are never deduped", () => {
     const keyless = stop(null, { subagent_session_id: null });
     expect(dedupeSubagentStopLines([keyless, keyless])).toHaveLength(2);
+  });
+
+  test("fills the caller's seen set with every identity in the log", () => {
+    const seen = new Set<string>();
+    dedupeSubagentStopLines([stop("t1"), stop(null, { agent_id: "a2", task_id: null }), stop("t1")], seen);
+    expect([...seen].sort()).toEqual(["a2", "t1"]);
+  });
+
+  // Perf regression: the real log holds ~40k tool-call lines and a handful of
+  // subagent_stop lines; every SubagentStop used to JSON.parse all of them
+  // (twice). Only lines that name the event may be parsed.
+  test("parses only lines that name subagent_stop", () => {
+    const tool = (i: number) =>
+      JSON.stringify({ ts: "2026-01-01T00:00:00.000Z", event: "tool_call", tool: "Bash", session: `s${i}`, input_size: i });
+    const lines = [...Array.from({ length: 500 }, (_, i) => tool(i)), stop("t1"), stop("t1")];
+    const spy = spyOn(JSON, "parse");
+    try {
+      expect(dedupeSubagentStopLines(lines)).toHaveLength(501);
+      expect(spy.mock.calls.length).toBe(2);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
