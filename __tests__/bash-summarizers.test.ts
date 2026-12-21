@@ -1,23 +1,16 @@
 /**
- * Tests for bash domain summarizers (Part 3 of compression-v2-sprint2).
- *
- * Tests summarizeDockerPs, summarizeKubectlGet, and summarizeNpmAudit
- * by importing them via a re-export shim (we test internal functions directly
- * by exposing them through a thin test-only export at the bottom of bash-server.ts,
- * OR by exercising them via the RPC path).
- *
- * Since the functions are not currently exported, we test via RPC: spawn the
- * server, run the command, verify the compact output.
- *
- * For unit-level testing we inline equivalent logic here to verify the
- * summarization patterns produce expected compact form.
+ * Behavior tests for the shipped bash summarizers in
+ * servers/_bash-summarizers-registry.ts. ashlr__bash runs every docker ps,
+ * kubectl get and npm audit through these, so fixtures mirror what the real
+ * tools print (tabwriter-aligned tables, the npm >= 7 text report).
  */
 
 import { describe, expect, test } from "bun:test";
 
-// v1.18 high-frequency summarizers — import from the real registry module so
-// tests exercise the actual shipped code (not an inline copy).
 import {
+  summarizeDockerPs,
+  summarizeKubectlGet,
+  summarizeNpmAudit,
   summarizeGitLog,
   summarizeTestRunner,
   summarizeTsc,
@@ -27,285 +20,200 @@ import {
   DIFF_LLM_THRESHOLD_BYTES,
 } from "../servers/_bash-summarizers-registry.js";
 
-// ---------------------------------------------------------------------------
-// Inline re-implementations matching bash-server.ts logic for unit testing.
-// These mirror the actual functions so any logic change must be reflected here.
-// ---------------------------------------------------------------------------
-
-function summarizeDockerPs(stdout: string): string | null {
-  const lines = stdout.split("\n").filter((l) => l.length > 0);
-  if (lines.length < 3) return null;
-  const header = lines[0]!;
-  const rows = lines.slice(1);
-  interface DockerRow { image: string; status: string; ports: string; raw: string }
-  const parsed: DockerRow[] = rows.map((raw) => {
-    const cols = raw.trim().split(/\s{2,}/);
-    return { image: cols[1] ?? "", status: cols[4] ?? cols[3] ?? "", ports: cols[cols.length - 1] ?? "", raw };
-  });
-  const groups = new Map<string, { rows: DockerRow[]; ports: Set<string> }>();
-  for (const row of parsed) {
-    const key = `${row.image}||${row.status}`;
-    const g = groups.get(key) ?? { rows: [], ports: new Set() };
-    g.rows.push(row);
-    if (row.ports) g.ports.add(row.ports);
-    groups.set(key, g);
-  }
-  const out: string[] = [header];
-  for (const g of groups.values()) {
-    if (g.rows.length === 1) {
-      out.push(g.rows[0]!.raw);
-    } else {
-      const r = g.rows[0]!;
-      const ports = g.ports.size > 0 ? `  ports: ${[...g.ports].join(", ")}` : "";
-      out.push(`${r.image}  ×${g.rows.length} containers  ${r.status}${ports}`);
-    }
-  }
-  if (out.length >= lines.length) return null;
-  out.push(`· ${rows.length} containers total (${groups.size} distinct image/status groups)`);
-  return out.join("\n");
+/** Pad cells the way Go's tabwriter does for docker and kubectl (3-space gap). */
+function table(rows: string[][]): string {
+  const widths = rows[0]!.map((_, c) => Math.max(...rows.map((r) => (r[c] ?? "").length)));
+  return rows
+    .map((r) => r.map((cell, c) => (c === r.length - 1 ? cell : cell.padEnd(widths[c]! + 3))).join("").trimEnd())
+    .join("\n");
 }
-
-function summarizeKubectlGet(stdout: string): string | null {
-  const lines = stdout.split("\n").filter((l) => l.length > 0);
-  if (lines.length < 4) return null;
-  const header = lines[0]!;
-  const cols = header.trim().split(/\s+/);
-  const nsIdx = cols.findIndex((c) => c.toUpperCase() === "NAMESPACE");
-  const statusIdx = cols.findIndex((c) => c.toUpperCase() === "STATUS" || c.toUpperCase() === "READY");
-  const rows = lines.slice(1);
-  const byNs = new Map<string, string[]>();
-  for (const row of rows) {
-    const parts = row.trim().split(/\s+/);
-    const ns = nsIdx >= 0 ? (parts[nsIdx] ?? "default") : "default";
-    const arr = byNs.get(ns) ?? [];
-    arr.push(row);
-    byNs.set(ns, arr);
-  }
-  if (byNs.size === 1) return null;
-  const out: string[] = [header];
-  for (const [ns, nsRows] of byNs) {
-    const statusCounts = new Map<string, number>();
-    for (const row of nsRows) {
-      const parts = row.trim().split(/\s+/);
-      const st = statusIdx >= 0 ? (parts[statusIdx] ?? "?") : "?";
-      statusCounts.set(st, (statusCounts.get(st) ?? 0) + 1);
-    }
-    const statusSummary = [...statusCounts.entries()].map(([st, n]) => `${st}: ${n}`).join(", ");
-    out.push(`namespace=${ns}  ${nsRows.length} resources  [${statusSummary}]`);
-  }
-  out.push(`· ${rows.length} resources total across ${byNs.size} namespace(s)`);
-  return out.join("\n");
-}
-
-function summarizeNpmAudit(stdout: string): string | null {
-  const lines = stdout.split("\n");
-  if (lines.length < 10) return null;
-  if (stdout.trimStart().startsWith("{")) {
-    try {
-      const j = JSON.parse(stdout) as {
-        metadata?: { vulnerabilities?: Record<string, number> };
-        vulnerabilities?: Record<string, { severity: string; via: Array<string | { url?: string; title?: string }> }>;
-      };
-      const vuln = j.metadata?.vulnerabilities ?? {};
-      const severitySummary = Object.entries(vuln).filter(([, n]) => n > 0).map(([sev, n]) => `${sev}: ${n}`).join(", ");
-      const advisories = Object.entries(j.vulnerabilities ?? {}).slice(0, 10).map(([pkg, v]) => {
-        const via = v.via.find((x) => typeof x === "object") as { title?: string } | undefined;
-        const title = via?.title ?? v.severity;
-        return `  ${pkg} (${v.severity}): ${title}`;
-      });
-      const out2: string[] = [];
-      if (severitySummary) out2.push(`npm audit: ${severitySummary}`);
-      out2.push(...advisories);
-      return out2.length > 1 ? out2.join("\n") : null;
-    } catch { /* fall through */ }
-  }
-  const severityCounts: Record<string, number> = {};
-  const vulnLines: string[] = [];
-  let foundLine = "";
-  for (const line of lines) {
-    const sevMatch = line.match(/^\s*(critical|high|moderate|low|info)\s+(.+)/i);
-    if (sevMatch) {
-      const sev = sevMatch[1]!.toLowerCase();
-      severityCounts[sev] = (severityCounts[sev] ?? 0) + 1;
-      if (vulnLines.length < 10) vulnLines.push(`  ${sev}: ${sevMatch[2]!.trim()}`);
-    }
-    if (/found \d+ vulnerabilit/i.test(line)) foundLine = line.trim();
-  }
-  if (Object.keys(severityCounts).length === 0) return null;
-  const summary = Object.entries(severityCounts).map(([sev, n]) => `${sev}: ${n}`).join(", ");
-  const out = [`npm audit: ${summary}`];
-  out.push(...vulnLines);
-  if (foundLine) out.push(foundLine);
-  return out.join("\n");
-}
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 describe("summarizeDockerPs", () => {
-  const HEADER = "CONTAINER ID   IMAGE                STATUS          PORTS";
-  const row = (id: string, image: string, status: string, port = "0.0.0.0:80->80/tcp") =>
-    `${id}           ${image}   Up 5 minutes   ${status}   ${port}`;
+  const HEADER = ["CONTAINER ID", "IMAGE", "COMMAND", "CREATED", "STATUS", "PORTS", "NAMES"];
+  const web = (id: string, port: string, name: string) =>
+    [id, "nginx:1.27", '"/docker-entrypoint.…"', "5 minutes ago", "Up 5 minutes", port, name];
 
   test("returns null for fewer than 3 lines", () => {
     expect(summarizeDockerPs("")).toBeNull();
-    expect(summarizeDockerPs(HEADER + "\n" + row("abc123", "nginx:latest", "Up"))).toBeNull();
+    expect(summarizeDockerPs(table([HEADER, web("3f1a2b3c4d5e", "0.0.0.0:8080->80/tcp", "web-1")]))).toBeNull();
   });
 
-  test("collapses identical image+status rows into a single count line", () => {
-    const stdout = [
+  test("collapses replicas sharing image and status, keeps the odd ones verbatim", () => {
+    const exited = ["1b2c3d4e5f6a", "nginx:1.27", '"/docker-entrypoint.…"', "5 minutes ago", "Exited (1) 2 minutes ago", "", "web-3"];
+    const db = ["7c6d5e4f3a2b", "postgres:16", '"docker-entrypoint.s…"', "2 hours ago", "Up 2 hours", "5432/tcp", "db"];
+    const stdout = table([
       HEADER,
-      row("aaa111", "nginx:latest", "Up"),
-      row("bbb222", "nginx:latest", "Up"),
-      row("ccc333", "nginx:latest", "Up"),
-    ].join("\n");
-    const result = summarizeDockerPs(stdout);
-    expect(result).not.toBeNull();
-    expect(result).toContain("×3 containers");
-    expect(result).toContain("nginx:latest");
-    expect(result).toContain("3 containers total");
+      web("3f1a2b3c4d5e", "0.0.0.0:8080->80/tcp", "web-1"),
+      web("9a8b7c6d5e4f", "0.0.0.0:8081->80/tcp", "web-2"),
+      exited,
+      db,
+    ]);
+    const lines = stdout.split("\n");
+    expect(summarizeDockerPs(stdout)).toBe([
+      lines[0],
+      "nginx:1.27  ×2 containers  Up 5 minutes  ports: 0.0.0.0:8080->80/tcp, 0.0.0.0:8081->80/tcp",
+      lines[3],
+      lines[4],
+      "· 4 containers total (3 distinct image/status groups)",
+    ].join("\n"));
   });
 
-  test("preserves rows with distinct images", () => {
-    const stdout = [
-      HEADER,
-      row("aaa111", "nginx:latest", "Up"),
-      row("bbb222", "postgres:15", "Up"),
-      row("ccc333", "redis:7", "Up"),
-    ].join("\n");
-    const result = summarizeDockerPs(stdout);
-    // 3 distinct images — no collapsing possible, output length same as input.
-    // Function returns null when no compression occurred.
-    expect(result === null || result!.includes("3 containers total")).toBe(true);
+  test("reads columns by header name when --format reorders them", () => {
+    // docker ps --format "table {{.Names}}\t{{.Image}}\t{{.Status}}"
+    const stdout = table([
+      ["NAMES", "IMAGE", "STATUS"],
+      ["web-1", "nginx:1.27", "Up 5 minutes"],
+      ["web-2", "nginx:1.27", "Up 5 minutes"],
+      ["web-3", "nginx:1.27", "Exited (1) 2 minutes ago"],
+    ]);
+    const result = summarizeDockerPs(stdout)!;
+    // The exited replica must not be folded into the running ones.
+    expect(result).toContain("nginx:1.27  ×2 containers  Up 5 minutes");
+    expect(result).toContain(stdout.split("\n")[3]!);
+    expect(result).toContain("· 3 containers total (2 distinct image/status groups)");
   });
 
-  test("includes container counts in footer", () => {
-    const stdout = [
+  test("handles docker compose ps (NAME first, SERVICE column)", () => {
+    const stdout = table([
+      ["NAME", "IMAGE", "COMMAND", "SERVICE", "CREATED", "STATUS", "PORTS"],
+      ["app-worker-1", "app-worker", '"node worker.js"', "worker", "2 minutes ago", "Up 2 minutes", ""],
+      ["app-worker-2", "app-worker", '"node worker.js"', "worker", "2 minutes ago", "Up 2 minutes", ""],
+      ["app-worker-3", "app-worker", '"node worker.js"', "worker", "2 minutes ago", "Up 2 minutes", ""],
+    ]);
+    expect(summarizeDockerPs(stdout)).toBe([
+      stdout.split("\n")[0],
+      "app-worker  ×3 containers  Up 2 minutes",
+      "· 3 containers total (1 distinct image/status groups)",
+    ].join("\n"));
+  });
+
+  test("returns null when nothing collapses or the table has no IMAGE/STATUS", () => {
+    const distinct = table([
       HEADER,
-      row("aaa111", "nginx:latest", "Up"),
-      row("bbb222", "nginx:latest", "Up"),
-      row("ccc333", "postgres:15", "Exited"),
-    ].join("\n");
-    const result = summarizeDockerPs(stdout);
-    if (result !== null) {
-      expect(result).toContain("containers total");
-    }
+      web("3f1a2b3c4d5e", "0.0.0.0:8080->80/tcp", "web-1"),
+      ["7c6d5e4f3a2b", "postgres:16", '"docker-entrypoint.s…"', "2 hours ago", "Up 2 hours", "5432/tcp", "db"],
+    ]);
+    expect(summarizeDockerPs(distinct)).toBeNull();
+    expect(summarizeDockerPs(table([["NAMES"], ["a"], ["a"], ["a"]]))).toBeNull();
   });
 });
 
 describe("summarizeKubectlGet", () => {
-  const HEADER = "NAMESPACE   NAME                     STATUS    AGE";
-
-  function podRow(ns: string, name: string, status: string, age: string): string {
-    return `${ns.padEnd(12)}${name.padEnd(25)}${status.padEnd(10)}${age}`;
-  }
-
-  test("returns null for fewer than 4 lines", () => {
+  test("returns null for fewer than 4 lines or a single namespace", () => {
     expect(summarizeKubectlGet("")).toBeNull();
-    expect(summarizeKubectlGet(HEADER + "\n" + podRow("default", "pod-1", "Running", "5d"))).toBeNull();
+    const oneNs = table([
+      ["NAME", "READY", "STATUS", "RESTARTS", "AGE"],
+      ["pod-1", "1/1", "Running", "0", "1d"],
+      ["pod-2", "1/1", "Running", "0", "2d"],
+      ["pod-3", "1/1", "Running", "0", "3d"],
+    ]);
+    expect(summarizeKubectlGet(oneNs)).toBeNull();
   });
 
-  test("groups by namespace and returns summary", () => {
-    const stdout = [
-      HEADER,
-      podRow("default", "web-pod-1", "Running", "5d"),
-      podRow("default", "web-pod-2", "Running", "3d"),
-      podRow("kube-system", "coredns-abc", "Running", "10d"),
-      podRow("kube-system", "etcd-master", "Running", "10d"),
-      podRow("monitoring", "prometheus-0", "Running", "2d"),
-    ].join("\n");
-    const result = summarizeKubectlGet(stdout);
-    expect(result).not.toBeNull();
-    expect(result).toContain("namespace=default");
-    expect(result).toContain("namespace=kube-system");
-    expect(result).toContain("namespace=monitoring");
-    expect(result).toContain("5 resources total across 3 namespace(s)");
+  test("kubectl get pods -A: counts pod phases and real oldest/newest per namespace", () => {
+    const stdout = table([
+      ["NAMESPACE", "NAME", "READY", "STATUS", "RESTARTS", "AGE"],
+      ["default", "web-7d4b9c6f5-abcde", "1/1", "Running", "0", "3h"],
+      ["default", "web-7d4b9c6f5-fghij", "0/1", "CrashLoopBackOff", "12 (2m ago)", "5d"],
+      ["kube-system", "coredns-5d78c9869d-xyz12", "1/1", "Running", "3 (10d ago)", "30d"],
+      ["kube-system", "etcd-control-plane", "1/1", "Running", "0", "45m"],
+      ["monitoring", "prometheus-0", "2/2", "Running", "0", "2d4h"],
+    ]);
+    expect(summarizeKubectlGet(stdout)).toBe([
+      stdout.split("\n")[0],
+      "namespace=default  2 resources  [Running: 1, CrashLoopBackOff: 1]  age: oldest 5d/newest 3h",
+      "namespace=kube-system  2 resources  [Running: 2]  age: oldest 30d/newest 45m",
+      "namespace=monitoring  1 resources  [Running: 1]  age: 2d4h",
+      "· 5 resources total across 3 namespace(s)",
+    ].join("\n"));
   });
 
-  test("returns null when all rows are in the same namespace", () => {
-    const stdout = [
-      HEADER,
-      podRow("default", "pod-1", "Running", "1d"),
-      podRow("default", "pod-2", "Running", "2d"),
-      podRow("default", "pod-3", "Running", "3d"),
-    ].join("\n");
-    // Single namespace — no grouping benefit.
-    expect(summarizeKubectlGet(stdout)).toBeNull();
-  });
-
-  test("summarizes status distribution within each namespace", () => {
-    const stdout = [
-      HEADER,
-      podRow("default", "pod-ok-1", "Running", "1d"),
-      podRow("default", "pod-fail-1", "Failed", "2d"),
-      podRow("staging", "pod-ok-2", "Running", "3d"),
-    ].join("\n");
-    const result = summarizeKubectlGet(stdout);
-    expect(result).not.toBeNull();
-    // default namespace has Running:1, Failed:1
-    expect(result).toMatch(/Running.*1|Failed.*1/);
+  test("falls back to READY when the resource has no STATUS column", () => {
+    const stdout = table([
+      ["NAMESPACE", "NAME", "READY", "UP-TO-DATE", "AVAILABLE", "AGE"],
+      ["default", "web", "3/3", "3", "3", "5d"],
+      ["default", "api", "1/2", "2", "1", "5d"],
+      ["kube-system", "coredns", "2/2", "2", "2", "<unknown>"],
+    ]);
+    const result = summarizeKubectlGet(stdout)!;
+    expect(result).toContain("namespace=default  2 resources  [3/3: 1, 1/2: 1]  age: 5d");
+    expect(result).toContain("namespace=kube-system  1 resources  [2/2: 1]\n");
   });
 });
 
 describe("summarizeNpmAudit", () => {
-  test("returns null for fewer than 10 lines", () => {
+  // Captured from npm 11.19 (`npm audit` on lodash@4.17.20 + minimist@1.2.0).
+  const NPM_TEXT = [
+    "# npm audit report",
+    "",
+    "lodash  <=4.17.23",
+    "Severity: high",
+    "Command Injection in lodash - https://github.com/advisories/GHSA-35jh-r3h4-6jhm",
+    "Regular Expression Denial of Service (ReDoS) in lodash - https://github.com/advisories/GHSA-29mw-wpgm-hmr9",
+    "lodash vulnerable to Code Injection via `_.template` imports key names - https://github.com/advisories/GHSA-r5fr-rjxr-66jc",
+    "Lodash has Prototype Pollution Vulnerability in `_.unset`, `_.omit`, and `_.pullAt` functions - https://github.com/advisories/GHSA-xxjr-mmjv-4gpg",
+    "fix available via `npm audit fix`",
+    "node_modules/lodash",
+    "",
+    "minimist  1.0.0 - 1.2.5",
+    "Severity: critical",
+    "Prototype Pollution in minimist - https://github.com/advisories/GHSA-vh95-rmgr-6w4m",
+    "Prototype Pollution in minimist - https://github.com/advisories/GHSA-xvch-5gv4-984h",
+    "fix available via `npm audit fix`",
+    "node_modules/minimist",
+    "",
+    "2 vulnerabilities (1 high, 1 critical)",
+    "",
+    "To address all issues, run:",
+    "  npm audit fix",
+    "",
+  ].join("\n");
+
+  test("returns null for short output", () => {
     expect(summarizeNpmAudit("")).toBeNull();
-    expect(summarizeNpmAudit("critical  lodash\n")).toBeNull();
+    expect(summarizeNpmAudit("found 0 vulnerabilities\n")).toBeNull();
   });
 
-  test("parses text-mode npm audit output", () => {
-    const stdout = Array.from({ length: 20 }, (_, i) => {
-      if (i === 0) return "# npm audit report";
-      if (i < 5) return `critical  lodash  Prototype Pollution CVE-2021-${i}`;
-      if (i < 10) return `high  axios  SSRF vulnerability CVE-2022-${i}`;
-      if (i < 15) return `moderate  express  Open Redirect CVE-2023-${i}`;
-      if (i === 19) return "found 13 vulnerabilities (5 critical, 5 high, 3 moderate)";
-      return "some other line";
-    }).join("\n");
-
-    const result = summarizeNpmAudit(stdout);
-    expect(result).not.toBeNull();
-    expect(result).toContain("npm audit:");
-    expect(result).toContain("critical");
-    expect(result).toContain("found 13 vulnerabilities");
+  test("summarizes the npm >= 7 text report", () => {
+    expect(summarizeNpmAudit(NPM_TEXT)).toBe([
+      "npm audit: critical: 1, high: 1",
+      "  high: lodash <=4.17.23 — Command Injection in lodash (+3 more advisories)",
+      "  critical: minimist 1.0.0 - 1.2.5 — Prototype Pollution in minimist (+1 more advisory)",
+      "2 vulnerabilities (1 high, 1 critical)",
+      "· fix available via `npm audit fix`",
+    ].join("\n"));
   });
 
-  test("parses JSON-mode npm audit output", () => {
-    const auditJson = {
-      metadata: { vulnerabilities: { critical: 2, high: 1, moderate: 0, low: 0, info: 0 } },
+  test("caps the per-package list at 10 and says how many it dropped", () => {
+    const blocks = Array.from({ length: 12 }, (_, i) =>
+      [`pkg-${i}  <1.0.0`, "Severity: low", `Bug ${i} - https://github.com/advisories/GHSA-${i}`, `node_modules/pkg-${i}`, ""].join("\n"),
+    );
+    const result = summarizeNpmAudit(["# npm audit report", "", ...blocks, "12 low severity vulnerabilities", ""].join("\n"))!;
+    expect(result.split("\n").filter((l) => l.startsWith("  low: "))).toHaveLength(10);
+    expect(result).toContain("  … 2 more");
+    expect(result).toContain("npm audit: low: 12");
+    expect(result).toContain("12 low severity vulnerabilities");
+  });
+
+  test("summarizes --json output without the metadata total", () => {
+    const stdout = JSON.stringify({
+      auditReportVersion: 2,
       vulnerabilities: {
-        lodash: {
-          severity: "critical",
-          via: [{ title: "Prototype Pollution", url: "https://example.com/CVE-1" }],
-        },
-        axios: {
-          severity: "high",
-          via: [{ title: "SSRF", url: "https://example.com/CVE-2" }],
-        },
-        "another-pkg": {
-          severity: "critical",
-          via: ["lodash"],
-        },
+        lodash: { name: "lodash", severity: "high", via: [{ title: "Command Injection in lodash", url: "https://github.com/advisories/GHSA-35jh-r3h4-6jhm" }] },
+        minimist: { name: "minimist", severity: "critical", via: [{ title: "Prototype Pollution in minimist", url: "https://github.com/advisories/GHSA-vh95-rmgr-6w4m" }] },
+        "isomorphic-fetch": { name: "isomorphic-fetch", severity: "high", via: ["node-fetch"] },
       },
-    };
-
-    // JSON output must have >= 10 lines when serialized with some indentation.
-    const stdout = JSON.stringify(auditJson, null, 2);
-    if (stdout.split("\n").length < 10) {
-      // Skip this check if JSON is too compact.
-      return;
-    }
-
-    const result = summarizeNpmAudit(stdout);
-    expect(result).not.toBeNull();
-    expect(result).toContain("npm audit:");
-    expect(result).toContain("critical: 2");
-    expect(result).toContain("high: 1");
+      metadata: { vulnerabilities: { info: 0, low: 0, moderate: 0, high: 2, critical: 1, total: 3 } },
+    }, null, 2);
+    expect(summarizeNpmAudit(stdout)).toBe([
+      "npm audit: critical: 1, high: 2",
+      "  lodash (high): Command Injection in lodash",
+      "  minimist (critical): Prototype Pollution in minimist",
+      "  isomorphic-fetch (high): via node-fetch",
+    ].join("\n"));
   });
 
-  test("returns null when no severity lines detected", () => {
-    // Lines that don't start with a severity keyword
+  test("returns null when no severity lines are present", () => {
     const stdout = Array.from({ length: 15 }, (_, i) => `  package-${i} has some text`).join("\n");
     expect(summarizeNpmAudit(stdout)).toBeNull();
   });

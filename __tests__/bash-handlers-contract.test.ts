@@ -3,7 +3,7 @@
  * back as isError results (never thrown, never a stack).
  */
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "fs";
+import { chmodSync, mkdtempSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 
@@ -72,5 +72,35 @@ describe("bash tool results", () => {
     const stopped = await call("ashlr__bash_stop", { id });
     expect(stopped.isError).toBeFalsy();
     expect(stopped.content[0].text).toContain("stopped");
+  });
+});
+
+describe("ashlr__bash structured table summaries", () => {
+  // A fake kubectl on PATH proves the command reaches the registry summarizer
+  // through the real tool, not just the unit-level function.
+  test.skipIf(process.platform === "win32")("kubectl get pods -A comes back grouped by namespace", async () => {
+    const bin = mkdtempSync(join(tmpdir(), "ashlr-fake-kubectl-"));
+    writeFileSync(join(bin, "kubectl"), [
+      "#!/bin/sh",
+      "cat <<'EOF'",
+      "NAMESPACE     NAME                       READY   STATUS             RESTARTS      AGE",
+      "default       web-7d4b9c6f5-abcde        1/1     Running            0             3h",
+      "default       web-7d4b9c6f5-fghij        0/1     CrashLoopBackOff   12 (2m ago)   5d",
+      "kube-system   coredns-5d78c9869d-xyz12   1/1     Running            3 (10d ago)   30d",
+      "EOF",
+      "",
+    ].join("\n"));
+    chmodSync(join(bin, "kubectl"), 0o755);
+    const prevPath = process.env.PATH;
+    process.env.PATH = `${bin}:${prevPath}`;
+    try {
+      const r = await call("ashlr__bash", { command: "kubectl get pods -A" });
+      const text = r.content[0].text as string;
+      expect(text).toContain("namespace=default  2 resources  [Running: 1, CrashLoopBackOff: 1]  age: oldest 5d/newest 3h");
+      expect(text).toContain("· 3 resources total across 2 namespace(s)");
+      expect(text).not.toContain("web-7d4b9c6f5-fghij");
+    } finally {
+      process.env.PATH = prevPath;
+    }
   });
 });
