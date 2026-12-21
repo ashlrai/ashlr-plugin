@@ -43,7 +43,7 @@ import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
 import { proTokenPath as proTokenPathFor } from "../servers/_ashlr-config.ts";
 import { home } from "../servers/_home.ts";
 import { bearerJson as api } from "./lib/bearer-json.ts";
-import { accountLookupFailed, apiCallFailed, exitWithError, formatCliError, guardFlags, notSignedIn, type CliErrorParts } from "./lib/cli-errors.ts";
+import { accountLookupFailed, apiCallFailed, err, exitWithError, formatCliError, guardFlags, out, notSignedIn, type CliErrorParts } from "./lib/cli-errors.ts";
 
 const NAME = "ashlr genome-team-init";
 
@@ -57,8 +57,6 @@ function cloudIdPath(cwd: string): string {
   return join(cwd, ".ashlrcode", "genome", ".cloud-id");
 }
 
-function err(m: string): void { process.stderr.write(m + "\n"); }
-function out(m: string): void { process.stdout.write(m + "\n"); }
 
 // ---------------------------------------------------------------------------
 // Args
