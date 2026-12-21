@@ -86,55 +86,52 @@ function summarizeNpmLs(stdout: string): string | null {
   return `${kept.join("\n")}\n· collapsed depth>2 and deduped warnings (${lines.length} → ${kept.length} lines)`;
 }
 
+/**
+ * Column layout of a padded table (docker ps, kubectl get). Both tools align
+ * every cell to its header's start offset and separate columns with 2+
+ * spaces, so a header like "CONTAINER ID" stays one column. Cells are sliced
+ * by offset rather than split on whitespace because values contain spaces
+ * ("Up 5 minutes", "12 (2m ago)") and columns appear in any order
+ * (`docker ps --format "table {{.Names}}\t{{.Status}}"`).
+ */
+function tableColumns(header: string): Array<{ name: string; start: number }> {
+  return [...header.matchAll(/\S+(?: \S+)*/g)].map((m) => ({ name: m[0].toUpperCase(), start: m.index! }));
+}
+
+function tableCell(row: string, cols: Array<{ name: string; start: number }>, name: string): string {
+  const i = cols.findIndex((c) => c.name === name);
+  if (i < 0) return "";
+  return row.slice(cols[i]!.start, cols[i + 1]?.start ?? row.length).trim();
+}
+
 function summarizeDockerPs(stdout: string): string | null {
   const lines = stdout.split("\n").filter((l) => l.length > 0);
   if (lines.length < 3) return null;
 
   const header = lines[0]!;
   const rows = lines.slice(1);
+  const cols = tableColumns(header);
+  if (!cols.some((c) => c.name === "IMAGE") || !cols.some((c) => c.name === "STATUS")) return null;
 
-  interface DockerRow { id: string; image: string; status: string; ports: string; raw: string }
-  const KNOWN = ["CONTAINER ID", "IMAGE", "COMMAND", "CREATED", "STATUS", "PORTS", "NAMES"] as const;
-  const starts: Array<{ name: string; start: number }> = [];
-  for (const name of KNOWN) {
-    const idx = header.indexOf(name);
-    if (idx >= 0) starts.push({ name, start: idx });
-  }
-  if (starts.length < 3) return null;
-
-  function sliceCol(row: string, name: typeof KNOWN[number]): string {
-    const i = starts.findIndex((s) => s.name === name);
-    if (i < 0) return "";
-    const start = starts[i]!.start;
-    const end = starts[i + 1]?.start ?? row.length;
-    return row.slice(start, end).trim();
-  }
-
-  const parsed: DockerRow[] = rows.map((raw) => ({
-    id: sliceCol(raw, "CONTAINER ID").slice(0, 12),
-    image: sliceCol(raw, "IMAGE"),
-    status: sliceCol(raw, "STATUS"),
-    ports: sliceCol(raw, "PORTS"),
-    raw,
-  }));
-
-  const groups = new Map<string, { rows: DockerRow[]; ports: Set<string> }>();
-  for (const row of parsed) {
-    const key = `${row.image}||${row.status}`;
-    const g = groups.get(key) ?? { rows: [], ports: new Set() };
-    g.rows.push(row);
-    if (row.ports) g.ports.add(row.ports);
+  const groups = new Map<string, { rows: string[]; image: string; status: string; ports: Set<string> }>();
+  for (const raw of rows) {
+    const image = tableCell(raw, cols, "IMAGE");
+    const status = tableCell(raw, cols, "STATUS");
+    const ports = tableCell(raw, cols, "PORTS");
+    const key = `${image}||${status}`;
+    const g = groups.get(key) ?? { rows: [], image, status, ports: new Set<string>() };
+    g.rows.push(raw);
+    if (ports) g.ports.add(ports);
     groups.set(key, g);
   }
 
   const out: string[] = [header];
   for (const g of groups.values()) {
     if (g.rows.length === 1) {
-      out.push(g.rows[0]!.raw);
+      out.push(g.rows[0]!);
     } else {
-      const r = g.rows[0]!;
       const ports = g.ports.size > 0 ? `  ports: ${[...g.ports].join(", ")}` : "";
-      out.push(`${r.image}  ×${g.rows.length} containers  ${r.status}${ports}`);
+      out.push(`${g.image}  ×${g.rows.length} containers  ${g.status}${ports}`);
     }
   }
   if (out.length >= lines.length) return null;
@@ -142,23 +139,30 @@ function summarizeDockerPs(stdout: string): string | null {
   return out.join("\n");
 }
 
+/** kubectl AGE ("45s", "3h20m", "30d", "2y") in seconds; NaN for "<unknown>". */
+function kubectlAgeSeconds(age: string): number {
+  if (!/^(\d+[smhdy])+$/.test(age)) return NaN;
+  const unit: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86_400, y: 31_536_000 };
+  let total = 0;
+  for (const [, n, u] of age.matchAll(/(\d+)([smhdy])/g)) total += Number(n) * unit[u!]!;
+  return total;
+}
+
 function summarizeKubectlGet(stdout: string): string | null {
   const lines = stdout.split("\n").filter((l) => l.length > 0);
   if (lines.length < 4) return null;
 
   const header = lines[0]!;
-  const cols = header.trim().split(/\s+/);
-  const nsIdx = cols.findIndex((c) => c.toUpperCase() === "NAMESPACE");
-  const statusIdx = cols.findIndex((c) => c.toUpperCase() === "STATUS" || c.toUpperCase() === "READY");
-  const ageIdx = cols.findIndex((c) => c.toUpperCase() === "AGE");
-  const nameIdx = cols.findIndex((c) => c.toUpperCase() === "NAME");
-
+  const cols = tableColumns(header);
+  if (!cols.some((c) => c.name === "NAMESPACE")) return null;
+  // Pods have READY ("1/1") before STATUS ("Running"); prefer the phase and
+  // fall back to READY for resources without a STATUS column (deployments).
+  const statusCol = cols.some((c) => c.name === "STATUS") ? "STATUS" : "READY";
   const rows = lines.slice(1);
 
   const byNs = new Map<string, string[]>();
   for (const row of rows) {
-    const parts = row.trim().split(/\s+/);
-    const ns = nsIdx >= 0 ? (parts[nsIdx] ?? "default") : "default";
+    const ns = tableCell(row, cols, "NAMESPACE") || "default";
     const arr = byNs.get(ns) ?? [];
     arr.push(row);
     byNs.set(ns, arr);
@@ -169,28 +173,37 @@ function summarizeKubectlGet(stdout: string): string | null {
   const out: string[] = [header];
   for (const [ns, nsRows] of byNs) {
     const statusCounts = new Map<string, number>();
+    const ages: Array<{ age: string; seconds: number }> = [];
     for (const row of nsRows) {
-      const parts = row.trim().split(/\s+/);
-      const st = statusIdx >= 0 ? (parts[statusIdx] ?? "?") : "?";
+      const st = tableCell(row, cols, statusCol) || "?";
       statusCounts.set(st, (statusCounts.get(st) ?? 0) + 1);
+      const age = tableCell(row, cols, "AGE");
+      const seconds = kubectlAgeSeconds(age);
+      if (!Number.isNaN(seconds)) ages.push({ age, seconds });
     }
     const statusSummary = [...statusCounts.entries()]
       .map(([st, n]) => `${st}: ${n}`)
       .join(", ");
 
-    const ages: string[] = [];
-    if (ageIdx >= 0) {
-      const first = nsRows[0]!.trim().split(/\s+/)[ageIdx];
-      const last = nsRows[nsRows.length - 1]!.trim().split(/\s+/)[ageIdx];
-      if (first) ages.push(`oldest ${first}`);
-      if (last && last !== first) ages.push(`newest ${last}`);
+    let ageNote = "";
+    if (ages.length > 0) {
+      ages.sort((a, b) => b.seconds - a.seconds);
+      const oldest = ages[0]!.age;
+      const newest = ages[ages.length - 1]!.age;
+      ageNote = oldest === newest ? `  age: ${oldest}` : `  age: oldest ${oldest}/newest ${newest}`;
     }
-    const ageNote = ages.length ? `  age: ${ages.join("/")}` : "";
-    void nameIdx;
     out.push(`namespace=${ns}  ${nsRows.length} resources  [${statusSummary}]${ageNote}`);
   }
   out.push(`· ${rows.length} resources total across ${byNs.size} namespace(s)`);
   return out.join("\n");
+}
+
+const NPM_SEVERITY_RANK = ["critical", "high", "moderate", "low", "info"];
+
+function severitySummary(counts: Record<string, number>): string {
+  return NPM_SEVERITY_RANK.filter((sev) => (counts[sev] ?? 0) > 0)
+    .map((sev) => `${sev}: ${counts[sev]}`)
+    .join(", ");
 }
 
 function summarizeNpmAudit(stdout: string): string | null {
@@ -203,52 +216,67 @@ function summarizeNpmAudit(stdout: string): string | null {
         metadata?: { vulnerabilities?: Record<string, number> };
         vulnerabilities?: Record<string, { severity: string; via: Array<string | { url?: string; title?: string }> }>;
       };
-      const vuln = j.metadata?.vulnerabilities ?? {};
-      const severitySummary = Object.entries(vuln)
-        .filter(([, n]) => n > 0)
-        .map(([sev, n]) => `${sev}: ${n}`)
-        .join(", ");
-      const advisories = Object.entries(j.vulnerabilities ?? {})
-        .slice(0, 10)
-        .map(([pkg, v]) => {
-          const via = v.via.find((x) => typeof x === "object") as { title?: string; url?: string } | undefined;
-          const title = via?.title ?? v.severity;
-          return `  ${pkg} (${v.severity}): ${title}`;
-        });
+      const all = Object.entries(j.vulnerabilities ?? {});
+      const advisories = all.slice(0, 10).map(([pkg, v]) => {
+        const via = v.via.find((x) => typeof x === "object") as { title?: string; url?: string } | undefined;
+        // Transitive entries list only the packages they depend on ("node-fetch").
+        const deps = v.via.filter((x): x is string => typeof x === "string");
+        const title = via?.title ?? (deps.length > 0 ? `via ${deps.join(", ")}` : v.severity);
+        return `  ${pkg} (${v.severity}): ${title}`;
+      });
+      const summary = severitySummary(j.metadata?.vulnerabilities ?? {});
       const lines2: string[] = [];
-      if (severitySummary) lines2.push(`npm audit: ${severitySummary}`);
+      if (summary) lines2.push(`npm audit: ${summary}`);
       lines2.push(...advisories);
-      if (advisories.length < Object.keys(j.vulnerabilities ?? {}).length) {
-        lines2.push(`  … ${Object.keys(j.vulnerabilities ?? {}).length - advisories.length} more`);
-      }
+      if (advisories.length < all.length) lines2.push(`  … ${all.length - advisories.length} more`);
       return lines2.length > 1 ? lines2.join("\n") : null;
     } catch {
       // Fall through to text parsing.
     }
   }
 
-  const severityCounts: Record<string, number> = {};
-  const vulnLines: string[] = [];
-  let foundLine = "";
-
-  for (const line of lines) {
-    const sevMatch = line.match(/^\s*(critical|high|moderate|low|info)\s+(.+)/i);
-    if (sevMatch) {
-      const sev = sevMatch[1]!.toLowerCase();
-      severityCounts[sev] = (severityCounts[sev] ?? 0) + 1;
-      if (vulnLines.length < 10) vulnLines.push(`  ${sev}: ${sevMatch[2]!.trim()}`);
+  // npm >= 7 text report: one block per vulnerable package.
+  //   lodash  <=4.17.23
+  //   Severity: high
+  //   Command Injection in lodash - https://github.com/advisories/GHSA-...
+  //   fix available via `npm audit fix`
+  //   node_modules/lodash
+  // ending in "2 vulnerabilities (1 high, 1 critical)".
+  const counts: Record<string, number> = {};
+  const vulns: string[] = [];
+  const fixes = new Set<string>();
+  let totalLine = "";
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!.trim();
+    const fix = line.match(/^fix available via `([^`]+)`/);
+    if (fix) fixes.add(fix[1]!);
+    if (/^(found )?\d+ (\w+ severity )?vulnerabilit(y|ies)\b/i.test(line)) totalLine = line;
+    const sev = line.match(/^Severity: (\w+)/i);
+    if (!sev) continue;
+    const severity = sev[1]!.toLowerCase();
+    counts[severity] = (counts[severity] ?? 0) + 1;
+    const pkg = (lines[i - 1] ?? "").trim().replace(/\s{2,}/, " ");
+    const advisories: string[] = [];
+    for (let k = i + 1; k < lines.length; k++) {
+      const next = lines[k]!.trim();
+      if (!next || /^(fix available|No fix available|Will install|node_modules\/)/.test(next)) break;
+      advisories.push(next.replace(/ - https?:\/\/\S+$/, ""));
     }
-    if (/found \d+ vulnerabilit/i.test(line)) foundLine = line.trim();
+    if (vulns.length < 10) {
+      const more = advisories.length > 1
+        ? ` (+${advisories.length - 1} more ${advisories.length === 2 ? "advisory" : "advisories"})`
+        : "";
+      vulns.push(`  ${severity}: ${pkg}${advisories[0] ? ` — ${advisories[0]}${more}` : ""}`);
+    }
   }
 
-  if (Object.keys(severityCounts).length === 0) return null;
-
-  const summary = Object.entries(severityCounts)
-    .map(([sev, n]) => `${sev}: ${n}`)
-    .join(", ");
-  const out = [`npm audit: ${summary}`];
-  out.push(...vulnLines);
-  if (foundLine) out.push(foundLine);
+  const summary = severitySummary(counts);
+  if (!summary) return null;
+  const vulnTotal = Object.values(counts).reduce((a, b) => a + b, 0);
+  const out = [`npm audit: ${summary}`, ...vulns];
+  if (vulnTotal > vulns.length) out.push(`  … ${vulnTotal - vulns.length} more`);
+  if (totalLine) out.push(totalLine);
+  for (const fix of fixes) out.push(`· fix available via \`${fix}\``);
   return out.join("\n");
 }
 

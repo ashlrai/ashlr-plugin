@@ -21,9 +21,6 @@ import {
   summarizeFind,
   summarizePs,
   summarizeNpmLs,
-  summarizeDockerPs,
-  summarizeKubectlGet,
-  summarizeNpmAudit,
   findSummarizer,
   isLargeDiffCommand,
   DIFF_LLM_THRESHOLD_BYTES,
@@ -200,23 +197,8 @@ async function tryStructuredSummary(
     return summarizeNpmLs(stdout);
   }
 
-  // docker ps / docker-compose ps
-  if (/^(docker(-compose)?\s+ps|docker\s+container\s+ls)\b/.test(trimmed)) {
-    return summarizeDockerPs(stdout);
-  }
-
-  // kubectl get <resource>
-  if (/^kubectl\s+get\b/.test(trimmed)) {
-    return summarizeKubectlGet(stdout);
-  }
-
-  // npm audit (text or --json)
-  if (/^npm\s+audit\b/.test(trimmed)) {
-    return summarizeNpmAudit(stdout);
-  }
-
-  // Fallback: route through the v1.18 registry so new summarizers (git log,
-  // test runners, tsc, package installs) fire without per-command branches.
+  // Fallback: route through the registry so docker ps, kubectl get, npm audit,
+  // git log, test runners, tsc and package installs fire without per-command branches.
   const fn = findSummarizer(trimmed);
   if (fn) {
     try {
