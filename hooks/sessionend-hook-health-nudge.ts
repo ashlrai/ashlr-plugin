@@ -26,17 +26,10 @@
  * Output: prints nudge text(s) to stdout, separated by blank lines. Exits 0.
  */
 
-import {
-  closeSync,
-  existsSync,
-  fstatSync,
-  openSync,
-  readSync,
-} from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { percentile } from "../scripts/hook-timings-report";
-import { isPlainObject, readJsonFile, writeJsonFileAtomic } from "../servers/_json-file.ts";
+import { isPlainObject, readJsonFile, tailLines, writeJsonFileAtomic } from "../servers/_json-file.ts";
 
 // ---------------------------------------------------------------------------
 // Thresholds + windows
@@ -54,7 +47,6 @@ export const THROTTLE_WINDOW_MS = 24 * 60 * 60_000;
 export const TAIL_LINES_CAP = 500;
 /** Hard byte ceiling per tail read, independent of file size. */
 export const TAIL_BYTES_CAP = 256 * 1024;
-const TAIL_CHUNK_BYTES = 16 * 1024;
 
 // ---------------------------------------------------------------------------
 // State
@@ -112,55 +104,16 @@ export function tailJsonl<T = Record<string, unknown>>(
   lineCap: number = TAIL_LINES_CAP,
   byteCap: number = TAIL_BYTES_CAP,
 ): T[] {
-  let fd: number | undefined;
-  try {
-    if (!existsSync(path)) return [];
-    fd = openSync(path, "r");
-    const size = fstatSync(fd).size;
-    if (size === 0 || lineCap <= 0 || byteCap <= 0) return [];
-    let position = size;
-    let bytes = 0;
-    let newlineCount = 0;
-    const chunks: Buffer[] = [];
-    while (position > 0 && bytes < byteCap && newlineCount <= lineCap) {
-      const length = Math.min(TAIL_CHUNK_BYTES, position, byteCap - bytes);
-      position -= length;
-      const chunk = Buffer.allocUnsafe(length);
-      const read = readSync(fd, chunk, 0, length, position);
-      if (read !== length) return [];
-      chunks.unshift(chunk);
-      bytes += read;
-      for (const byte of chunk) if (byte === 10) newlineCount++;
-    }
-    let raw = Buffer.concat(chunks).toString("utf8");
-    // Starting mid-file means the first bytes are a partial row.
-    if (position > 0) {
-      const firstNewline = raw.indexOf("\n");
-      raw = firstNewline === -1 ? "" : raw.slice(firstNewline + 1);
-    }
-    const allLines = raw.split("\n");
-    const slice = allLines.filter((line) => line.trim()).slice(-lineCap);
-    const out: T[] = [];
-    for (const line of slice) {
-      const t = line.trim();
-      if (!t) continue;
-      try {
-        const parsed: unknown = JSON.parse(t);
-        if (isPlainObject(parsed)) {
-          out.push(parsed as T);
-        }
-      } catch {
-        /* skip malformed */
-      }
-    }
-    return out;
-  } catch {
-    return [];
-  } finally {
-    if (fd !== undefined) {
-      try { closeSync(fd); } catch { /* best effort */ }
+  const out: T[] = [];
+  for (const line of tailLines(path, lineCap, byteCap)) {
+    try {
+      const parsed: unknown = JSON.parse(line);
+      if (isPlainObject(parsed)) out.push(parsed as T);
+    } catch {
+      /* skip malformed */
     }
   }
+  return out;
 }
 
 // ---------------------------------------------------------------------------

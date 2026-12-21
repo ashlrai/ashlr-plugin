@@ -96,6 +96,31 @@ describe("servers/_stats-sqlite.ts", () => {
     expect(stats.sessions["s1"]!.calls).toBe(0);
   });
 
+  it("initSessionBucket drops orphaned sessions with their tools and keeps lifetime", async () => {
+    const old = "2026-01-05T10:00:00.000Z";
+    const recent = new Date(Date.now() - 60_000).toISOString();
+    const bucket = (at: string) => ({
+      startedAt: at, lastSavingAt: at, calls: 2, tokensSaved: 500,
+      byTool: { "ashlr__read": { calls: 2, tokensSaved: 500 } },
+    });
+    importStatsFile({
+      schemaVersion: 2,
+      sessions: { orphan: bucket(old), "never-saved": { ...bucket(old), lastSavingAt: null }, recent: bucket(recent) },
+      lifetime: { calls: 6, tokensSaved: 1500, byTool: {}, byDay: {} },
+    });
+
+    await initSessionBucket("fresh");
+
+    const stats = await readStats();
+    expect(Object.keys(stats.sessions).sort()).toEqual(["fresh", "recent"]);
+    expect(stats.sessions.recent!.byTool["ashlr__read"]).toEqual({ calls: 2, tokensSaved: 500 });
+    expect(stats.lifetime.tokensSaved).toBe(1500);
+    const db = new Database(dbPath(), { readonly: true });
+    const toolRows = db.query("SELECT COUNT(*) AS n FROM session_tools").get() as { n: number };
+    db.close();
+    expect(toolRows.n).toBe(1);
+  });
+
   it("dropSessionBucket returns the combined bucket and CASCADE-removes tools", async () => {
     await recordSaving(8192, 1024, "ashlr__read", { sessionId: "s1" });
     await recordSaving(4096, 512, "ashlr__grep", { sessionId: "s1" });

@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "f
 import { tmpdir } from "os";
 import { join } from "path";
 
-import { atomicTempPath, isPlainObject, readJsonFile, removeTempFile, writeFileAtomic, writeJsonFileAtomic } from "../servers/_json-file";
+import { atomicTempPath, isPlainObject, readJsonFile, removeTempFile, tailLines, writeFileAtomic, writeJsonFileAtomic } from "../servers/_json-file";
 
 describe("readJsonFile", () => {
   let dir: string;
@@ -97,5 +97,60 @@ describe("writeFileAtomic", () => {
     expect(t1).not.toBe(atomicTempPath(p));
     expect(t1.startsWith(dir)).toBe(true);
     await removeTempFile(t1);
+  });
+});
+
+describe("tailLines", () => {
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "json-file-tail-")); });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  test("returns [] for a missing file, an empty file, a directory, and a zero cap", () => {
+    const p = join(dir, "empty.log");
+    writeFileSync(p, "");
+    expect(tailLines(join(dir, "missing.log"), 3)).toEqual([]);
+    expect(tailLines(p, 3)).toEqual([]);
+    expect(tailLines(dir, 3)).toEqual([]);
+    writeFileSync(p, "a\n");
+    expect(tailLines(p, 0)).toEqual([]);
+    expect(tailLines(p, 3, 0)).toEqual([]);
+  });
+
+  test("returns the whole file when it has fewer lines than the cap", () => {
+    const p = join(dir, "short.log");
+    writeFileSync(p, "a\nb\n");
+    expect(tailLines(p, 3)).toEqual(["a", "b"]);
+  });
+
+  test("returns the last lines in order, with or without a final newline, skipping blanks", () => {
+    const p = join(dir, "lines.log");
+    writeFileSync(p, "a\nb\n\n  \nc\nd\ne");
+    expect(tailLines(p, 3)).toEqual(["c", "d", "e"]);
+    writeFileSync(p, "a\nb\nc\nd\ne\n");
+    expect(tailLines(p, 3)).toEqual(["c", "d", "e"]);
+  });
+
+  test("matches a whole-file read on a log far larger than one chunk", () => {
+    const p = join(dir, "big.log");
+    const all = Array.from({ length: 20_000 }, (_, i) => JSON.stringify({ i, pad: "x".repeat(i % 97) }));
+    writeFileSync(p, all.join("\n") + "\n");
+    expect(tailLines(p, 3)).toEqual(all.slice(-3));
+    expect(tailLines(p, 700)).toEqual(all.slice(-700));
+  });
+
+  test("keeps multi-byte text intact across the cut", () => {
+    const p = join(dir, "utf8.log");
+    const all = Array.from({ length: 3000 }, (_, i) => `${i} · héllo — 日本語`);
+    writeFileSync(p, all.join("\n") + "\n");
+    expect(tailLines(p, 5)).toEqual(all.slice(-5));
+  });
+
+  test("never reads past the byte cap and drops the row it cut", () => {
+    const p = join(dir, "capped.log");
+    writeFileSync(p, `${"x".repeat(5000)}\nlast\n`);
+    expect(tailLines(p, 3, 1000)).toEqual(["last"]);
+    // A single row longer than the cap has no complete line to return.
+    writeFileSync(p, "y".repeat(5000));
+    expect(tailLines(p, 3, 1000)).toEqual([]);
   });
 });

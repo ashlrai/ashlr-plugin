@@ -150,6 +150,28 @@ describe("initSessionBucket / dropSessionBucket", () => {
     expect(dropped?.calls).toBe(0);
   });
 
+  test("init drops buckets orphaned by sessions that never ended, and keeps lifetime", async () => {
+    const old = "2026-01-05T10:00:00.000Z";
+    const recent = new Date(Date.now() - 60_000).toISOString();
+    const bucket = (at: string) => ({ startedAt: at, lastSavingAt: at, calls: 2, tokensSaved: 500, byTool: {} });
+    const sessions: Record<string, unknown> = { recent: bucket(recent) };
+    for (let i = 0; i < 300; i++) sessions[`orphan-${i}`] = bucket(old);
+    const lifetime = { calls: 602, tokensSaved: 150_500, rawTotal: 0, byTool: {}, byDay: {} };
+    const path = join(home, ".ashlr", "stats.json");
+    await writeFile(path, JSON.stringify({ schemaVersion: 2, sessions, lifetime }));
+    const bytesBefore = (await readFile(path)).length;
+
+    await initSessionBucket("fresh");
+    await _drainWrites();
+
+    const onDisk = JSON.parse(await readFile(path, "utf-8"));
+    expect(Object.keys(onDisk.sessions).sort()).toEqual(["fresh", "recent"]);
+    expect(onDisk.sessions.recent.tokensSaved).toBe(500);
+    expect(onDisk.lifetime.calls).toBe(602);
+    expect(onDisk.lifetime.tokensSaved).toBe(150_500);
+    expect((await readFile(path)).length).toBeLessThan(bytesBefore / 20);
+  });
+
   test("drop preserves lifetime totals", async () => {
     await recordSaving(4000, 400, "ashlr__read", { sessionId: "Y" });
     const before = (await readStats()).lifetime.tokensSaved;

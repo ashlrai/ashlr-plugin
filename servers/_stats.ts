@@ -25,6 +25,7 @@ import {
   emptyStats,
   emptySession,
   migrateToV2,
+  pruneStaleSessions,
   currentIsoWeek,
   todayKey,
   FIRST_SAVINGS_THRESHOLD_TOKENS,
@@ -620,13 +621,15 @@ function bump(
 }
 
 /**
- * Initialize (or refresh startedAt on) the current session's bucket.
- * Called by SessionStart hook. Idempotent. Never clobbers lifetime.
+ * Create the current session's bucket if it is missing, and drop the buckets
+ * orphaned by sessions that never reached SessionEnd. Called by the
+ * SessionStart hook. Idempotent. Never clobbers lifetime.
  */
 export async function initSessionBucket(sessionId: string = currentSessionId()): Promise<void> {
   if (useSqlite()) return (await sqliteBackend()).initSessionBucket(sessionId);
   await withSerializedWrite(async (s) => {
     if (!s.sessions[sessionId]) s.sessions[sessionId] = emptySession();
+    pruneStaleSessions(s.sessions, sessionId);
     return { result: undefined as void, updated: s };
   });
 }

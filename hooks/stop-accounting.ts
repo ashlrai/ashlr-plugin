@@ -19,13 +19,14 @@
  * Contract: never throws, always exits 0.
  */
 
-import { appendFile, readFile } from "fs/promises";
+import { appendFile } from "fs/promises";
 import { join } from "path";
 
 import { noteHookError } from "./_hook-errors";
 import { readStdinWithin } from "./_hook-stdin";
 import { currentSessionId, readCurrentSession } from "../servers/_stats";
 import { home as homeDir } from "../servers/_home.ts";
+import { tailLines } from "../servers/_json-file.ts";
 
 interface LogEntry {
   ts?: string;
@@ -40,17 +41,6 @@ interface StopPayload {
 }
 
 const IDEMPOTENCY_WINDOW_MS = 60_000;
-
-/** Read the last N lines from a file. Returns [] if the file doesn't exist. */
-async function readLastLines(path: string, n: number): Promise<string[]> {
-  try {
-    const raw = await readFile(path, "utf-8");
-    const lines = raw.split("\n").filter((l) => l.trim().length > 0);
-    return lines.slice(-n);
-  } catch {
-    return [];
-  }
-}
 
 /**
  * Check if a session_end or stop entry for `sessionId` already exists
@@ -110,7 +100,9 @@ async function main(): Promise<void> {
     // Idempotency + log append.
     if (process.env.ASHLR_SESSION_LOG !== "0") {
       try {
-        const lastLines = await readLastLines(logPath, 3);
+        // Tail read: Stop fires every turn and the log grows to 10 MB before
+        // it rotates, so never load the whole file for its last 3 lines.
+        const lastLines = tailLines(logPath, 3);
         if (!isAlreadyRecorded(lastLines, sessionId)) {
           const entry = {
             ts: new Date().toISOString(),

@@ -17,6 +17,8 @@ import {
   emptySession,
   emptyStats,
   migrateToV2,
+  pruneStaleSessions,
+  STALE_SESSION_MS,
   todayKey,
 } from "../servers/_stats-schema";
 
@@ -266,5 +268,44 @@ describe("migrateToV2 — WAD-D analytics fields", () => {
     });
     expect(out.user_first_active_at).toBe("2026-01-01T00:00:00Z");
     expect(out.daily_active).toEqual({ "2026-12-01": true });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// pruneStaleSessions
+// ---------------------------------------------------------------------------
+
+describe("pruneStaleSessions — orphaned session buckets", () => {
+  const NOW = Date.parse("2026-12-21T12:00:00.000Z");
+  const iso = (agoMs: number) => new Date(NOW - agoMs).toISOString();
+  const HOUR = 60 * 60_000;
+
+  test("drops buckets idle past the window and keeps the rest", () => {
+    const sessions = {
+      // Started long ago but saved recently: still live.
+      live: { ...emptySession(iso(30 * 24 * HOUR)), lastSavingAt: iso(HOUR) },
+      "just-inside": { ...emptySession(iso(STALE_SESSION_MS - HOUR)) },
+      // Never saved anything: age comes from startedAt.
+      "never-saved": { ...emptySession(iso(STALE_SESSION_MS + HOUR)) },
+      orphan: { ...emptySession(iso(90 * 24 * HOUR)), lastSavingAt: iso(60 * 24 * HOUR), calls: 4, tokensSaved: 900 },
+    };
+    expect(pruneStaleSessions(sessions, "current", NOW)).toBe(2);
+    expect(Object.keys(sessions).sort()).toEqual(["just-inside", "live"]);
+  });
+
+  test("never drops the session being started, however old its bucket", () => {
+    const sessions = { resumed: { ...emptySession(iso(40 * 24 * HOUR)), calls: 7 } };
+    expect(pruneStaleSessions(sessions, "resumed", NOW)).toBe(0);
+    expect(sessions.resumed.calls).toBe(7);
+  });
+
+  test("keeps a bucket whose timestamps cannot be read", () => {
+    const sessions = { odd: { ...emptySession(), startedAt: undefined as unknown as string } };
+    expect(pruneStaleSessions(sessions, "current", NOW)).toBe(0);
+    expect(sessions.odd).toBeDefined();
+  });
+
+  test("an empty map is a no-op", () => {
+    expect(pruneStaleSessions({}, "current", NOW)).toBe(0);
   });
 });

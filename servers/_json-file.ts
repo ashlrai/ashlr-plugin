@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
+import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from "fs";
 import { rename, unlink, writeFile } from "fs/promises";
 import { basename, dirname, join } from "path";
 
@@ -13,6 +13,49 @@ export function readJsonFile<T = unknown>(path: string): T | null {
     return JSON.parse(readFileSync(path, "utf-8")) as T;
   } catch {
     return null;
+  }
+}
+
+const TAIL_CHUNK_BYTES = 16 * 1024;
+
+/**
+ * The last `lineCap` non-blank lines of a text file, read backward from the
+ * end in 16 KB chunks and never more than `byteCap` bytes, so the cost does
+ * not grow with the file. A row cut off by the byte cap is dropped. Returns []
+ * on a missing or unreadable file.
+ */
+export function tailLines(path: string, lineCap: number, byteCap: number = 256 * 1024): string[] {
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, "r");
+    const size = fstatSync(fd).size;
+    if (size === 0 || lineCap <= 0 || byteCap <= 0) return [];
+    let position = size;
+    let bytes = 0;
+    let newlineCount = 0;
+    const chunks: Buffer[] = [];
+    while (position > 0 && bytes < byteCap && newlineCount <= lineCap) {
+      const length = Math.min(TAIL_CHUNK_BYTES, position, byteCap - bytes);
+      position -= length;
+      const chunk = Buffer.allocUnsafe(length);
+      if (readSync(fd, chunk, 0, length, position) !== length) return [];
+      chunks.unshift(chunk);
+      bytes += length;
+      for (let i = 0; i < length; i++) if (chunk[i] === 10) newlineCount++;
+    }
+    let raw = Buffer.concat(chunks).toString("utf8");
+    // Starting mid-file means the first bytes are a partial row.
+    if (position > 0) {
+      const firstNewline = raw.indexOf("\n");
+      raw = firstNewline === -1 ? "" : raw.slice(firstNewline + 1);
+    }
+    return raw.split("\n").filter((line) => line.trim()).slice(-lineCap);
+  } catch {
+    return [];
+  } finally {
+    if (fd !== undefined) {
+      try { closeSync(fd); } catch { /* best effort */ }
+    }
   }
 }
 

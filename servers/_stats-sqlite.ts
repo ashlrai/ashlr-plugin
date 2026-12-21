@@ -29,6 +29,7 @@ import { dirname, join } from "path";
 
 import {
   emptySession,
+  staleSessionCutoff,
   todayKey,
   type ByDay,
   type ByTool,
@@ -369,7 +370,7 @@ export async function recordSaving(
   return saved;
 }
 
-/** Idempotently mint a session bucket (called by SessionStart hook). */
+/** Idempotently mint a session bucket and drop orphaned ones (called by SessionStart hook). */
 export async function initSessionBucket(
   sessionId: string = currentSessionId(),
 ): Promise<void> {
@@ -378,6 +379,11 @@ export async function initSessionBucket(
     conn.run(
       `INSERT OR IGNORE INTO sessions (session_id, started_at) VALUES (?, ?)`,
       [sessionId, new Date().toISOString()],
+    );
+    // Same rule as pruneStaleSessions; CASCADE removes session_tools.
+    conn.run(
+      `DELETE FROM sessions WHERE session_id != ? AND COALESCE(last_saving_at, started_at) < ?`,
+      [sessionId, staleSessionCutoff()],
     );
   } catch { /* best-effort */ }
 }

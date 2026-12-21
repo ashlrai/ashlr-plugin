@@ -100,6 +100,43 @@ export function emptySession(startedAt = new Date().toISOString()): SessionBucke
   return { startedAt, lastSavingAt: null, calls: 0, tokensSaved: 0, byTool: emptyTools() };
 }
 
+/**
+ * A session bucket idle for longer than this is an orphan: SessionEnd drops
+ * the bucket of a session that ends cleanly, but a killed or crashed session
+ * never fires it.
+ */
+export const STALE_SESSION_MS = 7 * 24 * 60 * 60_000;
+
+/** ISO timestamp before which a session bucket counts as orphaned. */
+export function staleSessionCutoff(nowMs: number = Date.now()): string {
+  return new Date(nowMs - STALE_SESSION_MS).toISOString();
+}
+
+/**
+ * Delete the orphaned buckets from `sessions` in place and return how many
+ * went. `keepId` (the session being started) always stays. Lifetime counters
+ * live elsewhere and are untouched. Without this the map only grows, and
+ * every status line render and every stats write pays for all of it.
+ */
+export function pruneStaleSessions(
+  sessions: Record<string, SessionBucket>,
+  keepId: string,
+  nowMs: number = Date.now(),
+): number {
+  const cutoff = staleSessionCutoff(nowMs);
+  let removed = 0;
+  for (const [id, b] of Object.entries(sessions)) {
+    if (id === keepId) continue;
+    const lastActive = b.lastSavingAt ?? b.startedAt;
+    // ISO-8601 UTC strings order the same as the instants they name. A bucket
+    // with no usable timestamp is kept: never delete what cannot be dated.
+    if (typeof lastActive !== "string" || !(lastActive < cutoff)) continue;
+    delete sessions[id];
+    removed++;
+  }
+  return removed;
+}
+
 function emptyLifetime(): LifetimeBucket {
   return { calls: 0, tokensSaved: 0, rawTotal: 0, byTool: emptyTools(), byDay: {} };
 }

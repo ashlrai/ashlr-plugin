@@ -109,6 +109,26 @@ describe("stop-accounting hook", () => {
     expect(logLines().map((l) => l.session)).toEqual(["sess-a", "sess-b"]);
   });
 
+  test("dedupes against the tail of a multi-megabyte log without rewriting it", () => {
+    const p = join(home, ".ashlr", "session-log.jsonl");
+    const row = JSON.stringify({ ts: "2026-12-15T10:00:00.000Z", event: "tool_call", session: "other", pad: "x".repeat(180) });
+    const filler = (row + "\n").repeat(12_000);
+    const recent = JSON.stringify({ ts: new Date().toISOString(), event: "stop", session: "sess-a" });
+    writeFileSync(p, filler + recent + "\n");
+    const before = readFileSync(p, "utf-8");
+    expect(before.length).toBeGreaterThan(2_000_000);
+
+    // Already recorded in the last 3 lines: nothing is appended.
+    expect(runHook({ stdin: JSON.stringify({ session_id: "sess-a" }) }).code).toBe(0);
+    expect(readFileSync(p, "utf-8")).toBe(before);
+
+    // A different session appends exactly one line after the existing bytes.
+    expect(runHook({ stdin: JSON.stringify({ session_id: "sess-b" }) }).code).toBe(0);
+    const after = readFileSync(p, "utf-8");
+    expect(after.startsWith(before)).toBe(true);
+    expect(JSON.parse(after.slice(before.length))).toMatchObject({ event: "stop", session: "sess-b" });
+  });
+
   test("ASHLR_SESSION_LOG=0 writes nothing", () => {
     const res = runHook({ stdin: JSON.stringify({ session_id: "sess-a" }), env: { ASHLR_SESSION_LOG: "0" } });
     expect(res.code).toBe(0);
