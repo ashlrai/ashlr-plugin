@@ -33,7 +33,7 @@ Agent index: [llms.txt](llms.txt). Runnable reference: [llms-full.txt](llms-full
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/ashlrai/ashlr-plugin?style=social)](https://github.com/ashlrai/ashlr-plugin)
 [![npm downloads](https://img.shields.io/npm/dm/ashlr-plugin?logo=npm&label=npm%20downloads)](https://www.npmjs.com/package/ashlr-plugin)
-[![Discord](https://img.shields.io/badge/Discord-The%20Dev%20Shack-5865F2?logo=discord&logoColor=white)](https://discord.gg/jBQrSU6XeD)
+[![Discord](https://img.shields.io/badge/Discord-Ashlr%20Engineering%20Lab-5865F2?logo=discord&logoColor=white)](https://discord.gg/rtBcPuDJxG)
 
 ![Illustration of a file read condensed to a head, a snip, and a tail](docs/assets/readme-hero.svg)
 
@@ -502,7 +502,7 @@ AshlrAI is an engineering firm. We build tools like ashlr-plugin to make our own
 - **Start here:** read [CONTRIBUTING.md](CONTRIBUTING.md). Your coding agent can follow [AGENTS.md](AGENTS.md) and [llms.txt](llms.txt).
 - **Pick an issue:** [`good first issue`](https://github.com/ashlrai/ashlr-plugin/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or [`help wanted`](https://github.com/ashlrai/ashlr-plugin/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
 - **See the whole lineup:** [AshlrAI open-source ecosystem](https://github.com/ashlrai#the-open-source-ecosystem).
-- **Talk with us:** [The Dev Shack](https://discord.gg/jBQrSU6XeD) on Discord.
+- **Talk with us:** [Ashlr Engineering Lab](https://discord.gg/rtBcPuDJxG) on Discord.
 
 ### Star history
 
