@@ -8,6 +8,19 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+
+- `formatTokens` (`servers/_text-helpers.ts`) promotes a count to the next unit at the rounding boundary, so a value that rounds to 1,000 in its unit no longer prints as `1000.0K` or `1000.00M` ([#1676](https://github.com/ashlrai/ashlr-plugin/pull/1676)).
+
+### Security
+
+- Dependency updates that clear Dependabot alerts: `minimatch` ^11.0.18 in the plugin, `next` 15.5.31 in `site/`, and `esbuild` ^0.25.12 in `vscode/` ([#1706](https://github.com/ashlrai/ashlr-plugin/pull/1706)), and `zod` ^4.6.7 in `server/` ([#1699](https://github.com/ashlrai/ashlr-plugin/pull/1699)).
+
+### Docs
+
+- The `ctx.grep` working-directory example in the pipe docs shows `bypassSummary` ([#1753](https://github.com/ashlrai/ashlr-plugin/pull/1753)).
+- The contributor docs name `SECURITY.md` in the support row, and the fork cache test keeps `actions/cache` restore and save pinned to a full commit SHA across upgrades ([#1713](https://github.com/ashlrai/ashlr-plugin/pull/1713)).
+
 ## [1.38.23] - 2026-12-20
 
 ### Fixed
