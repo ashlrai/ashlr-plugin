@@ -187,7 +187,7 @@ Contributor onboarding, new `manifest` and `doctor` commands, install fixes for 
 ### Added
 
 - Agent instruction pointers for Claude, Gemini, Copilot and Cursor defer to `AGENTS.md`; the PR template includes an optional "Agent used" field. ([#1305](https://github.com/ashlrai/ashlr-plugin/pull/1305))
-- README links [The Dev Shack](https://discord.gg/jBQrSU6XeD) on Discord, in the header and in Join the mission.
+- README links The Dev Shack on Discord, in the header and in Join the mission.
 - `CODE_OF_CONDUCT.md` is Contributor Covenant 2.1. Reports go to a GitHub issue or through `SECURITY.md`.
 - `node scripts/setup.mjs` installs dependencies with `bun install --frozen-lockfile --ignore-scripts` and runs `bun run smoke:tools` on macOS, Windows, and Linux. `scripts/setup.sh` and `scripts/setup.ps1` call it. `.devcontainer/devcontainer.json` runs the bash entry on create.
 - README and CONTRIBUTING list the version-free install `npm install -g ashlr-plugin` under macOS, Windows, and Linux headings. A hosted macOS and Windows install smoke is saved as `docs/handoff/install-smoke.patch` and is not committed under `.github`.
