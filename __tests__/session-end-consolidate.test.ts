@@ -6,15 +6,13 @@
  *   - always exits 0; child failures never propagate
  *   - ASHLR_GENOME_AUTO=0 → early exit, spawns nothing
  *   - missing scripts/genome-auto-consolidate.ts → exit 0, spawns nothing
- *   - children run under CLAUDE_PLUGIN_ROOT in a fixed order:
- *       consolidate (awaited, --dir <target>)
- *       → push (fire-and-forget, --quiet --cwd <target>)
- *       → refresh (fire-and-forget, --quiet)
- *       → hook-perf-emit (fire-and-forget)
- *       → hook-health-nudge (awaited 1.5s, stdout → SessionEnd channel)
- *       → status-line-nudge (awaited 1s, stdout → SessionEnd channel)
- *       → telemetry-flush (fire-and-forget)
- *       → session-event-emit (awaited 500ms, --dir <target>)
+ *   - children run under CLAUDE_PLUGIN_ROOT:
+ *       consolidate (awaited, --dir <target>) starts together with the two
+ *       nudges (hook-health 1.5s, status-line 1s; stdout is buffered and
+ *       written to the SessionEnd channel health-first), then, once
+ *       consolidate is done: push (--quiet --cwd <target>), refresh
+ *       (--quiet), hook-perf-emit and telemetry-flush (all fire-and-forget)
+ *       and session-event-emit (awaited 500ms, --dir <target>)
  *   - each child is skipped when its script file is absent
  *   - nudge budgets: stuck children are terminated at their deadline and
  *     shutdown continues
@@ -152,9 +150,12 @@ describe("session-end-consolidate hook", () => {
     // The awaited children form a strict ordering; fire-and-forget ones may
     // land anywhere in the log but must all be present.
     const idx = (n: ChildName) => names.indexOf(n);
-    expect(idx("consolidate")).toBe(0);
-    expect(idx("healthNudge")).toBeLessThan(idx("statusNudge"));
-    expect(idx("statusNudge")).toBeLessThan(idx("eventEmit"));
+    // Nudges overlap consolidate, so only the genome-dependent children are
+    // ordered after it.
+    for (const after of ["push", "refresh", "eventEmit"] as const) {
+      expect(idx("consolidate")).toBeLessThan(idx(after));
+    }
+    expect(res.stdout.indexOf(NUDGE_STDOUT.healthNudge)).toBeLessThan(res.stdout.indexOf(NUDGE_STDOUT.statusNudge));
 
     // Argument contract per child.
     const args = (n: ChildName) => m.find((x) => x.name === n)!.args;
