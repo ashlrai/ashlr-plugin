@@ -19,7 +19,7 @@ import { homedir } from "os";
 import { join, dirname, resolve, isAbsolute } from "path";
 
 import { noteHookError } from "./_hook-errors";
-import { editSucceeded, readStdin } from "./pretooluse-common";
+import { editSucceeded, type PostToolUseOutput, postToolUsePassThrough, readStdin } from "./pretooluse-common";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -159,33 +159,21 @@ interface PostToolUsePayload {
 }
 
 // ---------------------------------------------------------------------------
-// Hook output (pass-through — we never block)
-// ---------------------------------------------------------------------------
-
-interface HookOutput {
-  hookSpecificOutput: { hookEventName: "PostToolUse"; additionalContext?: string };
-}
-
-export function passThrough(): HookOutput {
-  return { hookSpecificOutput: { hookEventName: "PostToolUse" } };
-}
-
-// ---------------------------------------------------------------------------
 // Core logic
 // ---------------------------------------------------------------------------
 
-export function handle(payload: PostToolUsePayload, home?: string): HookOutput {
+export function handle(payload: PostToolUsePayload, home?: string): PostToolUseOutput {
   try {
-    if (process.env.ASHLR_GENOME_AUTO === "0") return passThrough();
-    if (!isWriteTool(payload?.tool_name)) return passThrough();
-    if (!editSucceeded(payload.tool_response)) return passThrough();
+    if (process.env.ASHLR_GENOME_AUTO === "0") return postToolUsePassThrough();
+    if (!isWriteTool(payload?.tool_name)) return postToolUsePassThrough();
+    if (!editSucceeded(payload.tool_response)) return postToolUsePassThrough();
 
     const paths = extractFilePaths(payload.tool_input);
     appendToPending(paths, home ?? homedir());
   } catch (e) {
     noteHookError("posttooluse-genome-refresh", "handle", e);
   }
-  return passThrough();
+  return postToolUsePassThrough();
 }
 
 // ---------------------------------------------------------------------------
@@ -218,7 +206,7 @@ if (import.meta.main) {
     // records the error — the tool call the user made is never blocked.
     noteHookError("posttooluse-genome-refresh", "main", e);
     try {
-      process.stdout.write(JSON.stringify(passThrough()));
+      process.stdout.write(JSON.stringify(postToolUsePassThrough()));
     } catch {
       /* stdout may already be closed */
     }

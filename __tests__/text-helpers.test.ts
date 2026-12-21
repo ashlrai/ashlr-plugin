@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { STOPWORDS, extractKeywords, formatTokens } from "../servers/_text-helpers.ts";
+import { STOPWORDS, extractKeywords, formatTokens, payloadBytes } from "../servers/_text-helpers.ts";
 
 describe("extractKeywords", () => {
   test("keeps content words and drops stopwords", () => {
@@ -161,5 +161,30 @@ describe("formatTokens", () => {
     expect(formatTokens(999_949_999)).toBe("999.9M");
     expect(formatTokens(999_995_000)).toBe("1000.0M");
     expect(formatTokens(999_999_999)).toBe("1000.0M");
+  });
+});
+
+describe("payloadBytes", () => {
+  test("null and undefined count as zero", () => {
+    expect(payloadBytes(null)).toBe(0);
+    expect(payloadBytes(undefined)).toBe(0);
+  });
+  test("strings count UTF-8 bytes, not code units", () => {
+    expect(payloadBytes("")).toBe(0);
+    expect(payloadBytes("abc")).toBe(3);
+    expect(payloadBytes("é")).toBe(2);
+    expect(payloadBytes("🚀")).toBe(4);
+  });
+  test("non-strings count their JSON encoding", () => {
+    expect(payloadBytes({ a: 1 })).toBe('{"a":1}'.length);
+    expect(payloadBytes([1, "é"])).toBe(Buffer.byteLength('[1,"é"]', "utf-8"));
+    expect(payloadBytes(0)).toBe(1);
+    expect(payloadBytes(false)).toBe(5);
+  });
+  test("unserializable values count as zero instead of throwing", () => {
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    expect(payloadBytes(cyclic)).toBe(0);
+    expect(payloadBytes(10n)).toBe(0);
   });
 });

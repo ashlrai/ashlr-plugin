@@ -14,10 +14,10 @@ import {
   decide,
   loadState,
   NUDGE_THRESHOLD,
-  passThrough,
   statePath,
   WINDOW_MS,
 } from "../hooks/edit-batching-nudge";
+import { postToolUsePassThrough as passThrough } from "../hooks/pretooluse-common";
 
 let home: string;
 const SESSION = "sess-99999";

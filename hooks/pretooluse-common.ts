@@ -116,7 +116,7 @@ export interface PostToolUseOutput {
 }
 
 /** `{ hookSpecificOutput: { hookEventName: "PostToolUse" } }` — the no-op answer. */
-function postToolUsePassThrough(): PostToolUseOutput {
+export function postToolUsePassThrough(): PostToolUseOutput {
   return { hookSpecificOutput: { hookEventName: "PostToolUse" } };
 }
 

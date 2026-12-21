@@ -38,7 +38,7 @@ import { homedir } from "os";
 import { dirname, join } from "path";
 import { resolveSessionId } from "../servers/_history-tracker";
 import { readJsonFile } from "../servers/_json-file.ts";
-import { runPostToolUseHook } from "./pretooluse-common";
+import { type PostToolUseOutput, postToolUsePassThrough, runPostToolUseHook } from "./pretooluse-common";
 
 export const EDIT_TOOL_NAMES = new Set(["Edit", "ashlr__edit"]);
 export const WINDOW_MS = 60_000;
@@ -53,17 +53,6 @@ interface PostToolUsePayload {
 interface BatchState {
   sessionId: string;
   timestamps: number[];
-}
-
-interface HookOutput {
-  hookSpecificOutput: {
-    hookEventName: "PostToolUse";
-    additionalContext?: string;
-  };
-}
-
-export function passThrough(): HookOutput {
-  return { hookSpecificOutput: { hookEventName: "PostToolUse" } };
 }
 
 export function statePath(home: string = homedir()): string {
@@ -104,9 +93,9 @@ export interface DecideOpts {
 export function decide(
   payload: PostToolUsePayload,
   opts: DecideOpts = {},
-): HookOutput {
+): PostToolUseOutput {
   const name = payload?.tool_name;
-  if (!name || !EDIT_TOOL_NAMES.has(name)) return passThrough();
+  if (!name || !EDIT_TOOL_NAMES.has(name)) return postToolUsePassThrough();
 
   const home = opts.home ?? homedir();
   const payloadSession =
@@ -133,7 +122,7 @@ export function decide(
       },
     };
   }
-  return passThrough();
+  return postToolUsePassThrough();
 }
 
 if (import.meta.main) {
