@@ -36,7 +36,7 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { executeNodeLlm } from "../servers/_orchestrate-executor.ts";
+import { executeNodeLlm, executeNodeStub, _setSpawnImplForTests, type ExecuteNodeResult } from "../servers/_orchestrate-executor.ts";
 import { isProSync } from "../servers/_pro.ts";
 import { isTelemetryEnabled, recordTelemetryEvent, type OrchestrationNodePayload } from "../servers/_telemetry.ts";
 import { topoSort, type TaskGraph, type TaskNode } from "../servers/_task-graph.ts";
@@ -151,7 +151,6 @@ type SpawnFn = typeof Bun.spawn;
 
 let _isProImpl: IsProFn | null = null;
 let _isTelemetryImpl: IsTelemetryFn | null = null;
-let _spawnImpl: SpawnFn | null = null;
 
 /** Test seam: override the pro-tier check. Pass null to restore default. */
 export function _setIsProSyncForTests(fn: IsProFn | null): void {
@@ -165,7 +164,7 @@ export function _setIsTelemetryEnabledForTests(fn: IsTelemetryFn | null): void {
 
 /** Test seam: override Bun.spawn. Pass null to restore. */
 export function _setSpawnForTests(fn: SpawnFn | null): void {
-  _spawnImpl = fn;
+  _setSpawnImplForTests(fn);
 }
 
 function isProGuarded(): boolean {
@@ -174,10 +173,6 @@ function isProGuarded(): boolean {
 
 function isTelemetryGuarded(): boolean {
   return _isTelemetryImpl ? _isTelemetryImpl() : isTelemetryEnabled();
-}
-
-function spawnGuarded(...args: Parameters<SpawnFn>): ReturnType<SpawnFn> {
-  return (_spawnImpl ?? Bun.spawn)(...args);
 }
 
 // ---------------------------------------------------------------------------
@@ -242,120 +237,26 @@ function makeNodeResult(
 // Subprocess execution
 // ---------------------------------------------------------------------------
 
-interface SpawnEnv {
-  NODE_ID: string;
-  NODE_GOAL: string;
-  NODE_SCOPE: string;
-  HANDOFF_PAYLOAD: string;
-}
-
 /**
- * Execute a single node as a Bun subprocess. The MVP stub just echoes a
- * canned message via `bun --eval`; the real implementation in wk 7+ will
- * spawn a Claude Code subagent.
+ * Execute a single node. Delegates to the shared executors in
+ * servers/_orchestrate-executor.ts: the Bun-subprocess stub by default, or the
+ * real LLM executor when ASHLR_ORCHESTRATE_REAL_LLM=1 (global kill-switch).
  *
  * Returns the node result. Per-node failures are recorded but never thrown —
  * the caller continues running subsequent nodes.
  */
-async function executeNode(
+function executeNode(
   node: TaskNode,
-  env: SpawnEnv,
+  handoffPayload: string,
   cwd: string | undefined,
-): Promise<{ ok: boolean; output: string; error?: string; durationMs: number; tokensIn?: number; tokensOut?: number }> {
-  // Q1'27 wk 7+ — when ASHLR_ORCHESTRATE_REAL_LLM=1, dispatch to the real
-  // Claude executor in servers/_orchestrate-executor.ts (PR #93). The flag
-  // is a global kill-switch — the default (unset) path is the byte-identical
-  // Bun-subprocess stub below, so existing tests keep passing.
-  if (process.env["ASHLR_ORCHESTRATE_REAL_LLM"] === "1") {
-    const llm = await executeNodeLlm({
-      node,
-      handoffPayload: env.HANDOFF_PAYLOAD ?? "",
-      cwd: cwd ?? process.cwd(),
-      timeoutMs: NODE_TIMEOUT_MS,
-    });
-    return {
-      ok: llm.ok,
-      output: llm.output,
-      error: llm.error,
-      durationMs: llm.durationMs,
-      tokensIn: llm.tokensIn,
-      tokensOut: llm.tokensOut,
-    };
-  }
-
-  const t0 = Date.now();
-  try {
-    const proc = spawnGuarded(
-      [
-        "bun",
-        "--eval",
-        "console.log('STUB-NODE: ' + (process.env.NODE_ID || 'unknown'));",
-      ],
-      {
-        env: { ...process.env, ...env },
-        cwd,
-        stdout: "pipe",
-        stderr: "pipe",
-      },
-    );
-
-    // 30s wallclock per-node timeout.
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      try {
-        proc.kill();
-      } catch {
-        /* best-effort */
-      }
-    }, NODE_TIMEOUT_MS);
-
-    let stdout = "";
-    let stderr = "";
-    try {
-      const stdoutPromise = proc.stdout instanceof ReadableStream
-        ? new Response(proc.stdout).text()
-        : Promise.resolve("");
-      const stderrPromise = proc.stderr instanceof ReadableStream
-        ? new Response(proc.stderr).text()
-        : Promise.resolve("");
-      stdout = await stdoutPromise;
-      stderr = await stderrPromise;
-      await proc.exited;
-    } finally {
-      clearTimeout(timer);
-    }
-
-    const durationMs = Date.now() - t0;
-
-    if (timedOut) {
-      return {
-        ok: false,
-        output: stdout,
-        error: `timeout after ${NODE_TIMEOUT_MS}ms`,
-        durationMs,
-      };
-    }
-
-    const exitCode = typeof proc.exitCode === "number" ? proc.exitCode : 0;
-    if (exitCode !== 0) {
-      return {
-        ok: false,
-        output: stdout,
-        error: stderr.trim() || `exit ${exitCode}`,
-        durationMs,
-      };
-    }
-
-    return { ok: true, output: stdout, durationMs };
-  } catch (err) {
-    return {
-      ok: false,
-      output: "",
-      error: err instanceof Error ? err.message : String(err),
-      durationMs: Date.now() - t0,
-    };
-  }
+): Promise<ExecuteNodeResult> {
+  const run = process.env["ASHLR_ORCHESTRATE_REAL_LLM"] === "1" ? executeNodeLlm : executeNodeStub;
+  return run({
+    node,
+    handoffPayload,
+    cwd: cwd ?? (run === executeNodeLlm ? process.cwd() : undefined),
+    timeoutMs: NODE_TIMEOUT_MS,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -530,16 +431,7 @@ export async function runTaskGraph(opts: RunOptions): Promise<RunResult> {
         let exec: Awaited<ReturnType<typeof executeNode>>;
         // eslint-disable-next-line no-constant-condition
         while (true) {
-          exec = await executeNode(
-            node,
-            {
-              NODE_ID: node.id,
-              NODE_GOAL: node.goal,
-              NODE_SCOPE: (node.scope ?? []).join(":"),
-              HANDOFF_PAYLOAD: handoff,
-            },
-            opts.cwd,
-          );
+          exec = await executeNode(node, handoff, opts.cwd);
           if (exec.ok) break;
           attempt++;
           if (attempt >= NODE_MAX_ATTEMPTS) break;
