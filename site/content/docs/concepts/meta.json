@@ -2,7 +2,7 @@
   "title": "Concepts",
   "pages": [
     "index",
-    "status-line", "savings-math", "snipcompact", "stats-schema", "animation",
+    "status-line", "savings-math", "snipcompact", "stats-schema",
     "confidence-badges", "genome", "hooks", "env-vars"
   ]
 }

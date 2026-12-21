@@ -116,7 +116,7 @@ The pipe provides `ctx.grep`, `ctx.read`, `ctx.ls`, and `ctx.glob`. Shell access
 | [`status-line-fields-q8.md`](status-line-fields-q8.md) | Status line fields produced by `savings-status-line.ts` |
 | [`install-windows.md`](install-windows.md) | Windows install notes for ashlr-plugin |
 | [`install.ps1`](install.ps1) | Windows PowerShell installer script |
-| [`install.sh`](install.sh) | Claude Code one-liner installer script |
+| [`install.sh`](../site/public/install.sh) | Claude Code one-liner installer script, served at `https://plugin.ashlr.ai/install.sh` |
 | [`github-oauth-onboarding.md`](github-oauth-onboarding.md) | GitHub sign-in to first cloud genome walkthrough |
 | [`upgrade.md`](upgrade.md) | Terminal-native `/ashlr-upgrade` free-to-pro flow |
 | [`team-genome.md`](team-genome.md) | Sharing a genome across a development team |

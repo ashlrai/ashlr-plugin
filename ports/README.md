@@ -77,8 +77,8 @@ The following features are host-specific and are not available in Cursor or
 Goose:
 
 - **Claude slash commands** (`/ashlr-savings`, `/ashlr-genome-init`, etc.) are
-  defined in `.claude-plugin/plugin.json`. Codex has separate workflow skills
-  under `skills/` via `.codex-plugin/plugin.json`.
+  prompt files in `commands/`, loaded by the Claude Code plugin. Codex has
+  separate workflow skills under `skills/` via `.codex-plugin/plugin.json`.
 - **Status line**: the token-savings counter in the Claude Code terminal is
   wired to Claude Code's `statusLine` hook.
 - **Claude redirect hooks**: automatic redirect mode is Claude-only. Codex has

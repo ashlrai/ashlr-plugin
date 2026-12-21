@@ -5,6 +5,9 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { snipCompact } from "@ashlr/core-efficiency/compression";
+import { AST_THRESHOLD } from "../servers/read-server";
+import { DEFAULT_THRESHOLD_BYTES } from "../servers/_summarize";
 
 const root = join(import.meta.dir, "..");
 const read = (rel: string) => readFileSync(join(root, rel), "utf8");
@@ -94,6 +97,20 @@ describe("docs truth against repository reality", () => {
     expect(read("site/content/docs/concepts/snipcompact.mdx")).not.toMatch(
       /bypassSummary:\s*true.*get snipCompact/i,
     );
+    // The page once described an 80/40-line budget and an "N lines elided"
+    // marker. snipCompact keeps 800 characters at each end around a fixed marker.
+    const snipDoc = read("site/content/docs/concepts/snipcompact.mdx");
+    const block = "x".repeat(3000);
+    const snipped = snipCompact([
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: `HEAD${block}TAIL` }] },
+    ])[0]!.content as { content: string }[];
+    expect(snipped[0]!.content).toBe(`HEAD${"x".repeat(796)}\n\n[... truncated ...]\n\n${"x".repeat(796)}TAIL`);
+    expect(snipDoc).toContain("first 800 characters");
+    expect(snipDoc).toContain("[... truncated ...]");
+    expect(snipDoc).toContain("last 800 characters");
+    expect(snipDoc).not.toMatch(/\d+ lines elided|HEAD = \d+ lines/);
+    expect(snipDoc).toContain(`${AST_THRESHOLD.toLocaleString("en-US")} characters`);
+    expect(snipDoc).toContain(`${DEFAULT_THRESHOLD_BYTES.toLocaleString("en-US")} bytes`);
     expect(read("site/content/docs/pro/hosted-summarization.mdx")).not.toMatch(
       /bypassSummary:\s*true.*snipCompact/i,
     );
