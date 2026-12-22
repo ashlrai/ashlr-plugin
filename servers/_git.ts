@@ -37,6 +37,23 @@ export async function runGit(
   };
 }
 
+/**
+ * Tracked + non-ignored untracked paths under `abs`, or null when `abs` is not
+ * inside a git work tree (non-zero exit), so one spawn is also the repo probe.
+ * -z keeps filenames with newlines or quoted characters as one raw record.
+ * Shared by glob, tree and ls.
+ */
+export async function listGitFiles(abs: string): Promise<string[] | null> {
+  const res = await runWithTimeout({
+    command: "git",
+    args: ["-C", abs, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    timeoutMs: 5000,
+    maxBytes: 50 * 1024 * 1024,
+  });
+  if (res.exitCode !== 0) return null;
+  return res.stdout.split("\0").filter(Boolean);
+}
+
 export async function isGitRepo(cwd: string): Promise<boolean> {
   const r = await runGit(cwd, ["rev-parse", "--is-inside-work-tree"]);
   return r.ok && r.stdout.trim() === "true";

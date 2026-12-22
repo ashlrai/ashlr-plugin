@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { isGitRepo, parseNumstat, runGit } from "../servers/_git";
+import { isGitRepo, listGitFiles, parseNumstat, runGit } from "../servers/_git";
 
 let repo: string;
 let plain: string;
@@ -70,5 +70,17 @@ describe("runGit", () => {
     await runGit(repo, ["add", "n.txt"]);
     const r = await runGit(repo, ["diff", "--cached", "--numstat"]);
     expect(parseNumstat(r.stdout)).toEqual([{ added: 2, deleted: 0, path: "n.txt" }]);
+  });
+});
+
+describe("listGitFiles", () => {
+  test("lists untracked files raw (-z) and returns null outside a work tree", async () => {
+    writeFileSync(join(repo, "plain.txt"), "x");
+    writeFileSync(join(repo, "caf\u00e9.txt"), "x");
+    const files = await listGitFiles(repo);
+    expect(files).not.toBeNull();
+    expect(files).toContain("caf\u00e9.txt");
+    expect(files).toContain("plain.txt");
+    expect(await listGitFiles(plain)).toBeNull();
   });
 });

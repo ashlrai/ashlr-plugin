@@ -9,7 +9,7 @@
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { readdirSync, lstatSync, statSync } from "fs";
 import { join, relative } from "path";
-import { runWithTimeout } from "./_run-with-timeout";
+import { listGitFiles } from "./_git";
 import { Glob } from "bun";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
@@ -37,17 +37,6 @@ interface GlobOptions {
 // ---------------------------------------------------------------------------
 // Git helpers
 // ---------------------------------------------------------------------------
-
-async function listGitFiles(abs: string): Promise<string[] | null> {
-  const res = await runWithTimeout({
-    command: "git",
-    args: ["-C", abs, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    timeoutMs: 5000,
-    maxBytes: 50 * 1024 * 1024,
-  });
-  if (res.exitCode !== 0) return null;
-  return res.stdout.split("\0").filter(Boolean);
-}
 
 // ---------------------------------------------------------------------------
 // Fallback fs walk
