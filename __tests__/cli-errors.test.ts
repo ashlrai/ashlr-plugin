@@ -73,6 +73,18 @@ describe("ashlr-plugin CLI errors are actionable", () => {
     expectActionable(r.stderr, "fix: ashlr-plugin help");
   });
 
+  test("a slash command typed in the terminal says where to run it", async () => {
+    for (const [typed, slash] of [["update", "/ashlr-update"], ["status", "/ashlr-status"], ["benchmark", "/ashlr-benchmark"]] as const) {
+      const r = await runCli([typed]);
+      expect(r.code).toBe(1);
+      expect(r.stderr).toStartWith(`ashlr-plugin: unknown subcommand "${typed}"\n`);
+      expect(r.stderr).toContain("why: it is a Claude Code slash command");
+      expectActionable(r.stderr, `${slash} is a slash command: run it inside Claude Code`);
+    }
+    const family = await runCli(["genome"]);
+    expectActionable(family.stderr, "/ashlr-genome-init");
+  });
+
   test("stats without --json names the command", async () => {
     const r = await runCli(["stats"]);
     expect(r.code).toBe(1);

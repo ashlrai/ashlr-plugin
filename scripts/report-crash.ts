@@ -24,7 +24,7 @@ import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { crashesDir } from "../servers/_crash-dump.ts";
 import { readProTokenFile } from "../servers/_pro.ts";
-import { err, exitWithError, reportAs } from "./lib/cli-errors.ts";
+import { checkFlags, err, exitWithError, reportAs } from "./lib/cli-errors.ts";
 
 const DEFAULT_ENDPOINT = "https://api.ashlr.ai/crash-report";
 
@@ -150,6 +150,15 @@ async function promptYes(q: string): Promise<boolean> {
 }
 
 export async function run(argv: string[]): Promise<number> {
+  // A typo like --dry-runn used to fall through and could upload crash reports.
+  const bad = checkFlags("report-crash", argv, {
+    flags: ["--help", "-h", "--all", "--dry-run", "--stdout", "--yes", "-y"],
+    valued: { "--dump": "string", "--endpoint": "string" },
+  });
+  if (bad) {
+    fail(bad.parts);
+    return 1;
+  }
   const args = parseArgs(argv);
   if (args.help) {
     err("Usage: report-crash [--dump <path>] [--all] [--dry-run] [--stdout] [--yes] [--endpoint <url>]");

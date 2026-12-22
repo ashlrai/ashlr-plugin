@@ -199,6 +199,22 @@ export function suggestCommand(input: string, known: readonly string[]): string 
   return best;
 }
 
+/**
+ * What to tell someone who typed a Claude Code slash command (`update`,
+ * `benchmark`, `genome-init`) as a terminal subcommand. `slashNames` are the
+ * shipped command names without the leading "/" (commands/*.md). Returns the
+ * fix line, or null when `input` is not a slash command.
+ */
+export function slashCommandFix(input: string, slashNames: readonly string[]): string | null {
+  const bare = input.replace(/^\/?(ashlr-)?/, "");
+  if (!bare) return null;
+  const exact = slashNames.find((n) => n === `ashlr-${bare}` || n === bare);
+  if (exact) return `/${exact} is a slash command: run it inside Claude Code, not in the terminal   (terminal commands: ashlr-plugin help)`;
+  const family = slashNames.filter((n) => n.startsWith(`ashlr-${bare}-`));
+  if (family.length) return `those are slash commands (${family.map((n) => `/${n}`).join(", ")}): run one inside Claude Code   (terminal commands: ashlr-plugin help)`;
+  return null;
+}
+
 function editDistance(a: string, b: string): number {
   const dp = Array.from({ length: a.length + 1 }, (_, i) => [i, ...new Array<number>(b.length).fill(0)]);
   for (let j = 1; j <= b.length; j++) dp[0]![j] = j;

@@ -56,6 +56,17 @@ function runScript(
 }
 
 describe("scripts/report-crash.ts", () => {
+  it("rejects an unknown option before scanning or uploading anything", () => {
+    const r = spawnSync("bun", ["run", resolve(import.meta.dir, "..", "scripts", "report-crash.ts"), "--dry-runn"], {
+      encoding: "utf-8",
+      env: { ...process.env, HOME: mkdtempSync(join(tmpdir(), "rc-flag-")) },
+    });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("ashlr report-crash: unknown option --dry-runn");
+    expect(r.stderr).toContain("fix: rerun without --dry-runn; accepted options:");
+    expect(r.stderr).not.toContain("no crashes to report");
+  });
+
   beforeEach(() => {
     SANDBOX_HOME = mkdtempSync(join(tmpdir(), "ashlr-report-crash-"));
   });

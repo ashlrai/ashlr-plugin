@@ -203,6 +203,18 @@ describe("CLI / slash-command invocation path", () => {
     expect(r.stdout).toContain(".ashlrcode" + sep + "genome");
   });
 
+  test("CLI names an unknown option and a --dir with no value, and writes nothing", () => {
+    const typo = spawnSync("bun", ["run", SCRIPT, "--dir", projectDir, "--forse"], { encoding: "utf-8" });
+    expect(typo.status).toBe(1);
+    expect(typo.stderr).toContain("ashlr genome-init: unknown option --forse");
+    expect(typo.stderr).toContain("fix: rerun without --forse; accepted options: --force, --minimal, --summarize, --dir <value>");
+    expect(typo.stderr).not.toContain("    at ");
+    expect(existsSync(join(projectDir, ".ashlrcode"))).toBe(false);
+    const noValue = spawnSync("bun", ["run", SCRIPT, "--dir"], { encoding: "utf-8" });
+    expect(noValue.status).toBe(1);
+    expect(noValue.stderr).toContain("ashlr genome-init: --dir needs a value");
+  });
+
   test("CLI exits non-zero when genome already exists and --force absent", () => {
     // Pre-create a genome
     spawnSync("bun", ["run", SCRIPT, "--dir", projectDir, "--minimal"], {
