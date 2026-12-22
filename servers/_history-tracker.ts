@@ -15,7 +15,8 @@
  * Design:
  *   - Best-effort only — never throws, never blocks a tool call.
  *   - Append-only JSONL for crash-safety and cross-process reads.
- *   - Session-scoped: each sessionId gets its own file, GC'd by session-end hook.
+ *   - Session-scoped: each sessionId gets its own file. Nothing prunes the
+ *     directory yet.
  *   - Kill switch: ASHLR_SESSION_LOG=0 disables all writes.
  */
 
@@ -94,7 +95,8 @@ export function historyPath(sessionId: string, homeDir: string = homeWithOverrid
 /**
  * Derive a session ID using the same strategy as session-start.ts:
  *   CLAUDE_SESSION_ID → ASHLR_SESSION_ID → hash of ppid + cwd.
- * Stable within a single Claude Code session because ppid + cwd are constant.
+ * The ppid hash is only stable for a long-lived process. Hooks run in a fresh
+ * process per event, so a hook should prefer the payload's session_id.
  */
 export function resolveSessionId(): string {
   const explicit =

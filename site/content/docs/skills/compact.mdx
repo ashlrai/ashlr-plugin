@@ -3,11 +3,11 @@ title: /ashlr-compact
 description: Identify stale tool results accumulating in the conversation history and surface a recompression plan.
 ---
 
-Read `~/.ashlr/session-history/<sessionId>.jsonl` using the `ashlr__read` tool (or Bash if the path resolves) and then run the following analysis logic:
+Read this session's history file from `~/.ashlr/session-history/` and then run the following analysis logic:
 
-1. **Find the session ID**: It is in `~/.ashlr/last-project.json` under the `sessionId` key. Read that file first.
+1. **Find the history file**: The PostToolUse hook names it `<session_id>.jsonl` after the Claude Code session id. Pick the most recently modified `.jsonl` file in `~/.ashlr/session-history/` (for example `ls -t ~/.ashlr/session-history | head -1`). Do not use the `sessionId` in `~/.ashlr/last-project.json`; it is a different id.
 
-2. **Read the session history**: Read `~/.ashlr/session-history/<sessionId>.jsonl`. Each line is a JSON object with fields: `ts`, `tool`, `sizeBytes`, `contentSha8`, `turn`, `sessionId`.
+2. **Read the session history**: Read that file with `ashlr__read` or Bash. Each line is a JSON object with fields: `ts`, `tool`, `sizeBytes`, `contentSha8`, `turn`, `sessionId`. Only `Read`, `Grep`, `ashlr__read` and `ashlr__grep` results are recorded.
 
 3. **Compute current turn count**: Count the total number of lines in the history file — this is `currentTurn`.
 
@@ -49,6 +49,6 @@ Read `~/.ashlr/session-history/<sessionId>.jsonl` using the `ashlr__read` tool (
    > Stale results from earlier turns remain in the conversation history and
    > count against the context window even when no longer load-bearing."
 
-If the history file does not exist or is empty, tell the user: "No ashlr session history found — the tracker starts recording after the first ashlr__read or ashlr__grep call."
+If the history file does not exist or is empty, tell the user: "No ashlr session history found — the tracker starts recording after the first Read, Grep, ashlr__read or ashlr__grep call."
 
 If total stale bytes < 5 KB, tell the user: "Session looks clean — less than 5 KB of stale tool output. No recompression needed yet."

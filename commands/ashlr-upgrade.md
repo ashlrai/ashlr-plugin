@@ -66,7 +66,7 @@ and write it to the script's stdin followed by a newline.
 
 The markers you will encounter:
 
-- `[ASHLR_PROMPT: How would you like to sign in? (1) GitHub  (2) Email magic link]` — ask which method
+- `[ASHLR_PROMPT: Choice [1]:]` — ask which sign-in method: (1) GitHub, the default, or (2) Email magic-link
 - `[ASHLR_PROMPT: Email to sign in?]` — ask for the user's email address (magic-link path)
 - `[ASHLR_PROMPT: Choose a plan (1-4, default 1):]` — ask which plan number
 - `[ASHLR_PROMPT: How many seats (default 3):]` — (Team plans only) ask seat count

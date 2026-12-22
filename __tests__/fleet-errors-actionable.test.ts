@@ -173,6 +173,14 @@ describe("script entry points render what/why/fix instead of a stack", () => {
     expect(r.stderr).toContain("no files found to benchmark");
   });
 
+  test("bench with no --path or --dir asks for one instead of scanning a sibling checkout", () => {
+    const r = run("servers/bench.ts", []);
+    expect(r.code).toBe(1);
+    assertScriptError(r.stderr, "ashlr bench", "--dir <dir>");
+    expect(r.stderr).toContain("nothing to benchmark");
+    expect(r.stderr).not.toContain("ashlr-core-efficiency");
+  });
+
   test("bench with a missing --dir reports the path and the fix", () => {
     const missing = join(fixture(), "does-not-exist");
     const r = run("servers/bench.ts", ["--dir", missing]);

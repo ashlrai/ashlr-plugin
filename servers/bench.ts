@@ -7,12 +7,9 @@
  * pasted into the README / landing page.
  *
  * Usage:
- *   bun run servers/bench.ts                     # auto-discover 6 files
+ *   bun run servers/bench.ts --dir src           # the 6 largest JS/TS files under src
  *   bun run servers/bench.ts --path src/x.ts     # one explicit file
  *   bun run servers/bench.ts --path p --json     # machine-readable
- *
- * Also supports directory scanning:
- *   bun run servers/bench.ts --dir ../ashlrcode/src/agent
  */
 
 import { readFile, readdir, stat } from "fs/promises";
@@ -157,19 +154,19 @@ function printTable(rows: Row[]) {
 async function main() {
   const opts = parseArgs();
 
-  let paths: string[] = [];
-  if (opts.path) paths = [opts.path];
-  else if (opts.dir) paths = await walkDir(opts.dir);
-  else {
-    // Default: bench 6 representative files from the sibling ashlr-core-efficiency
-    const fallback = resolve(process.cwd(), "../ashlr-core-efficiency/src");
-    paths = await walkDir(fallback);
+  if (!opts.path && !opts.dir) {
+    throw new CliError({
+      what: "nothing to benchmark",
+      why: "neither --path nor --dir was given",
+      fix: "pass --path <file> to bench one file or --dir <dir> to scan a directory",
+    });
   }
+  const paths = opts.path ? [opts.path] : await walkDir(opts.dir!);
 
   if (paths.length === 0) {
     throw new CliError({
       what: "no files found to benchmark",
-      why: `the scan found no .ts/.tsx/.js/.jsx/.mjs file over 500 bytes${opts.dir ? ` under ${opts.dir}` : " (the default looks for a sibling ../ashlr-core-efficiency checkout)"}`,
+      why: `the scan found no .ts/.tsx/.js/.jsx/.mjs file over 500 bytes under ${opts.dir}`,
       fix: "pass --path <file> to bench one file or --dir <dir> to scan a directory",
     });
   }
