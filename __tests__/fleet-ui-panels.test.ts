@@ -38,9 +38,10 @@ test("declared lanes equal each shell's reachable scripts; nothing reachable is 
     expect([...panel.lanes].sort()).toEqual(Object.keys(shells).filter(shell => shells[shell].has(panel.script)).sort());
   for (const files of Object.values(shells))
     for (const file of files) expect(panels.some(panel => panel.script === file)).toBe(true);
-  // The service worker's precache may only name mobile-lane panels.
-  for (const [, file] of source("mobile-sw.js").matchAll(/'\/([a-z0-9-]+\.js)'/g))
-    expect(panels.find(panel => panel.script === file)?.lanes).toContain("mobile");
+  // The service worker precaches exactly the mobile shell's scripts (it cannot cache itself), so the offline shell has no missing module.
+  const precached = [...source("mobile-sw.js").matchAll(/'\/([a-z0-9-]+\.js)'/g)].map(([, file]) => file);
+  for (const file of precached) expect(panels.find(panel => panel.script === file)?.lanes).toContain("mobile");
+  expect(precached.sort()).toEqual([...shells.mobile].filter(file => file !== "mobile-sw.js").sort());
 });
 
 test("server serves exactly the manifest scripts; unlisted and traversal paths 404", async () => {
@@ -53,10 +54,9 @@ test("server serves exactly the manifest scripts; unlisted and traversal paths 4
       expect(response.headers.get("content-type")).toContain("text/javascript");
       expect(await response.text()).toBe(source(panel.script));
     }
-    // Shipped but undeclared scripts are embedded source modules and stay unserved.
-    const unlisted = readdirSync(dir).filter(file => file.endsWith(".js") && !panels.some(panel => panel.script === file));
-    expect(unlisted.sort()).toEqual(["map-filter.js", "mobile-alerts.js", "mobile-browser.js", "mobile-steer.js"]);
-    for (const path of [...unlisted.map(file => "/" + file), "/panels.json", "/fleet-ui/panels.json", "/index.html",
+    // Every shipped script is a declared panel: no module ships as a pasted copy inside another.
+    expect(readdirSync(dir).filter(file => file.endsWith(".js") && !panels.some(panel => panel.script === file))).toEqual([]);
+    for (const path of ["/panels.json", "/fleet-ui/panels.json", "/index.html",
       "/mobile.html", "/control-panel.d.ts", "/nonexistent.js", "/../package.json", "/..%2f..%2fpackage.json"])
       expect((await fetch(base + path)).status).toBe(404);
   } finally { await server.stop(true); rmSync(root, { recursive: true, force: true }); }

@@ -111,7 +111,7 @@ test('reported URLs render as text unless they are plain http(s) links', async (
   expect(get('browser-url').href).toBeUndefined();
   browser.close();
 });
-test('session sheet mounts the embedded view; the worker shell stays servable', async () => {
+test('session sheet mounts the imported view; the worker shell stays servable', async () => {
   const { base, dir, stop } = server();
   const view = Object.assign(new EventTarget(), { navigator: { onLine: true } });
   const { doc, get } = fixture(view);
@@ -127,18 +127,18 @@ test('session sheet mounts the embedded view; the worker shell stays servable', 
     expect(get('browser-url').href).toBe('https://app.devin.ai/sessions/rq-1');
     get('close').onclick!();
     expect(get('detail-browser').hidden).toBe(true);
-    // The canonical module ships embedded in a served asset; no route is needed.
+    // The session sheet imports the one canonical module, served verbatim.
     const served = await (await fetch(base + '/mobile-session.js')).text();
     const source = readFileSync(join(import.meta.dir, '../scripts/fleet-ui/mobile-browser.js'), 'utf8');
-    expect(served.split('// BEGIN generated mobile-browser.js (static route allowlist; sync checked in tests)\n')[1]
-      .split('// END generated mobile-browser.js')[0]).toBe(source.replace('export function ', 'function '));
-    expect(served).not.toContain("from './mobile-browser.js'");
+    expect(served).toContain("import { mountMobileBrowser } from './mobile-browser.js';");
+    expect(served).not.toContain('function mountMobileBrowser');
+    expect(await (await fetch(base + '/mobile-browser.js')).text()).toBe(source);
     const html = await (await fetch(base + '/mobile')).text();
     expect(html).toContain('id="detail-browser"'); expect(html).toContain('id="browser-frame"');
     // Every precached shell path must resolve on the live server or install fails.
     const sw = readFileSync(join(import.meta.dir, '../scripts/fleet-ui/mobile-sw.js'), 'utf8');
     const shell = [...sw.matchAll(/'([^']+)'/g)].map(match => match[1]).filter(path => path.startsWith('/'));
-    expect(shell).not.toContain('/mobile-browser.js');
+    expect(shell).toContain('/mobile-browser.js');
     for (const path of shell) expect((await fetch(base + path)).status).toBe(200);
   } finally { mobile.stop(); await stop(); }
 });

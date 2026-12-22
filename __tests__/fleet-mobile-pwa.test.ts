@@ -62,7 +62,7 @@ test('live server serves the install manifest, icons, worker and complete shell'
   try {
     const manifest = await fetch(base + '/mobile.webmanifest'); expect(manifest.headers.get('content-type')).toContain('application/manifest+json');
     const data = await manifest.json(); expect(data.display).toBe('standalone'); expect(data.start_url).toBe('/mobile');
-    for (const path of ['/mobile', '/mobile.js', '/mobile-actions.js', '/mobile-session.js', '/session-panel.js', ...data.icons.map((icon: any) => icon.src)]) expect((await fetch(base + path)).status).toBe(200);
+    for (const path of ['/mobile', '/mobile.js', '/mobile-actions.js', '/mobile-alerts.js', '/mobile-browser.js', '/mobile-session.js', '/mobile-steer.js', '/session-panel.js', ...data.icons.map((icon: any) => icon.src)]) expect((await fetch(base + path)).status).toBe(200);
     const worker = await fetch(base + '/mobile-sw.js'); expect(worker.headers.get('content-type')).toContain('javascript'); expect(await worker.text()).toBe(asset('mobile-sw.js'));
     expect(asset('mobile.html')).toContain('rel="manifest"'); expect(asset('mobile.html')).toContain("serviceWorker.register('/mobile-sw.js'");
   } finally { await server.stop(true); rmSync(root, { recursive: true, force: true }); }
