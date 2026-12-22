@@ -22,19 +22,20 @@ Output from a real run on this repo:
 ashlr MCP server: 53 tools
 
 file                                raw bytes  ashlr__read bytes  saved
-servers/efficiency-server.ts            47301               7878  83.3%
-CHANGELOG.md                           206367               1999  99%
-README.md                               17837               2005  88.8%
+servers/bash-server.ts                  45696               8263  81.9%
+CHANGELOG.md                           284656               1997  99.3%
+README.md                               35984               1987  94.5%
 
-ashlr__grep "registerTool": 3221 bytes returned
+ashlr__grep "registerTool": 3639 bytes returned
 ≈ tokens = bytes / 4 (the plugin's estimate)
 ```
 
 Things to know:
 
-- With no LLM provider configured (as in this run), `ashlr__read` keeps the
-  head and tail of a large file and elides the middle (`snipCompact`), and
-  labels the result `confidence: low`. Pass `bypassSummary: true` when the
+- With no LLM provider configured (as in this run), `ashlr__read` returns an
+  AST skeleton for a large supported JavaScript or TypeScript file. For other
+  large files it keeps the head and tail and elides the middle
+  (`snipCompact`), and labels the result `confidence: low`. Pass `bypassSummary: true` when the
   agent needs the full file. Small files come back essentially unchanged, so
   savings grow with file size. Configure `ANTHROPIC_API_KEY`, Ollama, or
   `ASHLR_LLM_URL` to get summaries instead of snips.

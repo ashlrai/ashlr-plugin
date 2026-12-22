@@ -60,6 +60,39 @@ oops
 Use ashlr__bash to run: git log --oneline -50
 ```
 
+## Background sessions
+
+For watchers, log tails and long builds, start the command in the background and poll it. `ashlr__bash_list` takes no arguments and prints one line per active session: id, pid, start time, cumulative bytes and command.
+
+### ashlr__bash_start
+
+Starts the command and returns its session id.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `command` | `string` | yes | Shell command to run |
+| `cwd` | `string` | no | Working directory (default: process.cwd()) |
+| `timeout_ms` | `number` | no | Max lifetime before SIGKILL (default 300000, five minutes) |
+
+### ashlr__bash_tail
+
+Reads new stdout and stderr for a session. Output above 2 KB is compressed.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | `string` | yes | Session id from `ashlr__bash_start` |
+| `max_bytes` | `number` | no | Tail window size (default 2048) |
+| `wait_ms` | `number` | no | Block up to N ms for new output or process exit (default 1500; 0 returns immediately) |
+
+### ashlr__bash_stop
+
+Stops a session by id.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | `string` | yes | Session id from `ashlr__bash_start` |
+| `signal` | `string` | no | Signal to send (default SIGTERM; escalates to SIGKILL after 2 seconds) |
+
 ## Related tools
 
 - [`ashlr__diff`](/docs/tools/diff) — token-efficient git diff, more structured than raw bash

@@ -9,7 +9,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 export const countFiles = [
   ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", ".codex-plugin/plugin.json",
   "CONTRIBUTING.md", "README.md", "docs/architecture.md", "docs/billing.md",
-  "docs/competitive-wozcode.md", "docs/index.html", "docs/launch-post.md",
+  "docs/command-examples.md", "docs/competitive-wozcode.md", "docs/index.html", "docs/launch-post.md",
   "docs/launch/hn.md", "docs/launch/reddit.md", "docs/launch/x.md",
   "docs/multi-host-mcp.md", "docs/press-kit/fact-sheet.md", "docs/pricing.md",
   "docs/producthunt.md", "docs/social.md", "examples/mcp-client/README.md",

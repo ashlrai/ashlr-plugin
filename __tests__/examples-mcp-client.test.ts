@@ -3,15 +3,23 @@
  * stdio session against scripts/ashlr-mcp.ts and report real savings.
  */
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { measure } from "../examples/mcp-client/measure.ts";
+import { DEFAULT_TARGETS, measure } from "../examples/mcp-client/measure.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "ashlr-example-mcp-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("examples/mcp-client/measure.ts", () => {
+  // The no-argument run is the demo. A default that has since shrunk (as
+  // servers/efficiency-server.ts did, to a 1.7 KB shim) prints negative savings.
+  test("default targets are still large files in this repo", () => {
+    for (const target of DEFAULT_TARGETS) {
+      expect(statSync(join(import.meta.dir, "..", target)).size, target).toBeGreaterThan(16_000);
+    }
+  });
+
   test("measures ashlr__read and ashlr__grep over a real stdio session", async () => {
     const lines = Array.from({ length: 3000 }, (_, i) => `line ${i}: request handled status=200 path=/api/items/${i}`);
     lines[1500] = "line 1500: ERROR needle-token-42 upstream timeout";

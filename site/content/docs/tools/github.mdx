@@ -5,7 +5,7 @@ description: Compressed GitHub PR and issue summaries. Wraps gh CLI output to av
 
 **Server:** `ashlr-github` — `servers/github-server.ts`
 
-Two read-only tools that compress GitHub PR and issue API output so reviewer agents don't burn 10–30K tokens on raw `gh` JSON dumps. Shells out to `gh` and times out at 15 seconds per call. Never mutates — read-only.
+Two read-only tools that compress GitHub PR and issue API output so reviewer agents don't burn 10–30K tokens on raw `gh` JSON dumps. Both shell out to `gh` and never mutate. The same server also registers four write tools, each on its own page: [`ashlr__pr_comment`](/docs/tools/pr-comment), [`ashlr__pr_approve`](/docs/tools/pr-approve), [`ashlr__issue_create`](/docs/tools/issue-create) and [`ashlr__issue_close`](/docs/tools/issue-close).
 
 ## ashlr__pr
 

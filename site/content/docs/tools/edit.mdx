@@ -3,7 +3,7 @@ title: ashlr__edit
 description: Diff-format edit. Sends only old_string + new_string, never the full file contents.
 ---
 
-**Server:** `ashlr-efficiency` — `servers/efficiency-server.ts`
+**Source:** `servers/edit-server.ts`
 
 Replaces Claude Code's built-in `Edit` tool. The key difference: only the search string and replacement string are transmitted — the server reads the file locally, applies the edit, and confirms. This avoids sending the full file body back and forth.
 

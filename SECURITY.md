@@ -9,7 +9,7 @@ Expect a reply within 72 hours.
 ## Scope
 
 In scope:
-- The MCP server (`servers/efficiency-server.ts`) — path traversal, unsafe shell invocation, code execution via crafted arguments, stats-file poisoning
+- The MCP server (`scripts/ashlr-mcp.ts` and the tool handlers in `servers/`) — path traversal, unsafe shell invocation, code execution via crafted arguments, stats-file poisoning
 - The shared `@ashlr/core-efficiency` library — the same categories, plus crafted genome manifests that could escape the genome directory
 - The agent definitions in `agents/*.md` — prompt-injection shapes that would cause the agent to take actions against the user's interest
 
