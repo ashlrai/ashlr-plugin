@@ -310,3 +310,24 @@ describe("history-tracker helpers used by the merged hook", () => {
     expect(staleByteTotal(SESSION, home, entries)).toEqual({ staleBytes: 100, staleResults: 1, sessionTurnCount: 5 });
   });
 });
+
+describe("session keying", () => {
+  // Every hook event runs in a fresh hook-bootstrap process, so the ppid
+  // fallback in resolveSessionId() changes per call. Without the payload's
+  // session_id, each call wrote a new one-line history file and dedupe could
+  // never match a prior result.
+  test("payload session_id keys the history across calls", () => {
+    const sid = "claude-session-uuid";
+    const first = decide({ session_id: sid, tool_name: "Read", tool_result: "same" }, { home });
+    expect(first.hookSpecificOutput.additionalContext).toBeUndefined();
+    const second = decide({ session_id: sid, tool_name: "Read", tool_result: "same" }, { home });
+    expect(second.hookSpecificOutput.additionalContext).toContain("[ashlr-dedupe] identical to turn 0");
+    expect(readHistory(sid, home).map((e) => e.turn)).toEqual([0, 1]);
+  });
+
+  test("an explicit opts.sessionId still wins over the payload", () => {
+    decide({ session_id: "from-payload", tool_name: "Read", tool_result: "x" }, opts());
+    expect(readHistory(SESSION, home)).toHaveLength(1);
+    expect(readHistory("from-payload", home)).toHaveLength(0);
+  });
+});

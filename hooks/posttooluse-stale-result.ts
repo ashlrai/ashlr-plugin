@@ -25,7 +25,7 @@
  *     Edit/Write results don't accumulate stale read content.
  *
  * Hook contract (PostToolUse):
- *   stdin  → { tool_name, tool_input?, tool_result? }
+ *   stdin  → { session_id?, tool_name, tool_input?, tool_result? }
  *   stdout → { hookSpecificOutput: { hookEventName: "PostToolUse",
  *                                    additionalContext?: string } }
  */
@@ -232,7 +232,12 @@ export function decide(
   const homeDir =
     opts.home ??
     (homeWithOverride());
-  const sessionId = opts.sessionId ?? resolveSessionId();
+  // Key the history on the payload's session_id (Claude Code sends it on
+  // stdin). resolveSessionId()'s ppid fallback is not stable here: every hook
+  // event runs under a freshly spawned hook-bootstrap process, so a ppid-keyed
+  // file only ever held one entry and dedupe and the nudges could never fire.
+  const payloadSession = typeof payload.session_id === "string" ? payload.session_id.trim() : "";
+  const sessionId = opts.sessionId ?? (payloadSession || resolveSessionId());
   const now = opts.now ?? Date.now();
 
   // Parse the session history once; every step below reuses it.

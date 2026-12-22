@@ -7,9 +7,9 @@
  *   - annotateHistory produces the correct per-tool breakdown
  *   - The 5-turn threshold correctly separates fresh from stale
  *
- * Integration note: the actual slash command reads last-project.json for
- * sessionId and then reads the history JSONL. This test validates the
- * data layer that command relies on.
+ * Integration note: the actual slash command reads the most recently
+ * modified history JSONL under ~/.ashlr/session-history/. This test
+ * validates the data layer that command relies on.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
