@@ -149,31 +149,25 @@ async function tryStructuredSummary(
 
   // git status (porcelain or human) — branch and ahead/behind via separate call.
   if (/^git\s+status(\s|$)/.test(trimmed)) {
-    let porcelain = stdout;
-    let branchHint: string | undefined;
-    if (!/--porcelain/.test(trimmed)) {
+    // The three follow-up queries are independent: run them concurrently
+    // (each is a git process, ~40-60 ms apiece) instead of back to back.
+    const quiet = async (cmd: string): Promise<string | null> => {
+      try { return (await runRaw(cmd, cwd, 5000)).stdout; } catch { return null; }
+    };
+    const [rerun, branch, counts] = await Promise.all([
       // Re-run a porcelain query to compute counts deterministically.
-      try {
-        const r = await runRaw("git status --porcelain", cwd, 5000);
-        porcelain = r.stdout;
-      } catch {
-        // Fall back to whatever we have.
-      }
+      /--porcelain/.test(trimmed) ? Promise.resolve(null) : quiet("git status --porcelain"),
+      quiet("git rev-parse --abbrev-ref HEAD"),
+      quiet("git rev-list --left-right --count @{u}...HEAD"),
+    ]);
+    // Fall back to whatever we have when the re-run fails.
+    let summary = summarizeGitStatus(rerun ?? stdout, branch?.trim() || undefined);
+    const m = counts?.trim().match(/^(\d+)\s+(\d+)$/); // null: no upstream
+    if (m) {
+      const behind = Number(m[1]);
+      const ahead = Number(m[2]);
+      if (ahead || behind) summary += ` · ahead ${ahead} behind ${behind}`;
     }
-    try {
-      const b = await runRaw("git rev-parse --abbrev-ref HEAD", cwd, 5000);
-      branchHint = b.stdout.trim() || undefined;
-    } catch { /* ignore */ }
-    let summary = summarizeGitStatus(porcelain, branchHint);
-    try {
-      const ab = await runRaw("git rev-list --left-right --count @{u}...HEAD", cwd, 5000);
-      const m = ab.stdout.trim().match(/^(\d+)\s+(\d+)$/);
-      if (m) {
-        const behind = Number(m[1]);
-        const ahead = Number(m[2]);
-        if (ahead || behind) summary += ` · ahead ${ahead} behind ${behind}`;
-      }
-    } catch { /* no upstream — skip */ }
     return summary;
   }
 
