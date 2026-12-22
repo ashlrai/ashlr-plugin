@@ -808,6 +808,36 @@ describe("ashlr__search_replace_regex · apply", () => {
     expect(lines[6]).toBe("release=100");
   });
 
+  test("multiline anchors replace one CRLF-terminated line and preserve its neighbors", async () => {
+    const file = join(tmpProj, "anchored-crlf.txt");
+    const original = "note status=ready\r\nstatus=ready\r\nstatus=ready \nfooter café";
+    const expected = "note status=ready\r\nstatus=completed\r\nstatus=ready \nfooter café";
+    await writeFile(file, original);
+
+    // Capture the optional CR so the matched line retains its original ending.
+    const args = {
+      pattern: "^status=ready(\\r?)$",
+      replacement: "status=completed$1",
+      roots: [file],
+    };
+
+    const withoutMultiline = await ashlrSearchReplaceRegex(args);
+    expect(withoutMultiline.text).toContain("0 files, 0 replacements");
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+
+    const preview = await ashlrSearchReplaceRegex({ ...args, flags: "m", dryRun: true });
+    expect(preview.text).toContain("1 file, 1 replacement");
+    expect(preview.originalBytes).toBe(Buffer.byteLength(original));
+    expect(preview.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(original));
+
+    const result = await ashlrSearchReplaceRegex({ ...args, flags: "m" });
+    expect(result.text).toContain("1 file, 1 replacement");
+    expect(result.originalBytes).toBe(Buffer.byteLength(original));
+    expect(result.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(file)).toEqual(Buffer.from(expected));
+  });
+
   test("m-flag `^` start anchor rewrites only true line starts in a multiline file", async () => {
     const file = join(tmpProj, "start-anchor-multiline.txt");
     const original =
