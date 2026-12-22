@@ -9162,6 +9162,49 @@ describe("no-match case: invalid UTF-8 bytes, mtime and sibling files", () => {
     expect(updated).toBe(input);
   });
 
+  test("reports zero replacements when the last match disappears after planning", async () => {
+    const file = join(tmpProj, "removed-match.txt");
+    const args = {
+      pattern: "^status=(ready|pending)$",
+      flags: "m",
+      replacement: "status=done",
+      roots: [file],
+    };
+    await writeFile(file, "status=ready\n");
+
+    const planned = await planSearchReplaceRegex(args);
+    expect(planned.ok).toBe(true);
+    if (!planned.ok) throw new Error("Expected a successful replacement plan");
+    expect(planned.plan.files).toHaveLength(1);
+    expect(planned.plan.files[0]?.matches).toBe(1);
+
+    const original = Buffer.from("status=ready-ish\r\nstatus=pending soon\nSTATUS=ready\ncafe\u0301 👩‍💻");
+    await writeFile(file, original);
+    const past = new Date(2020, 0, 1);
+    await utimes(file, past, past);
+    const { mtimeMs } = await stat(file);
+
+    const applied = await applySearchReplaceRegexPlan(planned.plan, args);
+    expect(applied).toEqual({
+      written: 0,
+      totalReplacements: 0,
+      totalOriginalBytes: 0,
+      totalNewBytes: 0,
+      rollbackWarnings: [],
+    });
+    expect(await readFile(file)).toEqual(original);
+    expect((await stat(file)).mtimeMs).toBe(mtimeMs);
+
+    for (const dryRun of [true, false]) {
+      const result = await ashlrSearchReplaceRegex({ ...args, dryRun });
+      expect(result.text).toContain("0 files, 0 replacements");
+      expect(result.originalBytes).toBe(0);
+      expect(result.newBytes).toBe(0);
+      expect(await readFile(file)).toEqual(original);
+      expect((await stat(file)).mtimeMs).toBe(mtimeMs);
+    }
+  });
+
   test("a no-match plan reports a zero match count and leaves every file byte-identical", async () => {
     const file = join(tmpProj, "zero-count.txt");
     // Near-misses for ^(alpha|beta)-([0-9]{2})$ under the m flag: wrong case,
