@@ -2051,6 +2051,34 @@ describe("ashlr__search_replace_regex · apply", () => {
     expect(await readFile(file)).toEqual(Buffer.from(expected, "utf-8"));
   });
 
+  test("a Unicode literal matches only the exact combining-mark order", async () => {
+    const file = join(tmpProj, "unicode-mark-order.txt");
+    const sibling = join(tmpProj, "unicode-canonical-order.txt");
+    const pattern = "a\u0315\u0300";
+    // Canonically equivalent spellings must not match the exact literal.
+    const lookalikes = "a\u0300\u0315 à\u0315";
+    const original = Buffer.from(`猫${pattern}👩🏽‍💻\r\n${lookalikes}\nمرحبا${pattern}e\u0301`);
+    const expected = Buffer.from(`猫更新👩🏽‍💻\r\n${lookalikes}\nمرحبا更新e\u0301`);
+    const siblingBytes = Buffer.from(`前${lookalikes}後\n`);
+    await writeFile(file, original);
+    await writeFile(sibling, siblingBytes);
+
+    const args = { pattern, replacement: "更新", flags: "u", roots: [tmpProj] };
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 2 replacements");
+    expect(preview.originalBytes).toBe(original.length);
+    expect(preview.newBytes).toBe(expected.length);
+    expect(await readFile(file)).toEqual(original);
+    expect(await readFile(sibling)).toEqual(siblingBytes);
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 2 replacements");
+    expect(result.originalBytes).toBe(original.length);
+    expect(result.newBytes).toBe(expected.length);
+    expect(await readFile(file)).toEqual(expected);
+    expect(await readFile(sibling)).toEqual(siblingBytes);
+  });
+
   test("replaces Unicode text without changing adjacent Unicode characters", async () => {
     const file = join(tmpProj, "unicode.txt");
     const original = "é🧑‍💻猫🐈漢e\u0301\n";
