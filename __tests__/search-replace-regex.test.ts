@@ -9540,6 +9540,51 @@ describe("literal replacement in an empty file", () => {
       expect((await stat(file)).mtimeMs).toBe(before.mtimeMs);
     }
   });
+
+  test("an empty sibling contributes no replacements to a directory search", async () => {
+    const empty = join(tmpProj, "empty.txt");
+    const matching = join(tmpProj, "matching.txt");
+    const original = "item-12\nitem-34\n";
+    const expected = "done\ndone\n";
+    await writeFile(empty, "");
+    await writeFile(matching, original);
+    const past = new Date(2020, 0, 1);
+    await utimes(empty, past, past);
+    const before = await stat(empty);
+
+    const args = {
+      pattern: "item-[0-9]+",
+      replacement: "done",
+      roots: [tmpProj],
+    };
+    const plan = await planSearchReplaceRegex(args);
+    expect(plan.ok).toBe(true);
+    if (plan.ok) {
+      expect(plan.plan.files.map(({ path, matches }) => ({ path, matches }))).toEqual([
+        { path: matching, matches: 2 },
+      ]);
+    }
+
+    const preview = await ashlrSearchReplaceRegex({ ...args, dryRun: true });
+    expect(preview.text).toContain("1 file, 2 replacements");
+    expect(await readFile(matching, "utf-8")).toBe(original);
+    expect(await readFile(empty)).toEqual(Buffer.alloc(0));
+    expect((await stat(empty)).mtimeMs).toBe(before.mtimeMs);
+
+    const result = await ashlrSearchReplaceRegex(args);
+    expect(result.text).toContain("1 file, 2 replacements");
+    expect(result.originalBytes).toBe(Buffer.byteLength(original));
+    expect(result.newBytes).toBe(Buffer.byteLength(expected));
+    expect(await readFile(matching, "utf-8")).toBe(expected);
+    expect(await readFile(empty)).toEqual(Buffer.alloc(0));
+    expect((await stat(empty)).mtimeMs).toBe(before.mtimeMs);
+
+    const repeated = await ashlrSearchReplaceRegex(args);
+    expect(repeated.text).toContain("0 files, 0 replacements");
+    expect(await readFile(empty)).toEqual(Buffer.alloc(0));
+    expect((await stat(empty)).mtimeMs).toBe(before.mtimeMs);
+    expect(await readFile(matching, "utf-8")).toBe(expected);
+  });
 });
 
 describe("replacement across matching lines", () => {
