@@ -2,7 +2,7 @@
 /**
  * context-status.ts — Pretty-print embedding cache stats.
  *
- * Called by the /ashlr-context-status slash command.
+ * Called by the /ashlr-status slash command.
  *
  * Output format:
  *

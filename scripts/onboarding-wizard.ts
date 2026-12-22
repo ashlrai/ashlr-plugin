@@ -1373,7 +1373,7 @@ export async function runWizard(opts: WizardOpts): Promise<void> {
       renderRestartCallout();
       await emitWizardStep("status_line", "completed");
     } else {
-      out(wrap("Skipped. Run /ashlr-status-line any time to install."));
+      out(wrap("Skipped. Run /ashlr-settings any time for the status-line install steps."));
       skipped.push({
         step: "Status line",
         reason: "live savings counter not active",
