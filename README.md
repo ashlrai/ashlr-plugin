@@ -34,6 +34,8 @@ Agent index: [llms.txt](llms.txt). Runnable reference: [llms-full.txt](llms-full
 [![GitHub stars](https://img.shields.io/github/stars/ashlrai/ashlr-plugin?style=social)](https://github.com/ashlrai/ashlr-plugin)
 [![npm downloads](https://img.shields.io/npm/dm/ashlr-plugin?logo=npm&label=npm%20downloads)](https://www.npmjs.com/package/ashlr-plugin)
 [![Discord](https://img.shields.io/badge/Discord-The%20Dev%20Shack-5865F2?logo=discord&logoColor=white)](https://discord.gg/jBQrSU6XeD)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-ashlrai-ashlr-plugin-f5e6f1d3/badge.svg)](https://www.tensorblock.co/mcp/servers/github-ashlrai-ashlr-plugin-f5e6f1d3)
+
 
 ![Illustration of a file read condensed to a head, a snip, and a tail](docs/assets/readme-hero.svg)
 
