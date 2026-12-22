@@ -22,15 +22,11 @@
 
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
-import { home } from "../servers/_home.ts";
+import { crashesDir } from "../servers/_crash-dump.ts";
 import { readProTokenFile } from "../servers/_pro.ts";
 import { err, exitWithError, reportAs } from "./lib/cli-errors.ts";
 
 const DEFAULT_ENDPOINT = "https://api.ashlr.ai/crash-report";
-
-function crashesDir(): string {
-  return join(home(), ".ashlr", "crashes");
-}
 
 interface CrashRecord {
   ts: string;

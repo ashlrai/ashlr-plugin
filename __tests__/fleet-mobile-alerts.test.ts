@@ -59,12 +59,13 @@ test('freshness boundary blocks expired session taps; lane evidence must referen
   time = now; const wrong = graph(); wrong.nodes[0].lane = 'other'; wrong.nodes[0].details.state = 'running'; wrong.leader_event.main.status = 'green';
   alerts.update(wrong); expect(get('mobile-alerts').hidden).toBe(true);
 });
-test('served mobile embeds the canonical module exactly without requiring a new asset route', async () => {
+test('served mobile imports the canonical module, which the server serves verbatim', async () => {
   const root = mkdtempSync(join(tmpdir(), 'mobile-alerts-')), server = startFleetUi({ root, port: 0 });
   try {
     const response = await fetch(`http://127.0.0.1:${server.port}/mobile.js`); expect(response.status).toBe(200);
     const served = await response.text(), source = readFileSync(join(import.meta.dir, '../scripts/fleet-ui/mobile-alerts.js'), 'utf8');
-    expect(served.split('// BEGIN generated mobile-alerts.js (static route allowlist; sync checked in tests)\n')[1].split('// END generated mobile-alerts.js')[0]).toBe(source.replace('export function ', 'function '));
-    expect(served).not.toContain("from './mobile-alerts.js'");
+    expect(served).toContain("import { mountMobileAlerts } from './mobile-alerts.js';"); expect(served).not.toContain('function mountMobileAlerts');
+    const module = await fetch(`http://127.0.0.1:${server.port}/mobile-alerts.js`); expect(module.headers.get('content-type')).toContain('javascript');
+    expect(await module.text()).toBe(source);
   } finally { await server.stop(true); rmSync(root, { recursive: true, force: true }); }
 });

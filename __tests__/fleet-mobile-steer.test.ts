@@ -53,7 +53,8 @@ test('mobile steering confirms both proposals, refuses requests, and ships throu
     unavailable = true; await panel.refresh(); expect(el('pending').textContent).toContain('unavailable'); unavailable = false;
     await panel.refresh(); expect(el('lanes').textContent).toContain('codex');
     const html = await (await fetch(base + '/mobile')).text(), source = readFileSync(join(import.meta.dir, '../scripts/fleet-ui/mobile-steer.js'), 'utf8');
-    expect(html.split('<script type="module" id="mobile-steer-module">\n')[1].split('</script>')[0]).toBe(source);
+    expect(html).toContain('<script type="module" src="./mobile-steer.js"></script>'); expect(html).not.toContain('function mountMobileSteer');
+    expect(await (await fetch(base + '/mobile-steer.js')).text()).toBe(source);
     expect(source).toContain("if (typeof document !== 'undefined') mountMobileSteer(document)");
   } finally { mobile.stop(); await server.stop(true); rmSync(root, { recursive: true, force: true }); }
 });

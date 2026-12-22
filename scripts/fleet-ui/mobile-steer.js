@@ -1,4 +1,4 @@
-// Embedded verbatim in mobile.html: the server has a fixed asset allowlist.
+// Loaded by mobile.html as its own module; mounts itself when a document exists.
 export function mountMobileSteer(doc, { fetcher = fetch, confirm = message => globalThis.confirm(message) } = {}) {
   const section = doc.createElement('section');
   section.id = 'mobile-steer';

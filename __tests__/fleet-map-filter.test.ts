@@ -36,11 +36,10 @@ test('pulse diff establishes a baseline, ignores key order, expires and drops re
   expect(filter.pulse(job().id, 540)).toBe(1);
 });
 
-test('served renderer embeds the exact canonical helper without an unserved module import', () => {
+test('renderer imports the one canonical helper instead of carrying a copy', () => {
   const source = readFileSync(new URL('../scripts/fleet-ui/node-map.js', import.meta.url), 'utf8');
-  const helper = readFileSync(new URL('../scripts/fleet-ui/map-filter.js', import.meta.url), 'utf8').replace('export function', 'function');
-  expect(source.split('// BEGIN map-filter.js')[1]!.split('\n').slice(1).join('\n').split('// END map-filter.js')[0]).toBe(helper);
-  expect(source).not.toMatch(/import.*['"]\.\/map-filter\.js['"]/);
+  expect(source).toContain("import { createMapFilter } from './map-filter.js';");
+  expect(source).not.toMatch(/function createMapFilter/);
 });
 
 test.each([false, true])('canvas colors, dimming, pulses and poll recovery (reduced motion: %s)', async reducedMotion => {

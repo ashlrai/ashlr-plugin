@@ -1,7 +1,7 @@
 // Bump the version whenever a shell asset changes. Never persist fleet data.
-const CACHE = 'ashlr-mobile-shell-v4';
-const SHELL = ['/mobile', '/mobile.js', '/mobile-actions.js', '/mobile-session.js',
-  '/session-panel.js', '/mobile.webmanifest', '/mobile-192.png', '/mobile-512.png'];
+const CACHE = 'ashlr-mobile-shell-v5';
+const SHELL = ['/mobile', '/mobile.js', '/mobile-actions.js', '/mobile-alerts.js', '/mobile-browser.js',
+  '/mobile-session.js', '/mobile-steer.js', '/session-panel.js', '/mobile.webmanifest', '/mobile-192.png', '/mobile-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)));
 });
