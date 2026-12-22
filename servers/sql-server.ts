@@ -21,6 +21,7 @@ import { summarizeIfLarge, PROMPTS, confidenceBadge, confidenceTier } from "./_s
 import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
 import { isPlainObject } from "./_json-file";
+import { ellipsize } from "./_text-helpers";
 import { CliError, exitWithError } from "../scripts/lib/cli-errors";
 
 type SqlRow = Record<string, unknown>;
@@ -227,7 +228,7 @@ function renderTable(cols: string[], rows: unknown[][]): string {
     }
     return Math.min(w, 60); // cap column width for readability
   });
-  const pad = (s: string, w: number) => (s.length > w ? s.slice(0, w - 1) + "…" : s.padEnd(w));
+  const pad = (s: string, w: number) => ellipsize(s, w).padEnd(w);
   const header = "  " + cols.map((c, i) => pad(c, widths[i] ?? c.length)).join(" | ");
   const sep = "  " + widths.map((w) => "─".repeat(w)).join("─┼─");
   const body = rows

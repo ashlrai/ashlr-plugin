@@ -28,7 +28,7 @@ import { homedir } from "os";
 import { join, dirname, resolve, isAbsolute } from "path";
 
 import { findGenomeRoot, refreshGenomeAfterEdit } from "../servers/_genome-live";
-import { PENDING_FILE_NAME } from "../hooks/posttooluse-genome-refresh";
+import { pendingFilePath } from "../hooks/posttooluse-genome-refresh";
 import { debugEnabled, formatError } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
@@ -75,10 +75,6 @@ export function parseArgs(argv: string[]): WorkerArgs {
 // ---------------------------------------------------------------------------
 // Pending-file helpers
 // ---------------------------------------------------------------------------
-
-export function pendingFilePath(home: string): string {
-  return join(home, ".ashlr", PENDING_FILE_NAME);
-}
 
 /** Read pending file and return deduped absolute paths. */
 export function readPendingPaths(home: string): string[] {

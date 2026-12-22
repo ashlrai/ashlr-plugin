@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { STOPWORDS, extractKeywords, formatTokens, payloadBytes } from "../servers/_text-helpers.ts";
+import { STOPWORDS, collapseWhitespace, ellipsize, extractKeywords, formatTokens, payloadBytes } from "../servers/_text-helpers.ts";
 
 describe("extractKeywords", () => {
   test("keeps content words and drops stopwords", () => {
@@ -186,5 +186,30 @@ describe("payloadBytes", () => {
     cyclic.self = cyclic;
     expect(payloadBytes(cyclic)).toBe(0);
     expect(payloadBytes(10n)).toBe(0);
+  });
+});
+
+describe("ellipsize", () => {
+  test("returns strings at or under the limit unchanged", () => {
+    expect(ellipsize("", 5)).toBe("");
+    expect(ellipsize("abc", 5)).toBe("abc");
+    expect(ellipsize("abcde", 5)).toBe("abcde");
+  });
+  test("cuts longer strings to exactly `max` units, ending in an ellipsis", () => {
+    expect(ellipsize("abcdef", 5)).toBe("abcd…");
+    expect(ellipsize("abcdef", 5)).toHaveLength(5);
+    expect(ellipsize("abcdef", 1)).toBe("…");
+  });
+  test("composes with padEnd for fixed-width columns", () => {
+    expect(ellipsize("hook", 8).padEnd(8)).toBe("hook    ");
+    expect(ellipsize("a-very-long-hook", 8).padEnd(8)).toBe("a-very-…");
+  });
+});
+
+describe("collapseWhitespace", () => {
+  test("joins whitespace runs, newlines and tabs included, with one space and trims", () => {
+    expect(collapseWhitespace("  a\n\n b\t\tc  ")).toBe("a b c");
+    expect(collapseWhitespace("\r\n")).toBe("");
+    expect(collapseWhitespace("one")).toBe("one");
   });
 });

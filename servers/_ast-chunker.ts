@@ -20,6 +20,7 @@
 import { relative } from "path";
 import type Parser from "web-tree-sitter";
 import { parseFile } from "./_ast-helpers";
+import { collapseWhitespace } from "./_text-helpers";
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -211,14 +212,6 @@ function tryExtractFromLexicalDecl(
 }
 
 /**
- * Build a CodeChunk from a node + metadata.
- */
-/** Collapse internal whitespace / newlines to single spaces. */
-function collapseWs(s: string): string {
-  return s.replace(/\s+/g, " ").trim();
-}
-
-/**
  * For a class declaration, extract one signature line per member: method
  * headers with the body elided as `{ … }`, plus field/property/abstract/index
  * signatures (value initializers dropped to keep lines short). Returns [] when
@@ -241,7 +234,7 @@ function extractClassMemberSignatures(
       const header = body
         ? source.slice(child.startIndex, body.startIndex)
         : source.slice(child.startIndex, child.endIndex).split("\n")[0]!;
-      out.push(`${collapseWs(header)} { … }`);
+      out.push(`${collapseWhitespace(header)} { … }`);
       continue;
     }
 
@@ -256,7 +249,7 @@ function extractClassMemberSignatures(
       // Drop an assignment initializer (not `=>`, `==`, `<=`, `>=`, `!=`).
       const eq = text.search(/(?<![=!<>])=(?![=>])/);
       if (eq !== -1) text = text.slice(0, eq);
-      out.push(`${collapseWs(text).replace(/[;,]$/, "")};`);
+      out.push(`${collapseWhitespace(text).replace(/[;,]$/, "")};`);
       continue;
     }
     // static_block / other members: skipped.

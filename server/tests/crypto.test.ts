@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { randomBytes } from "crypto";
 
-import { __resetKeyForTests, decrypt, encrypt, signState, verifyState } from "../src/lib/crypto.js";
+import { __resetKeyForTests, decrypt, encrypt, randomHex, signState, verifyState } from "../src/lib/crypto.js";
 
 const FIXED_KEY = randomBytes(32).toString("base64");
 
@@ -129,5 +129,24 @@ describe("signState / verifyState", () => {
     const sid = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6";
     const state = signState(sid);
     expect(verifyState(state)?.sid).toBe(sid);
+  });
+});
+
+describe("randomHex", () => {
+  test("returns 2 lowercase hex chars per byte for each token width the server uses", () => {
+    for (const n of [16, 24, 32]) {
+      expect(randomHex(n)).toMatch(new RegExp(`^[0-9a-f]{${n * 2}}$`));
+    }
+  });
+
+  test("does not repeat across calls", () => {
+    const seen = new Set(Array.from({ length: 200 }, () => randomHex(32)));
+    expect(seen.size).toBe(200);
+  });
+
+  test("does not need the master key", () => {
+    delete process.env["ASHLR_MASTER_KEY"];
+    __resetKeyForTests();
+    expect(randomHex(32)).toHaveLength(64);
   });
 });

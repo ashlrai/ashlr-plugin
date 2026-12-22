@@ -25,12 +25,12 @@ import {
   appendToPending,
   handle,
   PENDING_FILE_NAME,
+  pendingFilePath,
 } from "../hooks/posttooluse-genome-refresh";
 import {
   parseArgs,
   readPendingPaths,
   clearPendingFile,
-  pendingFilePath,
   isDebounced,
   groupByGenomeRoot,
   refreshPaths,

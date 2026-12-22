@@ -28,7 +28,7 @@ import {
   consumeVerifiedTokenForEmail,
   getUserByToken,
 } from "../db.js";
-import { signState, verifyState, encrypt } from "../lib/crypto.js";
+import { signState, verifyState, encrypt, randomHex } from "../lib/crypto.js";
 import { requireAdmin } from "../lib/auth.js";
 
 // ---------------------------------------------------------------------------
@@ -50,16 +50,6 @@ const RATE_LIMIT_MAX    = 5;               // requests per email per hour
 async function sendMagicLinkEmail(email: string, token: string): Promise<void> {
   const link = `${FRONTEND_URL}/signin/verify?token=${token}`;
   await sendEmail("magic-link", { to: email, data: { email, link } });
-}
-
-// ---------------------------------------------------------------------------
-// Token generation
-// ---------------------------------------------------------------------------
-
-function generateMagicToken(): string {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 // ---------------------------------------------------------------------------
@@ -121,7 +111,7 @@ router.post("/auth/send", async (c) => {
   getOrCreateUserByEmail(email);
 
   // Generate and persist magic token
-  const token     = generateMagicToken();
+  const token     = randomHex(32);
   const expiresAt = new Date(Date.now() + MAGIC_LINK_TTL_MS).toISOString();
   createMagicToken(email, token, expiresAt);
 

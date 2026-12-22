@@ -27,7 +27,8 @@ import { editSucceeded, type PostToolUseOutput, postToolUsePassThrough, readStdi
 
 export const PENDING_FILE_NAME = "pending-genome-refresh.txt";
 
-function pendingPath(home: string = homedir()): string {
+/** `~/.ashlr/pending-genome-refresh.txt`, shared with scripts/genome-refresh-worker.ts. */
+export function pendingFilePath(home: string = homedir()): string {
   return join(home, ".ashlr", PENDING_FILE_NAME);
 }
 
@@ -106,7 +107,7 @@ export function extractFilePaths(toolInput: unknown): string[] {
  */
 export function appendToPending(paths: string[], home?: string): boolean {
   if (paths.length === 0) return false;
-  const file = pendingPath(home);
+  const file = pendingFilePath(home);
   try {
     mkdirSync(dirname(file), { recursive: true });
   } catch {

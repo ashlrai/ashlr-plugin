@@ -17,7 +17,7 @@ import {
   type HookTimingRecord,
 } from "./hook-timing-reader.ts";
 import { debugEnabled, formatError, guardFlags } from "./lib/cli-errors.ts";
-import { fmtInt } from "../servers/_text-helpers.ts";
+import { ellipsize, fmtInt } from "../servers/_text-helpers.ts";
 
 export { readHookTimingsDetailed } from "./hook-timing-reader.ts";
 export type { HookTimingRecord } from "./hook-timing-reader.ts";
@@ -283,9 +283,7 @@ export function renderReport(
   const rule = "─".repeat(70);
 
   const rows = aggregates.map((a) => {
-    const hookCol = a.hook.length > COL_HOOK
-      ? a.hook.slice(0, COL_HOOK - 1) + "…"
-      : a.hook.padEnd(COL_HOOK);
+    const hookCol = ellipsize(a.hook, COL_HOOK).padEnd(COL_HOOK);
     const hasErrors = a.calls > 0;
     const hasBlocks = a.calls > 0;
     let trendIndicator = "";
@@ -342,7 +340,7 @@ export function renderCompact(opts: {
   lines.push(`Hook performance (last ${windowHours}h): ${fmtInt(totalCalls)} calls · median ${fmtMs(med)}`);
   lines.push(`Top ${Math.min(topN, byP95.length)} slowest by p95:`);
   for (const a of byP95) {
-    const hookCol = a.hook.length > 24 ? a.hook.slice(0, 23) + "…" : a.hook.padEnd(24);
+    const hookCol = ellipsize(a.hook, 24).padEnd(24);
     lines.push(`  ${hookCol}  p95 ${fmtMs(a.p95).padStart(6)}  (${fmtInt(a.calls)} calls)`);
   }
   return lines.join("\n");
