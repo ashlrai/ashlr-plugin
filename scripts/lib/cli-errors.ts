@@ -148,6 +148,11 @@ export function formatCliError({ what, why, fix }: CliErrorParts, name = "ashlr-
   return `${name}: ${what}\n` + (why ? `  why: ${why}\n` : "") + `  fix: ${fix}\n`;
 }
 
+/** Build a reporter that writes `parts` to stderr as `name: what / why / fix`. */
+export function reportAs(name: string): (parts: CliErrorParts) => void {
+  return (parts) => { process.stderr.write(formatCliError(parts, name)); };
+}
+
 /** One line to stdout / stderr. */
 export function out(line: string): void { process.stdout.write(line + "\n"); }
 export function err(line: string): void { process.stderr.write(line + "\n"); }

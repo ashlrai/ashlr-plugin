@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 
-import { debugEnabled, formatCliError, formatUnexpected, suggestCommand } from "../scripts/lib/cli-errors.ts";
+import { debugEnabled, formatCliError, formatUnexpected, reportAs, suggestCommand } from "../scripts/lib/cli-errors.ts";
 
 async function runCli(args: readonly string[], home?: string) {
   const h = home ?? (await mkdtemp(join(tmpdir(), "ashlr-errmsg-")));
@@ -29,6 +29,14 @@ function expectActionable(stderr: string, fixContains: string) {
 }
 
 describe("cli-errors helpers", () => {
+  test("reportAs writes the named formatCliError to stderr", () => {
+    const orig = process.stderr.write;
+    let got = "";
+    process.stderr.write = ((s: string) => { got += s; return true; }) as typeof process.stderr.write;
+    try { reportAs("ashlr x")({ what: "a", fix: "c" }); } finally { process.stderr.write = orig; }
+    expect(got).toBe(formatCliError({ what: "a", fix: "c" }, "ashlr x"));
+  });
+
   test("formatCliError renders what / why / fix", () => {
     expect(formatCliError({ what: "a", why: "b", fix: "c" })).toBe("ashlr-plugin: a\n  why: b\n  fix: c\n");
     expect(formatCliError({ what: "a", fix: "c" })).toBe("ashlr-plugin: a\n  fix: c\n");

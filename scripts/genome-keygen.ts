@@ -31,14 +31,12 @@ import {
   type StoredKeypair,
 } from "../servers/_genome-crypto-v2";
 import { bearerJson as api } from "./lib/bearer-json.ts";
-import { accountLookupFailed, apiCallFailed, err, exitWithError, formatCliError, guardFlags, out, notSignedIn, type CliErrorParts } from "./lib/cli-errors.ts";
+import { accountLookupFailed, apiCallFailed, err, exitWithError, reportAs, guardFlags, out, notSignedIn } from "./lib/cli-errors.ts";
 import { readProTokenFile } from "../servers/_pro.ts";
 
 const NAME = "ashlr genome-keygen";
 
-function fail(parts: CliErrorParts): void {
-  process.stderr.write(formatCliError(parts, NAME));
-}
+const fail = reportAs(NAME);
 
 const DEFAULT_API = process.env.ASHLR_API_URL ?? "https://api.ashlr.ai";
 const ALG = "x25519-v1";

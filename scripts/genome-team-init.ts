@@ -43,13 +43,11 @@ import { genomeIdPathSegment, isSafeGenomeId } from "../servers/_genome-id.ts";
 import { proTokenPath as proTokenPathFor } from "../servers/_ashlr-config.ts";
 import { home } from "../servers/_home.ts";
 import { bearerJson as api } from "./lib/bearer-json.ts";
-import { accountLookupFailed, apiCallFailed, err, exitWithError, formatCliError, guardFlags, out, notSignedIn, type CliErrorParts } from "./lib/cli-errors.ts";
+import { accountLookupFailed, apiCallFailed, err, exitWithError, reportAs, guardFlags, out, notSignedIn } from "./lib/cli-errors.ts";
 
 const NAME = "ashlr genome-team-init";
 
-function fail(parts: CliErrorParts): void {
-  process.stderr.write(formatCliError(parts, NAME));
-}
+const fail = reportAs(NAME);
 
 const DEFAULT_API = process.env.ASHLR_API_URL ?? "https://api.ashlr.ai";
 
