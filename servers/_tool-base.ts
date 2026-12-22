@@ -290,17 +290,17 @@ const PATH_ERROR_FIXES: Record<string, { what: (p: string) => string; why: strin
   ENOENT: {
     what: (p) => `${p} does not exist`,
     why: "no file or folder is at that path (relative paths resolve from the project root)",
-    fix: (p) => `check the spelling, or list the parent folder with ashlr__ls {"path": "${dirnameOf(p)}"} or ashlr__glob`,
+    fix: (p) => `check the spelling, or list the parent folder with ashlr__ls {"path": ${JSON.stringify(dirnameOf(p))}} or ashlr__glob`,
   },
   ENOTDIR: {
     what: (p) => `${p} is not a valid path`,
     why: "a part of the path that should be a folder is a file",
-    fix: (p) => `list the parent folder with ashlr__ls {"path": "${dirnameOf(p)}"} and pick the right entry`,
+    fix: (p) => `list the parent folder with ashlr__ls {"path": ${JSON.stringify(dirnameOf(p))}} and pick the right entry`,
   },
   EISDIR: {
     what: (p) => `${p} is a folder, not a file`,
     why: "this tool reads or writes one file",
-    fix: (p) => `list it with ashlr__ls {"path": "${p}"}, then call this tool on a file inside it`,
+    fix: (p) => `list it with ashlr__ls {"path": ${JSON.stringify(p)}}, then call this tool on a file inside it`,
   },
   EACCES: {
     what: (p) => `permission denied on ${p}`,
@@ -320,7 +320,7 @@ const PATH_ERROR_FIXES: Record<string, { what: (p: string) => string; why: strin
   ENOTEMPTY: {
     what: (p) => `${p} is not empty`,
     why: "the folder still has files in it",
-    fix: (p) => `list it with ashlr__ls {"path": "${p}"} and move or remove what is inside, then retry`,
+    fix: (p) => `list it with ashlr__ls {"path": ${JSON.stringify(p)}} and move or remove what is inside, then retry`,
   },
   EBUSY: {
     what: (p) => `${p} is in use`,

@@ -13,6 +13,12 @@
  *     `require` destructuring calls whose source string resolves to `anchorFile`.
  *   - `ns.oldName` (namespace-qualified access) is also renamed when the
  *     namespace binding points at `anchorFile`.
+ *   - Barrels follow the rename: `export { oldName } from "./anchor"` is
+ *     rewritten, and a file that re-exports the symbol under the same name
+ *     (that form, or `import { oldName }` + `export { oldName }`) becomes an
+ *     anchor itself, so files importing through it are renamed too. An aliased
+ *     re-export (`export { oldName as other }`) rewrites only `oldName`; its
+ *     public name is unchanged, so its importers are left alone.
  *   - Module path strings (e.g., `"./foo"`) are NEVER rewritten.
  *   - Without `anchorFile`, legacy behavior: every file containing the identifier
  *     is a rename candidate (v1.13 semantics).
@@ -146,12 +152,35 @@ export async function planCrossFileRename(
   const fileEdits: CrossFileFileEdit[] = [];
   let skipped = 0;
 
+  // Anchor-scoped mode: a file that re-exports the symbol under its own name
+  // is an anchor for the files that import it. Re-plan every importer until
+  // no new anchor turns up, so a barrel found late in the list still pulls in
+  // the files listed before it. Each extra pass adds at least one anchor, so
+  // the loop runs at most once per candidate.
+  const scoped = new Map<string, ScopedRename>();
+  if (anchorFile) {
+    const anchors = new Set([anchorFile]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const filePath of candidateFiles) {
+        const abs = pathResolve(filePath);
+        if (abs === anchorFile) continue;
+        const scope = await scopedRenameFile(abs, anchors, oldName, newName, kind);
+        scoped.set(abs, scope);
+        if (scope.kind === "rename" && scope.reexports && !anchors.has(abs)) {
+          anchors.add(abs);
+          grew = true;
+        }
+      }
+    }
+  }
+
   for (const filePath of candidateFiles) {
     const abs = pathResolve(filePath);
     // When scoped to an anchor file, use AST-level import detection to decide
     // whether to include this file. The anchor itself always participates.
-    if (anchorFile && abs !== anchorFile) {
-      const scope = await scopedRenameFile(abs, anchorFile, oldName, newName, kind);
+    const scope = scoped.get(abs);
+    if (scope) {
       if (scope.kind === "skip") {
         if (scope.reason) warnings.push(`${filePath}: skipped — ${scope.reason}`);
         else skipped++;
@@ -231,18 +260,21 @@ type ScopedRename =
       source: string;
       references: number;
       warnings: string[];
+      /** The file exports `newName` after the edit, so its importers must follow. */
+      reexports: boolean;
     };
 
 /**
  * For a file that is NOT the anchor: parse it, find which local binding (if
- * any) corresponds to the symbol imported from `anchorFile`, then compute
+ * any) corresponds to the symbol imported from one of `anchors`, then compute
  * byte-range edits for every reference to that binding (including
- * `ns.oldName` accesses when imported via `import * as ns`). Returns
- * `skip` if the file doesn't import from the anchor at all.
+ * `ns.oldName` accesses when imported via `import * as ns`, and the name in
+ * `export { oldName } from "<anchor>"`). Returns `skip` if the file doesn't
+ * import from an anchor at all.
  */
 async function scopedRenameFile(
   filePath: string,
-  anchorFile: string,
+  anchors: ReadonlySet<string>,
   oldName: string,
   newName: string,
   kind: RefactorKind,
@@ -262,16 +294,44 @@ async function scopedRenameFile(
   //     later rewrite `ns.oldName` → `ns.newName`.
   const directBindings: Array<{ nameRange: [number, number] }> = [];
   const namespaceNames = new Set<string>();
+  // `export { oldName } from "<anchor>"`: the source-side name to rewrite.
+  const reexportEdits: RangeEdit[] = [];
+  let reexports = false;
+  // Source-less `export { oldName }` (unaliased) — re-exports an imported binding.
+  let exportsLocalBinding = false;
   let anchorImportsFound = 0;
+  const fromAnchor = (moduleStr: string) =>
+    [...anchors].some((a) => modulePathResolvesToAnchor(moduleStr, filesDir, a));
 
   walkNodes(tree, (n) => {
     // ESM: import ... from "..."
     if (n.type === "import_statement") {
       const moduleStr = findStringChild(n);
       if (!moduleStr) return;
-      if (!modulePathResolvesToAnchor(moduleStr, filesDir, anchorFile)) return;
+      if (!fromAnchor(moduleStr)) return;
       anchorImportsFound++;
       collectBindingsFromImport(n, oldName, directBindings, namespaceNames, source);
+      return;
+    }
+    // ESM: export { X } from "..."  /  export { X }
+    if (n.type === "export_statement") {
+      const sourceNode = n.childForFieldName ? n.childForFieldName("source") : null;
+      const moduleStr = sourceNode?.type === "string" && sourceNode.text.length >= 2 ? sourceNode.text.slice(1, -1) : null;
+      if (sourceNode && (!moduleStr || !fromAnchor(moduleStr))) return;
+      if (sourceNode) anchorImportsFound++;
+      walkSubtree(n, (spec) => {
+        if (spec.type !== "export_specifier") return;
+        const name = spec.childForFieldName ? spec.childForFieldName("name") : spec.namedChild(0);
+        const alias = spec.childForFieldName ? spec.childForFieldName("alias") : null;
+        if (!name || name.text !== oldName) return;
+        const keepsName = !alias || alias.text === oldName;
+        if (sourceNode) {
+          reexportEdits.push({ start: name.startIndex, end: name.endIndex, replacement: newName });
+          if (keepsName) reexports = true;
+        } else if (keepsName) {
+          exportsLocalBinding = true;
+        }
+      });
       return;
     }
     // CJS: const {X} = require("...") / const X = require("...")
@@ -283,7 +343,7 @@ async function scopedRenameFile(
         if (!requireCall) continue;
         const moduleStr = findRequireArg(requireCall);
         if (!moduleStr) continue;
-        if (!modulePathResolvesToAnchor(moduleStr, filesDir, anchorFile)) continue;
+        if (!fromAnchor(moduleStr)) continue;
         anchorImportsFound++;
         collectBindingsFromRequire(declarator, oldName, directBindings, namespaceNames);
       }
@@ -294,14 +354,14 @@ async function scopedRenameFile(
     return { kind: "skip" };
   }
 
-  if (directBindings.length === 0 && namespaceNames.size === 0) {
+  if (directBindings.length === 0 && namespaceNames.size === 0 && reexportEdits.length === 0) {
     // Imported module from anchor, but didn't import `oldName` from it
     // (e.g., `import { other } from "./a"` when we're renaming `foo`).
     return { kind: "skip", reason: `imports from anchor but not '${oldName}'` };
   }
 
   // Collect rename edits for this file.
-  const edits: RangeEdit[] = [];
+  const edits: RangeEdit[] = [...reexportEdits];
   const warnings: string[] = [];
 
   // 1) Every direct-binding identifier + its same-named references within
@@ -315,6 +375,8 @@ async function scopedRenameFile(
     }
     for (const e of plan.edits) edits.push(e);
     for (const w of plan.warnings) warnings.push(w);
+    // `import { oldName } …; export { oldName };` now exports `newName`.
+    if (exportsLocalBinding) reexports = true;
   }
 
   // 2) For namespace bindings: rewrite `ns.oldName` member-access sites.
@@ -357,6 +419,7 @@ async function scopedRenameFile(
     source,
     references: dedup.length,
     warnings,
+    reexports,
   };
 }
 

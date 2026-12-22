@@ -198,7 +198,7 @@ export async function ashlrLogs(args: LogsArgs): Promise<string> {
     throw new CliError({
       what: `no files matched: ${args.path}`,
       why: "the path or glob resolved to nothing that exists on disk (relative paths resolve from cwd)",
-      fix: `list the folder with ashlr__ls {"path": "${isAbsolute(args.path) ? args.path.replace(/[/\\][^/\\]+$/, "") || "." : (args.cwd ?? ".")}"} to see what is there, then retry with an existing file or a wider glob`,
+      fix: `list the folder with ashlr__ls {"path": ${JSON.stringify(isAbsolute(args.path) ? args.path.replace(/[/\\][^/\\]+$/, "") || "." : (args.cwd ?? "."))}} to see what is there, then retry with an existing file or a wider glob`,
     });
   }
 

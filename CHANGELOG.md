@@ -10,6 +10,9 @@ All notable changes to ashlr-plugin. Format: [Keep a Changelog](https://keepacha
 
 ### Fixed
 
+- `ashlr__edit_structural` anchor-scoped `rename-cross-file` follows barrels: `export { foo } from "./a"` is rewritten, and files that import the symbol through a re-export are renamed too. Before, the barrel was skipped silently and the rename left code that no longer compiled.
+- The status line treats any non-empty `NO_COLOR` as off (`NO_COLOR=0` used to turn color back on), per https://no-color.org, and reads the locale as `LC_ALL`, then `LC_CTYPE`, then `LANG`.
+- Copy-me tool calls in error `fix:` lines and Read/Edit nudges JSON-escape the path, so a Windows path or a quote in a folder name gives an argument object that parses.
 - Tool errors say what happened, why and the command to run: `ashlr__test` no longer reports "All tests passed" when the runner crashed, timed out or ran nothing; `ashlr__read` refuses binary files instead of returning raw bytes; `ashlr__orient`, `ashlr__ask` and `ashlr__task_get` refuse a missing query, question or taskId; a missing `url` is no longer labeled a network failure; the `ashlr__orient` fallback names the fix (`/ashlr-ollama-setup`).
 - `formatTokens` (`servers/_text-helpers.ts`) promotes a count to the next unit at the rounding boundary, so a value that rounds to 1,000 in its unit no longer prints as `1000.0K` or `1000.00M` ([#1676](https://github.com/ashlrai/ashlr-plugin/pull/1676)).
 - The stale-result PostToolUse hook keys `~/.ashlr/session-history/` on the payload's `session_id`. Its ppid fallback changed on every hook process, so each call wrote a new one-line file and the Read/Grep dedupe note, the stale nudge and `/ashlr-compact` never saw a prior result. `/ashlr-compact` now reads the newest history file instead of the unrelated `last-project.json` id.

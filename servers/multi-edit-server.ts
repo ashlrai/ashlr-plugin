@@ -236,7 +236,7 @@ export async function ashlrMultiEdit(input: MultiEditArgs): Promise<string> {
       throw new CliError({
         what: `edit[${i}] search string not found in ${e.path}`,
         why: "the file has no exact copy of that text (whitespace and indentation must match); no file was changed",
-        fix: `re-read the span with ashlr__read {"path": "${e.path}"}, copy the text exactly into edit[${i}].search, and resend the batch`,
+        fix: `re-read the span with ashlr__read {"path": ${JSON.stringify(e.path)}}, copy the text exactly into edit[${i}].search, and resend the batch`,
       });
     }
     if (strict && count > 1) {

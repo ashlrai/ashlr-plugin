@@ -138,13 +138,13 @@ export async function ashlrEdit(input: EditArgs): Promise<EditResult> {
       throw new CliError({
         what: `no match for search string in ${relPath} (strict mode)`,
         why: `the file has no exact copy of that text (whitespace and indentation must match)${hint}`,
-        fix: `re-read the span with ashlr__read {"path": "${relPath}"} and copy the text exactly into \`search\``,
+        fix: `re-read the span with ashlr__read {"path": ${JSON.stringify(relPath)}} and copy the text exactly into \`search\``,
       });
     }
     throw new CliError({
       what: `search string not found in ${relPath}`,
       why: "the file has no exact copy of that text (whitespace and indentation must match)",
-      fix: `re-read the span with ashlr__read {"path": "${relPath}"} and copy the text exactly into \`search\``,
+      fix: `re-read the span with ashlr__read {"path": ${JSON.stringify(relPath)}} and copy the text exactly into \`search\``,
     });
   }
 

@@ -116,7 +116,7 @@ export function wrapFetchError(
   if (opts.timedOut) {
     const retryHint =
       opts.tool === "ashlr__http"
-        ? ` or retry with a larger timeoutMs (e.g. ashlr__http {"url": "${label}", "timeoutMs": ${Math.max(opts.timeoutMs * 2, 30_000)}})`
+        ? ` or retry with a larger timeoutMs (e.g. ashlr__http {"url": ${JSON.stringify(label)}, "timeoutMs": ${Math.max(opts.timeoutMs * 2, 30_000)}})`
         : "";
     return new CliError({
       what: `fetch failed: timed out after ${opts.timeoutMs} ms`,

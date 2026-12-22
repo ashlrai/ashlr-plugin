@@ -516,11 +516,11 @@ export function buildNudgeContext(
       const tool = nudgeToolName("ashlr__read");
       const variants = [
         `[ashlr] ashlr__read on this ${sizeKb}KB file returns ~${compactKb}KB (80% less). ` +
-          `Call ${tool} { "path": "${filePath}" }.`,
+          `Call ${tool} { "path": ${JSON.stringify(filePath)} }.`,
         `[ashlr] Native Read echoes all ${sizeKb}KB; ashlr__read returns ~${compactKb}KB (head+tail). ` +
-          `Call ${tool} { "path": "${filePath}" }.`,
+          `Call ${tool} { "path": ${JSON.stringify(filePath)} }.`,
         `[ashlr] ${sizeKb}KB file — prefer ashlr__read (~${compactKb}KB output, 80% savings). ` +
-          `${tool} { "path": "${filePath}" }.`,
+          `${tool} { "path": ${JSON.stringify(filePath)} }.`,
       ];
       const text = variants[nudgeVariantIndex(filePath, variants.length)];
       return {
@@ -556,11 +556,11 @@ export function buildNudgeContext(
       const tool = nudgeToolName("ashlr__edit");
       const variants = [
         `[ashlr] ashlr__edit returns a compact diff (~60% smaller than native Edit). ` +
-          `${tool} { "path": "${filePath}", "search": ..., "replace": ..., "strict": true }.`,
+          `${tool} { "path": ${JSON.stringify(filePath)}, "search": ..., "replace": ..., "strict": true }.`,
         `[ashlr] Native Edit echoes the full file; ashlr__edit returns only the changed lines. ` +
-          `${tool} { "path": "${filePath}", "search": ..., "replace": ... }.`,
+          `${tool} { "path": ${JSON.stringify(filePath)}, "search": ..., "replace": ... }.`,
         `[ashlr] Use ashlr__edit for 60% token savings — strict search/replace + diff output. ` +
-          `${tool} { "path": "${filePath}", "search": ..., "replace": ... }.`,
+          `${tool} { "path": ${JSON.stringify(filePath)}, "search": ..., "replace": ... }.`,
       ];
       const text = variants[nudgeVariantIndex(filePath, variants.length)];
       return {
@@ -579,11 +579,11 @@ export function buildNudgeContext(
       const tool = nudgeToolName("ashlr__edit");
       const variants = [
         `[ashlr] Rewriting existing file — ashlr__edit returns only a diff (~60% less). ` +
-          `${tool} { "path": "${filePath}", "search": ..., "replace": ... }.`,
+          `${tool} { "path": ${JSON.stringify(filePath)}, "search": ..., "replace": ... }.`,
         `[ashlr] Native Write echoes the full new file; ashlr__edit returns only changed lines. ` +
-          `${tool} { "path": "${filePath}", "search": ..., "replace": ..., "strict": true }.`,
+          `${tool} { "path": ${JSON.stringify(filePath)}, "search": ..., "replace": ..., "strict": true }.`,
         `[ashlr] Prefer ashlr__edit for targeted rewrites — compact diff output, 60% savings. ` +
-          `${tool} { "path": "${filePath}", "search": ..., "replace": ... }.`,
+          `${tool} { "path": ${JSON.stringify(filePath)}, "search": ..., "replace": ... }.`,
       ];
       const text = variants[nudgeVariantIndex(filePath, variants.length)];
       return {
@@ -599,9 +599,9 @@ export function buildNudgeContext(
       const tool = nudgeToolName("ashlr__multi_edit");
       const variants = [
         `[ashlr] ashlr__multi_edit applies all edits atomically and returns one diff summary. ` +
-          `${tool} { "edits": [{ "path": "${filePath}", "search": ..., "replace": ... }] }.`,
+          `${tool} { "edits": [{ "path": ${JSON.stringify(filePath)}, "search": ..., "replace": ... }] }.`,
         `[ashlr] Prefer ashlr__multi_edit — atomic apply + consolidated diff, ~60% token savings. ` +
-          `${tool} { "edits": [{ "path": "${filePath}", "search": ..., "replace": ... }] }.`,
+          `${tool} { "edits": [{ "path": ${JSON.stringify(filePath)}, "search": ..., "replace": ... }] }.`,
       ];
       const text = variants[nudgeVariantIndex(filePath, variants.length)];
       return {
