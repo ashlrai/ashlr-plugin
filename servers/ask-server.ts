@@ -53,7 +53,7 @@ export async function askHandler(input: { question: string; cwd?: string }): Pro
   const { question, cwd } = input;
   const decision = routeQuestion(question);
 
-  // Log the routing decision for /ashlr-usage analytics.
+  // Log the routing decision for usage analytics.
   await logEvent("tool_call", {
     tool: "ashlr__ask",
     reason: `routed-to=${decision.tool}`,

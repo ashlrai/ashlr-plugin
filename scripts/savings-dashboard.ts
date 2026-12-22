@@ -682,7 +682,7 @@ function renderNoData(): string {
   lines.push("");
   lines.push(
     tc(RGB.gold,
-      "  no savings recorded yet — run /ashlr-demo to see the plugin in action."
+      "  no savings recorded yet — run /ashlr-tour to see the plugin in action."
     )
   );
   lines.push("");
@@ -752,7 +752,7 @@ export function renderSavingsMechanisms(statsHome?: string): string[] {
       "",
       tc(RGB.brand, bold("  where savings come from")),
       "",
-      tc(RGB.slate, dim("  (no data — try /ashlr-grep to see telemetry populate)")),
+      tc(RGB.slate, dim("  (no data — use ashlr__grep to see telemetry populate)")),
     ];
   }
 
@@ -807,7 +807,7 @@ export function renderSavingsMechanisms(statsHome?: string): string[] {
       "",
       tc(RGB.brand, bold("  where savings come from")),
       "",
-      tc(RGB.slate, dim("  (no data — try /ashlr-grep to see telemetry populate)")),
+      tc(RGB.slate, dim("  (no data — use ashlr__grep to see telemetry populate)")),
     ];
   }
 

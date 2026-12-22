@@ -54,7 +54,7 @@ type ProbeRun =
 export interface ProbeSpec {
   /** Unique kebab id, e.g. "ashlr-doctor:doctor". */
   id: string;
-  /** User-facing commands this probe covers ("/ashlr-x" or "ashlr-plugin x"). */
+  /** User-facing commands this probe covers ("/ashlr-<command>" or "ashlr-plugin <subcommand>"). */
   commands: string[];
   run: ProbeRun;
   /** Probe cwd inside the fixture tree. Default "repo". */

@@ -265,7 +265,7 @@ describe("empty stats", () => {
   test("null stats shows 'no savings recorded yet' message", () => {
     const output = stripAnsi(render(null));
     expect(output).toContain("no savings recorded yet");
-    expect(output).toContain("ashlr-demo");
+    expect(output).toContain("/ashlr-tour");
   });
 
   test("null stats still renders the banner", () => {
