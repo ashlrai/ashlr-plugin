@@ -88,6 +88,16 @@ export function safeUrlLabel(raw: string): string {
   }
 }
 
+/** Throw unless an optional numeric limit (timeoutMs, maxBytes) is a number above 0. */
+export function requirePositive(tool: string, name: string, value: unknown, example: number): void {
+  if (value === undefined || (typeof value === "number" && Number.isFinite(value) && value > 0)) return;
+  throw new CliError({
+    what: `${name} must be a number above 0 (got ${JSON.stringify(value) ?? String(value)})`,
+    why: `${name} is a limit; zero, a negative value or a string would end the request before any data arrives`,
+    fix: `call ${tool} again with {"${name}": ${example}}, or leave ${name} out for the default`,
+  });
+}
+
 /** Turn a safeFetch / fetch failure into an actionable what/why/fix CliError. */
 export function wrapFetchError(
   url: unknown,

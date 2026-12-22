@@ -13,7 +13,7 @@ import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-bas
 import { confidenceBadge, confidenceTier, summarizeIfLarge, PROMPTS } from "./_summarize";
 import { recordSavingAccurate } from "./_accounting";
 import { logEvent } from "./_events";
-import { safeFetch, compressHtml, compressJson, wrapFetchError } from "./_http-helpers";
+import { safeFetch, compressHtml, compressJson, wrapFetchError, requirePositive } from "./_http-helpers";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -54,6 +54,7 @@ function extractTitle(html: string): string | null {
 export async function doWebFetch(args: WebFetchArgs): Promise<string> {
   const { url, prompt, maxBytes = 100_000 } = args;
   const timeoutMs = 20_000;
+  requirePositive("ashlr__webfetch", "maxBytes", args.maxBytes, 100_000);
 
   const ctl = new AbortController();
   let timedOut = false;
