@@ -55,6 +55,15 @@ function key(): Buffer {
   return _key;
 }
 
+/**
+ * `byteCount` CSPRNG bytes as lowercase hex (2 chars per byte). The one
+ * generator for opaque server tokens and ids (API tokens, magic links,
+ * status-subscription tokens, team ids).
+ */
+export function randomHex(byteCount: number): string {
+  return randomBytes(byteCount).toString("hex");
+}
+
 /** Test helper: drop the cached master key so the next call re-reads env. */
 export function __resetKeyForTests(): void {
   _key = null;

@@ -11,13 +11,7 @@
  */
 
 import { createUser, getDb } from "../db.js";
-
-function generateToken(): string {
-  // 32 random bytes → 64-char hex string
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
+import { randomHex } from "../lib/crypto.js";
 
 async function main(): Promise<void> {
   const email = process.argv[2]?.trim();
@@ -39,7 +33,7 @@ async function main(): Promise<void> {
     process.exit(0);
   }
 
-  const token = generateToken();
+  const token = randomHex(32);
   const user  = createUser(email, token);
 
   console.log(`Created user: ${user.id}`);

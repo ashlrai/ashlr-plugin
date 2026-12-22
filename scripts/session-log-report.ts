@@ -12,7 +12,7 @@
 
 import { basename } from "path";
 import { homedir } from "os";
-import { formatTokens } from "../servers/_text-helpers.ts";
+import { ellipsize, formatTokens } from "../servers/_text-helpers.ts";
 import { debugEnabled, formatError, guardFlags } from "./lib/cli-errors.ts";
 import {
   parseSessionLogRecords,
@@ -88,7 +88,7 @@ function section(title: string): string {
 
 /** Right-align `value` within a fixed column; truncate label if needed. */
 function row(label: string, value: string, labelWidth = 32): string {
-  const lbl = label.length > labelWidth ? label.slice(0, labelWidth - 1) + "…" : label.padEnd(labelWidth);
+  const lbl = ellipsize(label, labelWidth).padEnd(labelWidth);
   return `${lbl}  ${value}`;
 }
 
@@ -284,7 +284,7 @@ function renderTopTools(agg: Aggregated): string {
   for (const [name, stat] of sorted) {
     const medIn = fmtBytes(median(stat.inputSizes));
     const medOut = fmtBytes(median(stat.outputSizes));
-    const label = name.length > 26 ? name.slice(0, 25) + "…" : name;
+    const label = ellipsize(name, 26);
     const vals = `${String(stat.calls).padStart(5)}   ${medIn.padStart(7)}   ${medOut.padStart(7)}`;
     lines.push(row(label, vals, 28));
   }

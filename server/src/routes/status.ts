@@ -33,6 +33,7 @@ import {
 } from "../db.js";
 import { checkRateLimitBucket } from "../lib/ratelimit.js";
 import { sendEmail } from "../lib/email.js";
+import { randomHex } from "../lib/crypto.js";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -86,13 +87,6 @@ function deriveOverall(
   if (statuses.every((s) => s === "ok")) return "operational";
   if (statuses.every((s) => s === "down")) return "major_outage";
   return "partial_outage";
-}
-
-/** Generate a random URL-safe token. */
-function makeToken(): string {
-  const bytes = new Uint8Array(24);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 // ---------------------------------------------------------------------------
@@ -290,7 +284,7 @@ router.post("/status/subscribe", async (c) => {
     return c.json({ error: "Too many subscribe requests for this email. Try again tomorrow." }, 429);
   }
 
-  const token = makeToken();
+  const token = randomHex(24);
   const expiresAt = new Date(Date.now() + SUBSCRIBE_TOKEN_TTL_MS).toISOString();
   upsertStatusSubscriber(email, token, expiresAt);
 

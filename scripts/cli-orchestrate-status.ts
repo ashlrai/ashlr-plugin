@@ -24,6 +24,7 @@ import { existsSync, readdirSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { exitWithError, formatCliError, guardFlags } from "./lib/cli-errors.ts";
+import { collapseWhitespace, ellipsize } from "../servers/_text-helpers.ts";
 
 // ---------------------------------------------------------------------------
 // Types — mirror the shape persisted by orchestrate-run.ts. We intentionally
@@ -204,14 +205,7 @@ function totalTokensOf(rec: PersistedRecord): number {
 }
 
 function shortGoal(s: string | undefined, max = 48): string {
-  const v = (s ?? "").replace(/\s+/g, " ").trim();
-  if (v.length <= max) return v;
-  return v.slice(0, max - 1) + "…";
-}
-
-function shortId(s: string, max = 24): string {
-  if (s.length <= max) return s;
-  return s.slice(0, max - 1) + "…";
+  return ellipsize(collapseWhitespace(s ?? ""), max);
 }
 
 function pad(s: string, n: number): string {
@@ -241,7 +235,7 @@ export function renderList(records: PersistedRecord[], limit: number): string {
     `${"-".repeat(24)}  ${"-".repeat(6)}  ${"-".repeat(22)}  ${"-".repeat(8)}  ${"-".repeat(24)}`,
   );
   for (const rec of rows) {
-    const id = shortId(rec.graph.id ?? rec.result.graphId ?? "?", 24);
+    const id = ellipsize(rec.graph.id ?? rec.result.graphId ?? "?", 24);
     const ok = rec.result.ok ? "ok" : "fail";
     const started = (rec.result.startedAt ?? "").slice(0, 22);
     const tokens = String(totalTokensOf(rec));

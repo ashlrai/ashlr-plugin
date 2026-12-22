@@ -5,6 +5,7 @@
  */
 
 import { getDb } from "./connection";
+import { randomHex } from "../lib/crypto";
 import { getUserById } from "./users";
 import type { User } from "./users";
 
@@ -207,9 +208,7 @@ function now(): string {
 }
 
 function randomId(prefix: string): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  return `${prefix}_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+  return `${prefix}_${randomHex(16)}`;
 }
 
 export function createTeam(name: string, ownerUserId: string): Team {

@@ -87,6 +87,21 @@ export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/**
+ * `s` unchanged when it is at most `max` UTF-16 units, otherwise its first
+ * `max - 1` units plus "…" (so the result is `max` units long). For column
+ * labels and one-line previews; use {@link truncateToUnits} when the cut
+ * must not split a surrogate pair.
+ */
+export function ellipsize(s: string, max: number): string {
+  return s.length <= max ? s : s.slice(0, max - 1) + "…";
+}
+
+/** Collapse every whitespace run (newlines included) to one space and trim. */
+export function collapseWhitespace(s: string): string {
+  return s.replace(/\s+/g, " ").trim();
+}
+
 /** Strip ANSI SGR color/style escapes (the `\x1b[...m` sequences the CLI emitters produce). */
 export function stripAnsi(s: string): string {
   return s.replace(/\x1b\[[0-9;]*m/g, "");

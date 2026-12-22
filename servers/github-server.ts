@@ -24,6 +24,7 @@ import { snipCompact } from "@ashlr/core-efficiency/compression";
 import type { Message } from "@ashlr/core-efficiency";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { logEvent } from "./_events";
+import { collapseWhitespace, ellipsize } from "./_text-helpers";
 import { summarizeIfLarge, PROMPTS } from "./_summarize";
 import { CliError, exitWithError } from "../scripts/lib/cli-errors";
 
@@ -233,17 +234,6 @@ function snipText(s: string, minLen = 500): string {
   return (block as { content: string }).content;
 }
 
-/** Compact a string to at most `max` chars with a trailing ellipsis marker. */
-function cap(s: string, max: number): string {
-  if (s.length <= max) return s;
-  return s.slice(0, max - 1) + "…";
-}
-
-/** One-line flattening of whitespace for table-style rendering. */
-function flat(s: string): string {
-  return s.replace(/\s+/g, " ").trim();
-}
-
 // ---------------------------------------------------------------------------
 // Types we care about in the gh JSON (partial — only fields we read).
 // ---------------------------------------------------------------------------
@@ -386,8 +376,8 @@ async function renderPR(pr: PRData, mode: "summary" | "full" | "thread", diff?: 
   if (lbls) lines.push(`labels: ${lbls}`);
 
   if (mode !== "thread") {
-    const body = flat(pr.body ?? "");
-    if (body) lines.push(`body: ${cap(body, 300)}`);
+    const body = collapseWhitespace(pr.body ?? "");
+    if (body) lines.push(`body: ${ellipsize(body, 300)}`);
   }
 
   // Reviews (ordered chronologically; one line each).
@@ -397,7 +387,7 @@ async function renderPR(pr: PRData, mode: "summary" | "full" | "thread", diff?: 
     for (const r of reviews) {
       const who = r.author?.login ?? "?";
       const st = r.state ?? "?";
-      const snippet = cap(flat(r.body ?? ""), 80);
+      const snippet = ellipsize(collapseWhitespace(r.body ?? ""), 80);
       lines.push(`  · ${who} · ${st}${snippet ? ' · "' + snippet + '"' : ""}`);
     }
   }
@@ -413,7 +403,7 @@ async function renderPR(pr: PRData, mode: "summary" | "full" | "thread", diff?: 
     for (const c of take) {
       const who = c.author?.login ?? "?";
       const where = c.path ? `${c.path}${c.line ? ":" + c.line : ""}` : "";
-      const snippet = cap(flat(c.body ?? ""), 80);
+      const snippet = ellipsize(collapseWhitespace(c.body ?? ""), 80);
       lines.push(`  · ${who}${where ? " · " + where : ""}${snippet ? ' · "' + snippet + '"' : ""}`);
     }
     if (mode !== "thread" && comments.length > 10) {
@@ -476,7 +466,7 @@ function renderIssue(iss: IssueData, mode: "summary" | "thread"): string {
     } else {
       for (const c of comments.slice(0, 10)) {
         const who = c.author?.login ?? "?";
-        const snippet = cap(flat(c.body ?? ""), 100);
+        const snippet = ellipsize(collapseWhitespace(c.body ?? ""), 100);
         lines.push(`  · ${who} · "${snippet}"`);
       }
       if (comments.length > 10) {
@@ -700,7 +690,7 @@ export async function ashlrPrApprove(input: {
     args.push("--body", input.body);
   }
   const out = await runGh(args);
-  const compact = `approved PR #${prNum} (${repo})${input.body ? ' · "' + cap(flat(input.body), 80) + '"' : ""}`;
+  const compact = `approved PR #${prNum} (${repo})${input.body ? ' · "' + ellipsize(collapseWhitespace(input.body), 80) + '"' : ""}`;
   await recordSaving(out.length || compact.length, compact.length, "ashlr__pr_approve");
   return compact;
 }
@@ -771,7 +761,7 @@ export async function ashlrIssueClose(input: {
   }
 
   const out = await runGh(args);
-  const compact = `closed issue #${n} (${repo})${input.reason ? " · " + input.reason : ""}${input.comment ? ' · "' + cap(flat(input.comment), 80) + '"' : ""}`;
+  const compact = `closed issue #${n} (${repo})${input.reason ? " · " + input.reason : ""}${input.comment ? ' · "' + ellipsize(collapseWhitespace(input.comment), 80) + '"' : ""}`;
   await recordSaving(out.length || compact.length, compact.length, "ashlr__issue_close");
   return compact;
 }

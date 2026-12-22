@@ -5,6 +5,7 @@
  */
 
 import { getDb } from "./connection";
+import { randomHex } from "../lib/crypto";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -260,9 +261,7 @@ export function getOrCreateUserByEmail(email: string): User {
 
 /** Issue a fresh API token for a user (inserts into api_tokens, returns the token string). */
 export function issueApiToken(userId: string): string {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  const token = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const token = randomHex(32);
   getDb().run(
     `INSERT INTO api_tokens (token, user_id) VALUES (?, ?)`,
     [token, userId],
