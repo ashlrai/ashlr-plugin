@@ -24,13 +24,14 @@
  * untouched so the next call will retry the full accumulation.
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from "fs";
+import { mkdirSync, writeFileSync } from "fs";
 import { hostname } from "os";
 import { join } from "path";
 
 import { debugEnabled, formatError, guardFlags, statsSkipMessage } from "./lib/cli-errors.ts";
 import { userAshlrDir as ashlrDir, userHome } from "./lib/user-home.ts";
 
+import { readJsonFile } from "../servers/_json-file.ts";
 import { readAshlrConfig } from "../servers/_ashlr-config.ts";
 import { sha256Hex } from "../servers/_hash.ts";
 import { readStats } from "../servers/_stats.ts";
@@ -76,18 +77,14 @@ interface SyncCursor {
 }
 
 export function readCursor(): SyncCursor | null {
-  try {
-    const raw = readFileSync(cursorPath(), "utf-8");
-    const parsed = JSON.parse(raw) as Partial<SyncCursor>;
-    if (
-      typeof parsed.syncedAt === "string" &&
-      typeof parsed.calls === "number" &&
-      typeof parsed.tokensSaved === "number"
-    ) {
-      return parsed as SyncCursor;
-    }
-  } catch {
-    /* missing or corrupt — treat as first sync */
+  // Missing or corrupt reads as null: treat as first sync.
+  const parsed = readJsonFile<Partial<SyncCursor> | null>(cursorPath());
+  if (
+    typeof parsed?.syncedAt === "string" &&
+    typeof parsed.calls === "number" &&
+    typeof parsed.tokensSaved === "number"
+  ) {
+    return parsed as SyncCursor;
   }
   return null;
 }

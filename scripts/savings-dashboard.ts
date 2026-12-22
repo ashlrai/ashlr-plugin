@@ -29,7 +29,7 @@ import { buildTopProjects, renderNudgeSection } from "./savings-report-extras.ts
 import { renderCompact } from "./hook-timings-report.ts";
 import { readHookTimingsDetailed } from "./hook-timing-reader.ts";
 import { readNudgeSummarySync } from "../servers/_nudge-events.ts";
-import { costFor as _costFor, pricing as _pricing, pricingModel as _pricingModel } from "../servers/_pricing.ts";
+import { formatUsd, pricing as _pricing, pricingModel as _pricingModel } from "../servers/_pricing.ts";
 import { CliError, debugEnabled, formatError, guardFlags } from "./lib/cli-errors.ts";
 import { readStreaks } from "../servers/_streaks.ts";
 import { readAggregateCache } from "./stats-cloud-pull.ts";
@@ -160,11 +160,7 @@ export function fmtTokens(n: number): string {
 }
 
 export function fmtUsd(tokens: number): string {
-  const cost = _costFor(tokens);
-  if (cost < 0.01) return `~$${cost.toFixed(4)}`;
-  if (cost < 1) return `~$${cost.toFixed(3)}`;
-  if (cost < 100) return `~$${cost.toFixed(2)}`;
-  return `~$${Math.round(cost).toLocaleString()}`;
+  return `~${formatUsd(tokens)}`;
 }
 
 function fmtAge(iso: string | undefined): string {
