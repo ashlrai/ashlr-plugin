@@ -26,7 +26,7 @@ import {
 import { scan, type Baseline } from "./baseline-scan.ts";
 import { ollamaBaseUrl } from "../servers/_base-urls.ts";
 import { Spinner, ProgressBar, c, sym, isColorEnabled } from "./ui.ts";
-import { CliError, exitWithError } from "./lib/cli-errors.ts";
+import { CliError, exitWithError, guardFlags } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Args
@@ -992,6 +992,7 @@ export function formatResult(r: InitResult): string {
 }
 
 async function main(): Promise<void> {
+  guardFlags("ashlr genome-init", "genome-init", process.argv.slice(2), { flags: ["--force", "--minimal", "--summarize"], valued: { "--dir": "string" } });
   const args = parseArgs(process.argv.slice(2));
   try {
     const result = await runInit(args);

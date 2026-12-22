@@ -4,12 +4,12 @@
  * The launcher handles --ashlr-handshake before invoking this file.
  */
 
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readdirSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { jsonText } from "./lib/json-output.ts";
-import { checkFlags, debugEnabled, formatCliError, type FlagSpec, formatError, REINSTALL_FIX, suggestCommand } from "./lib/cli-errors.ts";
+import { checkFlags, debugEnabled, formatCliError, type FlagSpec, formatError, REINSTALL_FIX, slashCommandFix, suggestCommand } from "./lib/cli-errors.ts";
 import { home as homeDir } from "../servers/_home.ts";
 
 const SUBCOMMANDS = [
@@ -507,11 +507,18 @@ async function main(): Promise<void> {
       break;
     default:
       {
-        const near = suggestCommand(subcommand, SUBCOMMANDS);
+        // A slash command typed in the terminal (`ashlr-plugin update`) beats a
+        // spelling guess: "status" is not a typo of "stats".
+        let slashNames: string[] = [];
+        try {
+          slashNames = readdirSync(join(repoRootFromCli(), "commands")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3));
+        } catch { /* no commands/ folder: fall through to the spelling guess */ }
+        const slash = slashCommandFix(subcommand, slashNames);
+        const near = slash ? null : suggestCommand(subcommand, SUBCOMMANDS);
         process.stderr.write(formatCliError({
           what: `unknown subcommand "${subcommand}"`,
-          why: "it is not one of the commands this version ships",
-          fix: near ? `ashlr-plugin ${near}   (or: ashlr-plugin help)` : "ashlr-plugin help",
+          why: slash ? "it is a Claude Code slash command, not a terminal command" : "it is not one of the commands this version ships",
+          fix: slash ?? (near ? `ashlr-plugin ${near}   (or: ashlr-plugin help)` : "ashlr-plugin help"),
         }));
         usage();
       }
