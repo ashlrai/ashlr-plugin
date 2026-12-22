@@ -71,8 +71,21 @@ export async function retrieveIssueSections(
       const abs = join(dir, file);
       try {
         const [raw, st] = await Promise.all([readFile(abs, "utf-8"), stat(abs)]);
-        const section = JSON.parse(raw) as IssueSection;
-        if (!section || typeof section !== "object") continue;
+        const parsed = JSON.parse(raw) as Partial<IssueSection> | null;
+        if (!parsed || typeof parsed !== "object") continue;
+        // Tolerate partial files (written out-of-band by cloud sync).
+        const section: IssueSection = {
+          ...parsed,
+          id: String(parsed.id ?? file.replace(/\.json$/, "")),
+          title: typeof parsed.title === "string" ? parsed.title : "",
+          summary: typeof parsed.summary === "string" ? parsed.summary : "",
+          closedAt: typeof parsed.closedAt === "string" ? parsed.closedAt : "",
+          author: typeof parsed.author === "string" ? parsed.author : "",
+          url: typeof parsed.url === "string" ? parsed.url : "",
+          labels: Array.isArray(parsed.labels)
+            ? parsed.labels.filter((l): l is string => typeof l === "string")
+            : [],
+        };
         loaded.push({ section, mtimeMs: st.mtimeMs });
       } catch {
         // Skip corrupt file.
