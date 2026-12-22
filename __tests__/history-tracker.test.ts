@@ -8,14 +8,15 @@
  *   - freshnessScore decay math
  *   - annotateHistory stale classification
  *   - staleByteTotal aggregation
+ *   - pruneHistory age-based cleanup
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 
-import { annotateHistory, freshnessScore, FRESH_TURNS, readCurrentTurn, readHistory, recordResult, sha8, STALE_BYTES_NUDGE_THRESHOLD, STALE_FRESHNESS, STALE_TURN_THRESHOLD, staleByteTotal, VERY_STALE_FRESHNESS } from "../servers/_history-tracker";
+import { annotateHistory, freshnessScore, FRESH_TURNS, HISTORY_TTL_MS, historyPath, pruneHistory, readCurrentTurn, readHistory, recordResult, sha8, STALE_BYTES_NUDGE_THRESHOLD, STALE_FRESHNESS, STALE_TURN_THRESHOLD, staleByteTotal, VERY_STALE_FRESHNESS } from "../servers/_history-tracker";
 
 let home: string;
 const SESSION_A = "test-session-aaa";
@@ -273,5 +274,71 @@ describe("staleByteTotal", () => {
 
   test("STALE_BYTES_NUDGE_THRESHOLD constant is 50KB", () => {
     expect(STALE_BYTES_NUDGE_THRESHOLD).toBe(50 * 1024);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// pruneHistory
+// ---------------------------------------------------------------------------
+
+describe("pruneHistory", () => {
+  const NOW = Date.parse("2026-12-21T12:00:00.000Z");
+
+  /** Write `path` and set its mtime `ageMs` before NOW. */
+  function seed(path: string, ageMs: number): void {
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, "{}\n");
+    const t = new Date(NOW - ageMs);
+    utimesSync(path, t, t);
+  }
+
+  test("deletes history files and precompact flags idle past the TTL, keeps the rest", () => {
+    const old = historyPath("old-session", home);
+    const fresh = historyPath("live-session", home);
+    const oldFlag = join(home, ".ashlr", "precompact-fired", "old-session");
+    const freshFlag = join(home, ".ashlr", "precompact-fired", "live-session");
+    seed(old, HISTORY_TTL_MS + 60_000);
+    seed(fresh, 60_000);
+    seed(oldFlag, HISTORY_TTL_MS + 60_000);
+    seed(freshFlag, 60_000);
+
+    expect(pruneHistory(home, NOW)).toBe(2);
+    expect(existsSync(old)).toBe(false);
+    expect(existsSync(oldFlag)).toBe(false);
+    expect(existsSync(fresh)).toBe(true);
+    expect(existsSync(freshFlag)).toBe(true);
+  });
+
+  test("a file exactly at the TTL is kept", () => {
+    const edge = historyPath("edge-session", home);
+    seed(edge, HISTORY_TTL_MS);
+    expect(pruneHistory(home, NOW)).toBe(0);
+    expect(existsSync(edge)).toBe(true);
+  });
+
+  test("leaves directories alone even when old", () => {
+    const sub = join(home, ".ashlr", "session-history", "not-a-file");
+    mkdirSync(sub, { recursive: true });
+    const t = new Date(NOW - HISTORY_TTL_MS * 2);
+    utimesSync(sub, t, t);
+    expect(pruneHistory(home, NOW)).toBe(0);
+    expect(existsSync(sub)).toBe(true);
+  });
+
+  test("returns 0 when neither directory exists", () => {
+    expect(pruneHistory(home, NOW)).toBe(0);
+  });
+
+  test("an exhausted time budget stops the pass before deleting anything", () => {
+    const old = historyPath("old-session", home);
+    seed(old, HISTORY_TTL_MS + 60_000);
+    expect(pruneHistory(home, NOW, -1)).toBe(0);
+    expect(existsSync(old)).toBe(true);
+  });
+
+  test("records written by recordResult survive a prune at the same moment", () => {
+    recordResult("Read", "content", SESSION_A, home, NOW);
+    expect(pruneHistory(home)).toBe(0);
+    expect(readHistory(SESSION_A, home)).toHaveLength(1);
   });
 });

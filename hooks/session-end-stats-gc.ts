@@ -11,6 +11,9 @@
  * totals from the bucket we're dropping, so the log remains a complete
  * audit trail even after the bucket is gone.
  *
+ * Then prunes ~/.ashlr/session-history files idle for over a week
+ * (servers/_history-tracker.ts pruneHistory), which nothing else reaps.
+ *
  * Contract: never throws, always exits 0, never blocks the shell for more
  * than a few hundred ms.
  */
@@ -19,6 +22,7 @@ import { appendFile } from "fs/promises";
 import { join } from "path";
 
 import { currentSessionId, dropSessionBucket } from "../servers/_stats";
+import { pruneHistory } from "../servers/_history-tracker";
 import { maybeSyncToCloud as maybeSyncNudgeEvents, recordNudgeDismissedIfPending } from "../servers/_nudge-events";
 import { maybeCloudSync } from "../scripts/stats-cloud-sync.ts";
 import { home as homeDir } from "../servers/_home.ts";
@@ -56,6 +60,9 @@ async function main(): Promise<void> {
       try { await appendFile(logPath, JSON.stringify(summary) + "\n"); } catch { /* best-effort */ }
     }
   } catch { /* GC is decoration — never break session-end */ }
+
+  // Per-session history files of sessions idle for a week (time-capped pass).
+  try { pruneHistory(); } catch { /* GC is decoration */ }
 
   // Pro-gated: push lifetime stats delta to cloud. Best-effort fire-and-forget.
   try { maybeCloudSync(); } catch { /* stats sync is decoration */ }

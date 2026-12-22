@@ -9,7 +9,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -133,6 +133,21 @@ describe("session-end-stats-gc hook", () => {
     expect(lines).toHaveLength(2);
     expect(lines[0]).toEqual({ event: "earlier", session: "old" });
     expect(lines[1]).toMatchObject({ event: "session_end", session: "s1" });
+  });
+
+  test("prunes session-history files idle for over a week and keeps recent ones", () => {
+    const dir = join(home, ".ashlr", "session-history");
+    mkdirSync(dir, { recursive: true });
+    const stale = join(dir, "finished-long-ago.jsonl");
+    const recent = join(dir, "still-live.jsonl");
+    writeFileSync(stale, "{}\n");
+    writeFileSync(recent, "{}\n");
+    const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    utimesSync(stale, eightDaysAgo, eightDaysAgo);
+
+    expect(runHook("sess-any").code).toBe(0);
+    expect(existsSync(stale)).toBe(false);
+    expect(existsSync(recent)).toBe(true);
   });
 
   test("exits 0 with no stats file, empty stdin, or garbage stdin", () => {

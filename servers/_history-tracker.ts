@@ -15,12 +15,12 @@
  * Design:
  *   - Best-effort only — never throws, never blocks a tool call.
  *   - Append-only JSONL for crash-safety and cross-process reads.
- *   - Session-scoped: each sessionId gets its own file. Nothing prunes the
- *     directory yet.
+ *   - Session-scoped: each sessionId gets its own file. pruneHistory() (run
+ *     by the SessionEnd GC hook) deletes files idle for HISTORY_TTL_MS.
  *   - Kill switch: ASHLR_SESSION_LOG=0 disables all writes.
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync } from "fs";
 import { join } from "path";
 import { homeWithOverride } from "./_home.ts";
 
@@ -281,4 +281,67 @@ export function staleByteTotal(
   } catch {
     return { staleBytes: 0, staleResults: 0, sessionTurnCount: 0 };
   }
+}
+
+// ---------------------------------------------------------------------------
+// Pruning
+// ---------------------------------------------------------------------------
+
+/**
+ * A history file idle this long belongs to a session that is over. Only the
+ * live session's file is ever read (dedupe, nudges, /ashlr-compact), so a
+ * week covers any resumed session with room to spare.
+ */
+export const HISTORY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Default cap, in ms, on the stat-and-unlink work of one prune pass. */
+const PRUNE_BUDGET_MS = 200;
+
+/**
+ * Delete session-history files, and the matching precompact-fired flags,
+ * whose mtime is older than HISTORY_TTL_MS. Returns how many files went.
+ *
+ * Nothing used to prune either directory. Every session (each fleet attempt
+ * included) left one file behind, and a real home held 55,282 history files
+ * (216 MB), 55,253 of them over a week old. At that size the
+ * `ls -t ~/.ashlr/session-history | head -1` step of /ashlr-compact took
+ * 640 to 890 ms, against about 15 ms for a 30-file directory.
+ *
+ * The pass stops once `budgetMs` has elapsed, so a large backlog drains over
+ * several session ends instead of stalling one. The clock starts after the
+ * first directory listing: listing 55k names alone took 75 to 120 ms under
+ * load, and counting it left almost no time for deletes (APFS unlinks in a
+ * huge directory run about 0.2 ms each, parallel or not). Best-effort; never
+ * throws.
+ */
+export function pruneHistory(
+  homeDir: string = homeWithOverride(),
+  now: number = Date.now(),
+  budgetMs: number = PRUNE_BUDGET_MS,
+): number {
+  let deadline = Infinity;
+  let removed = 0;
+  for (const dir of [historyDir(homeDir), join(homeDir, ".ashlr", "precompact-fired")]) {
+    let names: string[];
+    try {
+      names = readdirSync(dir);
+    } catch {
+      continue; // missing directory: nothing to prune
+    }
+    if (deadline === Infinity) deadline = performance.now() + budgetMs;
+    for (const name of names) {
+      if (performance.now() > deadline) return removed;
+      const p = join(dir, name);
+      try {
+        const st = statSync(p, { throwIfNoEntry: false });
+        if (st?.isFile() && now - st.mtimeMs > HISTORY_TTL_MS) {
+          unlinkSync(p);
+          removed++;
+        }
+      } catch {
+        // Raced with another session's prune, or not removable: skip it.
+      }
+    }
+  }
+  return removed;
 }
