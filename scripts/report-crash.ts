@@ -24,7 +24,7 @@ import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { home } from "../servers/_home.ts";
 import { readProTokenFile } from "../servers/_pro.ts";
-import { exitWithError, formatCliError, type CliErrorParts } from "./lib/cli-errors.ts";
+import { err, exitWithError, reportAs } from "./lib/cli-errors.ts";
 
 const DEFAULT_ENDPOINT = "https://api.ashlr.ai/crash-report";
 
@@ -67,12 +67,7 @@ function parseArgs(argv: string[]): Args {
   return out;
 }
 
-function err(msg: string): void {
-  process.stderr.write(`${msg}\n`);
-}
-function fail(parts: CliErrorParts): void {
-  process.stderr.write(formatCliError(parts, "ashlr report-crash"));
-}
+const fail = reportAs("ashlr report-crash");
 
 function listRecentDumpFiles(): string[] {
   const dir = crashesDir();

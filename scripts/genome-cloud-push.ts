@@ -58,7 +58,7 @@ import { ashlrDir as ashlrDirFor, proTokenPath as proTokenPathFor } from "../ser
 import { home } from "../servers/_home.ts";
 import { readJsonFile } from "../servers/_json-file.ts";
 import { bearerJson as api } from "./lib/bearer-json.ts";
-import { accountLookupFailed, apiCallFailed, err, exitWithError, formatCliError, out, type CliErrorParts } from "./lib/cli-errors.ts";
+import { accountLookupFailed, apiCallFailed, err, exitWithError, reportAs, out } from "./lib/cli-errors.ts";
 
 const DEFAULT_API = process.env.ASHLR_API_URL ?? "https://api.ashlr.ai";
 
@@ -68,7 +68,7 @@ function vclockPath(genomeId: string): string {
   return join(ashlrDir(), "genome-vclock", `${genomeId}.json`);
 }
 
-function fail(parts: CliErrorParts): void { process.stderr.write(formatCliError(parts, "ashlr genome-push")); }
+const fail = reportAs("ashlr genome-push");
 
 // ---------------------------------------------------------------------------
 // Args
