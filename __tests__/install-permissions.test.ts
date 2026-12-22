@@ -12,6 +12,7 @@ import { mkdtemp } from "fs/promises";
 import { tmpdir } from "os";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
+import { CliError } from "../scripts/lib/cli-errors.ts";
 import {
   installPermissions,
   readSettings,
@@ -99,19 +100,36 @@ describe("readSettings", () => {
     const settings = await readSettings(join(dir, "nonexistent.json"));
     expect(settings).toEqual({});
   });
-  test("returns empty object for malformed JSON", async () => {
+  test("refuses malformed JSON with what/why/fix instead of overwriting it", async () => {
     const dir = await scratchDir();
     const p = join(dir, "bad.json");
     await writeFile(p, "{not json");
-    const settings = await readSettings(p);
-    expect(settings).toEqual({});
+    const err = await readSettings(p).catch((e) => e);
+    expect(err).toBeInstanceOf(CliError);
+    expect(err.parts.what).toContain("not valid JSON");
+    expect(err.parts.what).toContain("left untouched");
+    expect(err.parts.fix).toContain("mv ");
+    expect(await readFile(p, "utf8")).toBe("{not json");
   });
-  test("returns empty object when JSON is an array", async () => {
+  test("refuses a JSON array rather than replacing it", async () => {
     const dir = await scratchDir();
     const p = join(dir, "arr.json");
     await writeFile(p, "[]");
-    const settings = await readSettings(p);
-    expect(settings).toEqual({});
+    const err = await readSettings(p).catch((e) => e);
+    expect(err).toBeInstanceOf(CliError);
+    expect(err.parts.what).toContain("not a JSON object");
+  });
+  test("install on malformed settings exits 1 with the fix and keeps the file", async () => {
+    const dir = await scratchDir();
+    const p = join(dir, "settings.json");
+    await writeFile(p, "{oops");
+    const r = Bun.spawnSync(["bun", join(import.meta.dir, "..", "scripts", "install-permissions.ts"), "--settings", p]);
+    expect(r.exitCode).toBe(1);
+    const out = r.stderr.toString();
+    expect(out).toContain("not valid JSON");
+    expect(out).toContain("fix:");
+    expect(out).not.toMatch(/\n\s+at /);
+    expect(await readFile(p, "utf8")).toBe("{oops");
   });
   test("parses valid settings", async () => {
     const dir = await scratchDir();
