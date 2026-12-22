@@ -55,6 +55,10 @@ if (payload!.bypass) await exit(0, "bypass", tool);
 const pluginRoot = pluginRootFrom(import.meta.url);
 if (isInsidePluginRoot(payload!.file_path, pluginRoot)) await exit(0, "ok", tool);
 
+// JSON-escaped so a path with a backslash or a quote (every Windows path) is
+// still a valid argument when the model copies the suggested call.
+const pathJson = JSON.stringify(payload!.file_path);
+
 const mode = getHookModeFor("write");
 if (mode === "off") {
   process.stdout.write(JSON.stringify(buildPassThrough()));
@@ -77,7 +81,7 @@ if (mode === "nudge") {
           `[ashlr] You're rewriting an existing file with the built-in Write tool. ` +
           `Prefer \`ashlr__write\` — it delegates to ashlr__edit (diff format) for ` +
           `existing files, returning only a compact diff summary instead of the full new content. ` +
-          `Call it with { "filePath": "${payload!.file_path}", "content": "..." }.`,
+          `Call it with { "filePath": ${pathJson}, "content": "..." }.`,
       },
     }),
   );
@@ -102,7 +106,7 @@ if (!isInsideCwd(payload!.file_path)) {
         additionalContext:
           `[ashlr] You're rewriting an existing file with the built-in Write tool. ` +
           `Prefer \`ashlr__write\` for compact diff output. ` +
-          `Call it with { "filePath": "${payload!.file_path}", "content": "..." }.`,
+          `Call it with { "filePath": ${pathJson}, "content": "..." }.`,
       },
     }),
   );
@@ -116,6 +120,6 @@ const reason =
   `call ${mcp} instead, which delegates to ashlr__edit (diff format) for existing ` +
   `files and returns only a compact diff summary, avoiding the full content echo ` +
   `(~80% token savings on files this size). ` +
-  `Equivalent call: { "filePath": "${payload!.file_path}", "content": "..." }.`;
+  `Equivalent call: { "filePath": ${pathJson}, "content": "..." }.`;
 process.stdout.write(JSON.stringify(buildRedirectBlock(reason)));
 await exit(0, "block", tool);
