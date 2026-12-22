@@ -31,6 +31,30 @@ export function statsSkipMessage(reason: string | undefined): string {
   return `skipped (${reason ?? "unknown"})\n  fix: run \`ashlr-plugin doctor\` to see which check is failing`;
 }
 
+/** Why a team-genome cloud sync did nothing, and the command that changes that. */
+export function genomeSyncSkipMessage(reason: string | undefined): string {
+  const r = reason ?? "unknown";
+  if (r === "free-tier") {
+    return "team genome sync is off on the free plan\n  why: cloud genome sync needs a Pro or Team account\n  fix: run /ashlr-upgrade in Claude Code, then rerun this";
+  }
+  if (r === "kill-switch") {
+    return "team genome sync is switched off\n  why: ASHLR_CLOUD_GENOME_DISABLE=1 is set in this shell\n  fix: unset ASHLR_CLOUD_GENOME_DISABLE, then rerun this";
+  }
+  if (r === "no-local-genome") {
+    return "this folder has no genome to sync\n  why: no .ashlrcode/genome/ was found in the current directory\n  fix: cd into the project root, or run /ashlr-genome-init to create one";
+  }
+  if (r === "no-pro-token") {
+    return "not signed in to a Pro or Team account\n  why: cloud sync needs an account token, and none was found\n  fix: run /ashlr-upgrade in Claude Code (or set ASHLR_PRO_TOKEN), then rerun this";
+  }
+  if (r === "no-cloud-genome") {
+    return "this repo is not linked to a team genome\n  why: no cloud genome id is recorded for this folder\n  fix: run /ashlr-genome-team-init in this repo, then rerun this";
+  }
+  if (r === "network-error" || r === "bad-json" || r.startsWith("http-")) {
+    return `the cloud did not answer usably (${r})\n  why: the Ashlr API is unreachable or returned an error; nothing was changed locally\n  fix: check your connection and rerun this; if it repeats, run \`ashlr-plugin doctor\``;
+  }
+  return `skipped (${r})\n  fix: run \`ashlr-plugin doctor\` to see which check is failing`;
+}
+
 /** Fix for a plugin install with files missing. */
 export const REINSTALL_FIX = "npm install -g ashlr-plugin@latest   (then: ashlr-plugin doctor)";
 

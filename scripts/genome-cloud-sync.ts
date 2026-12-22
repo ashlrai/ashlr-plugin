@@ -44,7 +44,7 @@ import { sha256Hex } from "../servers/_hash";
 import { readJsonFile } from "../servers/_json-file.ts";
 import { cachedTier, readProTokenFile, type Tier } from "../servers/_pro.ts";
 import { canonicalizeRepoUrl, cloudGenomeDir, CLOUD_GENOME_MARKER, readOriginUrl } from "./genome-cloud-pull.ts";
-import { debugEnabled, formatError } from "./lib/cli-errors.ts";
+import { checkFlags, CliError, debugEnabled, formatError, genomeSyncSkipMessage } from "./lib/cli-errors.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -515,16 +515,27 @@ export async function syncCloudDeltas(opts: SyncOpts): Promise<SyncResult> {
 // CLI
 // ---------------------------------------------------------------------------
 
-function parseCliArgs(argv: string[]): { dryRun: boolean; limit?: number } {
+export function parseCliArgs(argv: string[]): { dryRun: boolean; limit?: number } {
   let dryRun = false;
   let limit: number | undefined;
+  // checkFlags knows `--limit <n>`; this command takes `--limit=<n>`, so check
+  // the value here and hand it only the rest.
+  const rest: string[] = [];
   for (const a of argv) {
-    if (a === "--dry-run") dryRun = true;
-    else if (a.startsWith("--limit=")) {
-      const n = Number.parseInt(a.slice("--limit=".length), 10);
-      if (Number.isFinite(n) && n > 0) limit = n;
+    if (!a.startsWith("--limit=")) { rest.push(a); continue; }
+    const v = a.slice("--limit=".length);
+    if (!/^[1-9]\d*$/.test(v)) {
+      throw new CliError({
+        what: `--limit must be a whole number above 0 (got "${v}")`,
+        why: "it caps how many cloud entries one sync pulls, so words and decimals have no meaning",
+        fix: "bun run scripts/genome-cloud-sync.ts --limit=100",
+      });
     }
+    limit = Number.parseInt(v, 10);
   }
+  const bad = checkFlags("genome-cloud-sync", rest, { flags: ["--dry-run"] });
+  if (bad) throw bad;
+  dryRun = rest.includes("--dry-run");
   return { dryRun, limit };
 }
 
@@ -538,6 +549,11 @@ if (import.meta.main) {
       ...(args.limit !== undefined ? { limit: args.limit } : {}),
     });
     process.stdout.write(JSON.stringify(result) + "\n");
+    // The JSON stays the machine contract. A person at a terminal also gets
+    // why nothing synced and the command that changes that; hooks stay quiet.
+    if (result.skipped && process.stderr.isTTY) {
+      process.stderr.write(`ashlr genome-cloud-sync: ${genomeSyncSkipMessage(result.reason)}\n`);
+    }
     process.exit(0);
   } catch (err) {
     process.stderr.write(formatError(err, debugEnabled(), "ashlr genome-cloud-sync"));
