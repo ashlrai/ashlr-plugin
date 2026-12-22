@@ -39,7 +39,7 @@ The brief level is automatically suspended for these contexts (full grammar rest
 
 1. **Slash command** — `/ashlr-brief on standard`
 2. **Natural language** — Claude responds to "be brief", "tldr", "less tokens", "stop being brief"
-3. **Eco mode** — `/ashlr-eco-mode on` auto-activates `standard` if no level is set
+3. **Eco mode** — a session started with `ASHLR_ECO=1` (see `/ashlr-eco-mode`) uses `standard` when no level is set
 
 The active level persists across sessions in `~/.ashlr/brief.json` and is re-injected on every SessionStart.
 
@@ -73,6 +73,6 @@ The script exits non-zero in CI if reduction targets aren't met or correctness s
 
 ## See also
 
-- [/ashlr-eco-mode](/docs/skills/eco-mode) — auto-activates `standard` brief
+- [/ashlr-eco-mode](/docs/skills/eco-mode) — defaults brief to `standard` when no level is set
 - [/ashlr-budget](/docs/skills/budget) — set a session spend cap
 - [skills/ashlr-brief/SKILL.md](https://github.com/ashlrai/ashlr-plugin/blob/main/skills/ashlr-brief/SKILL.md) — full ruleset

@@ -40,7 +40,7 @@ describe("command documentation coverage", () => {
   test("representative fixed output excerpts match their command sources", () => {
     for (const [command, excerpt] of [
       ["ashlr-brief", "ashlr-brief: standard ON. Effective on the next response."],
-      ["ashlr-eco-mode", "Eco mode OFF. All behaviors restored to defaults."],
+      ["ashlr-eco-mode", "Eco mode OFF. It stays in force until the next Claude Code session."],
       ["ashlr-genome-loop", "ashlr genome loop: disabled"],
       ["ashlr-orchestrate", "Press y to execute, n to cancel, e to edit YAML."],
       ["ashlr-team-invite", "Expires in 7 days."],
@@ -62,7 +62,7 @@ describe("command documentation coverage", () => {
       "ashlr-compact": ["commands/ashlr-compact.md", "less than 5 KB of stale tool output. No recompression needed yet.", "less than 5 KB of stale tool output. No recompression needed yet."],
       "ashlr-dashboard": ["scripts/savings-dashboard.ts", "no tool usage recorded yet.", "no tool usage recorded yet."],
       "ashlr-doctor": ["commands/ashlr-doctor.md", "0 warnings · 0 failures", "N warnings · M failures"],
-      "ashlr-eco-mode": ["commands/ashlr-eco-mode.md", "Eco mode OFF. All behaviors restored to defaults.", "Eco mode OFF. All behaviors restored to defaults."],
+      "ashlr-eco-mode": ["commands/ashlr-eco-mode.md", "Eco mode OFF. It stays in force until the next Claude Code session.", "Eco mode OFF. It stays in force until the next Claude Code session."],
       "ashlr-fleet": ["commands/ashlr-fleet.md", "/peers lists sessions in the local Locus peer registry.", "`/peers` lists sessions in the local Locus peer registry."],
       "ashlr-genome-init": ["scripts/genome-init.ts", "✓ Initialized genome at /project/.ashlrcode/genome/", "Initialized genome at ${pathStr}"],
       "ashlr-genome-keygen": ["scripts/genome-keygen.ts", "Already registered.", "Already registered."],
@@ -72,7 +72,7 @@ describe("command documentation coverage", () => {
       "ashlr-genome-team-init": ["scripts/genome-team-init.ts", "Team-cloud genome initialized for this repo.", "Team-cloud genome initialized for this repo."],
       "ashlr-handoff": ["scripts/savings-dashboard.ts", "Branch:      main", "Branch:      ${branch}"],
       "ashlr-help": ["commands/ashlr-help.md", "/ashlr-doctor    Under-10-second health check of your ashlr install", "/ashlr-doctor    Under-10-second health check of your ashlr install"],
-      "ashlr-hook-timings": ["scripts/hook-timings-report.ts", "ashlr hook timings · last 24h · 3 records · median 12ms", "ashlr hook timings · last ${windowHours}h · ${fmtNum(totalRecords)} records · median ${fmtMs(med)}"],
+      "ashlr-hook-timings": ["scripts/hook-timings-report.ts", "ashlr hook timings · last 24h · 3 records · median 12ms", "ashlr hook timings · last ${windowHours}h · ${fmtInt(totalRecords)} records · median ${fmtMs(med)}"],
       "ashlr-leaderboard": ["commands/ashlr-leaderboard.md", "Leaderboard: off (opted out)", "`off` (opted out)"],
       "ashlr-legend": ["scripts/print-legend.ts", "tokens saved in THIS terminal since the", "tokens saved in THIS terminal since the"],
       "ashlr-ollama-setup": ["scripts/ollama-setup.ts", "ollama pull llama3.2:3b", "ollama pull ${RECOMMENDED_MODELS[0].name}"],

@@ -264,7 +264,7 @@
     },
     {
       "name": "ashlr-eco-mode",
-      "description": "Toggle eco mode ; aggressive token-saving behaviors that trade some response richness for lower session cost."
+      "description": "Toggle eco mode, which routes question-shaped Task calls to the explore agent and defaults /ashlr-brief to standard."
     },
     {
       "name": "ashlr-fleet",

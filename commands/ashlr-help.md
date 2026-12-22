@@ -20,7 +20,7 @@ ashlr slash commands
   /ashlr-handoff   Generate a context-pack for the next session
   /ashlr-brief     Tunable response-shortening (lite/standard/concise) —
                    30–55% output-token reduction with auto-clarity exceptions
-  /ashlr-eco-mode  Toggle eco mode (auto-compact, genome-grep, smart routing)
+  /ashlr-eco-mode  Toggle eco mode (explore-agent Task routing, brief by default)
   /ashlr-tier      Three-phase tiered delegation: explore → code → plan
   /ashlr-update    Update the plugin to the latest version from git
   /ashlr-allow     Auto-approve every ashlr MCP tool in settings.json
