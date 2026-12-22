@@ -279,6 +279,15 @@ function createStderrMarkerSplitter(
 }
 
 /**
+ * Interpreter for the trailer wrapper. The wrapper script is plain POSIX, so any
+ * sh works; on macOS `/bin/sh` is a separate launcher that costs about 5 ms more
+ * per call than `/bin/bash` (median of 150 interleaved runs: 22.9 vs 17.9 ms
+ * for the wrapper plus a zsh `true`). Elsewhere `/bin/sh` is dash, the fastest.
+ */
+export const TRAILER_WRAPPER_SHELL: string =
+  process.platform === "darwin" && existsSync("/bin/bash") ? "/bin/bash" : "/bin/sh";
+
+/**
  * Spawn a shell command with a POSIX stderr exit-code trailer so macOS Bun
  * lost-exit/close drops (oven-sh/bun#34069) still report the real exit code.
  */
@@ -302,7 +311,7 @@ function spawnShell(
   }
   const markerTag = `${tagPrefix}_${randomBytes(6).toString("hex")}`;
   const child = spawn(
-    "/bin/sh",
+    TRAILER_WRAPPER_SHELL,
     [
       "-c",
       `"$@"; rc=$?; printf '${markerTag}_%s__\\n' "$rc" >&2; exit "$rc"`,
