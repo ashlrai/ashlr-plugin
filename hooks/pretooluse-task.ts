@@ -57,9 +57,11 @@ if (mode === "off") {
   await exit(0, "ok", tool);
 }
 
-// Parse tool input for a more helpful redirect message.
+// Build the replacement call from the tool input. Values are JSON-escaped so
+// the model can copy the call as is. TaskList without a status maps to `{}`:
+// a placeholder status would be copied as a filter that matches no task.
 let taskId = "<taskId>";
-let status = "<status>";
+let status = "";
 try {
   const parsed = JSON.parse(raw) as { tool_input?: { task_id?: string; taskId?: string; status?: string } };
   const input = parsed?.tool_input ?? {};
@@ -69,13 +71,13 @@ try {
 } catch {
   /* ignore */
 }
+const exampleCall =
+  toolName === "TaskList"
+    ? status ? `{ "status": ${JSON.stringify(status)} }` : "{}"
+    : `{ "taskId": ${JSON.stringify(taskId)} }`;
 
 if (mode === "nudge") {
   const ashlrTool = toolName === "TaskList" ? "ashlr__task_list" : "ashlr__task_get";
-  const exampleCall =
-    toolName === "TaskList"
-      ? `{ "status": ${JSON.stringify(status !== "<status>" ? status : undefined)} }`
-      : `{ "taskId": ${JSON.stringify(taskId)} }`;
   process.stdout.write(
     JSON.stringify({
       hookSpecificOutput: {
@@ -101,21 +103,19 @@ const escapeValves =
 
 let reason: string;
 if (toolName === "TaskList") {
-  const safeStatus = status.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   reason =
     `[ashlr] Blocking the built-in TaskList. Call ` +
     `mcp__plugin_ashlr_ashlr__ashlr__task_list instead — it filters by status/owner, ` +
     `limits to 30 rows by default, and returns a compact column view (taskId, status, ` +
     `subject, ageMin) saving 50-80% tokens on large task lists. ` +
-    `Equivalent call: { "status": "${safeStatus}" }. ` +
+    `Equivalent call: ${exampleCall}. ` +
     escapeValves;
 } else {
-  const safeTaskId = taskId.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   reason =
     `[ashlr] Blocking the built-in TaskGet. Call ` +
     `mcp__plugin_ashlr_ashlr__ashlr__task_get instead — it snipCompacts descriptions ` +
     `> 2KB (head + tail with elision marker) to save tokens on tasks with long bodies. ` +
-    `Equivalent call: { "taskId": "${safeTaskId}" }. ` +
+    `Equivalent call: ${exampleCall}. ` +
     escapeValves;
 }
 

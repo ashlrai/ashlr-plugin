@@ -105,9 +105,9 @@ if (!notebookPath || !isInsideCwd(notebookPath)) {
 const mcp = "mcp__plugin_ashlr_ashlr__ashlr__notebook_edit";
 const reason =
   `[ashlr] To bypass: set ASHLR_HOOK_MODE=nudge, or "hookMode": "nudge" in ~/.ashlr/config.json. ` +
-  `Current rule: blocking built-in NotebookEdit on ${notebookPath || "<notebook>"} — ` +
+  `Current rule: blocking built-in NotebookEdit on ${notebookPath} — ` +
   `call ${mcp} instead, which applies the cell edit and returns only the edited cell ` +
   `plus one cell above and below (full notebook never echoed). ` +
-  `Equivalent call: { "notebookPath": "${notebookPath}", "cellIndex": <n>, "newSource": "..." }.`;
+  `Equivalent call: { "notebookPath": ${JSON.stringify(notebookPath)}, "cellIndex": <n>, "newSource": "..." }.`;
 process.stdout.write(JSON.stringify(buildRedirectBlock(reason)));
 await exit(0, "block", tool);
