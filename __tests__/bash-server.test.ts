@@ -167,6 +167,22 @@ describe("ashlr-bash · structured summaries", () => {
     expect(text).toContain("branch");
     expect(text).toContain("exit 0");
   });
+
+  // Plain `git status` re-runs --porcelain, rev-parse and rev-list (concurrently).
+  // All three answers must still land in the summary, including ahead/behind.
+  test("plain git status summarizes counts, branch and ahead/behind", async () => {
+    const sh = (c: string) => Bun.spawnSync({ cmd: ["sh", "-c", c], cwd: repo });
+    sh("git branch -f base HEAD && git config branch.master.remote . 2>/dev/null; true");
+    const branch = new TextDecoder().decode(sh("git rev-parse --abbrev-ref HEAD").stdout).trim();
+    sh(`git config branch.${branch}.remote . && git config branch.${branch}.merge refs/heads/base`);
+    sh("git add -A && git commit -q -m two"); // one commit ahead of `base`
+    sh("echo more >> tracked.txt");            // M
+    const [, r] = await rpc([INIT, call(2, { command: "git status", cwd: repo })], { home });
+    const text: string = r.result.content[0].text;
+    expect(text).toMatch(/M:\s*1/);
+    expect(text).toContain(branch);
+    expect(text).toContain("ahead 1 behind 0");
+  });
 });
 
 describe("ashlr-bash · safety", () => {
