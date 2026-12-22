@@ -3,6 +3,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "fs";
 import { readFile } from "fs/promises";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
@@ -56,39 +57,54 @@ describe("ashlr-eco-mode.md: env var", () => {
 });
 
 describe("ashlr-eco-mode.md: eco behaviors", () => {
-  test("documents auto-compact behavior", async () => {
-    const content = await readCommand("ashlr-eco-mode");
-    expect(content).toMatch(/auto.compact|compact.*15/i);
-  });
-
-  test("documents genome grep enforcement", async () => {
-    const content = await readCommand("ashlr-eco-mode");
-    expect(content).toMatch(/genome.grep|genome.*grep/i);
-  });
-
-  test("documents lower summarization threshold", async () => {
-    const content = await readCommand("ashlr-eco-mode");
-    expect(content).toContain("12288");
-  });
-
-  test("documents original summarization threshold for comparison", async () => {
-    const content = await readCommand("ashlr-eco-mode");
-    expect(content).toContain("16384");
-  });
-
   test("documents smart Task routing behavior", async () => {
     const content = await readCommand("ashlr-eco-mode");
     expect(content).toMatch(/Task.*routing|route.*Task|ashlr:ashlr:explore/i);
   });
 
-  test("documents image attachment suppression", async () => {
-    const content = await readCommand("ashlr-eco-mode");
-    expect(content).toMatch(/image.*suppress|suppress.*image/i);
-  });
-
   test("references pretooluse-eco-router hook", async () => {
     const content = await readCommand("ashlr-eco-mode");
     expect(content).toContain("pretooluse-eco-router");
+  });
+
+  test("documents the brief default and its hook", async () => {
+    const content = await readCommand("ashlr-eco-mode");
+    expect(content).toContain("sessionstart-brief");
+    expect(content).toContain("standard");
+  });
+
+  // Every ASHLR_ECO reader has to be documented, and nothing else may be
+  // promised. The file once listed auto-compact, forced genome grep, a lower
+  // summarization threshold, image stripping and a status-line badge; no code
+  // ever read ASHLR_ECO for any of them.
+  test("documents exactly the hooks that read ASHLR_ECO", async () => {
+    const content = await readCommand("ashlr-eco-mode");
+    const root = join(__dirname, "../..");
+    const readers: string[] = [];
+    for (const dir of ["hooks", "servers", "scripts"]) {
+      for (const name of readdirSync(join(root, dir))) {
+        if (!/\.(ts|mjs)$/.test(name) || name.endsWith(".test.ts")) continue;
+        const source = readFileSync(join(root, dir, name), "utf8");
+        if (/process\.env(\.ASHLR_ECO\b|\[["']ASHLR_ECO["']\])/.test(source)) readers.push(`${dir}/${name}`);
+      }
+    }
+    expect(readers.sort()).toEqual(["hooks/pretooluse-eco-router.ts", "hooks/sessionstart-brief.ts"]);
+    for (const reader of readers) expect(content).toContain(reader);
+    expect(content).not.toContain("12288");
+    expect(content).not.toMatch(/Auto-compact every|Force genome grep|Suppress image|`eco` badge/i);
+  });
+});
+
+describe("ashlr-eco-mode.md: activation", () => {
+  // Hooks inherit Claude Code's environment. An `export` in a Bash tool call
+  // dies with that shell, so the steps must write the settings.json env block.
+  test("on/off steps edit the settings.json env block, not a Bash export", async () => {
+    const content = await readCommand("ashlr-eco-mode");
+    const steps = content.split("## Steps")[1];
+    expect(steps).toContain("~/.claude/settings.json");
+    expect(steps).toContain("env.ASHLR_ECO");
+    expect(steps).not.toMatch(/^\s*(export|unset) ASHLR_ECO/m);
+    expect(steps).toContain("next Claude Code session");
   });
 });
 

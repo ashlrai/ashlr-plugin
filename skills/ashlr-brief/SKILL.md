@@ -13,7 +13,7 @@ Three ways to activate:
 
 1. **Slash command** — `/ashlr-brief on standard`
 2. **Natural language** — "be brief", "tldr", "less tokens", "stop being brief"
-3. **Eco mode** — `/ashlr-eco-mode on` auto-activates `standard` if no level is already chosen
+3. **Eco mode** — a session started with `ASHLR_ECO=1` (see `/ashlr-eco-mode`) uses `standard` when no level is set
 
 Persistence: the active level is written to `~/.ashlr/brief.json` and re-injected on every SessionStart, so behavior stays stable across sessions until explicitly changed.
 

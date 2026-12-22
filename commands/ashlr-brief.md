@@ -93,5 +93,5 @@ Show `status` (above).
 
 - The skill content is in `skills/ashlr-brief/SKILL.md` and is auto-injected into session context by `hooks/sessionstart-brief.ts`.
 - Natural-language activators ("be brief", "tldr", "less tokens", "stop being brief") are handled by `hooks/userpromptsubmit-brief-trigger.ts` — no slash command required.
-- `/ashlr-eco-mode on` auto-activates `standard` if user hasn't already chosen a level.
+- With `ASHLR_ECO=1` (see `/ashlr-eco-mode`), the SessionStart hook injects `standard` when no level is set. It does not write `brief.json`.
 - Real-data evaluation: `bun run scripts/brief-eval.ts` runs a 3-arm comparison (verbose / brief / "be terse" raw instruction) to verify reduction claims with real token counts.

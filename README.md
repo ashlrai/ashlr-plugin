@@ -415,7 +415,7 @@ These are prompt commands, not terminal subcommands. Follow each source link for
 | [`/ashlr-compact`](commands/ashlr-compact.md) | Inspect stale tool results and plan recompression. |
 | [`/ashlr-dashboard`](commands/ashlr-dashboard.md) | Show savings charts; `--by-tool` groups tool usage. |
 | [`/ashlr-doctor`](commands/ashlr-doctor.md) | Check install health; `--errors` shows recent errors. |
-| [`/ashlr-eco-mode`](commands/ashlr-eco-mode.md) | Toggle extra token-saving behaviors. |
+| [`/ashlr-eco-mode`](commands/ashlr-eco-mode.md) | Route question-shaped Task calls to the explore agent and default `/ashlr-brief` to `standard`. |
 | [`/ashlr-fleet`](commands/ashlr-fleet.md) | Explain the companion Phantom fleet controls. |
 | [`/ashlr-genome-init`](commands/ashlr-genome-init.md) | Create local project memory. |
 | [`/ashlr-genome-keygen`](commands/ashlr-genome-keygen.md) | Create and register a team encryption keypair. |

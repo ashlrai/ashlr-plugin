@@ -1,31 +1,29 @@
 ---
 name: ashlr-eco-mode
-description: Toggle eco mode — aggressive token-saving behaviors that trade some response richness for lower session cost.
+description: Toggle eco mode, which routes question-shaped Task calls to the explore agent and defaults /ashlr-brief to standard.
 argument-hint: "on | off | status"
 ---
 
-Toggle eco mode for the current session.
+Turn eco mode on or off. Eco mode is one environment variable, `ASHLR_ECO=1`, that two hooks read.
 
 ## Usage
 
 ```
-/ashlr-eco-mode on      # enable eco mode
-/ashlr-eco-mode off     # disable eco mode
-/ashlr-eco-mode status  # show current eco mode state + active behaviors
+/ashlr-eco-mode on      # enable eco mode from the next session
+/ashlr-eco-mode off     # disable eco mode from the next session
+/ashlr-eco-mode status  # show whether this session started with eco mode
 ```
 
 ## What eco mode does
 
-When `ASHLR_ECO=1` is set, the following behaviors activate automatically:
+With `ASHLR_ECO=1` in Claude Code's environment:
 
 | Behavior | Details |
 |----------|---------|
-| Auto-compact every 15 tool calls | Triggers `/ashlr-compact` automatically to prevent stale result accumulation |
-| Force genome grep | Errors if `.ashlrcode/genome/` is missing, with a link to `/ashlr-genome-init` |
-| Lower summarization threshold | Reduces LLM summarization threshold from 16384 → 12288 bytes (fires more often) |
-| Smart Task routing | Task tool calls without explicit `subagent_type` are routed to `ashlr:ashlr:explore` when the prompt is question-shaped (starts with what/where/how/find/explain/why/which/when/who) |
-| Suppress image attachments | Image data in tool results is stripped before processing |
-| Auto-activate `/ashlr-brief` | If `~/.ashlr/brief.json` is unset or `off`, eco-mode-on writes `level: standard` and eco-mode-off restores the prior level. See `/ashlr-brief` for details. |
+| Task routing | `hooks/pretooluse-eco-router.ts` adds `subagent_type: "ashlr:ashlr:explore"` to a `Task` call that names no `subagent_type` and whose prompt starts with what, where, how, find, explain, why, which, when or who. Every other Task call passes through unchanged. Each redirect is appended to `~/.ashlr/nudge-events.jsonl`. |
+| Brief default | `hooks/sessionstart-brief.ts` injects the `standard` [`/ashlr-brief`](ashlr-brief.md) ruleset at session start when no brief level is set, or the level is `off`. It does not write `~/.ashlr/brief.json`, and an explicit level always wins. |
+
+That is all it does. Eco mode does not run `/ashlr-compact`, change `ashlr__grep` or the summarization threshold, or strip images, and the status line has no eco segment.
 
 ## Environment variable
 
@@ -34,58 +32,50 @@ When `ASHLR_ECO=1` is set, the following behaviors activate automatically:
 | `ASHLR_ECO` | `1` | Eco mode on |
 | `ASHLR_ECO` | unset / `0` | Eco mode off |
 
-The eco router hook (`hooks/pretooluse-eco-router.ts`) reads `ASHLR_ECO` and injects `subagent_type: "ashlr:ashlr:explore"` into question-shaped Task tool calls.
+The hooks run as children of Claude Code, so they see Claude Code's environment, not the shell of a Bash tool call. Running `export ASHLR_ECO=1` through Bash does **not** reach them. The variable has to be in the environment Claude Code starts with:
 
-The status line shows a `eco` badge when `ASHLR_ECO=1`.
+- the `env` block of `~/.claude/settings.json` (or the project's `.claude/settings.json`), for example `"env": { "ASHLR_ECO": "1" }`, or
+- an `export` in the terminal before running `claude`.
+
+Either way, the change applies from the next Claude Code session.
 
 ## Steps
 
 ### `on`
 
-1. Set env var via Bash:
-   ```sh
-   export ASHLR_ECO=1
-   ```
+1. In `~/.claude/settings.json` (create it as `{}` if missing), set `env.ASHLR_ECO` to `"1"`. Keep every other key.
 2. Print:
    ```
-   Eco mode ON. Active behaviors:
-   - Auto-compact every 15 tool calls
-   - Force genome grep (error if .ashlrcode/genome/ missing)
-   - Summarization threshold: 12288 bytes (was 16384)
+   Eco mode ON. It applies from the next Claude Code session:
    - Question-shaped Task calls routed to ashlr:ashlr:explore
-   - Image attachments suppressed in tool results
+   - /ashlr-brief defaults to standard when no level is set
 
    Run /ashlr-eco-mode off to disable.
    ```
 
 ### `off`
 
-1. Unset env var via Bash:
-   ```sh
-   unset ASHLR_ECO
-   ```
-2. Print: "Eco mode OFF. All behaviors restored to defaults."
+1. Delete `env.ASHLR_ECO` from `~/.claude/settings.json`, keeping every other key. If the variable is also exported in the terminal that started Claude Code, tell the user to unset it there.
+2. Print: "Eco mode OFF. It stays in force until the next Claude Code session."
 
 ### `status`
 
-1. Check `ASHLR_ECO` in environment.
-2. If `ASHLR_ECO=1`:
+1. Read `ASHLR_ECO` from the environment (`printenv ASHLR_ECO` via Bash shows what this session started with) and `env.ASHLR_ECO` from `~/.claude/settings.json`.
+2. If the session started with `ASHLR_ECO=1`:
    ```
    Eco mode: ON (ASHLR_ECO=1)
 
    Active behaviors:
-   - Auto-compact every 15 tool calls              ✓
-   - Force genome grep                              ✓
-   - Summarization threshold: 12288 bytes           ✓ (default: 16384)
-   - Question Task routing → ashlr:ashlr:explore   ✓
-   - Image attachment suppression                   ✓
+   - Question Task routing → ashlr:ashlr:explore
+   - /ashlr-brief defaults to standard when no level is set
    ```
-3. If off:
+3. Otherwise:
    ```
    Eco mode: OFF
 
-   Run /ashlr-eco-mode on to enable all token-saving behaviors.
+   Run /ashlr-eco-mode on to enable it for the next session.
    ```
+4. If the settings file and the session disagree, add which way the next session will start.
 
 ### No argument
 
