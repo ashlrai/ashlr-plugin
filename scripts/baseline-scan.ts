@@ -35,6 +35,8 @@ import {
   readdirSync,
   readFileSync,
   statSync,
+  unlinkSync,
+  utimesSync,
   writeFileSync,
 } from "fs";
 import { readFile, stat } from "fs/promises";
@@ -703,6 +705,62 @@ export function writeCache(path: string, baseline: Baseline): void {
     writeFileSync(path, JSON.stringify(withMeta));
   } catch {
     /* ignore */
+    return;
+  }
+  pruneStaleCaches(dirname(path), path);
+}
+
+/** Cache files unused for this long are dead: the TTL is 1 day and a repo not scanned in a week is gone. */
+export const PRUNE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
+const PRUNE_BATCH = 250;
+const PRUNE_MARKER = ".pruned";
+
+/**
+ * Delete cache files older than PRUNE_AFTER_MS. Nothing else ever reaped
+ * ~/.ashlr/baselines: fleet worktrees are one cache entry each, and a real
+ * home held 17,336 files (68 MB), 17,328 of them stale, which also made every
+ * `ls` or backup of ~/.ashlr crawl. Throttled to once an hour via a marker
+ * file, and capped at PRUNE_BATCH stats per pass so a huge backlog drains over
+ * several writes instead of stalling one SessionStart.
+ */
+export function pruneStaleCaches(dir: string, keep?: string, now: number = Date.now()): number {
+  try {
+    const marker = join(dir, PRUNE_MARKER);
+    try {
+      if (now - statSync(marker).mtimeMs < PRUNE_INTERVAL_MS) return 0;
+    } catch {
+      /* no marker yet */
+    }
+    const names = readdirSync(dir).filter((n) => n.endsWith(".json"));
+    let removed = 0;
+    let looked = 0;
+    for (const n of names) {
+      if (looked >= PRUNE_BATCH) break;
+      const p = join(dir, n);
+      if (p === keep) continue;
+      looked++;
+      try {
+        if (now - statSync(p).mtimeMs > PRUNE_AFTER_MS) {
+          unlinkSync(p);
+          removed++;
+        }
+      } catch {
+        /* raced with another scan; fine */
+      }
+    }
+    // Backlog left: skip the marker so the next write continues the drain.
+    if (looked < PRUNE_BATCH) {
+      const t = new Date(now);
+      try {
+        utimesSync(marker, t, t);
+      } catch {
+        writeFileSync(marker, "");
+      }
+    }
+    return removed;
+  } catch {
+    return 0;
   }
 }
 
