@@ -19,8 +19,8 @@
  * Contract: never throws, always exits 0.
  */
 
-import { appendFile, readFile } from "fs/promises";
-import { join } from "path";
+import { appendFile, mkdir, readFile } from "fs/promises";
+import { dirname, join } from "path";
 
 import { noteHookError } from "./_hook-errors";
 import { readStdinWithin } from "./_hook-stdin";
@@ -120,6 +120,9 @@ async function main(): Promise<void> {
             calls,
             top_tool: topTool,
           };
+          // A fresh install has no ~/.ashlr yet; without this every Stop turn
+          // printed an ENOENT hook error and the entry was never logged.
+          await mkdir(dirname(logPath), { recursive: true });
           await appendFile(logPath, JSON.stringify(entry) + "\n");
         }
       } catch (e) {

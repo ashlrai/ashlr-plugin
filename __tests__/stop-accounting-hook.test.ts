@@ -59,7 +59,7 @@ function runHook(opts: { stdin?: string; env?: Record<string, string>; hook?: st
     stderr: "pipe",
     timeout: 15_000,
   });
-  return { code: res.exitCode, stdout: res.stdout.toString() };
+  return { code: res.exitCode, stdout: res.stdout.toString(), stderr: res.stderr.toString() };
 }
 
 function logLines(): Array<Record<string, unknown>> {
@@ -113,6 +113,14 @@ describe("stop-accounting hook", () => {
     const res = runHook({ stdin: JSON.stringify({ session_id: "sess-a" }), env: { ASHLR_SESSION_LOG: "0" } });
     expect(res.code).toBe(0);
     expect(logLines()).toHaveLength(0);
+  });
+
+  test("a fresh home with no ~/.ashlr still gets its first stop line, with no error output", () => {
+    rmSync(join(home, ".ashlr"), { recursive: true, force: true });
+    const res = runHook({ stdin: JSON.stringify({ session_id: "sess-a" }) });
+    expect(res.code).toBe(0);
+    expect(res.stderr).toBe("");
+    expect(logLines()[0]).toMatchObject({ event: "stop", session: "sess-a" });
   });
 
   test("exits 0 with garbage stdin or a corrupt stats file", () => {
