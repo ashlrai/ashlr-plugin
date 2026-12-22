@@ -238,3 +238,14 @@ describe("Haiku vs Sonnet savings delta", () => {
     expect(newDisplay).toBeCloseTo(200, 0);
   });
 });
+
+describe("formatUsd", () => {
+  it("shrinks precision as the amount grows (4dp, 3dp, 2dp, whole dollars)", async () => {
+    const { formatUsd } = await import("../servers/_pricing");
+    expect(formatUsd(1000, "sonnet-4.5")).toBe("$0.0030");
+    expect(formatUsd(100_000, "sonnet-4.5")).toBe("$0.300");
+    expect(formatUsd(1_000_000, "sonnet-4.5")).toBe("$3.00");
+    expect(formatUsd(1_000_000_000, "sonnet-4.5")).toBe("$3,000");
+    expect(formatUsd(0, "sonnet-4.5")).toBe("$0.0000");
+  });
+});

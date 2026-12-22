@@ -131,17 +131,13 @@ function atomicCopyRange(path: string, sourceFd: number, start: number, end: num
 }
 
 function readOwner(lockPath: string): LockOwner | null {
-  try {
-    const value = JSON.parse(readFileSync(join(lockPath, "owner.json"), "utf8"));
-    if (
-      typeof value?.token !== "string" ||
-      !Number.isSafeInteger(value?.pid) ||
-      typeof value?.createdAt !== "string"
-    ) return null;
-    return value as LockOwner;
-  } catch {
-    return null;
-  }
+  const value = readJsonFile<Partial<LockOwner> | null>(join(lockPath, "owner.json"));
+  if (
+    typeof value?.token !== "string" ||
+    !Number.isSafeInteger(value?.pid) ||
+    typeof value?.createdAt !== "string"
+  ) return null;
+  return value as LockOwner;
 }
 
 

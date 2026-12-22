@@ -135,6 +135,15 @@ export function costFor(tokens: number, model?: string): number {
   return (tokens * p.inUsd) / 1_000_000;
 }
 
+/** Dollar string for `tokens` saved ("$0.0030", "$1.20", "$1,234"): precision shrinks as the amount grows. */
+export function formatUsd(tokens: number, model?: string): string {
+  const v = costFor(tokens, model);
+  if (v < 0.01) return `$${v.toFixed(4)}`;
+  if (v < 1) return `$${v.toFixed(3)}`;
+  if (v < 100) return `$${v.toFixed(2)}`;
+  return `$${Math.round(v).toLocaleString()}`;
+}
+
 /**
  * Compute the USD cost of an LLM summarization call.
  *
