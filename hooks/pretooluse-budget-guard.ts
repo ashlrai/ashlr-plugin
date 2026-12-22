@@ -181,6 +181,21 @@ function emitBudgetEvent(event: BudgetEventKind, pct: number): void {
 // Core decision (exported for tests)
 // ---------------------------------------------------------------------------
 
+/**
+ * Strict cap parsing. parseFloat/parseInt read a prefix, so "1.5.2" became
+ * $1.5, "200k" became 200 tokens (blocking almost at once) and "$2" became NaN
+ * (no guard at all). A value that is not a plain number is no cap: NaN.
+ */
+function parseUsdCap(raw: string): number {
+  const m = /^\$?\s*(\d+(?:\.\d+)?|\.\d+)$/.exec(raw.trim());
+  return m ? Number(m[1]) : NaN;
+}
+
+function parseTokenCap(raw: string): number {
+  const t = raw.trim();
+  return /^\d+$/.test(t) ? Number(t) : NaN;
+}
+
 export interface DecideOpts {
   home?: string;
   sessionId?: string;
@@ -228,14 +243,14 @@ export function decide(opts: DecideOpts = {}): DecideResult {
   let budgetUsdVal = 0;
 
   if (rawUsd) {
-    budgetUsdVal = parseFloat(rawUsd);
+    budgetUsdVal = parseUsdCap(rawUsd);
     if (!Number.isFinite(budgetUsdVal) || budgetUsdVal <= 0) {
       return { action: "pass", pct: 0, usedTokens, budgetTokens: 0, usedUsd, budgetUsd: 0 };
     }
     pct = usedUsd / budgetUsdVal;
     budgetTokensVal = Math.ceil((budgetUsdVal / BLENDED_USD_PER_MTOK) * 1_000_000);
   } else if (rawTokens) {
-    budgetTokensVal = parseInt(rawTokens, 10);
+    budgetTokensVal = parseTokenCap(rawTokens);
     if (!Number.isFinite(budgetTokensVal) || budgetTokensVal <= 0) {
       return { action: "pass", pct: 0, usedTokens, budgetTokens: 0, usedUsd, budgetUsd: 0 };
     }
