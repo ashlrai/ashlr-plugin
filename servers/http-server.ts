@@ -11,7 +11,7 @@
 import { confidenceBadge, confidenceTier, summarizeIfLarge, PROMPTS } from "./_summarize";
 import { recordSavingAccurate } from "./_accounting";
 import { logEvent } from "./_events";
-import { compressHtml, compressJson, safeFetch, wrapFetchError } from "./_http-helpers";
+import { compressHtml, compressJson, safeFetch, wrapFetchError, requirePositive } from "./_http-helpers";
 import { CliError, exitWithError } from "../scripts/lib/cli-errors";
 
 // ---------- fetch ----------
@@ -66,6 +66,9 @@ export async function doFetch(args: HttpArgs): Promise<string> {
       fix: 'pass mode: "readable", "json", "raw", or "headers", or omit mode to auto-detect from Content-Type',
     });
   }
+
+  requirePositive("ashlr__http", "timeoutMs", args.timeoutMs, 30_000);
+  requirePositive("ashlr__http", "maxBytes", args.maxBytes, 2_000_000);
 
   // One deadline covers headers AND body. It used to be cleared once headers
   // arrived, so a server that stalled mid-body hung the tool indefinitely.

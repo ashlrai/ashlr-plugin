@@ -136,10 +136,12 @@ function parseTimestamp(line: string): number | null {
 // Main
 // ---------------------------------------------------------------------------
 
+const LEVEL_FILTERS = ["all", "error", "warn", "error+warn"] as const;
+
 export interface LogsArgs {
   path: string;
   lines?: number;
-  level?: "all" | "error" | "warn" | "error+warn";
+  level?: (typeof LEVEL_FILTERS)[number];
   since?: string;
   dedupe?: boolean;
   cwd?: string;
@@ -172,6 +174,13 @@ export async function ashlrLogs(args: LogsArgs): Promise<string> {
   const cwd = args.cwd ?? process.cwd();
   const nLines = typeof args.lines === "number" && args.lines > 0 ? args.lines : 200;
   const levelFilter = args.level ?? "all";
+  if (!LEVEL_FILTERS.includes(levelFilter)) {
+    throw new CliError({
+      what: `unknown level ${JSON.stringify(levelFilter)}`,
+      why: `level must be one of ${LEVEL_FILTERS.join(", ")}; anything else would silently show every line`,
+      fix: `call ashlr__logs ${JSON.stringify({ path: args.path, level: "error+warn" })}, or leave level out to see all lines`,
+    });
+  }
   const dedupe = args.dedupe !== false;
 
   const sinceMs = args.since ? Date.parse(args.since) : null;

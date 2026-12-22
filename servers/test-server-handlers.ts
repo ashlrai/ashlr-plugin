@@ -7,8 +7,9 @@
 
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { clampToCwd } from "./_cwd-clamp";
+import { CliError } from "../scripts/lib/cli-errors";
 import { spawn } from "child_process";
-import { existsSync } from "fs";
+import { existsSync, statSync } from "fs";
 import { join } from "path";
 import {
   parseJestLike,
@@ -26,7 +27,8 @@ import { startTestWatch } from "./_test-watch";
 // Types
 // ---------------------------------------------------------------------------
 
-type Runner = "auto" | "bun" | "vitest" | "jest" | "pytest" | "go";
+const RUNNERS = ["auto", "bun", "vitest", "jest", "pytest", "go"] as const;
+type Runner = (typeof RUNNERS)[number];
 
 interface TestOptions {
   command?: string;
@@ -278,12 +280,33 @@ export async function ashlrTest(input: TestOptions): Promise<string> {
   if (!clamp.ok) return clamp.message;
   const cwd = clamp.abs;
 
+  // A missing cwd makes the spawn fail with ENOENT, which reads as "the
+  // runner is not installed"; name the real problem instead.
+  let isDir = false;
+  try { isDir = statSync(cwd).isDirectory(); } catch { /* missing: reported below */ }
+  if (!isDir) {
+    throw new CliError({
+      what: `cwd ${cwd} is not a folder`,
+      why: "the test runner starts in cwd, and nothing at that path is a folder (missing, or a file)",
+      fix: 'omit cwd to run in the project root, or pass an existing folder (check with ashlr__ls {"path": "."})',
+    });
+  }
+
   const requestedRunner: Runner = input.runner ?? "auto";
+  if (!RUNNERS.includes(requestedRunner)) {
+    throw new CliError({
+      what: `unknown runner ${JSON.stringify(requestedRunner)}`,
+      why: `runner must be one of ${RUNNERS.join(", ")}`,
+      fix: 'leave runner out to detect it from the project, or pass the full command, for example ashlr__test {"command": "npm test"}',
+    });
+  }
   const resolvedRunner: Exclude<Runner, "auto"> =
     requestedRunner === "auto" ? detectRunner(cwd) : requestedRunner;
 
-  const cmd: string[] = input.command
-    ? input.command.split(/\s+/)
+  // A blank command falls back to the runner instead of spawning "".
+  const command = typeof input.command === "string" ? input.command.trim() : "";
+  const cmd: string[] = command
+    ? command.split(/\s+/)
     : buildCommand(resolvedRunner, input.files ?? []);
 
   // watch=true: fork into a background test-watch session and return id
@@ -323,7 +346,7 @@ export async function ashlrTest(input: TestOptions): Promise<string> {
   const raw = stdoutText + (stderrText ? "\n" + stderrText : "");
 
   // If command was provided verbatim we don't know the runner; try heuristics
-  const effectiveRunner: Exclude<Runner, "auto"> = input.command
+  const effectiveRunner: Exclude<Runner, "auto"> = command
     ? detectRunnerFromOutput(raw, resolvedRunner)
     : resolvedRunner;
 
@@ -382,7 +405,7 @@ registerTool({
       },
       runner: {
         type: "string",
-        enum: ["auto", "bun", "vitest", "jest", "pytest", "go"],
+        enum: [...RUNNERS],
         description: "Test runner to use. 'auto' detects from package.json / go.mod / pytest.ini (default: auto).",
       },
       failuresOnly: {

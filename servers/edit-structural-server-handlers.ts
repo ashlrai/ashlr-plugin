@@ -132,9 +132,14 @@ registerTool({
         return await handleCrossFileRename(a, dryRun);
       } else if (operation === "extract-function") {
         return await handleExtractFunction(a, dryRun);
-      } else {
+      } else if (operation === "rename") {
         return await handleFileLocalRename(a, dryRun);
       }
+      return errParts({
+        what: `unknown operation ${JSON.stringify(operation)}`,
+        why: 'operation must be "rename" (one file, the default), "rename-cross-file" or "extract-function"; nothing was written',
+        fix: 'pass one of those, for example {"operation": "rename", "path": "src/a.ts", "name": "oldName", "newName": "newName"}',
+      });
     } catch (err) {
       return toErrorResult("ashlr__edit_structural error", err);
     }
@@ -166,6 +171,13 @@ async function handleFileLocalRename(a: StructuralArgs, dryRun: boolean): Promis
 
   const result = await planRenameInFile(clamp.abs, name, newName, { kind, force });
   if (!result.ok) {
+    if (result.reason.startsWith("unsupported language")) {
+      return errParts({
+        what: `unsupported language — no grammar is wired for ${path}`,
+        why: "ashlr__edit_structural parses files with tree-sitter and only TypeScript/JavaScript grammars (.ts, .tsx, .js, .jsx) are wired today; nothing was written",
+        fix: `rename it as text with ashlr__search_replace_regex ${JSON.stringify({ pattern: `\\b${name}\\b`, replacement: newName, include: [path], dryRun: true })}, review the matches, then rerun without dryRun`,
+      });
+    }
     return errParts({
       what: result.reason,
       why: "the rename planner refused the edit and nothing was written",

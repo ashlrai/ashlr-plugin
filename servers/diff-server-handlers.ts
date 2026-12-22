@@ -174,6 +174,13 @@ function renderSummary(files: FileStat[], header: string, rawDiff: string): stri
 // ---------------------------------------------------------------------------
 
 export async function ashlrDiff(args: DiffArgs): Promise<string> {
+  if (args.mode !== undefined && !["stat", "summary", "full"].includes(args.mode)) {
+    throw new CliError({
+      what: `unknown mode ${JSON.stringify(args.mode)}`,
+      why: 'mode sets the detail level and must be "stat", "summary" or "full"; what to diff goes in ref',
+      fix: 'for staged or unstaged changes call ashlr__diff {"ref": "staged"} (or "unstaged", "working"); leave mode out to pick the detail level by diff size',
+    });
+  }
   const clamp = clampToCwd(args.cwd, "ashlr__diff");
   if (!clamp.ok) return clamp.message;
   const cwd = clamp.abs;

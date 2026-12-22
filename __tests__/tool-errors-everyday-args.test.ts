@@ -155,7 +155,7 @@ describe("ashlr__grep", () => {
 
   test("rg exit 2 picks its fix from stderr", () => {
     const regex = rgExitError(2, "rg: regex parse error:\n    (\n    ^\nerror: unclosed group");
-    expect(regex.parts.what).toBe("ripgrep exited 2 — rg: regex parse error:");
+    expect(regex.parts.what).toBe("ripgrep exited 2 — rg: regex parse error: unclosed group");
     expect(regex.parts.fix).toContain("Rust regex syntax");
     const io = rgExitError(2, "rg: ./locked: Permission denied (os error 13)");
     expect(io.parts.what).toContain("Permission denied");

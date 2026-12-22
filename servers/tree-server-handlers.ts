@@ -392,6 +392,13 @@ export async function ashlrTree(input: TreeOptions): Promise<string> {
     });
   }
 
+  if (typeof input.depth === "number" && !(input.depth >= 0)) {
+    throw new CliError({
+      what: `depth must be 0 or more (got ${input.depth})`,
+      why: "depth counts folder levels below the root, so a negative value lists nothing",
+      fix: 'call ashlr__tree {"depth": 2}, or leave depth out for the default of 4',
+    });
+  }
   const maxDepth = typeof input.depth === "number" ? input.depth : 4;
   const excludes = new Set(input.exclude ?? DEFAULT_EXCLUDES);
   const sizes = input.sizes ?? true;

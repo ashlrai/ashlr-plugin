@@ -161,6 +161,13 @@ export function classifySqlError(conn: { kind: Kind; raw: string; display: strin
       fix: `check the file and folder permissions with: ls -ld "${conn.raw}"   and ensure no other process holds a write lock`,
     });
   }
+  if (/file is not a database|SQLITE_NOTADB/i.test(firstLine)) {
+    return new CliError({
+      what: `${conn.raw} is not a SQLite database`,
+      why: "the file exists but does not start with a SQLite header (a text file, another format, or an encrypted database)",
+      fix: `check what it is with: file "${conn.raw}"   then pass a real database, for example ashlr__sql {"query": "SELECT 1", "connection": "path/to/file.db"}`,
+    });
+  }
   return new CliError({
     what: firstLine,
     why: `${engine} returned an error while running the query against ${conn.display}`,

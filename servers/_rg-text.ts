@@ -166,11 +166,14 @@ export function assertGrepInput(pattern: unknown, cwd: string): void {
  * (an unreadable path, an internal error) does not.
  */
 export function rgExitError(status: number, stderr: string | null | undefined): CliError {
-  const detail = (stderr ?? "").trim().split("\n")[0] ?? "";
+  const lines = (stderr ?? "").trim().split("\n");
+  const detail = lines[0] ?? "";
   const what = `ripgrep exited ${status}${detail ? ` — ${detail}` : ""}`;
   if (/regex parse error|error parsing regex/i.test(stderr ?? "")) {
+    // ripgrep puts the reason on a later `error: unclosed group` line.
+    const reason = lines.find((l) => /^error: /.test(l.trim()))?.trim().replace(/^error: /, "");
     return new CliError({
-      what,
+      what: reason ? `${what} ${reason}` : what,
       why: "ripgrep compiles the pattern as a regex and this one does not parse",
       fix: "rewrite it in Rust regex syntax: escape metacharacters ( ) [ ] { } * + ? . | ^ $ \\ with a backslash to match them literally, then retry",
     });

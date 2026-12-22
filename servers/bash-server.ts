@@ -109,31 +109,32 @@ const DANGEROUS = [
   />\s*\/dev\/sda/,                      // pipe to raw disk
 ];
 
-function refusalReason(cmd: string): string | null {
-  const trimmed = cmd.trim();
-  for (const pat of DANGEROUS) {
-    if (pat.test(trimmed)) {
-      return `ashlr__bash refused: command matches catastrophic pattern (${pat}). Use Claude Code's built-in Bash if you really intended this.`;
-    }
-  }
-  return null;
+/** Throw when the command matches a pattern that wipes a disk or the home folder. Nothing is run. */
+function refuseCatastrophic(cmd: string): void {
+  if (!DANGEROUS.some((pat) => pat.test(cmd.trim()))) return;
+  throw new CliError({
+    what: "refused to run a command that can wipe a disk or home folder",
+    why: "it matches a catastrophic pattern (rm -rf on / or ~, mkfs, dd to a raw disk, a fork bomb), so nothing was run",
+    fix: "name the exact folder to remove (for example rm -rf ./build); if the user really wants this command, they run it themselves in a terminal",
+  });
 }
 
 // ---------------------------------------------------------------------------
 // Command-specific summarizers
 // ---------------------------------------------------------------------------
 
-function tryCatRefusal(cmd: string): string | null {
-  // Detect a leading `cat <file>` (single-file, not a pipe / heredoc / multi-arg).
+/** Throw for a plain `cat <file>` (single file, no pipe or redirect): ashlr__read is the tool for it. */
+function refuseCat(cmd: string): void {
   const t = cmd.trim();
-  if (!/^cat\s+\S/.test(t)) return null;
-  if (/[|<>]/.test(t)) return null; // pipe/redirect — leave alone
-  const parts = t.split(/\s+/);
-  if (parts.length < 2) return null;
-  // Skip flags except common ones; if all non-flag args are present treat as cat.
-  const args = parts.slice(1).filter((a) => !a.startsWith("-"));
-  if (args.length === 0) return null;
-  return `ashlr__bash refused: use ashlr__read for file contents (path: ${args[0]}). It auto-compresses files > 2KB and tracks savings.`;
+  if (!/^cat\s+\S/.test(t)) return;
+  if (/[|<>]/.test(t)) return; // pipe/redirect — leave alone
+  const file = t.split(/\s+/).slice(1).find((a) => !a.startsWith("-"));
+  if (file === undefined) return;
+  throw new CliError({
+    what: `refused to cat ${file}`,
+    why: "ashlr__bash does not print whole files; ashlr__read does, and it compresses files above 2 KB",
+    fix: `call ashlr__read {"path": ${JSON.stringify(file)}} (add "bypassSummary": true for the full text)`,
+  });
 }
 
 // Summarizer functions imported from ./_bash-summarizers-registry.js
@@ -524,6 +525,13 @@ function requireCwdFolder(cwd: string): void {
 
 /** A session id this process does not track (finished and reaped, typo, or from before a restart). */
 function unknownSession(tool: string, id: unknown): CliError {
+  if (id === undefined || id === null || id === "") {
+    return new CliError({
+      what: "'id' is required",
+      why: `${tool} acts on one background session and no id was given`,
+      fix: `list live sessions with ashlr__bash_list, then call ${tool} {"id": "<session id>"}`,
+    });
+  }
   return new CliError({
     what: `no background session with id ${JSON.stringify(id) ?? String(id)}`,
     why: "the id is mistyped, or the session already ended and was cleaned up",
@@ -536,7 +544,7 @@ export async function ashlrBash(args: BashToolArgs): Promise<string> {
   const command = requireCommand("ashlr__bash", args.command);
   // Clamp the shell's working directory to process.cwd() so a prompt-injected
   // caller can't pivot the shell to /, $HOME, or any ancestor — which would
-  // defeat the content-focused refusals below (tryCatRefusal only checks the
+  // defeat the content-focused refusals below (refuseCat only checks the
   // command string, not the effective directory) and expose parent repos.
   const clamp = clampToCwd(readCwd(args.cwd), "ashlr__bash");
   if (clamp.ok === false) return clamp.message;
@@ -546,11 +554,8 @@ export async function ashlrBash(args: BashToolArgs): Promise<string> {
   const timeoutMs = Number.isNaN(timeoutCheck) ? 60_000 : timeoutCheck;
   const compact = args.compact !== false;
 
-  const refusal = refusalReason(command);
-  if (refusal) return `$ ${command}\n${refusal}`;
-
-  const catMsg = tryCatRefusal(command);
-  if (catMsg) return `$ ${command}\n${catMsg}`;
+  refuseCatastrophic(command);
+  refuseCat(command);
 
   const res = await runRaw(command, cwd, timeoutMs);
 
@@ -959,8 +964,7 @@ export async function ashlrBashStart(args: BashToolArgs): Promise<string> {
   const timeoutCheck = validateNumber("ashlr__bash_start", args.timeout_ms, "timeout_ms", MIN_TIMEOUT_MS, MAX_TIMEOUT_MS, 60_000);
   const timeoutMs = Number.isNaN(timeoutCheck) ? DEFAULT_START_TIMEOUT_MS : timeoutCheck;
 
-  const refusal = refusalReason(command);
-  if (refusal) return `[refused] ${refusal}`;
+  refuseCatastrophic(command);
 
   gcOldestInactive();
 
@@ -1125,7 +1129,11 @@ export async function ashlrBashStop(args: BashToolArgs): Promise<string> {
   if (typeof id !== "string") throw unknownSession("ashlr__bash_stop", id);
   const signal = normalizeSignal(args.signal ?? "SIGTERM");
   if (signal === null) {
-    return `[stop] unknown signal: ${String(args.signal)} (use a name such as SIGTERM, SIGINT or SIGKILL)`;
+    throw new CliError({
+      what: `unknown signal: ${String(args.signal)}`,
+      why: "signal must be a signal name this system knows; the session was left running",
+      fix: `call ashlr__bash_stop {"id": ${JSON.stringify(id)}, "signal": "SIGKILL"} (or SIGINT), or leave signal out for SIGTERM`,
+    });
   }
   // Route to external provider (e.g. test-watch) if it owns this id.
   const ext = findExternalProvider(id);
