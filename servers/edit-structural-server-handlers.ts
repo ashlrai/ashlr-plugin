@@ -181,7 +181,7 @@ async function handleFileLocalRename(a: StructuralArgs, dryRun: boolean): Promis
     return errParts({
       what: result.reason,
       why: "the rename planner refused the edit and nothing was written",
-      fix: `confirm the symbol exists with ashlr__grep {"pattern": "${name}", "cwd": "${path}"}; if the refusal names a collision, pick another name or pass force:true after reviewing the sites`,
+      fix: `confirm the symbol exists with ashlr__grep {"pattern": ${JSON.stringify(name)}, "cwd": ${JSON.stringify(path)}}; if the refusal names a collision, pick another name or pass force:true after reviewing the sites`,
     });
   }
 
@@ -252,7 +252,7 @@ async function handleCrossFileRename(a: StructuralArgs, dryRun: boolean): Promis
     return errParts({
       what: result.reason,
       why: "the cross-file rename planner refused the edit and nothing was written",
-      fix: `check the symbol exists with ashlr__grep {"pattern": "${name}", "cwd": "${rootDir}"} and that include/exclude globs are not filtering it`,
+      fix: `check the symbol exists with ashlr__grep {"pattern": ${JSON.stringify(name)}, "cwd": ${JSON.stringify(rootDir)}} and that include/exclude globs are not filtering it`,
     });
   }
 
@@ -321,7 +321,7 @@ async function handleExtractFunction(a: StructuralArgs, dryRun: boolean): Promis
     return errParts({
       what: result.reason ?? "the range cannot be extracted",
       why: "the extract planner refused this range and nothing was written",
-      fix: `adjust start/end to one statement or expression inside a single function — inspect the file with ashlr__read {"path": "${path}"}`,
+      fix: `adjust start/end to one statement or expression inside a single function — inspect the file with ashlr__read {"path": ${JSON.stringify(path)}}`,
     });
   }
 

@@ -380,7 +380,7 @@ export async function ashlrTree(input: TreeOptions): Promise<string> {
     throw new CliError({
       what: `path does not exist: ${rootAbs}`,
       why: "no file or folder is at that path (relative paths resolve from the project root)",
-      fix: `check the spelling, or list the parent with ashlr__ls {"path": "${dirname(rootAbs)}"} and pick the right entry`,
+      fix: `check the spelling, or list the parent with ashlr__ls {"path": ${JSON.stringify(dirname(rootAbs))}} and pick the right entry`,
     });
   }
   const st = statSync(rootAbs);
@@ -388,7 +388,7 @@ export async function ashlrTree(input: TreeOptions): Promise<string> {
     throw new CliError({
       what: `path is not a directory: ${rootAbs}`,
       why: "ashlr__tree maps a directory tree; this path resolves to a file",
-      fix: `read the file with ashlr__read {"path": "${rootAbs}"}, or pass its parent directory`,
+      fix: `read the file with ashlr__read {"path": ${JSON.stringify(rootAbs)}}, or pass its parent directory`,
     });
   }
 

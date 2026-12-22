@@ -467,7 +467,7 @@ export async function planRenameFile(args: RenameFileArgs): Promise<RenameFileRe
       return refuse(
         `destination parent is not a directory: ${toDir}`,
         "a file is where the destination folder should be",
-        `pick a 'to' inside a real folder; list it with ashlr__ls {"path": "${dirname(toDir)}"}`,
+        `pick a 'to' inside a real folder; list it with ashlr__ls {"path": ${JSON.stringify(dirname(toDir))}}`,
       );
     }
   } catch {

@@ -56,22 +56,18 @@ export interface Capability {
 // ---------------------------------------------------------------------------
 
 export function detectCapability(env: NodeJS.ProcessEnv = process.env): Capability {
-  const noColor = truthyEnv(env.NO_COLOR);
+  // https://no-color.org: any non-empty value turns color off, "0" included.
+  const noColor = !!env.NO_COLOR;
   const animateOff = env.ASHLR_STATUS_ANIMATE === "0";
   const forceAnimate = env.ASHLR_STATUS_ANIMATE === "1";
   const colorterm = (env.COLORTERM ?? "").toLowerCase();
   const term = (env.TERM ?? "").toLowerCase();
   const truecolor = !noColor && (colorterm === "truecolor" || colorterm === "24bit" || forceAnimate);
-  const lang = (env.LANG ?? env.LC_ALL ?? env.LC_CTYPE ?? "").toLowerCase();
+  // POSIX precedence: LC_ALL beats LC_CTYPE beats LANG; empty values are skipped.
+  const lang = (env.LC_ALL || env.LC_CTYPE || env.LANG || "").toLowerCase();
   const unicode = lang.includes("utf") || term.includes("xterm") || term.includes("256color") || truecolor;
   const animate = !animateOff && (truecolor || forceAnimate);
   return { truecolor, unicode, animate };
-}
-
-function truthyEnv(v: string | undefined): boolean {
-  if (v == null) return false;
-  const t = v.trim().toLowerCase();
-  return t !== "" && t !== "0" && t !== "false" && t !== "no";
 }
 
 // ---------------------------------------------------------------------------

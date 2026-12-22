@@ -188,7 +188,7 @@ export async function ashlrDiff(args: DiffArgs): Promise<string> {
     throw new CliError({
       what: `cwd does not exist: ${cwd}`,
       why: "no file or folder is at that path (relative paths resolve from the project root)",
-      fix: `check the spelling, or list the parent with ashlr__ls {"path": "${cwd.replace(/[/\\][^/\\]+$/, "") || "."}"} and pick the right entry`,
+      fix: `check the spelling, or list the parent with ashlr__ls {"path": ${JSON.stringify(cwd.replace(/[/\\][^/\\]+$/, "") || ".")}} and pick the right entry`,
     });
   }
   if (!(await isGitRepo(cwd))) {

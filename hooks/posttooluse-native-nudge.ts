@@ -135,9 +135,9 @@ function nudgeFor(payload: Record<string, unknown>): NudgeOutput | undefined {
       const variants = [
         `[ashlr nudge] ${fname} (${sizeKb}) — ${equiv.mcpTool} returns ~${compactKb} instead. Call it next time.`,
         `[ashlr nudge] Native Read on ${fname} (${sizeKb}) costs ${equiv.savingsPct}% extra tokens. ` +
-          `Use ${equiv.mcpTool} { "path": "${filePath}" }.`,
+          `Use ${equiv.mcpTool} { "path": ${JSON.stringify(filePath)} }.`,
         `[ashlr nudge] ${equiv.ashlrTool} on ${fname}: ${sizeKb} → ~${compactKb}. ` +
-          `${equiv.mcpTool} { "path": "${filePath}" }.`,
+          `${equiv.mcpTool} { "path": ${JSON.stringify(filePath)} }.`,
       ];
       nudgeText = variants[nudgeVariantIndex(filePath, variants.length)];
     } else if (toolName === "Grep") {
@@ -156,9 +156,9 @@ function nudgeFor(payload: Record<string, unknown>): NudgeOutput | undefined {
       const variants = [
         `[ashlr nudge] ${equiv.mcpTool} on ${fname} returns only a diff (~${equiv.savingsPct}% less than native ${toolName}).`,
         `[ashlr nudge] Native ${toolName} echoes the full file; ${equiv.ashlrTool} returns compact diff only. ` +
-          `Try ${equiv.mcpTool} { "path": "${filePath}" }.`,
+          `Try ${equiv.mcpTool} { "path": ${JSON.stringify(filePath)} }.`,
         `[ashlr nudge] ${fname} — ${equiv.ashlrTool} saves ~${equiv.savingsPct}% by returning a diff summary. ` +
-          `${equiv.mcpTool} { "path": "${filePath}", "search": ..., "replace": ... }.`,
+          `${equiv.mcpTool} { "path": ${JSON.stringify(filePath)}, "search": ..., "replace": ... }.`,
       ];
       nudgeText = variants[nudgeVariantIndex(filePath || fname, variants.length)];
     }
