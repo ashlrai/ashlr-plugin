@@ -560,7 +560,9 @@ export const __internals = { getGitBranchCommitRange, isSafeBranchArg };
 if (import.meta.main) {
   guardFlags("ashlr resume", "session-resume", process.argv.slice(2), { flags: ["--json"] });
   try {
-    const branch = process.argv[2]; // optional branch arg
+    // Optional branch: the first non-option argument, so `--json` or `--debug`
+    // in front of it is never mistaken for a branch name.
+    const branch = process.argv.slice(2).find((a) => !a.startsWith("-"));
     process.stdout.write(buildResume({ branch }) + "\n");
     process.exit(0);
   } catch (err) {
