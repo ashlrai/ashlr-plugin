@@ -17,7 +17,7 @@ import { homedir } from "os";
 import { dirname, join } from "path";
 import { randomBytes } from "crypto";
 import { fileURLToPath } from "url";
-import { exitWithError, guardFlags } from "./lib/cli-errors.ts";
+import { CliError, exitWithError, guardFlags } from "./lib/cli-errors.ts";
 import { claudeSettingsPath } from "../servers/_ashlr-config.ts";
 import { resolvePluginRoot } from "./lib/plugin-root.ts";
 
@@ -89,18 +89,38 @@ export function isAshlrEntry(entry: string): boolean {
 // ---------- settings.json I/O ----------
 
 export async function readSettings(settingsPath: string): Promise<Record<string, unknown>> {
+  // Resolve symlinks so rename() lands at the real path
+  const resolved = await realpath(settingsPath).catch(() => settingsPath);
+  let raw: string;
   try {
-    // Resolve symlinks so rename() lands at the real path
-    const resolved = await realpath(settingsPath).catch(() => settingsPath);
-    const raw = await readFile(resolved, "utf8");
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    // missing file or malformed JSON → start fresh
+    raw = await readFile(resolved, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return {}; // no settings yet: start fresh
+    throw new CliError({
+      what: `${settingsPath} could not be read`,
+      why: (err as Error).message,
+      fix: `check the file's permissions (ls -l "${settingsPath}"), then rerun this`,
+    });
   }
-  return {};
+  // Starting fresh on a file that exists would overwrite the user's own settings.
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new CliError({
+      what: `${settingsPath} is not valid JSON, so it was left untouched`,
+      why: (err as Error).message,
+      fix: `repair the JSON in that file (or move it aside: mv "${settingsPath}" "${settingsPath}.bad"), then rerun this`,
+    });
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new CliError({
+      what: `${settingsPath} is not a JSON object, so it was left untouched`,
+      why: "Claude Code settings are an object like {\"permissions\": {...}}",
+      fix: `repair that file (or move it aside: mv "${settingsPath}" "${settingsPath}.bad"), then rerun this`,
+    });
+  }
+  return parsed as Record<string, unknown>;
 }
 
 async function writeSettingsAtomic(settingsPath: string, data: Record<string, unknown>): Promise<void> {

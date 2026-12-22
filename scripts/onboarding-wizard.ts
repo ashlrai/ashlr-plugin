@@ -23,7 +23,7 @@ import { readFile, unlink } from "fs/promises";
 import { homedir } from "os";
 import { dirname, join } from "path";
 import { createInterface } from "readline";
-import { debugEnabled, formatError, guardFlags } from "./lib/cli-errors.ts";
+import { CliError, debugEnabled, formatError, guardFlags } from "./lib/cli-errors.ts";
 import { resolvePluginRoot } from "./lib/plugin-root.ts";
 import { ashlrDir, ashlrConfigPath, readAshlrConfig, claudeSettingsPath } from "../servers/_ashlr-config.ts";
 
@@ -1305,8 +1305,9 @@ export async function runWizard(opts: WizardOpts): Promise<void> {
           } else {
             out("All ashlr permissions already present.");
           }
-        } catch {
-          out("[ASHLR_WARN] Permission install failed — run /ashlr-allow manually.");
+        } catch (err) {
+          const detail = err instanceof CliError ? ` ${err.parts.what}; fix: ${err.parts.fix}.` : "";
+          out(`[ASHLR_WARN] Permission install failed.${detail} Run /ashlr-allow once that is fixed.`);
         }
       }
       renderRestartCallout();
