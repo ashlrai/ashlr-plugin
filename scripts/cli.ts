@@ -304,12 +304,25 @@ function runCodexInstall(flags: JsonFlagMap): void {
     process.stdout.write(jsonText("codex-install", plan));
     return;
   }
+  // Render the text preview from the same plan as --json, so the two cannot
+  // disagree, and print the block the user is told to paste.
+  const [write] = plan.writes;
+  const env = Object.entries(write!.env);
   process.stdout.write(
     "ashlr Codex install dry run:\n" +
-      "- would add mcp_servers.ashlr to ~/.codex/config.toml\n" +
-      "- command: ashlr-mcp\n" +
-      "- env: ASHLR_MCP_HOST=codex-cli\n" +
-      "- agents: .codex/agents/ashlr-explorer.md and ashlr-worker.md\n",
+      `- would add mcp_servers.${write!.server} to ${write!.path}\n` +
+      `- command: ${write!.command}\n` +
+      `- cwd: ${write!.cwd}\n` +
+      `- env: ${env.map(([key, value]) => `${key}=${value}`).join(", ")}\n` +
+      "- agents: .codex/agents/ashlr-explorer.md and ashlr-worker.md\n" +
+      "\n" +
+      `Nothing was written. To install, add this block to ${write!.path}:\n` +
+      "\n" +
+      `[mcp_servers.${write!.server}]\n` +
+      `command = "${write!.command}"\n` +
+      "args = []\n" +
+      `cwd = "${write!.cwd}"\n` +
+      `env = { ${env.map(([key, value]) => `${key} = "${value}"`).join(", ")} }\n`,
   );
 }
 

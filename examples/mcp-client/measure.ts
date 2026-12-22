@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 /** Large files in this repo, so the default run needs no arguments. */
-const DEFAULT_TARGETS = ["servers/efficiency-server.ts", "CHANGELOG.md", "README.md"];
+export const DEFAULT_TARGETS = ["servers/bash-server.ts", "CHANGELOG.md", "README.md"];
 
 interface FileMeasurement {
   path: string;

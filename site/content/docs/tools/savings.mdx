@@ -1,25 +1,41 @@
 ---
 title: ashlr__savings
-description: ashlr-efficiency MCP server.
+description: Show estimated tokens and cost saved by ashlr tools in the current session and in total.
 ---
 
-**Server:** `ashlr-efficiency` — `servers/efficiency-server.ts`
+**Source:** `servers/savings-server.ts`
 
-ashlr-efficiency MCP server.
+`ashlr__savings` returns the local savings report as text. It is read-only apart from one counter: each call adds one to `savings_invocations_by_week` in `~/.ashlr/stats.json`. In Claude Code, [`/ashlr-savings`](/docs/skills/savings) calls this tool and shows the report verbatim.
 
-Exposes token-efficient replacements for Claude Code's built-in file tools:
-  - ashlr__read  — snipCompact on file contents > 2KB
-  - ashlr__grep  — genome-aware retrieval when .ashlrcode/genome/ exists,
-                   ripgrep fallback otherwise
-  - ashlr__edit  — diff-format edits that avoid sending full file contents
+## Parameters
 
-Also tracks estimated tokens saved, persisted at ~/.ashlr/stats.json.
+No parameters.
 
-## Tool names
+## Output format
 
-- `ashlr__read`
-- `ashlr__grep`
-- `ashlr__edit`
-- `ashlr__savings`
+The report is built from `~/.ashlr/stats.json`, `~/.ashlr/session-log.jsonl` and `~/.ashlr/calibration.json`. After two reads and one grep in a fresh home directory, it starts like this (banner omitted):
 
-> This page was auto-generated from the server source. See the [GitHub source](https://github.com/ashlrai/ashlr-plugin/blob/main/servers/efficiency-server.ts) for the full implementation.
+```
+ashlr savings · session started 0s ago · model sonnet-4.6
+
+this session           all-time
+  calls    3             calls    3
+  saved    16,375 tok (est.) saved    16,375 tok (est.)
+  cost     ≈ $0.04       cost     ≈ $0.04
+
+  Saved 16.4K tokens today — great start!
+
+by tool (session):
+  ashlr__read   2 calls   14,750 tok   ████████████ 90%
+  ashlr__grep   1 call    1,625 tok    █            10%
+```
+
+A seven-day bar chart, a 30-day summary, the best day and the grep calibration state follow. See [/ashlr-savings](/docs/skills/savings#output) for a full report.
+
+Token counts are estimates unless marked `(API-measured)`, and the cost line applies the selected model's input price to them. See [how session savings are counted](/docs/concepts/savings-math).
+
+## Related
+
+- [`ashlr-plugin stats --json`](/docs/cli): the same ledger as JSON, outside an MCP host
+- [Stats schema](/docs/concepts/stats-schema): the on-disk format
+- [Capabilities matrix](/docs/tools/capabilities)

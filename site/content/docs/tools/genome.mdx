@@ -15,7 +15,7 @@ Queue a proposed update to a genome section.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `section` | `string` | yes | Genome section name (e.g. `architecture`, `patterns`) |
+| `section` | `string` | yes | Section path relative to `.ashlrcode/genome`, for example `knowledge/decisions.md` or `strategies/active.md` |
 | `content` | `string` | yes | Proposed content to merge into the section |
 | `operation` | `"append"` \| `"update"` \| `"create"` | no | How to apply the content (default: append) |
 | `rationale` | `string` | yes | Why this change; 1-3 sentences |
@@ -38,18 +38,31 @@ Compact report of pending proposals and recent mutations.
 |---|---|---|---|
 | `cwd` | `string` | no | Override working directory |
 
-## Output format (status)
+## Output format
+
+Each tool returns one short report. A propose, a status, an offline consolidate and a second status, run in that order:
 
 ```
-Genome: .ashlrcode/genome/  ·  4 sections  ·  2 pending proposals
-
-Pending:
-  architecture  (proposed 3m ago from servers/efficiency-server.ts)
-  patterns      (proposed 1m ago from scripts/genome-auto-propose.ts)
-
-Recent mutations:
-  2024-01-15 09:23  architecture  merged 1 proposal
+proposal prop-1797912366110-ci7a queued · section knowledge/decisions.md · op append · gen 1
 ```
+
+```
+genome · 1 pending proposal · 0 mutations this gen
+  pending:
+    prop-1797912366110-ci7a: knowledge/decisions.md · append · "Keeps tools/list and the stats ledger in one place."
+```
+
+```
+consolidated · applied 1 · skipped 0 · from 1 pending
+```
+
+```
+genome · 0 pending proposals · 1 mutation this gen
+  recent mutations:
+    - 2026-12-22 04:06 · knowledge/decisions.md · by ashlr:code
+```
+
+Status lists every pending proposal with the first 80 characters of its rationale, and the five most recent mutations. In a project with no `.ashlrcode/genome/`, all three tools report `no genome found` and point to `/ashlr-genome-init`.
 
 ## See also
 

@@ -1,7 +1,8 @@
 # ashlr in other MCP hosts
 
-Ashlr is a suite of MCP servers. The servers speak the standard Model Context
-Protocol over stdio and work in any MCP-compatible host, not just Claude Code.
+ashlr-plugin ships one MCP server, `ashlr-mcp`. It speaks the standard Model
+Context Protocol over stdio and works in any MCP-compatible host, not just
+Claude Code.
 
 This directory contains ready-made config snippets for Cursor and Goose. Codex
 uses the repo-root `.codex-plugin/plugin.json` and `.mcp.json` files instead.
@@ -85,8 +86,8 @@ Goose:
   nudge-first hooks. Cursor and Goose expose MCP tools directly.
 
 The underlying MCP tools (`ashlr__read`, `ashlr__grep`, `ashlr__edit`, etc.)
-work identically in any host. Token savings are still tracked: the stats server
-writes to `~/.ashlr/stats.json` on every call regardless of the host.
+work identically in any host. Token savings are still tracked: the server
+records them in `~/.ashlr/stats.json` regardless of the host.
 
 ### Shell prompt integration
 

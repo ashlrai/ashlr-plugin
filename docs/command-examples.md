@@ -52,7 +52,7 @@ this session           all-time
 ### `ashlr-plugin tools`
 
 ```text
-ashlr MCP tools (54)
+ashlr MCP tools (53)
 ```
 
 ### `/ashlr-help`
