@@ -85,8 +85,22 @@ export async function retrievePrSections(
       const abs = join(dir, file);
       try {
         const [raw, st] = await Promise.all([readFile(abs, "utf-8"), stat(abs)]);
-        const section = JSON.parse(raw) as PrSection;
-        if (!section || typeof section !== "object") continue;
+        const parsed = JSON.parse(raw) as Partial<PrSection> | null;
+        if (!parsed || typeof parsed !== "object") continue;
+        // Cloud sync writes these out-of-band; tolerate partial files so one
+        // bad PR cannot blank retrieval for the rest.
+        const section: PrSection = {
+          ...parsed,
+          id: String(parsed.id ?? file.replace(/\.json$/, "")),
+          title: typeof parsed.title === "string" ? parsed.title : "",
+          summary: typeof parsed.summary === "string" ? parsed.summary : "",
+          mergedAt: typeof parsed.mergedAt === "string" ? parsed.mergedAt : "",
+          author: typeof parsed.author === "string" ? parsed.author : "",
+          url: typeof parsed.url === "string" ? parsed.url : "",
+          filesChanged: Array.isArray(parsed.filesChanged)
+            ? parsed.filesChanged.filter((f): f is string => typeof f === "string")
+            : [],
+        };
         loaded.push({ section, mtimeMs: st.mtimeMs });
       } catch {
         // Skip corrupt file, keep going.
