@@ -9,7 +9,7 @@
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { existsSync, readdirSync, statSync, lstatSync, readFileSync } from "fs";
 import { dirname, join, sep, basename } from "path";
-import { runWithTimeout } from "./_run-with-timeout";
+import { listGitFiles } from "./_git";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
 import { CliError } from "../scripts/lib/cli-errors";
@@ -64,17 +64,6 @@ function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
-}
-
-async function listGitFiles(abs: string): Promise<string[] | null> {
-  const res = await runWithTimeout({
-    command: "git",
-    args: ["-C", abs, "ls-files", "--cached", "--others", "--exclude-standard"],
-    timeoutMs: 5000,
-    maxBytes: 50 * 1024 * 1024,
-  });
-  if (res.exitCode !== 0) return null;
-  return (res.stdout || "").split("\n").filter(Boolean);
 }
 
 function isProbablyText(buf: Buffer): boolean {

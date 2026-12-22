@@ -8,7 +8,7 @@
 import { registerTool, type ToolCallContext, type ToolResult } from "./_tool-base";
 import { existsSync, readdirSync, statSync } from "fs";
 import { dirname, resolve } from "path";
-import { runWithTimeout } from "./_run-with-timeout";
+import { listGitFiles } from "./_git";
 import { recordSaving as recordSavingCore } from "./_stats";
 import { clampToCwd } from "./_cwd-clamp";
 import { CliError } from "../scripts/lib/cli-errors";
@@ -57,18 +57,12 @@ async function listDir(rootAbs: string): Promise<Entry[]> {
   // One git call does the whole probe: it exits non-zero outside a work tree
   // (the same signal the old `rev-parse --is-inside-work-tree` pre-check
   // produced) and lists tracked + non-ignored untracked paths in a single
-  // spawn. -z keeps filenames with newlines as one record. Same command as
-  // tree-server and glob-server use.
-  const git = await runWithTimeout({
-    command: "git",
-    args: ["-C", rootAbs, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    timeoutMs: 5000,
-    maxBytes: 50 * 1024 * 1024,
-  });
-  if (git.exitCode === 0) {
+  // spawn (shared with tree-server and glob-server).
+  const gitFiles = await listGitFiles(rootAbs);
+  if (gitFiles) {
     const set = new Set<string>();
-    for (const line of git.stdout.split("\0")) {
-      const first = line.split("/")[0];
+    for (const file of gitFiles) {
+      const first = file.split("/")[0];
       if (first) set.add(first);
     }
     // An empty listing (fresh repo / all files ignored) falls back to the
