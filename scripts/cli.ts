@@ -158,10 +158,10 @@ async function runStats(flags: Record<string, string | boolean>): Promise<void> 
     const byTool = lifetime.byTool ?? {};
     output = byTool[tool] ?? null;
   } else if (since) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(since) || !isRealDate(since)) {
       fail({
-        what: `--since must be YYYY-MM-DD (got "${since}")`,
-        why: "the ledger keys its daily totals by ISO date",
+        what: `--since must be a real date as YYYY-MM-DD (got "${since}")`,
+        why: "the ledger keys its daily totals by ISO date, and that date does not exist on the calendar",
         fix: "ashlr-plugin stats --json --since 2026-01-01",
       });
     }
@@ -177,6 +177,12 @@ async function runStats(flags: Record<string, string | boolean>): Promise<void> 
   }
 
   process.stdout.write(jsonText("stats", output));
+}
+
+/** True for a YYYY-MM-DD that exists on the calendar (2026-02-30 and 2026-13-01 do not). */
+function isRealDate(ymd: string): boolean {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === ymd;
 }
 
 function runVersion(): void {
@@ -457,7 +463,15 @@ async function main(): Promise<void> {
       try {
         const plan = diagnoseRecut(process.cwd(), flags.base, flags.head as string | undefined);
         process.stdout.write(jsonText("recut-plan", plan));
-        if (plan.status === "unavailable") process.exitCode = 2;
+        if (plan.status === "unavailable") {
+          const missing = [!plan.baseCommit && plan.base, !plan.headCommit && plan.head].filter(Boolean).join(" and ");
+          process.stderr.write(formatCliError({
+            what: missing ? `could not resolve ${missing} to a local commit` : "the two refs share no common ancestor locally",
+            why: "the merge is diagnosed from local commits only, and git cannot see what it needs",
+            fix: missing ? `git fetch origin && git rev-parse --verify ${missing.split(" and ")[0]}   (then rerun recut-plan)` : "git fetch --unshallow   (then rerun recut-plan)",
+          }));
+          process.exitCode = 2;
+        }
       } catch {
         process.stderr.write(formatCliError({
           what: "unable to diagnose the merge",
