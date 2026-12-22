@@ -19,9 +19,9 @@
  * --wrap-all to mint envelopes for every team member with a pubkey on file.
  *
  * Exits:
- *   0 success or idempotent no-op
+ *   0 success or idempotent no-op (--wrap-all: every member with a pubkey was wrapped)
  *   2 prereq missing (no pro-token, no member keypair, no team, not admin)
- *   3 network / server error
+ *   3 network / server error (--wrap-all: at least one envelope upload failed)
  */
 
 import {
@@ -284,6 +284,7 @@ async function wrapAllFlow(
   }
 
   let wrapped = 0;
+  let failed = 0;
   const skipped: string[] = [];
   for (const m of members.body.members) {
     if (!m.pubkey) {
@@ -303,6 +304,7 @@ async function wrapAllFlow(
       wrapped++;
       out(`  wrapped → ${m.email} (${m.role})`);
     } else {
+      failed++;
       err(`  FAILED  → ${m.email}: HTTP ${r.status}\n    fix: rerun /ashlr-genome-team-init --wrap-all to retry the members that failed`);
     }
   }
@@ -313,7 +315,8 @@ async function wrapAllFlow(
     out(`Ask these teammates to run /ashlr-genome-keygen, then re-run this command:`);
     for (const email of skipped) out(`  - ${email}`);
   }
-  return 0;
+  // A partial run must not look complete to a script or a CI step.
+  return failed > 0 ? 3 : 0;
 }
 
 export const __internals = { readRepoUrl, cloudIdPath };

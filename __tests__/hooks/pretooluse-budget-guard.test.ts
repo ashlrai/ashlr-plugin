@@ -156,27 +156,23 @@ describe("decide(): USD budget", () => {
 
   test("warns at 80%", () => {
     const home = tmpHome();
-    // 348k bytes → 87k tokens → ~$0.905 of $1.00 → 90.5% → warn-80 zone
+    // 348k bytes -> 87k tokens -> ~$0.905 of $1.00 -> 90.5%
     writeSessionLog(home, [{ session: "s1", input_size: 300_000, output_size: 48_000 }]);
     const result = decide({ budgetUsd: "1.00", home, sessionId: "s1" });
-    if (result.pct >= 0.80 && result.pct < 0.95) {
-      expect(result.action).toBe("warn-80");
-      // Context contains actual pct%, not the threshold label
-      expect(result.context).toContain("[ashlr] Budget at");
-      expect(result.context).toMatch(/\d+%/);
-    }
-    // If pct ended up >= 0.95 the data landed in warn-95 zone — still correct behavior
+    expect(result.action).toBe("warn-80");
+    expect(result.context).toContain("[ashlr] Budget at 9");
+    expect(result.context).toMatch(/\$\d+\.\d\d of \$1\.00 used/);
   });
 
   test("warns loudly at 95%", () => {
     const home = tmpHome();
-    // $0.95 of $1.00 budget → ~103260 tokens → ~413040 bytes
-    writeSessionLog(home, [{ session: "s1", input_size: 350_000, output_size: 65_000 }]);
+    // 373k bytes -> 93,250 tokens -> ~$0.970 of $1.00 -> 97%
+    writeSessionLog(home, [{ session: "s1", input_size: 300_000, output_size: 73_000 }]);
     const result = decide({ budgetUsd: "1.00", home, sessionId: "s1" });
-    if (result.pct >= 0.95 && result.pct < 1.0) {
-      expect(result.action).toBe("warn-95");
-      expect(result.context).toContain("Consider stopping soon");
-    }
+    expect(result.action).toBe("warn-95");
+    expect(result.pct).toBeGreaterThanOrEqual(0.95);
+    expect(result.pct).toBeLessThan(1);
+    expect(result.context).toContain("Consider stopping soon");
   });
 
   test("blocks at 100%", () => {
@@ -349,3 +345,75 @@ function currentSessionId(): string {
   }
   return `h${(h >>> 0).toString(16)}`;
 }
+
+// ---------------------------------------------------------------------------
+// Unit: decide() — exact thresholds and budget values
+// ---------------------------------------------------------------------------
+
+describe("decide(): thresholds are exact and budget values are strict", () => {
+  // With a 1,000-token budget, 4 bytes of log = 1 token = 0.1% of the budget.
+  function atPct(pct: number, extra: Partial<Parameters<typeof decide>[0]> = {}) {
+    const home = tmpHome();
+    writeSessionLog(home, [{ session: "s1", input_size: pct * 40, output_size: 0 }]);
+    return decide({ budgetTokens: "1000", home, sessionId: "s1", ...extra });
+  }
+
+  test("pass below 80, warn-80 from 80, warn-95 from 95, block from 100", () => {
+    expect(atPct(79).action).toBe("pass");
+    expect(atPct(80).action).toBe("warn-80");
+    expect(atPct(94).action).toBe("warn-80");
+    expect(atPct(95).action).toBe("warn-95");
+    expect(atPct(99).action).toBe("warn-95");
+    expect(atPct(100).action).toBe("block");
+    expect(atPct(250).action).toBe("block");
+  });
+
+  test("the token block message names used and allowed tokens", () => {
+    const r = atPct(120);
+    expect(r.context).toContain("1,200 of 1,000 tokens used");
+    expect(r.context).toContain("/ashlr-budget off");
+  });
+
+  test("when both caps are set the USD cap wins", () => {
+    const home = tmpHome();
+    writeSessionLog(home, [{ session: "s1", input_size: 4000, output_size: 0 }]); // 1,000 tokens
+    // Token cap alone would block (1,000 of 100); the $100 cap passes.
+    const r = decide({ budgetUsd: "100", budgetTokens: "100", home, sessionId: "s1" });
+    expect(r.action).toBe("pass");
+    expect(r.budgetUsd).toBe(100);
+  });
+
+  test("a leading $ on the USD cap is accepted", () => {
+    const home = tmpHome();
+    writeSessionLog(home, [{ session: "s1", input_size: 500_000, output_size: 500_000 }]);
+    const r = decide({ budgetUsd: "$0.10", home, sessionId: "s1" });
+    expect(r.action).toBe("block");
+    expect(r.budgetUsd).toBe(0.1);
+  });
+
+  test.each(["abc", "0", "-5", "", "NaN", "Infinity", "1.5.2", "2usd"])(
+    "an unusable USD cap %p never blocks",
+    (raw) => {
+      const home = tmpHome();
+      writeSessionLog(home, [{ session: "s1", input_size: 5_000_000, output_size: 5_000_000 }]);
+      expect(decide({ budgetUsd: raw, home, sessionId: "s1" }).action).toBe("pass");
+    },
+  );
+
+  test.each(["abc", "0", "-5", "200k", "1e3", "12.5", "1_000"])(
+    "an unusable token cap %p never blocks, not even by being read as a smaller number",
+    (raw) => {
+      // parseInt would read "200k" as 200 and "1e3" as 1, blocking a session
+      // the user capped at 200,000 / 1,000 tokens.
+      const home = tmpHome();
+      writeSessionLog(home, [{ session: "s1", input_size: 40_000, output_size: 0 }]); // 10,000 tokens
+      expect(decide({ budgetTokens: raw, home, sessionId: "s1" }).action).toBe("pass");
+    },
+  );
+
+  test("surrounding whitespace in a cap is ignored", () => {
+    const home = tmpHome();
+    writeSessionLog(home, [{ session: "s1", input_size: 8_000, output_size: 0 }]);
+    expect(decide({ budgetTokens: " 1000 ", home, sessionId: "s1" }).action).toBe("block");
+  });
+});

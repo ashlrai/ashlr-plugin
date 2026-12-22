@@ -5,7 +5,9 @@
  * Integration tests spawn the hook with crafted stdin payloads.
  */
 
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "fs";
+import { tmpdir } from "os";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { route, buildOutput, type RouteOpts } from "../../hooks/pretooluse-eco-router";
@@ -211,15 +213,26 @@ describe("buildOutput()", () => {
 // ---------------------------------------------------------------------------
 
 describe("pretooluse-eco-router: integration (spawned process)", () => {
+  // A redirect appends to ~/.ashlr/nudge-events.jsonl: keep it off the real home.
+  const homes: string[] = [];
+  afterAll(() => { for (const h of homes) rmSync(h, { recursive: true, force: true }); });
+  const events = (home: string) => {
+    const p = join(home, ".ashlr", "nudge-events.jsonl");
+    return existsSync(p)
+      ? readFileSync(p, "utf-8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { ts: string; event: string; subagent_type?: string })
+      : [];
+  };
   const HOOK_PATH = join(__dirname, "../../hooks/pretooluse-eco-router.ts");
 
   async function runHook(
     payload: object,
     env: Record<string, string> = {},
   ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
+    const home = env.HOME ?? mkdtempSync(join(tmpdir(), "ashlr-eco-router-"));
+    if (!env.HOME) homes.push(home);
     const proc = Bun.spawn(["node", join(__dirname, "../../scripts/hook-bootstrap.mjs"), "--group", HOOK_PATH], {
       stdin: new TextEncoder().encode(JSON.stringify({ hook_event_name: "PreToolUse", ...payload })),
-      env: { ...process.env, ...env },
+      env: { ...process.env, HOME: home, ASHLR_HOME_OVERRIDE: "", ...env },
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -282,6 +295,16 @@ describe("pretooluse-eco-router: integration (spawned process)", () => {
       hookSpecificOutput?: { updatedInput?: unknown };
     };
     expect(parsed.hookSpecificOutput?.updatedInput).toBeUndefined();
+  });
+
+  test("a redirect records one eco_router_redirected event; a pass records none", async () => {
+    const home = mkdtempSync(join(tmpdir(), "ashlr-eco-router-"));
+    homes.push(home);
+    await runHook({ tool_name: "Task", tool_input: { prompt: "refactor the genome pipeline" } }, { ASHLR_ECO: "1", HOME: home });
+    await runHook({ tool_name: "Read", tool_input: { file_path: "/foo.ts" } }, { ASHLR_ECO: "1", HOME: home });
+    expect(events(home)).toEqual([]);
+    await runHook({ tool_name: "Task", tool_input: { prompt: "where is the stats file written?" } }, { ASHLR_ECO: "1", HOME: home });
+    expect(events(home)).toEqual([{ ts: expect.any(String), event: "eco_router_redirected", subagent_type: "ashlr:ashlr:explore" }]);
   });
 
   test("handles malformed stdin gracefully (exits 0)", async () => {
