@@ -233,8 +233,13 @@ export function renderBestDaySection(lifetime: LifetimeBucket): string {
   entries.sort((a, b) => b[1].tokensSaved - a[1].tokensSaved);
   const [bestDate, bestVal] = entries[0]!;
 
-  // Compute average from up to 6 other recent days for context.
-  const recentOthers = entries.slice(1, 7);
+  // Average of the 6 most recent other active days (ISO dates sort as text),
+  // so the "recent avg" label is true and the multiplier is not biased
+  // toward the user's other best days.
+  const recentOthers = entries
+    .slice(1)
+    .sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0))
+    .slice(0, 6);
   const avgTok =
     recentOthers.length > 0
       ? Math.round(
