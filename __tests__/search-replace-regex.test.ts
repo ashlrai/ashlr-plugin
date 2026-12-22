@@ -7827,6 +7827,45 @@ describe("ashlr__search_replace_regex · invalid regex refusal", () => {
     }
   });
 
+  test("rejects a numeric backreference to a missing capture group in Unicode mode", async () => {
+    const file = join(tmpProj, "invalid-backreference.txt");
+    const original = Buffer.from("\uFEFFfoo café\r\nfoo 😀\n\\2");
+    await writeFile(file, original);
+    const oldTime = new Date("2020-01-01T00:00:00Z");
+    await utimes(file, oldTime, oldTime);
+    const { mtimeMs } = await stat(file);
+
+    // The first alternative matches the file, but the second references
+    // capture group 2 when only group 1 exists.
+    const tool = getTool("ashlr__search_replace_regex");
+    expect(tool).toBeDefined();
+    for (const dryRun of [false, true]) {
+      const args = {
+        pattern: "(foo)|\\2",
+        flags: "u",
+        replacement: "changed",
+        roots: [file],
+        dryRun,
+      };
+      const plan = await planSearchReplaceRegex(args);
+      expect(plan.ok).toBe(false);
+      if (!plan.ok) expect(plan.reason).toMatch(/invalid regex/i);
+      expect(await readFile(file)).toEqual(original);
+      expect((await stat(file)).mtimeMs).toBe(mtimeMs);
+
+      await expect(ashlrSearchReplaceRegex(args)).rejects.toThrow(/invalid regex/i);
+      expect(await readFile(file)).toEqual(original);
+      expect((await stat(file)).mtimeMs).toBe(mtimeMs);
+
+      const result = await tool!.handler(args, { env: {} });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toMatch(/invalid regex/i);
+      expect(result.content[0]?.text).toContain("nothing was changed");
+      expect(await readFile(file)).toEqual(original);
+      expect((await stat(file)).mtimeMs).toBe(mtimeMs);
+    }
+  });
+
   test("rejects an out-of-range Unicode code point even with a matching alternative", async () => {
     const file = join(tmpProj, "invalid-code-point.txt");
     const original = Buffer.from("foo café\r\nfoo 😀\n\\u{110000}", "utf-8");
