@@ -18,7 +18,7 @@ to a private channel; everything else is public.
   for setup, usage, or design questions.
 - Or open a [new issue](https://github.com/ashlrai/ashlr-plugin/issues/new/choose)
   and start the title with "Question:".
-- Community chat: [The Dev Shack](https://discord.gg/jBQrSU6XeD) on Discord.
+- Community chat: [Ashlr Engineering Lab](https://discord.gg/rtBcPuDJxG) on Discord.
 
 Search existing discussions and issues first. Before asking, run
 `ashlr-plugin doctor` (add `--json` if you are filing from an agent) and

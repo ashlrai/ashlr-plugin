@@ -8,12 +8,20 @@ const root = join(import.meta.dir, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 
 describe("community front door", () => {
-  test("the Discord placeholder is the public invite", () => {
+  test("the public community links point to Ashlr Engineering Lab", () => {
+    const invite = "https://discord.gg/rtBcPuDJxG";
     const readme = read("README.md");
     expect(readme).not.toContain("TODO(discord)");
-    expect(readme).toContain("https://discord.gg/jBQrSU6XeD");
-    expect(readme).toContain("The Dev Shack");
-    expect(read("CONTRIBUTING.md")).toContain("https://discord.gg/jBQrSU6XeD");
+    expect(readme).toContain("https://github.com/ashlrai/spool");
+    expect(readme).toContain("https://spoolsf.com");
+    expect(readme.split(invite)).toHaveLength(3); // Header badge and Join the mission.
+    for (const path of ["README.md", "CONTRIBUTING.md", "SUPPORT.md"]) {
+      const text = read(path);
+      expect(text).toContain(invite);
+      expect(text).toContain("Ashlr Engineering Lab");
+      expect(text).not.toContain("https://discord.gg/jBQrSU6XeD");
+      expect(text).not.toMatch(/The(?: |%20)Dev(?: |%20)Shack/);
+    }
   });
 
   test("the code of conduct is Contributor Covenant 2.1 and names a real contact", () => {
